@@ -54,6 +54,39 @@ slice 1 (#69, registered in the developer profile) are done. Duplicate Chrome `I
 - [ ] Result card: at critical pressure, space returns only after emptying the Trash
 - [ ] Check git at scan time too: a tracked `node_modules` is listed today, then refused at cleanup
 
+## Hidden space
+
+Size M. Show the space a scan cannot see. On 2026-10-21 APFS reported 205.5 GB (191.4 GiB) used on
+the Data volume while a full `du` summed 172 GiB, even with Full Disk Access: ~19 GiB sat in root-only
+paths (`/private/var/db`, `/private/var/folders`, `.Spotlight-V100`, `/System/Library/AssetsV2`).
+Pare never tells the user this gap exists. Compare in one unit (GB vs GiB inflated the gap to "34 GB").
+
+- [ ] Disk header: "Unaccounted: X GB" = Data volume used (statfs / APFS usage) minus the scan sum. Touches `DiskHeaderSnapshot` and `DiskHeaderProvider`.
+- [ ] Tapping it opens a "Hidden space" card: known protected areas (MobileSync iPhone backups, Mail, Messages, Photos, Biome, `/private/var`), each blocked or readable with its size, plus the Full Disk Access deep link (`FullDiskAccessChecker`, `PermissionCoachingModel`). Show-only; system areas are never cleanable.
+- [ ] List unreadable locations in the card. `ScanReport.unreadableLocations` holds paths only and the UI shows just a count (`ScanDashboardViewModel.swift:570-575`); carry a reason per path.
+- [ ] Bug: `MobileSyncBackupsRule.swift:29-35` swallows permission errors (`try?` / `?? []`), so blocked iPhone backups give no finding and no warning. Report them as blocked.
+
+## Spotlight exclusions
+
+Size S. Spotlight indexes every code folder, so `npm install` and builds run by agents make `mds`
+reindex tens of thousands of files (CPU and I/O; 95 % of indexed `.js` files sat in `node_modules`), and the index in root-only `.Spotlight-V100` adds to
+System Data. Its size cannot be measured without root, so promise no GB saved. Pare only warns that a
+large clean causes Spotlight work (`ScanPolicy+Safety.swift:12-20`, `ScanDashboardViewModel.swift:172-191`,
+`ScanDashboardView+CleanConfigs.swift:6-10`); this goes after the cause.
+
+Verified 2026-10-21 on macOS 27.0.1: a `.metadata_never_index` file inside a folder is ignored (the
+folder is still indexed); a folder whose name ends in `.noindex` is skipped. The Spotlight Privacy list
+(System Settings → Spotlight → Search Privacy) is the supported per-folder exclusion, but it lives in
+root-only `.Spotlight-V100/VolumeConfiguration.plist`, so Pare cannot write it.
+
+- [ ] Detect large dev folders (e.g. `~/Projects`, `~/go`, `~/.cache`, `~/.nvm`, `~/.pub-cache`) with their file counts and suggest excluding them.
+- [ ] Guided flow: open the Spotlight Search Privacy pane and reveal the folder in Finder so the user drags it in. Find and verify the `x-apple.systempreferences:` URL for that pane when implementing; none is confirmed yet.
+- [ ] State the trade-off: excluded folders stop showing in Spotlight and Finder search; IDE search and grep are unaffected.
+- [ ] Use `.noindex` only for folders Pare itself creates; never rename user folders.
+
+Out of scope: a privileged root helper that writes the exclusion list. Signing and the admin prompt cost
+more than the benefit.
+
 ## Engineering follow-ups
 
 - [ ] Run the whole test suite under XCTest. Nothing from #38–#69 has run locally (Command Line Tools only); CI must confirm `integration/2026-10-07` before merging to `master`.
@@ -94,13 +127,12 @@ Not built yet, from field scans of a 228 GB Mac mini (2026-09-28 to 2026-10-03):
 - [ ] ML model weights (`*.safetensors`, `*.gguf`, `*.pth`), e.g. `Application Support/tts` 1.7 GB, Hugging Face
 - [ ] Large old archives in Downloads (> 200 MB, > 90 days); never `.safe` for `.gpg`, `.age` or backup-named files
 - [ ] Stale home dot-folders (e.g. `~/.9router` 2.1 GB, untouched > 90 days)
-- [ ] VM disks: minikube (11 GB seen), lima, colima
+- [ ] VM disks: minikube (11 GB seen), lima, colima — plan: [`docs/plans/vm-disks.md`](plans/vm-disks.md)
 - [ ] Partial downloads and updater payloads (`*.tmp-*`, `.partial`, stuck `com.docker.install/in_progress`)
 - [ ] `.app` bundles outside `/Applications`, old Chrome `Versions`, extra Go toolchains, version managers, Homebrew `Library/Taps`, database dumps (`*.rdb`, `*.aof`, `*.sql`), duplicate clones
-- [ ] A large-file rule (`largeFileThresholdBytes` only filters the detail list today)
+- [ ] A large-file rule (`largeFileThresholdBytes` only filters the detail list today) — plan: [`docs/plans/scan-everything.md`](plans/scan-everything.md)
 - [ ] Discovery: skip folders named in MCP configs (`uv run --directory`), `actions-runner/externals` and a custom `GOMODCACHE`; collapse empty `.turbo` / `node_modules` rows
-- [ ] Suggest `.metadata_never_index` for dependency trees (95 % of indexed `.js` files sat in `node_modules`)
-- [ ] An "unaccounted space" line in the disk header; `--json` output for the CLI
+- [ ] `--json` output for the CLI
 - [ ] Large `.app` bundles or packages inside iCloud-synced Desktop/Documents (`brctl status` prints `Desktop & Documents: current=YES`); Finder's `FXICloudDriveDesktop` default is unreliable
 - [ ] Diagnostics with a non-zero size (`SwapUsageRule`, `DeletedOpenFilesRule`) still land in the large-file groups, which filter by size only
 

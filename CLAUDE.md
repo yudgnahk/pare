@@ -2,6 +2,10 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Language
+All repo artifacts are in English: code, comments, commit messages, PR titles/bodies, docs, plans, briefs, and this file.
+Exception: user-facing Vietnamese content (UI strings, i18n files, quiz/game data) stays Vietnamese.
+
 ## Project: Pare (Pure Swift)
 
 macOS 13+ disk cleanup tool with three targets sharing a single core library.

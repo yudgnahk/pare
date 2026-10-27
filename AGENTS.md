@@ -1,3 +1,7 @@
+## Language
+All repo artifacts are in English: code, comments, commit messages, PR titles/bodies, docs, plans, briefs, and this file.
+Exception: user-facing Vietnamese content (UI strings, i18n files, quiz/game data) stays Vietnamese.
+
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 

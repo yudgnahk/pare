@@ -74,6 +74,8 @@ extension ScanPolicy {
         "pip",                          // PythonCachesRule
         "pypoetry",                     // PythonCachesRule
         "uv",                           // Python tooling (report-only elsewhere)
+        "lima",                         // VM download cache, not a safe cache
+        "colima",                       // VM download cache, not a safe cache
         "com.github.copilot-for-xcode", // AIToolCachesRule
         "temporaryitems",               // TemporaryFilesRule
     ]).union(searchIndexSensitiveCacheFolderNames)

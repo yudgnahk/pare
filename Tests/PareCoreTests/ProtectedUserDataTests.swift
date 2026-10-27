@@ -115,6 +115,65 @@ final class ProtectedUserDataTests: XCTestCase {
         assertAllProtectedAsUserData(result, expected: paths)
     }
 
+    // MARK: - File Provider sync roots
+
+    func testCloudStorageIsNeverClean() {
+        let cases: [(path: String, neverClean: Bool)] = [
+            ("/Users/u/Library/CloudStorage", true),
+            ("/Users/u/Library/CloudStorage/Dropbox/big.mov", true),
+            ("/Users/u/library/cloudstorage/GoogleDrive-a@b.c", true),
+            ("/Users/u/Library/CloudStorageX", false),
+            ("/Users/u/Library/CloudStorageX/Dropbox/big.mov", false),
+            ("/Users/u/Documents/CloudStorage", false),
+        ]
+        for testCase in cases {
+            let url = URL(fileURLWithPath: testCase.path)
+            XCTAssertEqual(ScanPolicy.isNeverCleanPath(url, customRoots: []), testCase.neverClean, testCase.path)
+            if testCase.neverClean {
+                XCTAssertFalse(ScanPolicy.isLowImpactPath(url), testCase.path)
+            }
+        }
+    }
+
+    func testFoldersHoldingCloudStorageAreNeverTrashedWhole() {
+        let home = URL(fileURLWithPath: "/Users/u")
+        for path in ["/Users/u/Library/CloudStorage", "/Users/u/Library", "/Users/u"] {
+            XCTAssertTrue(ScanPolicy.holdsNeverCleanLocation(URL(fileURLWithPath: path), home: home, customRoots: []), path)
+        }
+        XCTAssertFalse(ScanPolicy.holdsNeverCleanLocation(
+            URL(fileURLWithPath: "/Users/u/Library/CloudStorageX"), home: home, customRoots: []
+        ))
+    }
+
+    func testCleanupBlocksCloudStorageButNotNearMiss() async throws {
+        let library = tmp.appending(path: "Library")
+        let synced = try makeFile(library.appending(path: "CloudStorage/Dropbox/big.mov"))
+        let nearMiss = try makeFile(library.appending(path: "CloudStorageX/Dropbox/big.mov"))
+
+        let result = try await dryRunClean([synced, nearMiss], category: .userCaches)
+
+        guard case .some(.workingSetProtected) = result.skipped.first(where: { $0.path == synced.path })?.error else {
+            return XCTFail("expected .workingSetProtected for CloudStorage, got \(result.skipped)")
+        }
+        if case .some(.workingSetProtected) = result.skipped.first(where: { $0.path == nearMiss.path })?.error {
+            XCTFail("CloudStorageX must not be treated as CloudStorage")
+        }
+    }
+
+    // MARK: - VM download caches
+
+    func testUserCachesLeavesLimaAndColimaCachesToTheVMRules() async throws {
+        let caches = tmp.appending(path: "Library/Caches")
+        _ = try makeDirectory(caches.appending(path: "lima"))
+        _ = try makeDirectory(caches.appending(path: "colima"))
+        let nearMiss = try makeDirectory(caches.appending(path: "limatest"))
+        let environment = ScanEnvironment(homeDirectory: tmp, systemApplicationDirectories: [])
+
+        let findings = await UserCachesRule().customScan(environment: environment) ?? []
+
+        XCTAssertEqual(Set(findings.map(\.path)), [nearMiss.path])
+    }
+
     // MARK: - Helpers
 
     private func dryRunClean(_ urls: [URL], category: ScanCategory) async throws -> CleanupResult {
