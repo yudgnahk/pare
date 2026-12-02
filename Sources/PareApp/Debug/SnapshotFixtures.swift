@@ -62,13 +62,13 @@ enum SnapshotFixtures {
         ScanFinding(
             category: .diagnostics, riskLevel: .advanced,
             reason: "4.1 GB of swap in use — close memory-heavy apps or restart to release it",
-            path: "/private/var/vm", sizeBytes: 4 * gb + 100 * mb, lastUsed: nil, confidence: 1,
+            path: root + "/private/var/vm", sizeBytes: 4 * gb + 100 * mb, lastUsed: nil, confidence: 1,
             annotations: [.explainOnly(action: "Restart Chrome")]
         ),
         ScanFinding(
             category: .diagnostics, riskLevel: .advanced,
             reason: "1.2 GB held by deleted files — restart node to reclaim it",
-            path: "/private/var/folders/deleted-open-files/node", sizeBytes: 1 * gb + 200 * mb, lastUsed: nil, confidence: 1,
+            path: root + "/private/var/folders/deleted-open-files/node", sizeBytes: 1 * gb + 200 * mb, lastUsed: nil, confidence: 1,
             annotations: [.explainOnly(action: "Restart node to reclaim the space")]
         ),
     ]
