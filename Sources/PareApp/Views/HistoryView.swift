@@ -14,7 +14,7 @@ struct HistoryView: View {
         ModuleChrome(
             destination: .history,
             title: "Cleanup History",
-            subtitle: "Every clean is recorded here, and you can restore items from the Trash.",
+            subtitle: "Restore cleaned items from the Trash",
             actions: { headerActions }
         ) {
             VStack(spacing: 0) {
@@ -30,7 +30,7 @@ struct HistoryView: View {
                     EmptyStateView(
                         icon: "clock.arrow.circlepath",
                         title: "No cleanups yet",
-                        message: "Every clean you run lands here, so you can restore anything still in the Trash.",
+                        message: "Nothing cleaned yet.",
                         tint: DestinationStyle.tint(for: .history)
                     )
                 } else {
@@ -106,9 +106,9 @@ struct HistoryView: View {
                 Button("Clear History", role: .destructive) { viewModel.clearAll() }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Restore records will be lost. Items already in the Trash stay there, but Pare can no longer put them back.")
+                Text("Pare can no longer restore these.")
             }
-            .help("Delete all history records. Items already in the Trash stay there but can no longer be restored from Pare.")
+            .help("Delete all history records.")
         }
     }
 

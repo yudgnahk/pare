@@ -9,7 +9,7 @@ struct MaintenanceView: View {
         VStack(spacing: 0) {
             PageHeader(
                 destination: .maintenance,
-                subtitle: "One-shot system actions. Prune actions delete permanently and skip the Trash."
+                subtitle: "Prune actions skip the Trash."
             )
             ScrollView {
                 actionCards
@@ -98,6 +98,7 @@ private struct ActionCard: View {
 
     private var descriptionRow: some View {
         Text(action.description)
+            .help(action.detail ?? "")
             .font(scale.caption)
             .foregroundStyle(AppTheme.textSecondary)
             .fixedSize(horizontal: false, vertical: true)
