@@ -58,7 +58,7 @@ struct AppManagerView: View {
         PageHeader(
             destination: .apps,
             title: "App Manager",
-            subtitle: "Browse, update, and cleanly uninstall installed applications"
+            subtitle: "Update and uninstall apps"
         ) {
             if viewModel.loadState == .loading {
                 ProgressView()
@@ -430,7 +430,7 @@ private struct AppRow: View {
                 }
                 .buttonStyle(.borderless)
                 .disabled(app.isSystemApp)
-                .help(app.isSystemApp ? "System apps cannot be removed (SIP-protected)" : "Uninstall \(app.name)")
+                .help(app.isSystemApp ? "System app (protected)" : "Uninstall \(app.name)")
             }
             .frame(width: scale.scaled(120), alignment: .trailing)
             .opacity(isHovered || hasUpdate ? 1 : 0.6)
@@ -665,9 +665,10 @@ struct AppUninstallConfirmSheet: View {
                     .textCase(.uppercase)
             }
 
-            Text("This data may be shared with other apps in the same suite. Tick it only if you are uninstalling all related apps.")
+            Text("Shared with other apps in this suite.")
                 .font(scale.font(12))
                 .foregroundStyle(.secondary)
+                .help("Tick it only if you are uninstalling all related apps.")
 
             VStack(spacing: 2) {
                 ForEach(groupContainers) { leftover in
