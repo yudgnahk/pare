@@ -551,11 +551,11 @@ final class ScanDashboardViewModel: ObservableObject {
         projectActivity = [:]
         isLabelingCacheActivity = true
         let store = growthStore
-        // Only the rows "Largest items" shows can display a label.
-        let shown = largestItems.compactMap { findingsByPath[$0.path] }
+        // Every row is checked: a hot row past the "Largest items" cut would otherwise stay ticked for bulk cleans.
+        let rows = latestFindings
         let growthJob = Task.detached(priority: .utility) { Self.recordGrowth(report: report, store: store) }
         let labeler = cacheActivityLabeler
-        let activityJob = Task.detached(priority: .utility) { await labeler(shown) }
+        let activityJob = Task.detached(priority: .utility) { await labeler(rows) }
         let projectLabeler = projectActivityLabeler
         let roots = projectRootsForActivity()
         let projectJob = Task.detached(priority: .utility) { await projectLabeler(roots) }

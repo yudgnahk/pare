@@ -425,6 +425,35 @@ final class HotCacheSelectionTests: XCTestCase {
             XCTAssertEqual(Set(paths ?? []), [mixedOne, mixedTwo, other], "\(kind)")
         }
     }
+
+    func testHotRowBeyondTheLargestItemsCutIsHeld() async throws {
+        let paths = (0..<45).map { Self.caches + "/Row\($0)" }
+        let smallest = try XCTUnwrap(paths.last)
+        let rows = paths.enumerated().map { index, path in
+            ScanFinding(
+                category: .userCaches, riskLevel: .safe, reason: "test", path: path,
+                sizeBytes: Int64(1_000 - index), lastUsed: nil, confidence: 0.9
+            )
+        }
+        let report = ScanReport(findings: rows, summaries: [])
+        let hotLabel = hot
+        let growthDir = FileManager.default.temporaryDirectory.appendingPathComponent("pare-hot-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: growthDir) }
+        let vm = ScanDashboardViewModel(
+            growthStore: GrowthSnapshotStore(directory: growthDir),
+            cacheActivityLabeler: { findings in
+                findings.contains { $0.path == smallest } ? [smallest: hotLabel] : [:]
+            }
+        )
+        vm.applySnapshotResults(report)
+        XCTAssertFalse(vm.largestItems.contains { $0.path == smallest })
+        XCTAssertTrue(vm.isSelected(path: smallest))
+
+        await vm.publishPostScanDetails(report: report, generation: vm.currentScanGeneration)
+
+        XCTAssertFalse(vm.isSelected(path: smallest))
+        XCTAssertFalse(vm.findingsToClean(for: .quick)?.contains { $0.path == smallest } ?? true)
+    }
 }
 
 /// Suspends a stub labeler until the test releases it.

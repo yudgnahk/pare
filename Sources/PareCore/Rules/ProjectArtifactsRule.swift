@@ -218,7 +218,7 @@ public struct ProjectArtifactsRule: ScanRule {
             }
 
             if ScanPolicy.projectLocalArtifactDirectoryNames.contains(lower) {
-                guard ScanPolicy.hasRequiredSiblingMarker(item),
+                guard ScanPolicy.hasRequiredSiblingMarker(item), !ScanPolicy.holdsGoBuildCache(item),
                       let values = try? item.resourceValues(forKeys: [.isDirectoryKey, .contentModificationDateKey, .creationDateKey])
                 else { continue }
                 if let minAge {

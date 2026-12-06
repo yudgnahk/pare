@@ -9,6 +9,8 @@ extension ScanPolicy {
     public static let neverCleanComponentSequences: [[String]] = [
         ["library", "caches", "go-build"],
         ["go", "pkg", "mod"],
+        // A project-local or XDG-style `GOCACHE` that `go env` may not report.
+        [".cache", "go-build"],
     ]
 
     /// `Library/Caches` folders holding Google identity state; deleting them makes Google apps rewrite it at ~50 MB/s.
@@ -55,6 +57,14 @@ extension ScanPolicy {
             + neverCleanUserDataFilePrefixes.map(\.parent) + [dockerVMDiskComponents]
         let locations = runs.map { $0.reduce(home) { $0.appending(path: $1) } } + customRoots + aiDataRoots
         return locations.contains { isCanonicallyEqualToOrDescendant(candidate: $0, root: url) }
+    }
+
+    /// True when `url` directly holds a `go-build` folder, so trashing it would take a Go build cache with it.
+    public static func holdsGoBuildCache(
+        _ url: URL,
+        fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
+    ) -> Bool {
+        fileExists(url.appending(path: "go-build").path)
     }
 
     /// Docker Desktop's VM disk folder under home, as matched by `isDockerNeverDeletePath`.

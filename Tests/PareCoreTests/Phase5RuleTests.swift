@@ -63,7 +63,7 @@ final class Phase5RuleTests: XCTestCase {
     }
 
     func testBrowserExtendedRuleFlagsFreshSafeCaches() async throws {
-        // SAFE regenerable caches (shader, Service Worker) skip the age gate so
+        // SAFE regenerable caches (shader) skip the age gate so
         // active browsers still show reclaimable space (common Mac cleaners).
         let tmp = FileManager.default.temporaryDirectory.appending(path: "pare_test_\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: tmp) }
@@ -85,9 +85,8 @@ final class Phase5RuleTests: XCTestCase {
         XCTAssertEqual(shaderFindings.count, 1)
         XCTAssertEqual(shaderFindings.first?.riskLevel, .safe)
 
-        let swFindings = findings!.filter { $0.path.contains("Service Worker") }
-        XCTAssertEqual(swFindings.count, 1)
-        XCTAssertEqual(swFindings.first?.riskLevel, .safe)
+        XCTAssertTrue(findings!.filter { $0.path.contains("Service Worker") }.isEmpty,
+                      "Service Worker holds push subscriptions and offline data: review, age-gated")
     }
 
     func testBrowserExtendedRuleAgeGatesLocalStorage() async throws {
@@ -104,6 +103,22 @@ final class Phase5RuleTests: XCTestCase {
         let findings = await rule.customScan(environment: env)
         let lsFindings = findings!.filter { $0.path.contains("Local Storage") }
         XCTAssertTrue(lsFindings.isEmpty, "Fresh Local Storage must not be flagged")
+    }
+
+    func testBrowserExtendedRuleReportsOldServiceWorkerAsReview() async throws {
+        let tmp = FileManager.default.temporaryDirectory.appending(path: "pare_test_\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        let swDir = tmp.appending(path: "Library/Application Support/Google/Chrome/Default/Service Worker")
+        try FileManager.default.createDirectory(at: swDir.appending(path: "ScriptCache"), withIntermediateDirectories: true)
+        try Data(repeating: 0x01, count: 256).write(to: swDir.appending(path: "ScriptCache/sw.bin"))
+        let old = Date().addingTimeInterval(-10 * 86_400)
+        try FileManager.default.setAttributes([.modificationDate: old, .creationDate: old], ofItemAtPath: swDir.path)
+
+        let findings = await BrowserExtendedArtifactsRule().customScan(environment: ScanEnvironment(homeDirectory: tmp))
+
+        let sw = try XCTUnwrap(findings?.first { $0.path.hasSuffix("/Service Worker") })
+        XCTAssertEqual(sw.riskLevel, .review)
     }
 
     // MARK: - ScanPolicy additions
