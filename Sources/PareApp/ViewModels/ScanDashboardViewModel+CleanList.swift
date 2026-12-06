@@ -96,15 +96,28 @@ extension ScanDashboardViewModel {
 
     static func cleanSubtitle(_ category: CleanCategory) -> String {
         switch category {
+        case .appCaches: return "Apps rebuild these."
+        case .communication: return "Old media downloads again."
+        case .developerTools: return "Next build is slower."
+        case .projects: return "Build output and dependencies."
+        case .aiTools: return "Chats and models stay."
+        case .siteData: return "May sign you out."
+        case .oldVersions: return "Check before removing."
+        case .system: return "macOS caches, logs, temp files."
+        case .sizeOnly: return "Pare won't clean these."
+        }
+    }
+
+    static func cleanSubtitleHelp(_ category: CleanCategory) -> String? {
+        switch category {
         case .appCaches: return "Rebuilt by each app. Sign-ins and history stay."
-        case .communication: return "Chat app caches. Old media downloads again."
-        case .developerTools: return "Package and build caches. The next build takes longer."
+        case .communication: return "Chat app caches."
+        case .developerTools: return "Package and build caches."
         case .projects: return "Build output and dependencies in your projects."
         case .aiTools: return "AI app caches. Chats, projects and models stay."
-        case .siteData: return "May sign you out of websites."
-        case .oldVersions: return "Older app versions, backups and installers. Check before removing."
-        case .system: return "macOS caches, logs and temp files."
-        case .sizeOnly: return "Shown for size. Pare won't clean these."
+        case .siteData: return "Website data such as Local Storage."
+        case .oldVersions: return "Older app versions, backups and installers."
+        case .system, .sizeOnly: return nil
         }
     }
 
@@ -170,7 +183,7 @@ extension ScanDashboardViewModel {
     /// Safe rows the scan found but bulk cleans leave out (written to or edited recently).
     var heldSafeCount: Int { max(foundCandidateStats.safeCount - candidateStats.safeCount, 0) }
 
-    /// `of 10.88 GB found · 6.76 GB safe · 4.12 GB needs review · 30 held back — …`; zero parts are left out.
+    /// `of 10.88 GB found · 6.76 GB safe · 4.12 GB needs review · 30 held back`; zero parts are left out.
     var heroSummaryLine: String {
         Self.heroSummaryLine(stats: foundCandidateStats, heldCount: heldSafeCount, isPartial: isTotalSizePartial)
     }
@@ -181,8 +194,12 @@ extension ScanDashboardViewModel {
         if stats.safeBytes > 0 { parts.append("\(format(stats.safeBytes)) safe") }
         if stats.reviewBytes > 0 { parts.append("\(format(stats.reviewBytes)) needs review") }
         if heldCount > 0 {
-            parts.append("\(heldCount) held back — used or edited in the last \(CacheActivityClassifier.defaultHotDays) days")
+            parts.append("\(heldCount) held back")
         }
         return parts.joined(separator: " · ")
+    }
+
+    var heroSummaryHelp: String {
+        heldSafeCount > 0 ? "Held back: used or edited in the last \(CacheActivityClassifier.defaultHotDays) days." : ""
     }
 }

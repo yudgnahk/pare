@@ -194,15 +194,15 @@ struct HeroScanView: View {
 
     private var subheadline: String {
         if viewModel.isFinalizingScan {
-            return "Every check is done. Grouping findings by folder and app."
+            return "Grouping findings by folder and app."
         }
         if viewModel.isScanning {
-            return "Progress counts real checks, not a guess. Nothing is touched while scanning."
+            return "Nothing is touched while scanning."
         }
         if let date = viewModel.lastScanDate {
-            return "Last scan \(viewModel.formattedDate(date)). Pare labels every finding by risk, and anything you clean goes to the Trash first."
+            return "Last scan \(viewModel.formattedDate(date))"
         }
-        return "Pare finds caches, build leftovers and installers you can safely let go. Every finding is labelled by risk."
+        return "Find caches and leftovers you can let go."
     }
 }
 

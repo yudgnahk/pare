@@ -55,6 +55,7 @@ struct DisclosureSelectRow<Leading: View>: View {
     let title: String
     /// Second line under the title, e.g. a project's folder.
     var subtitle: String? = nil
+    var subtitleHelp: String? = nil
     var badgeText: String? = nil
     let sizeText: String
     let isExpanded: Bool
@@ -107,6 +108,7 @@ struct DisclosureSelectRow<Leading: View>: View {
                             .foregroundStyle(AppTheme.textSecondary)
                             .lineLimit(1)
                             .truncationMode(.middle)
+                            .help(subtitleHelp ?? "")
                     }
                 }
 
