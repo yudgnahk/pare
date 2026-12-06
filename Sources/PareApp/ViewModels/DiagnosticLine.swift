@@ -7,6 +7,8 @@ struct DiagnosticLine: Identifiable, Equatable {
     let headline: String
     let action: String
     let sizeBytes: Int64
+    /// The rule's full reason, for the tooltip.
+    var detail = ""
 
     /// Diagnostics with an explain-only action, largest first.
     static func lines(from findings: [ScanFinding]) -> [DiagnosticLine] {
@@ -23,7 +25,8 @@ struct DiagnosticLine: Identifiable, Equatable {
         }.first
         guard let action else { return nil }
         return DiagnosticLine(
-            id: finding.path, headline: headline(from: finding.reason), action: action, sizeBytes: finding.sizeBytes
+            id: finding.path, headline: headline(from: finding.reason), action: action, sizeBytes: finding.sizeBytes,
+            detail: finding.reason
         )
     }
 
