@@ -9,7 +9,8 @@ struct SystemStatusLine: Equatable {
     }
 
     static let heavySwapBytes: UInt64 = 4 << 30
-    static let lowDiskFraction = 0.05
+    /// Same threshold as the sidebar meter's "running low", so the two never disagree.
+    static let lowDiskFraction = StorageMeter.lowSpaceThreshold
     static let lowDiskBytes: Int64 = 5 << 30
     static let busyCPUPercent = 90.0
 
@@ -36,7 +37,7 @@ struct SystemStatusLine: Equatable {
         }
         if let volume, volume.totalBytes > 0,
            volume.availableBytes < lowDiskBytes || Double(volume.availableBytes) / Double(volume.totalBytes) < lowDiskFraction {
-            candidates.append(.init(text: "Disk almost full.", severity: .warning))
+            candidates.append(.init(text: "Disk space is low.", severity: .warning))
         }
         // Stable sort keeps the listed order within a severity.
         return candidates.enumerated().max { ($0.element.severity, -$0.offset) < ($1.element.severity, -$1.offset) }?.element

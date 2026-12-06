@@ -113,6 +113,7 @@ struct ProcessTreeRowView: View {
                 .font(scale.rowTitle)
                 .foregroundStyle(AppTheme.textPrimary)
                 .lineLimit(1)
+                .fixedSize()
             if let agent = node.paseoAgent {
                 paseoDetails(agent)
             } else if let quiet = ProcessFormat.quiet(node.branchQuietSeconds) {
@@ -138,11 +139,13 @@ struct ProcessTreeRowView: View {
             meta("idle " + ProcessFormat.duration(idle))
         } else if let status = agent.lastStatus {
             Badge(text: status, color: status == "running" ? AppTheme.success : AppTheme.textSecondary)
+                .fixedSize()
         }
         if canOpenPaseo {
             Button("Open in Paseo") { onOpenInPaseo(agent) }
                 .buttonStyle(.link)
                 .font(scale.rowMeta)
+                .fixedSize()
                 .help("Show this agent in Paseo.")
         }
     }
@@ -153,6 +156,7 @@ struct ProcessTreeRowView: View {
             .monospacedDigit()
             .foregroundStyle(AppTheme.textTertiary)
             .lineLimit(1)
+            .fixedSize()
     }
 
     private var helpText: String {

@@ -24,10 +24,10 @@ final class SystemStatusLineTests: XCTestCase {
 
     func testLowDiskByBytesOrShare() {
         let tight = VolumeUsage(name: "HD", totalBytes: 228 << 30, availableBytes: 4 << 30)
-        XCTAssertEqual(SystemStatusLine.make(nil, volume: tight), SystemStatusLine(text: "Disk almost full.", severity: .warning))
+        XCTAssertEqual(SystemStatusLine.make(nil, volume: tight), SystemStatusLine(text: "Disk space is low.", severity: .warning))
 
-        let bigDisk = VolumeUsage(name: "HD", totalBytes: 4_000 << 30, availableBytes: 150 << 30)
-        XCTAssertEqual(SystemStatusLine.make(nil, volume: bigDisk).text, "Disk almost full.")
+        let bigDisk = VolumeUsage(name: "HD", totalBytes: 4_000 << 30, availableBytes: 350 << 30)
+        XCTAssertEqual(SystemStatusLine.make(nil, volume: bigDisk).text, "Disk space is low.")
         XCTAssertEqual(SystemStatusLine.make(nil, volume: nil).text, "All normal.")
     }
 
