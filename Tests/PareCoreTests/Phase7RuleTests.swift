@@ -328,11 +328,11 @@ final class Phase7RuleTests: XCTestCase {
         XCTAssertTrue(ids.contains(MaintenanceCatalog.dockerBuilderPrune7d.id))
         XCTAssertTrue(ids.contains(MaintenanceCatalog.dockerBuilderPrune1d.id))
         XCTAssertTrue(
-            MaintenanceCatalog.dockerBuilderPrune7d.description.contains("168h"),
+            MaintenanceCatalog.dockerBuilderPrune7d.detail?.contains("168h") == true,
             "7-day action should document until=168h"
         )
         XCTAssertTrue(
-            MaintenanceCatalog.dockerBuilderPrune1d.description.contains("24h"),
+            MaintenanceCatalog.dockerBuilderPrune1d.detail?.contains("24h") == true,
             "1-day (low space) action should document until=24h"
         )
     }
