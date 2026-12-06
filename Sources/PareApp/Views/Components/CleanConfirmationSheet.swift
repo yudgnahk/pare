@@ -193,24 +193,14 @@ struct CleanConfirmationSheet_Previews: PreviewProvider {
             CleanConfirmationSheet(
                 config: .init(
                     title: "Quick Clean",
-                    subtitle: "Safe-risk findings only",
+                    subtitle: "Safe items only",
                     headerIcon: "trash.fill",
                     headerTint: AppTheme.success,
                     infoLines: [
                         .init(
                             icon: "checkmark.shield.fill",
                             color: AppTheme.success,
-                            text: "128 safe-risk files will be moved to Trash."
-                        ),
-                        .init(
-                            icon: "exclamationmark.triangle",
-                            color: AppTheme.warning,
-                            text: "Review and Advanced findings are never touched."
-                        ),
-                        .init(
-                            icon: "arrow.uturn.backward",
-                            color: AppTheme.accent,
-                            text: "You can undo immediately after cleanup via the Undo button."
+                            text: "128 files → Trash · Undo available"
                         )
                     ]
                 ),
@@ -222,16 +212,16 @@ struct CleanConfirmationSheet_Previews: PreviewProvider {
             CleanConfirmationSheet(
                 config: .init(
                     title: "Deep Clean",
-                    subtitle: "Safe + Review-risk findings",
+                    subtitle: "Safe + Review items",
                     subtitleColor: AppTheme.review,
                     headerIcon: "bolt.fill",
                     headerTint: AppTheme.review,
-                    warningText: "Deep Clean includes REVIEW-risk items. Proceed only if you have reviewed them.",
+                    warningText: "Includes Review items. Check them first.",
                     infoLines: [
                         .init(
                             icon: "bolt.fill",
                             color: AppTheme.review,
-                            text: "212 files will be moved to Trash (34 review-risk)."
+                            text: "212 files (34 Review) → Trash · Undo available"
                         )
                     ],
                     confirmTint: AppTheme.review,
