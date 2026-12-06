@@ -134,6 +134,15 @@ final class ProjectDependencyReclaimTests: XCTestCase {
         }
     }
 
+    /// Trap: a background `git fetch` rewrites `FETCH_HEAD` daily without the project being edited.
+    func testFetchHeadIsNotActivity() throws {
+        let project = try makeProject("fetched", lockfile: "pnpm-lock.yaml", inactiveDays: 30, git: true)
+        try makeFile(project.appending(path: ".git/FETCH_HEAD"), ageDays: 0)
+
+        let activity = try XCTUnwrap(ScanPolicy.projectActivityDate(projectRoot: project))
+        XCTAssertGreaterThan(now.timeIntervalSince(activity) / day, 29)
+    }
+
     /// Trap: in a git worktree `.git` is a file; activity must follow `gitdir:` to the worktree's index.
     func testWorktreeFollowsGitdirToItsIndex() throws {
         let main = try makeProject("main", lockfile: "pnpm-lock.yaml", inactiveDays: 30, git: true)
