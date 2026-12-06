@@ -1,10 +1,12 @@
 import SwiftUI
 import PareCore
 
-/// One outline row: disclosure, name (plus Paseo session details), branch memory, resident memory and CPU.
+/// One outline row: disclosure, name (plus Paseo project and idle time), branch memory, resident memory and CPU.
 struct ProcessTreeRowView: View {
     let row: ProcessRow
+    var canOpenPaseo = false
     let onToggle: () -> Void
+    var onOpenInPaseo: (PaseoAgentInfo) -> Void = { _ in }
 
     @Environment(\.pareDisplayScale) private var scale
     @State private var isHovered = false
@@ -63,73 +65,57 @@ struct ProcessTreeRowView: View {
     }
 
     private var nameBlock: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(node.name)
-                    .font(scale.rowTitle)
-                    .foregroundStyle(AppTheme.textPrimary)
-                    .lineLimit(1)
-                if node.executableName != node.name, !node.executableName.isEmpty {
-                    Text(node.executableName)
-                        .font(scale.font(11, design: .monospaced))
-                        .foregroundStyle(AppTheme.textTertiary)
-                        .lineLimit(1)
-                }
-                if row.hasChildren {
-                    Text("\(node.descendantCount + 1) processes")
-                        .font(scale.rowMeta)
-                        .foregroundStyle(AppTheme.textTertiary)
-                        .lineLimit(1)
-                }
-                if let status = node.paseoAgent?.lastStatus {
-                    Badge(text: status, color: status == "running" ? AppTheme.success : AppTheme.textSecondary)
-                }
-            }
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(node.name)
+                .font(scale.rowTitle)
+                .foregroundStyle(AppTheme.textPrimary)
+                .lineLimit(1)
             if let agent = node.paseoAgent {
-                PaseoAgentCaption(agent: agent)
+                paseoDetails(agent)
+            } else if let quiet = ProcessFormat.quiet(node.branchQuietSeconds) {
+                meta(quiet)
+                    .help("No CPU use by this process or its children since the tab started watching.")
+            }
+            if row.hasChildren {
+                meta("\(node.descendantCount + 1) processes")
             }
         }
     }
 
+    @ViewBuilder
+    private func paseoDetails(_ agent: PaseoAgentInfo) -> some View {
+        if let project = agent.projectName {
+            Text(project)
+                .font(scale.rowMeta)
+                .foregroundStyle(AppTheme.textSecondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+        if let idle = agent.idleSeconds() {
+            meta("idle " + ProcessFormat.duration(idle))
+        } else if let status = agent.lastStatus {
+            Badge(text: status, color: status == "running" ? AppTheme.success : AppTheme.textSecondary)
+        }
+        if canOpenPaseo {
+            Button("Open in Paseo") { onOpenInPaseo(agent) }
+                .buttonStyle(.link)
+                .font(scale.rowMeta)
+                .help("Show this agent in Paseo.")
+        }
+    }
+
+    private func meta(_ text: String) -> some View {
+        Text(text)
+            .font(scale.rowMeta)
+            .monospacedDigit()
+            .foregroundStyle(AppTheme.textTertiary)
+            .lineLimit(1)
+    }
+
     private var helpText: String {
-        let own = "This process: \(ProcessFormat.memory(node.footprintBytes)), \(ProcessFormat.memory(node.residentBytes)) resident, CPU \(ProcessFormat.cpu(node.cpuPercent))"
+        let own = "\(node.executableName) · PID \(node.id.pid)\nThis process: \(ProcessFormat.memory(node.footprintBytes)), \(ProcessFormat.memory(node.residentBytes)) resident, CPU \(ProcessFormat.cpu(node.cpuPercent))"
         guard row.hasChildren else { return own }
         return own + "\nWith its \(node.descendantCount) child processes: \(ProcessFormat.memory(node.branchFootprintBytes)), \(ProcessFormat.memory(node.branchResidentBytes)) resident, CPU \(ProcessFormat.cpu(node.branchCPUPercent))"
     }
 }
 
-/// Paseo session title, working folder and last message time under an agent's name.
-private struct PaseoAgentCaption: View {
-    let agent: PaseoAgentInfo
-    @Environment(\.pareDisplayScale) private var scale
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            if let title = agent.title, !title.isEmpty {
-                Text(title)
-                    .font(scale.rowMeta)
-                    .foregroundStyle(AppTheme.textSecondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
-            if !details.isEmpty {
-                Text(details)
-                    .font(scale.font(11, weight: .regular))
-                    .foregroundStyle(AppTheme.textTertiary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-        }
-    }
-
-    private var details: String {
-        var parts: [String] = []
-        if let cwd = agent.abbreviatedCwd() { parts.append(cwd) }
-        if let date = agent.lastUserMessageAt {
-            let formatter = RelativeDateTimeFormatter()
-            formatter.unitsStyle = .abbreviated
-            parts.append("last message " + formatter.localizedString(for: date, relativeTo: Date()))
-        }
-        return parts.joined(separator: " · ")
-    }
-}

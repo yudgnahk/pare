@@ -96,7 +96,12 @@ struct ProcessesView: View {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(viewModel.rows) { row in
-                            ProcessTreeRowView(row: row) { viewModel.toggle(row.id) }
+                            ProcessTreeRowView(
+                                row: row,
+                                canOpenPaseo: viewModel.canOpenPaseo,
+                                onToggle: { viewModel.toggle(row.id) },
+                                onOpenInPaseo: { viewModel.openInPaseo($0) }
+                            )
                         }
                     }
                     .padding(.vertical, AppTheme.Spacing.xs)
@@ -120,6 +125,24 @@ enum ProcessFormat {
 
     static func memory(_ bytes: UInt64) -> String {
         ScanReportPresenter.formatBytes(Int64(clamping: bytes))
+    }
+
+    /// Quiet time is shown only once it says something: two minutes without CPU.
+    static let minQuietSeconds: Double = 120
+
+    /// "0 % CPU · 7 min" for a branch quiet at least `minQuietSeconds`.
+    static func quiet(_ seconds: Double?) -> String? {
+        guard let seconds, seconds >= minQuietSeconds else { return nil }
+        return "0 % CPU · " + duration(seconds)
+    }
+
+    /// "<1 min", "52 min", "3 h", "2 d".
+    static func duration(_ seconds: TimeInterval) -> String {
+        let minutes = Int(max(0, seconds) / 60)
+        if minutes < 1 { return "<1 min" }
+        if minutes < 60 { return "\(minutes) min" }
+        if minutes < 24 * 60 { return "\(minutes / 60) h" }
+        return "\(minutes / (24 * 60)) d"
     }
 
     /// "—" until a second sample makes CPU measurable.

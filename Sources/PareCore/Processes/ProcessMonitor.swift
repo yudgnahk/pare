@@ -12,6 +12,10 @@ public actor ProcessMonitor {
     private var identities: [ProcessID: ProcessIdentity] = [:]
     private var previousCPU: [ProcessID: UInt64] = [:]
     private var previousSampleNanos: UInt64?
+    /// Monotonic start of each process's current run under `quietCPUPercent`.
+    private var quietSince: [ProcessID: UInt64] = [:]
+
+    static let quietCPUPercent = 0.1
 
     /// `paseo` nil disables Paseo enrichment; the default checks `~/.paseo/agents` on each lookup.
     public init(
@@ -42,6 +46,9 @@ public actor ProcessMonitor {
         var cpu: [ProcessID: Double] = [:]
         if let previous = previousSampleNanos, sampledAt &- previous <= Self.maxBaselineAgeNanos {
             cpu = ProcessCPUUsage.percentages(previous: previousCPU, current: currentCPU, elapsedNanos: sampledAt &- previous)
+            quietSince = Self.updatedQuietRuns(quietSince, cpu: cpu, intervalStart: previous)
+        } else {
+            quietSince = [:]
         }
         previousCPU = currentCPU
         previousSampleNanos = sampledAt
@@ -53,11 +60,24 @@ public actor ProcessMonitor {
                 record: record,
                 identity: identity,
                 cpuPercent: cpu[record.id],
+                quietSeconds: quietSince[record.id].map { Double(sampledAt &- $0) / 1_000_000_000 },
                 paseoAgent: identity.paseoAgentID.flatMap { agents[$0] }
             )
         }
         return ProcessTreeBuilder.build(inputs)
     }
+
+    /// Keeps runs that stayed quiet, starts runs at the interval start, drops busy and exited processes.
+    static func updatedQuietRuns(_ runs: [ProcessID: UInt64], cpu: [ProcessID: Double], intervalStart: UInt64) -> [ProcessID: UInt64] {
+        var next: [ProcessID: UInt64] = [:]
+        for (id, percent) in cpu where percent < quietCPUPercent {
+            next[id] = runs[id] ?? intervalStart
+        }
+        return next
+    }
+
+    /// Number of processes with a quiet run on record; for tests.
+    var quietRunCount: Int { quietSince.count }
 
     private func resolveAgents() -> [UUID: PaseoAgentInfo] {
         guard var resolver = paseo else { return [:] }

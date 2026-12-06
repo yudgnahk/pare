@@ -6,12 +6,14 @@ public enum ProcessTreeBuilder {
         public let record: ProcessRecord
         public let identity: ProcessIdentity
         public let cpuPercent: Double?
+        public let quietSeconds: Double?
         public let paseoAgent: PaseoAgentInfo?
 
-        public init(record: ProcessRecord, identity: ProcessIdentity, cpuPercent: Double?, paseoAgent: PaseoAgentInfo?) {
+        public init(record: ProcessRecord, identity: ProcessIdentity, cpuPercent: Double?, quietSeconds: Double? = nil, paseoAgent: PaseoAgentInfo?) {
             self.record = record
             self.identity = identity
             self.cpuPercent = cpuPercent
+            self.quietSeconds = quietSeconds
             self.paseoAgent = paseoAgent
         }
     }
@@ -77,9 +79,20 @@ public enum ProcessTreeBuilder {
             branchResidentBytes: children.reduce(input.record.residentBytes) { $0 + $1.branchResidentBytes },
             branchCPUPercent: ProcessCPUUsage.sum([input.cpuPercent] + children.map(\.branchCPUPercent)),
             descendantCount: children.reduce(0) { $0 + 1 + $1.descendantCount },
+            branchQuietSeconds: shortestQuiet([input.quietSeconds] + children.map(\.branchQuietSeconds)),
             paseoAgent: input.paseoAgent,
             children: children
         )
+    }
+
+    /// A branch is quiet only as long as its most recently busy process; one unknown makes it unknown.
+    static func shortestQuiet(_ values: [Double?]) -> Double? {
+        var shortest = Double.infinity
+        for value in values {
+            guard let value else { return nil }
+            shortest = min(shortest, value)
+        }
+        return shortest
     }
 
     private static func sorted(_ nodes: [ProcessNode]) -> [ProcessNode] {

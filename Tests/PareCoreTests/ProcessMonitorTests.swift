@@ -67,7 +67,8 @@ final class ProcessMonitorTests: XCTestCase {
         XCTAssertEqual(daemon.name, "Paseo Daemon")
         let claude = try XCTUnwrap(daemon.children.first)
         XCTAssertEqual(claude.name, "Claude Code")
-        XCTAssertEqual(claude.paseoAgent?.title, "Fix checkout")
+        XCTAssertEqual(claude.paseoAgent?.projectName, "shop")
+        XCTAssertEqual(claude.paseoAgent?.id, agentID)
         XCTAssertEqual(claude.paseoAgent?.lastStatus, "running")
         XCTAssertEqual(claude.children.first?.name, "gitnexus mcp")
         XCTAssertEqual(daemon.branchFootprintBytes, 390 << 20)
@@ -83,7 +84,8 @@ final class ProcessMonitorTests: XCTestCase {
         dump(tree, to: &dumped)
         dump(kinds, to: &dumped)
         let rendered = dumped + String(reflecting: tree) + String(reflecting: kinds)
-        for fragment in [secretToken, "--mcp-config", "127.0.0.1:6767", "callerAgentId", agentID.uuidString.lowercased(), "internal instructions"] {
+        // The agent id itself is kept on purpose: it names the session for "Open in Paseo".
+        for fragment in [secretToken, "--mcp-config", "127.0.0.1:6767", "callerAgentId", "internal instructions"] {
             XCTAssertFalse(rendered.localizedCaseInsensitiveContains(fragment), "model leaks \(fragment)")
         }
     }
@@ -133,6 +135,70 @@ final class ProcessMonitorTests: XCTestCase {
         } catch {
             XCTAssertEqual(error as? ProcessSnapshotError, .listingFailed(errno: EPERM))
         }
+    }
+
+    func testQuietRunGrowsWhileTheBranchStaysIdle() async throws {
+        let provider = fakeProvider(cpu: 0)
+        let monitor = makeMonitor(provider: provider, clock: FakeMonotonicClock(step: 2_000_000_000))
+
+        let first = try await monitor.refresh()
+        XCTAssertNil(first.roots.first?.branchQuietSeconds, "nothing is measured on the first sample")
+        let second = try await monitor.refresh()
+        XCTAssertEqual(second.roots.first?.branchQuietSeconds ?? -1, 2, accuracy: 0.0001)
+        let third = try await monitor.refresh()
+        XCTAssertEqual(third.roots.first?.branchQuietSeconds ?? -1, 4, accuracy: 0.0001)
+    }
+
+    func testActivityResetsTheQuietRunOfItsBranch() async throws {
+        let provider = fakeProvider(cpu: 0)
+        let monitor = makeMonitor(provider: provider, clock: FakeMonotonicClock(step: 2_000_000_000))
+        _ = try await monitor.refresh()
+        _ = try await monitor.refresh()
+
+        provider.records = records(cpu: 500_000_000)
+        let busy = try await monitor.refresh()
+        let daemon = try XCTUnwrap(busy.roots.first)
+        let claude = try XCTUnwrap(daemon.children.first)
+        XCTAssertNil(daemon.branchQuietSeconds)
+        XCTAssertNil(claude.branchQuietSeconds)
+        XCTAssertEqual(claude.children.first?.branchQuietSeconds ?? -1, 4, accuracy: 0.0001)
+
+        let calm = try await monitor.refresh()
+        XCTAssertEqual(calm.roots.first?.children.first?.branchQuietSeconds ?? -1, 2, accuracy: 0.0001)
+    }
+
+    func testStaleBaselineResetsQuietRuns() async throws {
+        let provider = fakeProvider(cpu: 0)
+        let clock = FakeMonotonicClock(step: ProcessMonitor.maxBaselineAgeNanos + 1)
+        let monitor = makeMonitor(provider: provider, clock: clock)
+
+        _ = try await monitor.refresh()
+        let second = try await monitor.refresh()
+
+        XCTAssertNil(second.roots.first?.branchQuietSeconds)
+        let count = await monitor.quietRunCount
+        XCTAssertEqual(count, 0)
+    }
+
+    func testQuietRunsFollowLiveProcessesAndPidReuse() async throws {
+        let provider = fakeProvider(cpu: 0)
+        let monitor = makeMonitor(provider: provider, clock: FakeMonotonicClock(step: 2_000_000_000))
+        _ = try await monitor.refresh()
+        _ = try await monitor.refresh()
+        let tracked = await monitor.quietRunCount
+        XCTAssertEqual(tracked, 3)
+
+        var reused = records(cpu: 0)
+        let old = reused.removeLast()
+        reused.append(ProcessRecord(id: ProcessID(pid: old.id.pid, startMicros: 2), parentPID: old.parentPID, kernelName: old.kernelName,
+                                    executablePath: old.executablePath, footprintBytes: old.footprintBytes,
+                                    residentBytes: old.residentBytes, cpuTimeNanos: 0))
+        provider.records = reused
+        let tree = try await monitor.refresh()
+
+        let count = await monitor.quietRunCount
+        XCTAssertEqual(count, 2, "the reused pid starts without a quiet run")
+        XCTAssertNil(tree.roots.first?.children.first?.children.first?.branchQuietSeconds)
     }
 
     func testWithoutPaseoDirectoryAgentsShowAsPlainProcesses() async throws {
