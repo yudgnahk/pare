@@ -121,7 +121,7 @@ final class ScanPolicySnapshotTests: XCTestCase {
         "projectArtifactNamesRequiringGitIgnoreEvidence": "e248168fd9663d3c:4",
         "projectArtifactRequiredSiblingMarkers": "1148dc4920103d3e:11",
         "developerPackageCacheMarkers": "0a9650438f6953f4:21",
-        "neverCleanComponentSequences": "5b8498f0d86a979c:2",
+        "neverCleanComponentSequences": "2e125537826dbaf4:3",
         "neverCleanUserDataComponentSequences": "78f2df0b1d2eb72c:15",
         "neverCleanUserCacheFolderNames": "498acc123faa2201:3",
         "userCacheProtectedFolderPrefixes": "34190fa0dfa8102d:2",

@@ -39,7 +39,6 @@ public struct BrowserExtendedArtifactsRule: ScanRule {
             ("ShaderCache", "shader cache"),
         ]
         let safeProfileSuffixes: [(String, String)] = [
-            ("Service Worker", "Service Worker cache (regenerated automatically)"),
             ("GPUCache", "GPU cache"),
             ("Code Cache", "V8 code cache"),
             ("DawnWebGPUCache", "WebGPU cache"),
@@ -75,6 +74,8 @@ public struct BrowserExtendedArtifactsRule: ScanRule {
         // -- Session restore, WebSQL, IndexedDB, local storage (.review) --
         // Local Storage / IndexedDB can hold site state and auth tokens — never auto-clean.
         let reviewProfileSuffixes: [(String, String)] = [
+            // Holds service worker registrations and offline data; deleting it drops web push subscriptions.
+            ("Service Worker", "service worker scripts and offline data"),
             ("Sessions", "session restore"),
             ("databases", "WebSQL databases"),
             ("IndexedDB", "IndexedDB"),
