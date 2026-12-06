@@ -25,10 +25,10 @@ final class PaseoAgentResolverTests: XCTestCase {
         return file
     }
 
-    private func sessionJSON(title: String = "Fix checkout", status: String = "running") -> String {
+    private func sessionJSON(status: String = "running") -> String {
         """
-        {"id":"x","title":"\(title)","cwd":"/Users/u/Projects/shop","lastStatus":"\(status)",
-         "lastUserMessageAt":"2026-10-12T06:12:16.248Z","config":{"token":"never-read"}}
+        {"id":"x","title":"Fix checkout","cwd":"/Users/u/Projects/shop","lastStatus":"\(status)",
+         "lastActivityAt":"2026-10-12T06:12:16.248Z","config":{"token":"never-read"}}
         """
     }
 
@@ -39,11 +39,11 @@ final class PaseoAgentResolverTests: XCTestCase {
 
         let info = try XCTUnwrap(resolver.resolve(id))
 
-        XCTAssertEqual(info.title, "Fix checkout")
+        XCTAssertEqual(info.id, id)
         XCTAssertEqual(info.cwd, "/Users/u/Projects/shop")
         XCTAssertEqual(info.lastStatus, "running")
-        XCTAssertEqual(info.lastUserMessageAt, PaseoAgentResolver.parseDate("2026-10-12T06:12:16.248Z"))
-        XCTAssertNotNil(info.lastUserMessageAt)
+        XCTAssertEqual(info.lastActivityAt, PaseoAgentResolver.parseDate("2026-10-12T06:12:16.248Z"))
+        XCTAssertNotNil(info.lastActivityAt)
     }
 
     func testMissingAgentsDirectoryIsSilent() {
@@ -69,7 +69,7 @@ final class PaseoAgentResolverTests: XCTestCase {
 
     func testWrongFieldTypeIsSilent() throws {
         let id = UUID()
-        try writeSession(id, json: #"{"title": 42}"#)
+        try writeSession(id, json: #"{"cwd": 42}"#)
         var resolver = PaseoAgentResolver(agentsDirectory: agents)
 
         XCTAssertNil(resolver.resolve(id))
@@ -123,15 +123,25 @@ final class PaseoAgentResolverTests: XCTestCase {
         XCTAssertNotNil(resolver.resolve(id))
     }
 
-    func testAbbreviatedCwd() {
-        let info = { (cwd: String?) in PaseoAgentInfo(title: nil, cwd: cwd, lastStatus: nil, lastUserMessageAt: nil) }
+    func testProjectNameIsTheLastFolder() {
+        let info = { (cwd: String?) in PaseoAgentInfo(id: UUID(), cwd: cwd, lastStatus: nil, lastActivityAt: nil) }
 
-        XCTAssertEqual(info("/Users/u/Projects/acme/shop").abbreviatedCwd(homeDirectory: "/Users/u"), "~/…/acme/shop")
-        XCTAssertEqual(info("/Users/u/Projects").abbreviatedCwd(homeDirectory: "/Users/u"), "~/Projects")
-        XCTAssertEqual(info("/Users/u").abbreviatedCwd(homeDirectory: "/Users/u"), "~")
-        XCTAssertEqual(info("/Users/uv/x/y/z").abbreviatedCwd(homeDirectory: "/Users/u"), "/…/y/z")
-        XCTAssertEqual(info("/tmp/x").abbreviatedCwd(homeDirectory: "/Users/u"), "/tmp/x")
-        XCTAssertNil(info(nil).abbreviatedCwd(homeDirectory: "/Users/u"))
+        XCTAssertEqual(info("/Users/u/Projects/acme/shop").projectName, "shop")
+        XCTAssertEqual(info("/Users/u/Projects/shop/").projectName, "shop")
+        XCTAssertNil(info("/").projectName)
+        XCTAssertNil(info("").projectName)
+        XCTAssertNil(info(nil).projectName)
+    }
+
+    func testIdleTimeOnlyForIdleAgents() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let lastActive = now.addingTimeInterval(-52 * 60)
+        let idle = PaseoAgentInfo(id: UUID(), cwd: nil, lastStatus: "idle", lastActivityAt: lastActive)
+
+        XCTAssertEqual(idle.idleSeconds(now: now), 52 * 60)
+        XCTAssertNil(PaseoAgentInfo(id: UUID(), cwd: nil, lastStatus: "running", lastActivityAt: lastActive).idleSeconds(now: now))
+        XCTAssertNil(PaseoAgentInfo(id: UUID(), cwd: nil, lastStatus: "idle", lastActivityAt: nil).idleSeconds(now: now))
+        XCTAssertEqual(idle.idleSeconds(now: lastActive.addingTimeInterval(-60)), 0, "a future activity date clamps to zero")
     }
 }
 

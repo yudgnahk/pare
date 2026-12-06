@@ -70,20 +70,19 @@ public struct PaseoAgentResolver: Sendable {
               let file = try? JSONDecoder().decode(SessionFile.self, from: data)
         else { return nil }
         let info = PaseoAgentInfo(
-            title: file.title,
+            id: id,
             cwd: file.cwd,
             lastStatus: file.lastStatus,
-            lastUserMessageAt: file.lastUserMessageAt.flatMap(Self.parseDate)
+            lastActivityAt: file.lastActivityAt.flatMap(Self.parseDate)
         )
         entries[id] = Entry(url: url, modified: modified, info: info)
         return info
     }
 
     private struct SessionFile: Decodable {
-        let title: String?
         let cwd: String?
         let lastStatus: String?
-        let lastUserMessageAt: String?
+        let lastActivityAt: String?
     }
 
     static func parseDate(_ string: String) -> Date? {

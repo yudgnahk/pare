@@ -65,31 +65,29 @@ public struct ProcessIdentity: Sendable, Equatable {
 
 /// A Paseo agent session, read from `~/.paseo/agents/<cwd-slug>/<uuid>.json`.
 public struct PaseoAgentInfo: Sendable, Equatable {
-    public let title: String?
+    public let id: UUID
     public let cwd: String?
     public let lastStatus: String?
-    public let lastUserMessageAt: Date?
+    public let lastActivityAt: Date?
 
-    public init(title: String?, cwd: String?, lastStatus: String?, lastUserMessageAt: Date?) {
-        self.title = title
+    public init(id: UUID, cwd: String?, lastStatus: String?, lastActivityAt: Date?) {
+        self.id = id
         self.cwd = cwd
         self.lastStatus = lastStatus
-        self.lastUserMessageAt = lastUserMessageAt
+        self.lastActivityAt = lastActivityAt
     }
 
-    /// `~/Projects/a/b/c` → `~/…/b/c`: enough to tell sibling projects apart.
-    public func abbreviatedCwd(homeDirectory: String = NSHomeDirectory()) -> String? {
-        guard let cwd, !cwd.isEmpty else { return nil }
-        var path = cwd
-        let home = homeDirectory.hasSuffix("/") ? String(homeDirectory.dropLast()) : homeDirectory
-        var prefix = ""
-        if !home.isEmpty, path == home || path.hasPrefix(home + "/") {
-            path = String(path.dropFirst(home.count))
-            prefix = "~"
-        }
-        let components = path.split(separator: "/").map(String.init)
-        guard components.count > 2 else { return prefix + (path.isEmpty ? "" : path) }
-        return prefix + "/…/" + components.suffix(2).joined(separator: "/")
+    /// Last folder of the working directory, e.g. `pare`.
+    public var projectName: String? {
+        guard let cwd else { return nil }
+        let name = cwd.split(separator: "/").last.map(String.init) ?? ""
+        return name.isEmpty ? nil : name
+    }
+
+    /// Seconds since the agent last did anything; only for agents Paseo reports as idle.
+    public func idleSeconds(now: Date = Date()) -> TimeInterval? {
+        guard lastStatus == "idle", let lastActivityAt else { return nil }
+        return max(0, now.timeIntervalSince(lastActivityAt))
     }
 }
 
@@ -106,6 +104,8 @@ public struct ProcessNode: Sendable, Equatable, Identifiable {
     public let branchResidentBytes: UInt64
     public let branchCPUPercent: Double?
     public let descendantCount: Int
+    /// How long the whole branch has stayed under 0.1 % CPU; nil while any process in it is busy or unmeasured.
+    public let branchQuietSeconds: Double?
     public let paseoAgent: PaseoAgentInfo?
     public let children: [ProcessNode]
 
@@ -120,6 +120,7 @@ public struct ProcessNode: Sendable, Equatable, Identifiable {
         branchResidentBytes: UInt64,
         branchCPUPercent: Double?,
         descendantCount: Int,
+        branchQuietSeconds: Double? = nil,
         paseoAgent: PaseoAgentInfo?,
         children: [ProcessNode]
     ) {
@@ -133,6 +134,7 @@ public struct ProcessNode: Sendable, Equatable, Identifiable {
         self.branchResidentBytes = branchResidentBytes
         self.branchCPUPercent = branchCPUPercent
         self.descendantCount = descendantCount
+        self.branchQuietSeconds = branchQuietSeconds
         self.paseoAgent = paseoAgent
         self.children = children
     }

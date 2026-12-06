@@ -10,12 +10,16 @@ final class ProcessMonitorViewModel: ObservableObject {
     @Published private(set) var kinds: [ProcessKindTotal] = []
     @Published private(set) var state: LoadState = .idle
     @Published private(set) var expanded: Set<ProcessID> = []
+    /// Checked when the tab opens; hides "Open in Paseo" when the app is not installed.
+    @Published private(set) var canOpenPaseo = false
 
     private let monitor: ProcessMonitor
+    private let paseo: PaseoLauncher
     private var refreshTask: Task<Void, Never>?
 
-    init(monitor: ProcessMonitor = ProcessMonitor()) {
+    init(monitor: ProcessMonitor = ProcessMonitor(), paseo: PaseoLauncher = .live) {
         self.monitor = monitor
+        self.paseo = paseo
     }
 
     var rows: [ProcessRow] {
@@ -29,6 +33,7 @@ final class ProcessMonitorViewModel: ObservableObject {
         guard !isSnapshotPinned else { return }
         #endif
         guard refreshTask == nil else { return }
+        canOpenPaseo = paseo.appURL() != nil
         if tree.roots.isEmpty { state = .loading }
         refreshTask = Task { [weak self] in
             while !Task.isCancelled {
@@ -60,6 +65,10 @@ final class ProcessMonitorViewModel: ObservableObject {
         kinds = ProcessKindSummary.top(in: tree)
     }
 
+    func openInPaseo(_ agent: PaseoAgentInfo) {
+        paseo.open(agentID: agent.id)
+    }
+
     func toggle(_ id: ProcessID) {
         if expanded.contains(id) {
             expanded.remove(id)
@@ -76,6 +85,7 @@ final class ProcessMonitorViewModel: ObservableObject {
         isSnapshotPinned = true
         apply(fixture)
         expanded = ids
+        canOpenPaseo = true
         state = .loaded
     }
     #endif
