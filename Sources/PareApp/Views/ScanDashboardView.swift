@@ -227,17 +227,9 @@ struct ScanDashboardView: View {
         let ownerView = viewModel.isOwnerViewEnabled
         return GlassCard {
             VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(ownerView ? "What to clean" : "Browse by category")
-                        .font(scale.sectionTitle)
-                        .foregroundStyle(AppTheme.textPrimary)
-                    Text(ownerView
-                         ? "Tick what you want gone."
-                         : "Open a category to see each tool and folder. Tick what you want gone.")
-                        .font(scale.caption)
-                        .foregroundStyle(AppTheme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                Text(ownerView ? "What to clean" : "Browse by category")
+                    .font(scale.sectionTitle)
+                    .foregroundStyle(AppTheme.textPrimary)
 
                 if viewModel.summaries.isEmpty {
                     EmptyStateView(
@@ -261,12 +253,7 @@ struct ScanDashboardView: View {
     private var toolShareSection: some View {
         if !viewModel.perToolRollups.isEmpty {
             if viewModel.isOwnerViewEnabled {
-                ToolShareChart(
-                    rollups: viewModel.perToolRollups,
-                    formatBytes: viewModel.formattedBytes,
-                    subtitle: "Reclaimable space by app, project and tool.",
-                    countLabel: "groups"
-                )
+                ToolShareChart(rollups: viewModel.perToolRollups, formatBytes: viewModel.formattedBytes, countLabel: "groups")
             } else {
                 ToolShareChart(rollups: viewModel.perToolRollups, formatBytes: viewModel.formattedBytes)
             }
@@ -278,15 +265,9 @@ struct ScanDashboardView: View {
     private var largestItemsSection: some View {
         GlassCard {
             VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Largest items")
-                        .font(scale.sectionTitle)
-                        .foregroundStyle(AppTheme.textPrimary)
-                    Text("The biggest reclaimable paths across every category.")
-                        .font(scale.caption)
-                        .foregroundStyle(AppTheme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                Text("Largest items")
+                    .font(scale.sectionTitle)
+                    .foregroundStyle(AppTheme.textPrimary)
 
                 if let feedback = viewModel.revealFeedback {
                     StatusBanner(kind: .warning, title: feedback, style: .inline)

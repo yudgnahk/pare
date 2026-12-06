@@ -15,6 +15,7 @@ struct CleanSectionView: View {
                 style: .category,
                 title: ScanDashboardViewModel.cleanTitle(group),
                 subtitle: ScanDashboardViewModel.cleanSubtitle(group),
+                subtitleHelp: ScanDashboardViewModel.cleanSubtitleHelp(group),
                 sizeText: viewModel.cleanSizeText(section),
                 isExpanded: isExpanded,
                 selection: TriSelectionState(viewModel.cleanSelectionState(section)),

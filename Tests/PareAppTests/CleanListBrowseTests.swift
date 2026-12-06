@@ -388,8 +388,9 @@ final class CleanListBrowseTests: XCTestCase {
         XCTAssertEqual(
             vm.heroSummaryLine,
             "of \(format(4_865 * Self.mb)) found · \(format(1_035 * Self.mb)) safe · \(format(3_830 * Self.mb)) needs review"
-                + " · 1 held back — used or edited in the last 3 days"
+                + " · 1 held back"
         )
+        XCTAssertEqual(vm.heroSummaryHelp, "Held back: used or edited in the last 3 days.")
     }
 
     func testHeroLineLeavesOutZeroParts() {

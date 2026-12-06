@@ -34,7 +34,7 @@ struct CleanActionBar: View {
     }
 
     private var subtitle: String {
-        if viewModel.isScanning { return "Scanning… clean actions return when it finishes" }
+        if viewModel.isScanning { return "Scanning…" }
         if viewModel.isLabelingCacheActivity { return "Checking recent cache activity…" }
         return "Everything goes to the Trash first"
     }
@@ -111,7 +111,7 @@ struct CleanActionBar: View {
             SecondaryActionButton(title: "Deep Clean All…", systemImage: "bolt", role: .destructive, isEnabled: actionsEnabled) {
                 viewModel.requestDeepClean()
             }
-            .help("All Safe + Review items, regardless of selection. Opens a confirmation first.")
+            .help("All Safe and Review items, even unticked ones.")
         }
     }
 
@@ -121,7 +121,7 @@ struct CleanActionBar: View {
             SecondaryActionButton(title: "Quick Clean All", systemImage: "checkmark.shield", role: .accent, isEnabled: actionsEnabled) {
                 viewModel.requestQuickClean()
             }
-            .help("All Safe items, regardless of selection. Opens a confirmation first.")
+            .help("All Safe items, even unticked ones.")
         }
     }
 

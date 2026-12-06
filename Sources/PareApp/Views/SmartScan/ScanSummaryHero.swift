@@ -76,6 +76,7 @@ struct ScanSummaryHero: View {
 
             // Capped ideal width: ViewThatFits measures one line, which would force the stacked layout.
             Text(viewModel.heroSummaryLine)
+                .help(viewModel.heroSummaryHelp)
                 .font(scale.body)
                 .foregroundStyle(AppTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
