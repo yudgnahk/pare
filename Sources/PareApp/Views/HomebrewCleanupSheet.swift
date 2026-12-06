@@ -73,9 +73,7 @@ struct HomebrewCleanupSheet: View {
             Text("Old Versions & Downloads")
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(AppTheme.textPrimary)
-            Text("`brew cleanup` removes outdated versions and cached downloads Homebrew no longer needs, using its default age for downloads.")
-                .font(.callout)
-                .foregroundStyle(AppTheme.textSecondary)
+                .help("brew cleanup removes outdated versions and old cached downloads.")
             content
                 .frame(minHeight: 180, maxHeight: 320)
             footer
@@ -88,7 +86,7 @@ struct HomebrewCleanupSheet: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             if case .ready(let preview) = model.phase {
-                Text("Homebrew will delete \(preview.items.count) item(s), about \(ScanReportPresenter.formatBytes(preview.totalBytes)). Homebrew deletes them directly; they do not go to the Trash.")
+                Text("Deletes \(preview.items.count) item(s) (~\(ScanReportPresenter.formatBytes(preview.totalBytes))). Not via the Trash.")
             }
         }
     }
