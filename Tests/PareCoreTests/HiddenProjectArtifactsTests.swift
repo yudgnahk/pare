@@ -192,6 +192,20 @@ final class HiddenProjectArtifactsTests: XCTestCase {
         XCTAssertTrue(paths.contains(cache.path), "a directory ages by the older of its creation and modification dates")
     }
 
+    /// Trap: `GOCACHE=$PWD/.cache/go-build` is a Go working set; trashing `.cache` would take it along.
+    func testCacheHoldingGoBuildIsNeverReportedOrReclaimed() async throws {
+        let plain = try makeArtifact("web/.cache", marker: nil)
+        let goCache = try makeArtifact("goapp/.cache", marker: nil)
+        try FileManager.default.createDirectory(at: goCache.appending(path: "go-build/ab"), withIntermediateDirectories: true)
+
+        let paths = await scan().map(\.path)
+
+        XCTAssertTrue(paths.contains(plain.path))
+        XCTAssertFalse(paths.contains(goCache.path))
+        XCTAssertFalse(ScanPolicy.isReclaimableProjectArtifact(goCache, registeredRootPaths: [tmp.path]))
+        XCTAssertTrue(ScanPolicy.isNeverCleanPath(goCache.appending(path: "go-build/ab"), customRoots: [], aiDataRoots: []))
+    }
+
     func testSymlinkedArtifactDirectoryIsNotReported() async throws {
         let real = try makeArtifact("elsewhere/.cache", marker: nil)
         try FileManager.default.createDirectory(at: tmp.appending(path: "app"), withIntermediateDirectories: true)
