@@ -90,7 +90,7 @@ struct DiskReviewTray: View {
                 isEnabled: !isCleaning && blockedReason == nil,
                 action: onReviewAndClean
             )
-            .help(blockedReason ?? "Review the staged findings before moving them to the Trash")
+            .help(blockedReason ?? "Check the staged findings first")
         }
     }
 
@@ -118,17 +118,12 @@ enum DiskReviewTrayConfirmation {
             .init(
                 icon: "tray.and.arrow.down.fill",
                 color: AppTheme.accent,
-                text: "\(count) \(itemWord) (\(formatBytes(totalBytes))) will be moved to the Trash."
+                text: "\(count) \(count == 1 ? "item" : "items") (\(formatBytes(totalBytes))) → Trash, restorable."
             ),
             .init(
                 icon: "folder",
                 color: AppTheme.accent,
-                text: "Each finding is cleaned whole, including anything inside it you did not select."
-            ),
-            .init(
-                icon: "arrow.uturn.backward",
-                color: AppTheme.accent,
-                text: "You can restore everything from the Trash afterward."
+                text: "Each finding is cleaned whole, unselected parts too."
             )
         ]
         let hasReviewRisk = reviewRiskCount > 0
@@ -142,7 +137,7 @@ enum DiskReviewTrayConfirmation {
             )
         }
         if paths.isEmpty {
-            infoLines.append(.init(icon: "exclamationmark.triangle", color: AppTheme.warning, text: "The selected findings are no longer in the latest Smart Scan and will not be cleaned."))
+            infoLines.append(.init(icon: "exclamationmark.triangle", color: AppTheme.warning, text: "Not in the latest scan; skipped."))
         }
         infoLines.append(contentsOf: paths.sorted().map { path in
             .init(
@@ -158,7 +153,7 @@ enum DiskReviewTrayConfirmation {
             headerIcon: "tray.and.arrow.down.fill",
             headerTint: hasReviewRisk ? AppTheme.review : AppTheme.accent,
             warningText: hasReviewRisk
-                ? "This includes REVIEW-risk items. Proceed only if you have reviewed them."
+                ? "Includes Review items."
                 : nil,
             infoLines: infoLines,
             confirmTint: hasReviewRisk ? AppTheme.review : AppTheme.success

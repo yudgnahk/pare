@@ -199,7 +199,7 @@ struct DiskAnalyzerView: View {
         EmptyStateView(
             icon: "externaldrive.fill",
             title: "Pick a folder to explore",
-            message: "Pare measures each folder one level at a time. Anything a Smart Scan found can be added to Review from here.",
+            message: "Measures one folder level at a time.",
             maxTextWidth: 400,
             tint: DestinationStyle.tint(for: .disk),
             actionTitle: "Choose Folder…",
