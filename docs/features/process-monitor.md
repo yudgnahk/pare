@@ -75,8 +75,23 @@ across the whole forest, since MCP servers sit one per agent in different branch
 the tree shows kinds with at least 2 processes and 100 MB footprint, heaviest first, at most 6: a
 single process is already one row in the tree, and small repeats (shells) are noise.
 
-## Slice 2 (not built)
+## Quit (2026-12-06)
 
-Kill with confirmation, never offered for system processes or for Pare itself. Proposed details, not
-yet decided: SIGTERM first and SIGKILL only after a second confirmation; also block launchd, anything
-under `/System` or `/usr/libexec`, and Pare's ancestors; re-check pid and start time before signalling.
+Rows get a checkbox only when `ProcessQuitPolicy` says `.allowed`; the reason sits in the tooltip otherwise.
+"Quit…" (bar or row menu) always opens a confirmation sheet; survivors after 5 s get a second
+"Force Quit" sheet.
+
+- **Blocked:** pid ≤ 1; no or relative executable path; `ScanPolicy.isSystemExecutablePath` (`/System`,
+  `/usr/libexec`, `/usr/sbin`, `/sbin`, `/Library/Apple`, by component after canonicalising); Pare
+  (its pid or an `.app` with bundle id `com.yudgnahk.pare`), processes started by Pare and Pare's
+  ancestors; any non-Paseo process with a Paseo agent under it.
+- **Close in Paseo, never by signal:** Paseo's own processes (outermost `.app` is `sh.paseo.desktop`,
+  or the pid in `~/.paseo/paseo.pid`), every agent and everything under them, MCP servers included.
+- **Right before each signal** `ProcessQuitter` re-reads the process (start time must match, uid and
+  ruid must be the user's, not a zombie), re-runs the policy on the live path and walks the live ppid
+  chain both ways between the process and Pare, and up to any Paseo process. Apps get
+  `NSRunningApplication.terminate()`, others SIGTERM. Force quit (`forceTerminate`/SIGKILL) is only
+  accepted for a process that was asked politely first and still matches. macOS has no pidfd, so a
+  pid reused between the check and the signal remains a microsecond window.
+- Only the ticked process is signalled, not its subtree; the sheet's memory figure counts its branch,
+  since apps take their helpers with them.

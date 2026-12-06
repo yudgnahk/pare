@@ -72,6 +72,7 @@ public enum ProcessTreeBuilder {
             id: input.record.id,
             name: input.identity.displayName,
             executableName: input.identity.executableName,
+            executablePath: input.record.executablePath,
             footprintBytes: input.record.footprintBytes,
             residentBytes: input.record.residentBytes,
             cpuPercent: input.cpuPercent,

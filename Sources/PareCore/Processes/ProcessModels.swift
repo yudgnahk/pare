@@ -96,6 +96,8 @@ public struct ProcessNode: Sendable, Equatable, Identifiable {
     public let id: ProcessID
     public let name: String
     public let executableName: String
+    /// Full executable path, for the quit policy and Show in Finder; never arguments.
+    public let executablePath: String?
     public let footprintBytes: UInt64
     public let residentBytes: UInt64
     /// Nil until two samples exist.
@@ -113,6 +115,7 @@ public struct ProcessNode: Sendable, Equatable, Identifiable {
         id: ProcessID,
         name: String,
         executableName: String,
+        executablePath: String? = nil,
         footprintBytes: UInt64,
         residentBytes: UInt64,
         cpuPercent: Double?,
@@ -127,6 +130,7 @@ public struct ProcessNode: Sendable, Equatable, Identifiable {
         self.id = id
         self.name = name
         self.executableName = executableName
+        self.executablePath = executablePath
         self.footprintBytes = footprintBytes
         self.residentBytes = residentBytes
         self.cpuPercent = cpuPercent

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import PareCore
 
@@ -5,8 +6,12 @@ import PareCore
 struct ProcessTreeRowView: View {
     let row: ProcessRow
     var canOpenPaseo = false
+    var eligibility: ProcessQuitEligibility? = nil
+    var isSelected = false
     let onToggle: () -> Void
     var onOpenInPaseo: (PaseoAgentInfo) -> Void = { _ in }
+    var onSelect: () -> Void = {}
+    var onQuit: () -> Void = {}
 
     @Environment(\.pareDisplayScale) private var scale
     @State private var isHovered = false
@@ -16,6 +21,7 @@ struct ProcessTreeRowView: View {
     var body: some View {
         // First-line alignment keeps chevron and numbers on the name when a Paseo caption adds lines.
         HStack(alignment: .firstTextBaseline, spacing: AppTheme.Spacing.md) {
+            checkbox
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 disclosure
                 nameBlock
@@ -43,8 +49,45 @@ struct ProcessTreeRowView: View {
         .onTapGesture { if row.hasChildren { onToggle() } }
         .hoverableRow(isHovered: $isHovered, verticalPadding: scale.space(6))
         .help(helpText)
+        .contextMenu { menu }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(row.hasChildren ? .isButton : [])
+    }
+
+    private var canQuit: Bool { eligibility == .allowed }
+
+    /// Only processes the policy allows get a live checkbox; the reason is in the tooltip otherwise.
+    @ViewBuilder
+    private var checkbox: some View {
+        let box = Toggle("", isOn: Binding(get: { isSelected }, set: { _ in onSelect() }))
+            .toggleStyle(.checkbox)
+            .labelsHidden()
+            .frame(width: ProcessColumns.checkbox(scale))
+        switch eligibility {
+        case .allowed:
+            box.help("Select to quit")
+        case .blocked(let block):
+            box.disabled(true).opacity(0.4).help("Can't quit: " + block.reason)
+        case .viaPaseo:
+            box.disabled(true).opacity(0.4).help("Close it in Paseo.")
+        case nil:
+            Color.clear.frame(width: ProcessColumns.checkbox(scale), height: 1)
+        }
+    }
+
+    @ViewBuilder
+    private var menu: some View {
+        if canQuit {
+            Button("Quit…", action: onQuit)
+        }
+        if let path = node.executablePath {
+            Button("Show in Finder") {
+                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: ProcessQuitPolicy.outermostAppPath(path) ?? path)])
+            }
+        }
+        if canOpenPaseo, let agent = node.paseoAgent {
+            Button("Open in Paseo") { onOpenInPaseo(agent) }
+        }
     }
 
     @ViewBuilder
