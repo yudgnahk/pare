@@ -99,7 +99,7 @@ struct HomebrewManagerView: View {
         PageHeader(
             destination: .homebrew,
             title: "Homebrew Manager",
-            subtitle: "Manage formulae, casks, updates, and migrate apps to Homebrew"
+            subtitle: "Formulae, casks and updates"
         ) {
             headerActions
         }
@@ -420,7 +420,7 @@ struct HomebrewManagerView: View {
         HStack(spacing: 10) {
             Image(systemName: "info.circle")
                 .foregroundStyle(AppTheme.accent)
-            Text("Self-updating casks (auto badge) update themselves. Upgrade All skips them. Prefer Leave Homebrew for browsers/IDEs if you run brew upgrade --greedy in Terminal.")
+            Text("Auto casks update themselves. Upgrade All skips them.")
                 .font(scale.caption)
                 .foregroundStyle(AppTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -460,7 +460,7 @@ struct HomebrewManagerView: View {
             } else if viewModel.migrationCandidates.isEmpty && viewModel.loadState == .loaded {
                 emptyPrompt(
                     icon: "checkmark.circle",
-                    text: "No migration candidates found — all detectable apps are already managed by Homebrew"
+                    text: "Nothing to adopt."
                 )
             } else if viewModel.filteredMigrationCandidates.isEmpty {
                 emptyPrompt(icon: "magnifyingglass", text: "No candidates match the current search")
@@ -543,7 +543,7 @@ struct HomebrewManagerView: View {
         HStack(spacing: 10) {
             Image(systemName: "info.circle")
                 .foregroundStyle(AppTheme.accent)
-            Text("These apps are installed outside Homebrew but have matching casks. Adopting them lets Homebrew manage their updates.")
+            Text("Installed outside Homebrew; a cask exists.")
                 .font(scale.caption)
                 .foregroundStyle(AppTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -570,7 +570,7 @@ struct HomebrewManagerView: View {
             Text("Homebrew Not Installed")
                 .font(scale.font(22, weight: .bold, design: .rounded))
                 .foregroundStyle(AppTheme.textPrimary)
-            Text("Homebrew is a popular package manager for macOS.\nInstall it to manage formulae, casks, and more.")
+            Text("Install it to manage formulae and casks.")
                 .font(scale.body)
                 .foregroundStyle(AppTheme.textSecondary)
                 .multilineTextAlignment(.center)
@@ -680,15 +680,10 @@ private struct HomebrewConfirmationSheet: View {
                                     .textSelection(.enabled)
                             }
                         }
-                        if pending.commands.count > 1 {
-                            Text("Runs once per item, in the order shown.")
-                                .font(scale.font(11))
-                                .foregroundStyle(.secondary)
-                        }
                     }
 
                     if pending.warnsAboutAutoUpdates {
-                        Label("An affected cask updates itself. Save work: Homebrew may replace an open app.", systemImage: "exclamationmark.arrow.circlepath")
+                        Label("Self-updating cask: save your work first.", systemImage: "exclamationmark.arrow.circlepath")
                             .font(scale.font(12))
                             .foregroundStyle(AppTheme.warning)
                             .fixedSize(horizontal: false, vertical: true)
@@ -824,6 +819,7 @@ private struct CaskRow: View {
                     }
                     if cask.autoUpdates {
                         Badge(text: "auto", color: AppTheme.accent)
+                            .help("Updates itself. If you run brew upgrade --greedy, Leave Homebrew keeps it out of Brew upgrades.")
                     }
                 }
                 if cask.isOrphaned {
@@ -831,7 +827,8 @@ private struct CaskRow: View {
                         .font(scale.font(10, weight: .regular))
                         .foregroundStyle(AppTheme.warning.opacity(0.8))
                 } else if cask.autoUpdates {
-                    Text("Updates itself — Leave Homebrew if brew upgrade breaks sessions")
+                    Text("Updates itself")
+                        .help("Leave Homebrew if brew upgrade breaks sessions.")
                         .font(scale.font(10, weight: .regular))
                         .foregroundStyle(AppTheme.textSecondary.opacity(0.75))
                         .lineLimit(1)
@@ -927,12 +924,8 @@ private struct LeaveHomebrewConfirmSheet: View {
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                bullet("Keeps the app and its data — nothing is deleted.")
-                bullet("Stops Homebrew from managing future upgrades.")
-                if cask.autoUpdates {
-                    bullet("This app updates itself, which can avoid interrupted sessions.")
-                }
-                bullet("You can re-adopt it later from Migrate.")
+                bullet("Keeps the app and its data.")
+                bullet("Homebrew stops upgrading it.")
             }
 
             Toggle("Force quit the app if it is running", isOn: $forceQuit)
@@ -1027,7 +1020,7 @@ private struct OutdatedRow: View {
                     .buttonStyle(.borderless)
                     .help(
                         package.isAutoUpdate
-                            ? "Force Brew upgrade of self-updating \(package.name) — quit the app first; may break a running session"
+                            ? "Force upgrade \(package.name): quit the app first."
                             : "Upgrade \(package.name) to \(package.currentVersion)"
                     )
                 } else {
