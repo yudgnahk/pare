@@ -38,7 +38,8 @@ extension ScanPolicy {
     static let projectActivityManifestNames = [
         "package.json", "pyproject.toml", "requirements.txt", "setup.py", "Pipfile", "Gemfile",
     ]
-    static let projectActivityGitMarkers = ["index", "logs/HEAD", "FETCH_HEAD"]
+    /// `FETCH_HEAD` is left out: IDE auto-fetch rewrites it, so it says nothing about editing the project.
+    static let projectActivityGitMarkers = ["index", "logs/HEAD"]
     /// Entries and seconds the activity walk may spend per project; a project too big to read counts as active.
     public static let projectActivityEntryBudget = 20_000
     public static let projectActivityTimeBudget: TimeInterval = 2
