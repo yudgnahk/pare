@@ -37,6 +37,16 @@ extension SnapshotFixtures {
         })
     }
 
+    /// Machine readings for the cards: busy but healthy, with some swap.
+    static var vitals: SystemVitalsReading {
+        SystemVitalsReading(
+            cpuPercent: 31, gpuPercent: 12, memoryUsedBytes: 11_800 << 20, memoryTotalBytes: 16 << 30, memoryPressure: .normal,
+            swapUsedBytes: 2_150 << 20, swapTotalBytes: 3 << 30, networkInterface: "en1",
+            networkInBytesPerSecond: 1_240_000, networkOutBytesPerSecond: 86_000,
+            cpuTemperatureCelsius: 54, fanCount: 1, fanRPM: 1_001, thermal: .nominal
+        )
+    }
+
     /// Paseo daemon and its first agent open, the way a user drills into the heaviest branch.
     static var processSnapshotExpanded: Set<ProcessID> {
         [ProcessID(pid: 900, startMicros: 1), ProcessID(pid: 1001, startMicros: 1)]

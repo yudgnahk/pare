@@ -1,73 +1,48 @@
 import SwiftUI
 import PareCore
 
-/// Processes that run many copies (MCP servers under each agent) totalled by name, wherever they sit in the tree.
+/// Processes that run many copies (an MCP server under each agent), totalled by name across the tree.
 struct ProcessKindStrip: View {
     let kinds: [ProcessKindTotal]
+    var onSelect: (String) -> Void = { _ in }
     @Environment(\.pareDisplayScale) private var scale
 
     var body: some View {
-        GlassCard(padding: AppTheme.Spacing.cardCompact, elevation: .subtle) {
-            VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
-                HStack(alignment: .firstTextBaseline, spacing: AppTheme.Spacing.sm) {
-                    Text("Repeated processes")
-                        .font(scale.font(13, weight: .semibold))
-                        .foregroundStyle(AppTheme.textPrimary)
-                    Text("All copies of each, across every branch")
-                        .font(scale.rowMeta)
-                        .foregroundStyle(AppTheme.textTertiary)
-                }
-                LazyVGrid(
-                    columns: [GridItem(.adaptive(minimum: scale.scaled(210)), spacing: AppTheme.Spacing.sm)],
-                    alignment: .leading,
-                    spacing: AppTheme.Spacing.sm
-                ) {
-                    ForEach(kinds) { ProcessKindTile(kind: $0) }
+        HStack(spacing: AppTheme.Spacing.sm) {
+            Text("Many copies")
+                .font(scale.font(12, weight: .semibold))
+                .foregroundStyle(AppTheme.textSecondary)
+                .help("The same program running several times, wherever each copy sits in the tree.")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(kinds) { kind in
+                        ProcessKindChip(kind: kind) { onSelect(kind.name) }
+                    }
                 }
             }
         }
     }
 }
 
-private struct ProcessKindTile: View {
+private struct ProcessKindChip: View {
     let kind: ProcessKindTotal
+    let action: () -> Void
     @Environment(\.pareDisplayScale) private var scale
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(kind.name)
-                    .font(scale.font(12, weight: .semibold))
-                    .foregroundStyle(AppTheme.textPrimary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Spacer(minLength: 0)
-                Text("×\(kind.processCount)")
-                    .font(scale.font(12, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(AppTheme.textSecondary)
-            }
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(ProcessFormat.memory(kind.footprintBytes))
-                    .font(scale.font(15, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(AppTheme.textPrimary)
-                    .help(ProcessFormat.memoryHelp)
-                Text("\(ProcessFormat.memory(kind.residentBytes)) resident")
-                    .font(scale.rowMeta)
-                    .monospacedDigit()
-                    .foregroundStyle(AppTheme.textSecondary)
-                    .help(ProcessFormat.residentHelp)
-            }
+        Button(action: action) {
+            Text("\(kind.name) ×\(kind.processCount) · \(ProcessFormat.memory(kind.footprintBytes))")
+                .font(scale.font(12, weight: .medium))
+                .monospacedDigit()
+                .foregroundStyle(AppTheme.textPrimary)
+                .lineLimit(1)
+                .padding(.horizontal, AppTheme.Spacing.sm)
+                .padding(.vertical, 4)
+                .background(AppTheme.Fill.subtle, in: Capsule())
         }
-        .padding(.horizontal, AppTheme.Spacing.sm)
-        .padding(.vertical, 6)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AppTheme.Fill.subtle, in: RoundedRectangle(cornerRadius: AppTheme.Radius.row, style: .continuous))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(
-            "\(kind.name), \(kind.processCount) processes, \(ProcessFormat.memory(kind.footprintBytes)) memory, \(ProcessFormat.memory(kind.residentBytes)) resident"
-        )
+        .buttonStyle(.plain)
+        .help("\(ProcessFormat.memory(kind.residentBytes)) in RAM now. Click to show where they run.")
+        .accessibilityLabel("\(kind.name), \(kind.processCount) copies, \(ProcessFormat.memory(kind.footprintBytes))")
     }
 }
 

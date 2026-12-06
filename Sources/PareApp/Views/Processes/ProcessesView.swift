@@ -4,12 +4,13 @@ import PareCore
 /// Process tree: which branch of processes holds memory and CPU; quitting is opt-in per row.
 struct ProcessesView: View {
     @ObservedObject var viewModel: ProcessMonitorViewModel
+    @ObservedObject var volume: VolumeUsageModel
     @Environment(\.pareDisplayScale) private var scale
 
     var body: some View {
         ModuleChrome(
             destination: .processes,
-            subtitle: "Memory and CPU of your own processes, grouped under the process that started them."
+            subtitle: "What's using memory and CPU"
         ) {
             content
                 .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
@@ -38,7 +39,10 @@ struct ProcessesView: View {
                 onConfirm: { viewModel.confirmForceQuit() }
             )
         }
-        .onAppear { viewModel.start() }
+        .onAppear {
+            volume.refresh()
+            viewModel.start()
+        }
         .onDisappear { viewModel.stop() }
     }
 
@@ -56,7 +60,7 @@ struct ProcessesView: View {
             EmptyStateView(
                 icon: "cpu",
                 title: "No processes found",
-                message: "Pare found no running processes owned by you.",
+                message: "None of your processes are running.",
                 tint: DestinationStyle.tint(for: .processes)
             )
         case (_, true):
@@ -64,41 +68,15 @@ struct ProcessesView: View {
         case (_, false):
             VStack(alignment: .leading, spacing: AppTheme.Spacing.md) {
                 if case .error(let message) = viewModel.state {
-                    ErrorBanner(message: message + " Showing the last reading.")
+                    ErrorBanner(message: message)
                 }
-                summary
+                SystemVitalsPanel(vitals: viewModel.vitals, volume: volume.usage)
                 if !viewModel.kinds.isEmpty {
-                    ProcessKindStrip(kinds: viewModel.kinds)
+                    ProcessKindStrip(kinds: viewModel.kinds) { viewModel.expandBranches(containing: $0) }
                 }
                 table
             }
         }
-    }
-
-    private var summary: some View {
-        let tree = viewModel.tree
-        return HStack(spacing: AppTheme.Spacing.lg) {
-            summaryItem("Processes", value: "\(tree.processCount)")
-            summaryItem("Memory", value: ProcessFormat.memory(tree.totalFootprintBytes))
-                .help(ProcessFormat.memoryHelp)
-            summaryItem("Resident", value: ProcessFormat.memory(tree.totalResidentBytes))
-                .help(ProcessFormat.residentHelp)
-            summaryItem("CPU", value: ProcessFormat.cpu(tree.totalCPUPercent))
-            Spacer(minLength: 0)
-        }
-    }
-
-    private func summaryItem(_ label: String, value: String) -> some View {
-        HStack(spacing: 6) {
-            Text(label)
-                .font(scale.caption)
-                .foregroundStyle(AppTheme.textSecondary)
-            Text(value)
-                .font(scale.font(14, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(AppTheme.textPrimary)
-        }
-        .accessibilityElement(children: .combine)
     }
 
     private var table: some View {
@@ -106,7 +84,7 @@ struct ProcessesView: View {
             VStack(spacing: 0) {
                 TableHeaderRow(spacing: AppTheme.Spacing.md) {
                     Color.clear.frame(width: ProcessColumns.checkbox(scale), height: 1)
-                    Text("Name").frame(maxWidth: .infinity, alignment: .leading)
+                    Text("\(viewModel.tree.processCount) processes").frame(maxWidth: .infinity, alignment: .leading)
                     Text("Memory").frame(width: ProcessColumns.memory(scale), alignment: .trailing)
                         .help(ProcessFormat.memoryHelp)
                     Text("Resident").frame(width: ProcessColumns.resident(scale), alignment: .trailing)
@@ -147,8 +125,8 @@ enum ProcessColumns {
 }
 
 enum ProcessFormat {
-    static let memoryHelp = "Memory, as Activity Monitor shows it. Includes memory macOS has compressed or moved to swap, so it can be far more than the RAM in use."
-    static let residentHelp = "Resident: what sits in RAM right now, closer to the RAM quitting would free. Shared pages count in every process that maps them."
+    static let memoryHelp = "Memory as Activity Monitor shows it, including compressed and swapped pages."
+    static let residentHelp = "In RAM right now; shared pages count in every process using them."
 
     static func memory(_ bytes: UInt64) -> String {
         ScanReportPresenter.formatBytes(Int64(clamping: bytes))

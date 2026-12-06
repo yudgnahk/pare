@@ -94,7 +94,7 @@ struct MainShellView: View {
         case .disk:
             DiskAnalyzerView(viewModel: models.disk, onRunSmartScan: { models.scan.runScan() })
         case .processes:
-            ProcessesView(viewModel: models.processes)
+            ProcessesView(viewModel: models.processes, volume: models.volume)
         case .maintenance:
             MaintenanceView(viewModel: models.maintenance)
         case .history:

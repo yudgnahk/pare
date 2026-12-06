@@ -12,6 +12,7 @@ final class ProcessMonitorViewModel: ObservableObject {
     @Published private(set) var expanded: Set<ProcessID> = []
     /// Checked when the tab opens; hides "Open in Paseo" when the app is not installed.
     @Published private(set) var canOpenPaseo = false
+    @Published private(set) var vitals: SystemVitalsReading?
     @Published private(set) var eligibility: [ProcessID: ProcessQuitEligibility] = [:]
     /// Processes ticked for Quit; only `.allowed` ones, pruned on every refresh.
     @Published var selection: Set<ProcessID> = []
@@ -21,6 +22,7 @@ final class ProcessMonitorViewModel: ObservableObject {
     @Published var quitMessage: String?
 
     private let monitor: ProcessMonitor
+    private let vitalsMonitor: SystemVitalsMonitor?
     private let paseo: PaseoLauncher
     let quitter: ProcessQuitter
     let makeQuitContext: () -> ProcessQuitContext
@@ -28,11 +30,13 @@ final class ProcessMonitorViewModel: ObservableObject {
 
     init(
         monitor: ProcessMonitor = ProcessMonitor(),
+        vitals: SystemVitalsMonitor? = SystemVitalsMonitor(),
         paseo: PaseoLauncher = .live,
         quitter: ProcessQuitter = ProcessQuitter(signaller: AppProcessSignaller()),
         makeQuitContext: @escaping () -> ProcessQuitContext = { ProcessQuitContext() }
     ) {
         self.monitor = monitor
+        self.vitalsMonitor = vitals
         self.paseo = paseo
         self.quitter = quitter
         self.makeQuitContext = makeQuitContext
@@ -62,9 +66,14 @@ final class ProcessMonitorViewModel: ObservableObject {
     func stop() {
         refreshTask?.cancel()
         refreshTask = nil
+        if let vitalsMonitor { Task { await vitalsMonitor.close() } }
     }
 
     func refreshOnce() async {
+        if let vitalsMonitor {
+            let reading = await vitalsMonitor.refresh()
+            if !Task.isCancelled { vitals = reading }
+        }
         do {
             let tree = try await monitor.refresh()
             guard !Task.isCancelled else { return }
@@ -72,7 +81,7 @@ final class ProcessMonitorViewModel: ObservableObject {
             state = .loaded
         } catch {
             NSLog("Process sampling failed: \(error.localizedDescription)")
-            state = .error("Could not read running processes. Pare will keep trying.")
+            state = .error("Can't read processes. Retrying.")
         }
     }
 
@@ -86,6 +95,15 @@ final class ProcessMonitorViewModel: ObservableObject {
 
     func openInPaseo(_ agent: PaseoAgentInfo) {
         paseo.open(agentID: agent.id)
+    }
+
+    /// Opens every branch down to each process named `name`, so a chip shows where its copies run.
+    func expandBranches(containing name: String) {
+        func visit(_ node: ProcessNode, path: [ProcessID]) {
+            if node.name == name { expanded.formUnion(path) }
+            for child in node.children { visit(child, path: path + [node.id]) }
+        }
+        for root in tree.roots { visit(root, path: []) }
     }
 
     func toggle(_ id: ProcessID) {
@@ -105,6 +123,7 @@ final class ProcessMonitorViewModel: ObservableObject {
         apply(fixture)
         expanded = ids
         canOpenPaseo = true
+        vitals = SnapshotFixtures.vitals
         state = .loaded
     }
     #endif

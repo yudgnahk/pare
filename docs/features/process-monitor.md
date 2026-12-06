@@ -68,12 +68,33 @@ frees swap and compressor space, not 1.41 GB of RAM.
 - Every row, branch total and the header bar sum both columns. Resident sums can over-count pages
   shared between processes; the column tooltip says so.
 
-## Repeated processes
+## Many copies
 
 `ProcessKindSummary` totals processes by derived name (`ProcessNamer` output only, never arguments)
-across the whole forest, since MCP servers sit one per agent in different branches. The strip above
-the tree shows kinds with at least 2 processes and 100 MB footprint, heaviest first, at most 6: a
-single process is already one row in the tree, and small repeats (shells) are noise.
+across the whole forest, since MCP servers sit one per agent in different branches. One line of chips
+above the tree (`gitnexus mcp ×18 · 860 MB`) shows kinds with at least 2 processes and 100 MB
+footprint, heaviest first, at most 6; resident memory is in the tooltip, and clicking a chip expands
+every branch holding a copy. Renamed from "Repeated processes" (2026-12-06): the owner could not read
+the old label, and the tree alone can't show totals spread across agents, so the strip stays.
+
+## System cards (2026-12-06)
+
+Read-only, sampled with the tree only while the tab is visible; no root, no spawned process.
+
+| Card | Source |
+|---|---|
+| CPU | `HOST_CPU_LOAD_INFO` tick deltas, all cores (rows count one core as 100 %) |
+| GPU | IOAccelerator `PerformanceStatistics["Device Utilization %"]` (undocumented key; missing → "—") |
+| Memory | `HOST_VM_INFO64`: internal − purgeable + wired + compressed, of `hw.memsize`; badge from `kern.memorystatus_vm_pressure_level` |
+| Swap | `sysctlbyname("vm.swapusage")` |
+| Free space | the shared `VolumeUsageModel` |
+| Network | `NET_RT_IFLIST2` 64-bit counters of the primary physical interface only (VPN tunnels would double count) |
+| Thermals | AppleSMC read-only: hottest CPU key for the chip (table from Stats, MIT), fan `FNum`/`F<i>Ac`; unknown chip → `ProcessInfo.thermalState` |
+
+The SMC connection opens on first sample and closes when the tab hides. Its struct layout and keys are
+undocumented (public IOKit calls only), so every value is range-checked and a failure reads as "—".
+No metric needed private symbols or root, so none was dropped. A one-line status (memory pressure,
+heat, low disk, heavy swap, busy CPU, else "All normal.") replaces a health score.
 
 ## Quit (2026-12-06)
 
