@@ -37,7 +37,7 @@ final class ProcessMonitorViewModelTests: XCTestCase {
     }
 
     func testToggleExpandsAndCollapses() {
-        let model = ProcessMonitorViewModel(monitor: ProcessMonitor(provider: EmptyProvider(), paseo: nil))
+        let model = ProcessMonitorViewModel(monitor: ProcessMonitor(provider: EmptyProvider(), paseo: nil), vitals: nil)
         let id = ProcessID(pid: 7, startMicros: 1)
 
         model.toggle(id)
@@ -47,7 +47,7 @@ final class ProcessMonitorViewModelTests: XCTestCase {
     }
 
     func testRefreshPublishesTreeAndStopEndsSampling() async {
-        let model = ProcessMonitorViewModel(monitor: ProcessMonitor(provider: EmptyProvider(), paseo: nil))
+        let model = ProcessMonitorViewModel(monitor: ProcessMonitor(provider: EmptyProvider(), paseo: nil), vitals: nil)
 
         await model.refreshOnce()
         XCTAssertEqual(model.state, .loaded)
@@ -72,7 +72,7 @@ final class ProcessMonitorViewModelTests: XCTestCase {
     }
 
     func testPinnedTreePublishesRepeatedKinds() {
-        let model = ProcessMonitorViewModel(monitor: ProcessMonitor(provider: EmptyProvider(), paseo: nil))
+        let model = ProcessMonitorViewModel(monitor: ProcessMonitor(provider: EmptyProvider(), paseo: nil), vitals: nil)
 
         model.applySnapshotTree(SnapshotFixtures.processTree, expanded: [])
 
@@ -85,7 +85,7 @@ final class ProcessMonitorViewModelTests: XCTestCase {
         let app = URL(fileURLWithPath: "/Applications/Paseo.app")
         var opened: [(URL?, URL)] = []
         let launcher = PaseoLauncher(appURL: { app }, serverID: { "srv_abc" }, openInApp: { opened.append(($0, $1)) })
-        let model = ProcessMonitorViewModel(monitor: ProcessMonitor(provider: EmptyProvider(), paseo: nil), paseo: launcher)
+        let model = ProcessMonitorViewModel(monitor: ProcessMonitor(provider: EmptyProvider(), paseo: nil), vitals: nil, paseo: launcher)
         let agent = PaseoAgentInfo(id: try XCTUnwrap(UUID(uuidString: "0B221517-AAFA-461F-BFF5-0B201ECEF295")), cwd: nil, lastStatus: "idle", lastActivityAt: nil)
 
         model.openInPaseo(agent)
@@ -109,7 +109,7 @@ final class ProcessMonitorViewModelTests: XCTestCase {
     func testMissingPaseoHidesTheButtonAndOpensNothing() {
         var opened = 0
         let launcher = PaseoLauncher(appURL: { nil }, serverID: { "srv_abc" }, openInApp: { _, _ in opened += 1 })
-        let model = ProcessMonitorViewModel(monitor: ProcessMonitor(provider: EmptyProvider(), paseo: nil), paseo: launcher)
+        let model = ProcessMonitorViewModel(monitor: ProcessMonitor(provider: EmptyProvider(), paseo: nil), vitals: nil, paseo: launcher)
 
         model.start()
         model.stop()
@@ -130,12 +130,30 @@ final class ProcessMonitorViewModelTests: XCTestCase {
         XCTAssertEqual(ProcessFormat.quiet(7 * 60), "0 % CPU · 7 min")
     }
 
+    func testChipExpandsEveryBranchHoldingACopy() {
+        let model = ProcessMonitorViewModel(monitor: ProcessMonitor(provider: EmptyProvider(), paseo: nil), vitals: nil)
+        model.applySnapshotTree(SnapshotFixtures.processTree, expanded: [])
+
+        model.expandBranches(containing: "gitnexus mcp")
+
+        let visible = model.rows.map(\.node.name)
+        XCTAssertEqual(visible.filter { $0 == "gitnexus mcp" }.count, 3)
+        XCTAssertTrue(model.expanded.contains(ProcessID(pid: 900, startMicros: 1)))
+    }
+
+    func testSnapshotPinsVitals() {
+        let model = ProcessMonitorViewModel(monitor: ProcessMonitor(provider: EmptyProvider(), paseo: nil), vitals: nil)
+        model.applySnapshotTree(SnapshotFixtures.processTree, expanded: [])
+        XCTAssertEqual(model.vitals, SnapshotFixtures.vitals)
+    }
+
     private func quitModel(alive: Bool, signals: QuitRecorder) -> ProcessMonitorViewModel {
         let context = ProcessQuitContext(pareProcessID: 999, paseoSupervisorPID: nil, bundleIdentifier: { _ in nil })
         let inspector = QuitInspector(alive: alive, signals: signals)
         let quitter = ProcessQuitter(inspector: inspector, signaller: signals, userID: QuitInspector.user, sleep: { _ in })
         let model = ProcessMonitorViewModel(
             monitor: ProcessMonitor(provider: EmptyProvider(), paseo: nil),
+            vitals: nil,
             paseo: PaseoLauncher(appURL: { nil }, serverID: { nil }, openInApp: { _, _ in }),
             quitter: quitter,
             makeQuitContext: { context }
