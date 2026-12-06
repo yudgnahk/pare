@@ -32,6 +32,7 @@ struct CleanConfirmationSheet: View {
         var warningText: String? = nil
         var infoLines: [InfoLine]
         var confirmTitle: String = "Move to Trash"
+        var confirmIcon: String = "trash"
         var confirmTint: Color = AppTheme.success
         var confirmForeground: Color = AppTheme.onAccent
         var size = Size()
@@ -163,7 +164,7 @@ struct CleanConfirmationSheet: View {
 
             // No default-key shortcut: moving files must always be a deliberate click.
             Button(action: onConfirm) {
-                Label(config.confirmTitle, systemImage: "trash")
+                Label(config.confirmTitle, systemImage: config.confirmIcon)
                     .font(scale.font(14, weight: .bold))
                     .foregroundStyle(config.confirmForeground)
                     .frame(maxWidth: .infinity)

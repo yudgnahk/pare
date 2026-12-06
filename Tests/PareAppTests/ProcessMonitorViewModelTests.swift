@@ -129,9 +129,133 @@ final class ProcessMonitorViewModelTests: XCTestCase {
         XCTAssertNil(ProcessFormat.quiet(119))
         XCTAssertEqual(ProcessFormat.quiet(7 * 60), "0 % CPU · 7 min")
     }
+
+    private func quitModel(alive: Bool, signals: QuitRecorder) -> ProcessMonitorViewModel {
+        let context = ProcessQuitContext(pareProcessID: 999, paseoSupervisorPID: nil, bundleIdentifier: { _ in nil })
+        let inspector = QuitInspector(alive: alive, signals: signals)
+        let quitter = ProcessQuitter(inspector: inspector, signaller: signals, userID: QuitInspector.user, sleep: { _ in })
+        let model = ProcessMonitorViewModel(
+            monitor: ProcessMonitor(provider: EmptyProvider(), paseo: nil),
+            paseo: PaseoLauncher(appURL: { nil }, serverID: { nil }, openInApp: { _, _ in }),
+            quitter: quitter,
+            makeQuitContext: { context }
+        )
+        let slack = ProcessNode(
+            id: QuitInspector.slack, name: "Slack", executableName: "Slack", executablePath: "/Applications/Slack.app/Contents/MacOS/Slack",
+            footprintBytes: 300 << 20, residentBytes: 1, cpuPercent: nil, branchFootprintBytes: 300 << 20, branchResidentBytes: 1,
+            branchCPUPercent: nil, descendantCount: 0, paseoAgent: nil, children: []
+        )
+        let system = ProcessNode(
+            id: ProcessID(pid: 77, startMicros: 1), name: "trustd", executableName: "trustd", executablePath: "/usr/libexec/trustd",
+            footprintBytes: 1, residentBytes: 1, cpuPercent: nil, branchFootprintBytes: 1, branchResidentBytes: 1,
+            branchCPUPercent: nil, descendantCount: 0, paseoAgent: nil, children: []
+        )
+        model.applySnapshotTree(ProcessTree(roots: [slack, system]), expanded: [])
+        return model
+    }
+
+    private func waitForQuit(_ model: ProcessMonitorViewModel) async {
+        var tries = 0
+        while model.isQuitting, tries < 400 {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+            tries += 1
+        }
+    }
+
+    func testOnlyAllowedProcessesCanBeSelected() {
+        let model = quitModel(alive: false, signals: QuitRecorder())
+
+        model.toggleSelection(ProcessID(pid: 77, startMicros: 1))
+        model.toggleSelection(QuitInspector.slack)
+
+        XCTAssertEqual(model.selection, [QuitInspector.slack])
+        XCTAssertEqual(model.eligibility[ProcessID(pid: 77, startMicros: 1)], .blocked(.systemProcess))
+    }
+
+    func testSelectionIsPrunedWhenTheProcessLeaves() {
+        let model = quitModel(alive: false, signals: QuitRecorder())
+        model.toggleSelection(QuitInspector.slack)
+
+        model.applySnapshotTree(.empty, expanded: [])
+
+        XCTAssertTrue(model.selection.isEmpty)
+    }
+
+    func testQuitNeedsConfirmationThenSignalsOnce() async {
+        let signals = QuitRecorder()
+        let model = quitModel(alive: false, signals: signals)
+        model.toggleSelection(QuitInspector.slack)
+
+        model.requestQuit()
+        XCTAssertEqual(model.quitRequest?.targets.map(\.name), ["Slack"])
+        XCTAssertEqual(model.quitRequest?.memoryBytes, 300 << 20)
+        XCTAssertTrue(signals.calls.isEmpty, "nothing happens before the sheet is confirmed")
+
+        model.confirmQuit()
+        await waitForQuit(model)
+
+        XCTAssertEqual(signals.calls, [false])
+        XCTAssertNil(model.forceQuitRequest)
+        XCTAssertEqual(model.quitMessage, "Quit 1.")
+    }
+
+    func testSurvivorsOfferForceQuit() async {
+        let signals = QuitRecorder()
+        let model = quitModel(alive: true, signals: signals)
+
+        model.requestQuit(only: QuitInspector.slack)
+        model.confirmQuit()
+        await waitForQuit(model)
+
+        XCTAssertEqual(model.forceQuitRequest?.targets.map(\.id), [QuitInspector.slack])
+        XCTAssertEqual(model.quitMessage, "1 still running.")
+
+        model.confirmForceQuit()
+        await waitForQuit(model)
+        XCTAssertEqual(signals.calls, [false, true])
+    }
+
+    func testRowMenuQuitIgnoresBlockedProcesses() {
+        let model = quitModel(alive: false, signals: QuitRecorder())
+
+        model.requestQuit(only: ProcessID(pid: 77, startMicros: 1))
+
+        XCTAssertNil(model.quitRequest)
+    }
 }
 
 private struct EmptyProvider: ProcessSnapshotProviding {
     func listProcesses() throws -> [ProcessRecord] { [] }
     func arguments(of pid: Int32) -> [String]? { nil }
+}
+
+/// Kernel stand-in for one Slack process that either exits on SIGTERM or keeps running.
+private struct QuitInspector: ProcessInspecting {
+    static let user: uid_t = 501
+    static let slack = ProcessID(pid: 4242, startMicros: 9)
+    let alive: Bool
+    let signals: QuitRecorder
+
+    func liveInfo(pid: Int32) -> LiveProcessInfo? {
+        guard pid == Self.slack.pid, alive || signals.calls.isEmpty else { return nil }
+        return LiveProcessInfo(id: Self.slack, parentPID: 1, uid: Self.user, ruid: Self.user, isZombie: false,
+                               executablePath: "/Applications/Slack.app/Contents/MacOS/Slack")
+    }
+}
+
+/// Records whether each signal was forced.
+private final class QuitRecorder: ProcessSignalling, @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [Bool] = []
+
+    var calls: [Bool] {
+        lock.lock(); defer { lock.unlock() }
+        return stored
+    }
+
+    func terminate(pid: Int32, force: Bool) -> Int32 {
+        lock.lock(); defer { lock.unlock() }
+        stored.append(force)
+        return 0
+    }
 }

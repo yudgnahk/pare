@@ -12,14 +12,30 @@ final class ProcessMonitorViewModel: ObservableObject {
     @Published private(set) var expanded: Set<ProcessID> = []
     /// Checked when the tab opens; hides "Open in Paseo" when the app is not installed.
     @Published private(set) var canOpenPaseo = false
+    @Published private(set) var eligibility: [ProcessID: ProcessQuitEligibility] = [:]
+    /// Processes ticked for Quit; only `.allowed` ones, pruned on every refresh.
+    @Published var selection: Set<ProcessID> = []
+    @Published var quitRequest: ProcessQuitRequest?
+    @Published var forceQuitRequest: ProcessQuitRequest?
+    @Published var isQuitting = false
+    @Published var quitMessage: String?
 
     private let monitor: ProcessMonitor
     private let paseo: PaseoLauncher
+    let quitter: ProcessQuitter
+    let makeQuitContext: () -> ProcessQuitContext
     private var refreshTask: Task<Void, Never>?
 
-    init(monitor: ProcessMonitor = ProcessMonitor(), paseo: PaseoLauncher = .live) {
+    init(
+        monitor: ProcessMonitor = ProcessMonitor(),
+        paseo: PaseoLauncher = .live,
+        quitter: ProcessQuitter = ProcessQuitter(signaller: AppProcessSignaller()),
+        makeQuitContext: @escaping () -> ProcessQuitContext = { ProcessQuitContext() }
+    ) {
         self.monitor = monitor
         self.paseo = paseo
+        self.quitter = quitter
+        self.makeQuitContext = makeQuitContext
     }
 
     var rows: [ProcessRow] {
@@ -63,6 +79,9 @@ final class ProcessMonitorViewModel: ObservableObject {
     private func apply(_ tree: ProcessTree) {
         self.tree = tree
         kinds = ProcessKindSummary.top(in: tree)
+        eligibility = ProcessQuitPolicy.eligibility(in: tree, context: makeQuitContext())
+        let allowed = selection.filter { eligibility[$0] == .allowed }
+        if allowed != selection { selection = allowed }
     }
 
     func openInPaseo(_ agent: PaseoAgentInfo) {

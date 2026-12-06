@@ -1,7 +1,7 @@
 import SwiftUI
 import PareCore
 
-/// View-only process tree: which branch of processes holds memory and CPU.
+/// Process tree: which branch of processes holds memory and CPU; quitting is opt-in per row.
 struct ProcessesView: View {
     @ObservedObject var viewModel: ProcessMonitorViewModel
     @Environment(\.pareDisplayScale) private var scale
@@ -16,6 +16,28 @@ struct ProcessesView: View {
                 .padding(.bottom, AppTheme.Spacing.pageVertical)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .bottom) {
+            if !viewModel.selection.isEmpty || viewModel.isQuitting || viewModel.quitMessage != nil {
+                ProcessQuitBar(viewModel: viewModel)
+                    .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+                    .padding(.bottom, AppTheme.Spacing.lg)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .sheet(item: $viewModel.quitRequest) { request in
+            CleanConfirmationSheet(
+                config: ProcessQuitSheets.quit(request),
+                onCancel: { viewModel.quitRequest = nil },
+                onConfirm: { viewModel.confirmQuit() }
+            )
+        }
+        .sheet(item: $viewModel.forceQuitRequest) { request in
+            CleanConfirmationSheet(
+                config: ProcessQuitSheets.forceQuit(request),
+                onCancel: { viewModel.forceQuitRequest = nil },
+                onConfirm: { viewModel.confirmForceQuit() }
+            )
+        }
         .onAppear { viewModel.start() }
         .onDisappear { viewModel.stop() }
     }
@@ -63,9 +85,6 @@ struct ProcessesView: View {
                 .help(ProcessFormat.residentHelp)
             summaryItem("CPU", value: ProcessFormat.cpu(tree.totalCPUPercent))
             Spacer(minLength: 0)
-            Label("View only · refreshes every few seconds", systemImage: "eye")
-                .font(scale.caption)
-                .foregroundStyle(AppTheme.textTertiary)
         }
     }
 
@@ -86,6 +105,7 @@ struct ProcessesView: View {
         GlassCard(padding: 0) {
             VStack(spacing: 0) {
                 TableHeaderRow(spacing: AppTheme.Spacing.md) {
+                    Color.clear.frame(width: ProcessColumns.checkbox(scale), height: 1)
                     Text("Name").frame(maxWidth: .infinity, alignment: .leading)
                     Text("Memory").frame(width: ProcessColumns.memory(scale), alignment: .trailing)
                         .help(ProcessFormat.memoryHelp)
@@ -99,12 +119,18 @@ struct ProcessesView: View {
                             ProcessTreeRowView(
                                 row: row,
                                 canOpenPaseo: viewModel.canOpenPaseo,
+                                eligibility: viewModel.eligibility[row.id],
+                                isSelected: viewModel.selection.contains(row.id),
                                 onToggle: { viewModel.toggle(row.id) },
-                                onOpenInPaseo: { viewModel.openInPaseo($0) }
+                                onOpenInPaseo: { viewModel.openInPaseo($0) },
+                                onSelect: { viewModel.toggleSelection(row.id) },
+                                onQuit: { viewModel.requestQuit(only: row.id) }
                             )
                         }
                     }
                     .padding(.vertical, AppTheme.Spacing.xs)
+                    // Room for the floating quit bar so the last row never hides under it.
+                    .padding(.bottom, viewModel.selection.isEmpty ? 0 : scale.space(88))
                 }
             }
         }
@@ -114,6 +140,7 @@ struct ProcessesView: View {
 
 /// Column widths shared by the header and every row.
 enum ProcessColumns {
+    static func checkbox(_ scale: DisplayScale) -> CGFloat { scale.scaled(18) }
     static func memory(_ scale: DisplayScale) -> CGFloat { scale.scaled(96) }
     static func resident(_ scale: DisplayScale) -> CGFloat { scale.scaled(96) }
     static func cpu(_ scale: DisplayScale) -> CGFloat { scale.scaled(64) }
