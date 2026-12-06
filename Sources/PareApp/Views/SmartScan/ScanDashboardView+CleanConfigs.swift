@@ -7,7 +7,7 @@ import PareCore
 /// (incremental FSEvents work — not a full index wipe).
 private enum CleanConfirmationSpotlightWarning {
     static let message =
-        "Large clean: Spotlight may update search indexes for a while. This is normal; Pare never deletes Spotlight’s store."
+        "Spotlight may reindex for a while."
 }
 
 // MARK: - Clean confirmation configs
@@ -18,12 +18,7 @@ extension ScanDashboardView {
             .init(
                 icon: "checkmark.shield.fill",
                 color: AppTheme.success,
-                text: "\(viewModel.quickCleanCandidatesCount) safe-risk file\(viewModel.quickCleanCandidatesCount == 1 ? "" : "s") will be moved to Trash."
-            ),
-            .init(
-                icon: "exclamationmark.triangle",
-                color: AppTheme.warning,
-                text: "Review and Advanced findings are never touched."
+                text: "\(viewModel.quickCleanCandidatesCount) file\(viewModel.quickCleanCandidatesCount == 1 ? "" : "s") → Trash · Undo available"
             )
         ]
         if let notice = viewModel.heldOutHotNotice(includeReview: false) {
@@ -40,11 +35,6 @@ extension ScanDashboardView {
             ))
         }
         lines.append(.init(
-            icon: "arrow.uturn.backward",
-            color: AppTheme.accent,
-            text: "Undo is available immediately after cleanup."
-        ))
-        lines.append(.init(
             icon: "externaldrive",
             color: AppTheme.textSecondary,
             text: "Estimated space: \(viewModel.formattedBytes(viewModel.quickCleanCandidatesBytes))"
@@ -52,7 +42,7 @@ extension ScanDashboardView {
 
         return .init(
             title: "Quick Clean",
-            subtitle: "Safe-risk findings only",
+            subtitle: "Safe items only",
             headerIcon: "trash.fill",
             headerTint: AppTheme.success,
             infoLines: lines,
@@ -65,19 +55,19 @@ extension ScanDashboardView {
             .init(
                 icon: "bolt.fill",
                 color: AppTheme.review,
-                text: "\(viewModel.deepCleanCandidatesCount) file\(viewModel.deepCleanCandidatesCount == 1 ? "" : "s") will be moved to Trash (\(viewModel.reviewRiskCandidatesCount) review-risk)."
+                text: "\(viewModel.deepCleanCandidatesCount) file\(viewModel.deepCleanCandidatesCount == 1 ? "" : "s") (\(viewModel.reviewRiskCandidatesCount) Review) → Trash · Undo available"
             ),
             .init(
                 icon: "checklist",
                 color: AppTheme.review,
                 text: viewModel.heldOutHotCount(includeReview: true) + viewModel.heldOutProjectCount(includeReview: true) > 0
-                    ? "Deep Clean ignores your selection: every Safe and Review item is included, even ones you unticked, except recently used caches and builds."
-                    : "Deep Clean ignores your selection: every Safe and Review item is included, even ones you unticked."
+                    ? "Every Safe and Review item, even unticked ones, except recent caches and builds."
+                    : "Every Safe and Review item, even unticked ones."
             ),
             .init(
                 icon: "exclamationmark.shield",
                 color: AppTheme.warning,
-                text: "ADVANCED findings (e.g. Docker VM data) are never touched."
+                text: "Advanced items are never cleaned."
             )
         ]
         if let notice = viewModel.heldOutHotNotice(includeReview: true) {
@@ -94,11 +84,6 @@ extension ScanDashboardView {
             ))
         }
         lines.append(.init(
-            icon: "arrow.uturn.backward",
-            color: AppTheme.accent,
-            text: "You can undo immediately after cleanup via the Undo button."
-        ))
-        lines.append(.init(
             icon: "externaldrive",
             color: AppTheme.textSecondary,
             text: "Estimated space: \(viewModel.formattedBytes(viewModel.deepCleanCandidatesBytes))"
@@ -106,11 +91,11 @@ extension ScanDashboardView {
 
         return .init(
             title: "Deep Clean",
-            subtitle: "Safe + Review-risk findings",
+            subtitle: "Safe + Review items",
             subtitleColor: AppTheme.review,
             headerIcon: "bolt.fill",
             headerTint: AppTheme.review,
-            warningText: "Deep Clean includes REVIEW-risk items. They may need app reconfiguration; review them before continuing.",
+            warningText: "Includes Review items. Check them first.",
             infoLines: lines,
             confirmTint: AppTheme.review,
             confirmForeground: AppTheme.onAccent,
@@ -130,14 +115,14 @@ extension ScanDashboardView {
             .init(
                 icon: "checkmark.circle",
                 color: AppTheme.success,
-                text: "\(viewModel.selectedCandidatesCount) item(s) · \(viewModel.formattedBytes(viewModel.selectedCandidatesBytes))"
+                text: "\(viewModel.selectedCandidatesCount) item(s) · \(viewModel.formattedBytes(viewModel.selectedCandidatesBytes)) → Trash · Undo available"
             )
         ]
         if viewModel.selectedReviewCount > 0 {
             lines.append(.init(
                 icon: "exclamationmark.triangle",
                 color: AppTheme.warning,
-                text: "\(viewModel.selectedReviewCount) REVIEW item(s) — may include browser Local Storage or similar site data."
+                text: "\(viewModel.selectedReviewCount) Review item(s) (may include site data)"
             ))
         }
         if let notice = viewModel.hotSelectionNotice {
@@ -150,11 +135,6 @@ extension ScanDashboardView {
                 text: CleanConfirmationSpotlightWarning.message
             ))
         }
-        lines.append(.init(
-            icon: "arrow.uturn.backward",
-            color: AppTheme.accent,
-            text: "Items move to Trash. Undo is available after cleanup."
-        ))
 
         return .init(
             title: "Clean selected",

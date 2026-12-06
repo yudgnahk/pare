@@ -19,16 +19,14 @@ extension ScanDashboardViewModel {
         let count = selectedHotCount
         guard count > 0 else { return nil }
         let days = CacheActivityClassifier.defaultHotDays
-        return "\(count) item\(count == 1 ? " was" : "s were") written to in the last \(days) days, "
-            + "so \(count == 1 ? "its app" : "their apps") will download or rebuild \(count == 1 ? "it" : "them") again."
+        return "\(count) item\(count == 1 ? " was" : "s were") written to in the last \(days) days; "
+            + "\(count == 1 ? "its app" : "their apps") will rebuild \(count == 1 ? "it" : "them")."
     }
 
     /// Shown on Quick/Deep Clean when hot rows are left out.
     func heldOutHotNotice(includeReview: Bool) -> String? {
         let count = heldOutHotCount(includeReview: includeReview)
         guard count > 0 else { return nil }
-        let days = CacheActivityClassifier.defaultHotDays
-        return "\(count) cache\(count == 1 ? "" : "s") written to in the last \(days) days "
-            + "\(count == 1 ? "is" : "are") left out; tick \(count == 1 ? "it" : "them") and use Clean Selected to include \(count == 1 ? "it" : "them")."
+        return "\(count) recent cache\(count == 1 ? "" : "s") left out; tick and use Clean Selected."
     }
 }
