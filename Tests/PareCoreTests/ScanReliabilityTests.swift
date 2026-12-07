@@ -61,9 +61,9 @@ final class ScanReliabilityTests: XCTestCase {
         func include(fileURL: URL, resourceValues: URLResourceValues) -> Bool { true }
     }
 
-    // MARK: - Cache avoids re-traversal on second scan
+    // MARK: - Cache is shared within one scan, never across scans
 
-    func testSecondScanUsesCache() async {
+    func testCacheIsSharedWithinAScanButNotAcrossScans() async {
         let cacheURL = tempCacheURL!
         let dir = URL(fileURLWithPath: "/tmp/reliability-dir-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -78,19 +78,19 @@ final class ScanReliabilityTests: XCTestCase {
         let traversal = CountingTraversal(filesByDirectory: [dir.path: files], callCounter: counter)
 
         let cache = ScanMetadataCache(persistURL: cacheURL)
-        let rules: [any ScanRule] = [TestRule(id: "t", targets: [dir])]
+        let rules: [any ScanRule] = [TestRule(id: "a", targets: [dir]), TestRule(id: "b", targets: [dir])]
 
         let runner = ScanRunner(traversal: traversal, cache: cache)
 
-        // First scan — traversal runs
+        // Two rules share the directory — one traversal serves both
         _ = await runner.run(rules: rules)
         let firstCount = await counter.totalCalls()
-        XCTAssertEqual(firstCount, 1, "Traversal should run once on cold scan")
+        XCTAssertEqual(firstCount, 1, "Rules in one scan should share a single traversal")
 
-        // Second scan — cache hit expected; traversal must NOT run again
+        // Root mtime cannot see nested changes, so a new scan must traverse again
         _ = await runner.run(rules: rules)
         let secondCount = await counter.totalCalls()
-        XCTAssertEqual(secondCount, 1, "Traversal should be skipped on warm scan with unchanged directory")
+        XCTAssertEqual(secondCount, 2, "A new scan must not reuse the previous scan's listing")
     }
 
     // MARK: - Force rescan bypasses cache
