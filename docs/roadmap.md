@@ -2,6 +2,116 @@
 
 Status legend: `[ ]` todo · `[~]` in progress · `[x]` done
 
+## v1.0 (target ≤ 31/12/2026)
+
+Decided 2026-12-02: Pare is first in the release order. v1.0 is the free MIT app; Pro (open core) is out of
+scope until after 1.0. Scope is rc.3, the Processes tab and a UI text cut. The text cut is a requirement, not polish.
+
+### 1. rc.3
+
+- [x] Fix the red CI on #100 and #101. `SnapshotFixturesTests.testScanFindingsLiveUnderTheFakeRoot` fails because the diagnostics fixtures (added with the block under the Smart Scan hero) use real paths: `/private/var/vm` and `/private/var/folders/deleted-open-files/node`.
+- [x] Merge #99 (brew trust step), #100 (Smart Scan by category), #101 (fail-closed cleanup).
+- [x] Project activity: drop `FETCH_HEAD` from `projectActivityGitMarkers` (`ScanPolicy+ProjectDependencies.swift:41`).
+- [x] Hold-check every row, not only the top-40 `largestItems` (`ScanDashboardViewModel.publishPostScanDetails`, `:549`).
+- [ ] Safety review: Chrome `ScriptCache`, `~/.cargo/registry/src`, project-local `.cache/go-build`.
+- [x] Rebase #84 (stuck iCloud uploads) onto rc.3 and fold its note into `DiagnosticsBlock`.
+- [ ] Tag `v1.0.0-rc.3`; bump the tap cask by hand (`HOMEBREW_TAP_TOKEN` is unset).
+
+### 2. Processes tab (#81)
+
+#81 conflicts in `AppModelStore.swift`; rebase onto `release/2026-10` after rc.3. Its branch also adds a
+Processes list to this file (`20851f5`); merge that into this section when rebasing.
+
+- [x] **Paseo deep link** instead of the first-message snippet: project name + "Open in Paseo" (`paseo://h/<serverId>/agent/<agentId>`, untested live).
+- [x] **Idle time.** Paseo agents: "idle 52 min". Other processes: "0 % CPU · N min" from 2 min, only while the tab is open.
+- [x] **Select and quit.** Paseo agents close through Paseo, never by signal; MCP servers under an agent are not quittable alone.
+- [x] **Rename or drop "Repeated processes".**
+- [x] **Status-style layout, tree kept.** Cards: CPU · GPU · Memory · Swap · Free space · Network · Thermals (read-only), plus a status line instead of a health score.
+
+### 3. UI text cut
+
+Rules: page subtitles ≤ 6 words or none; one sentence per info line; say "Trash + Undo" once per screen;
+details go into `.help` tooltips. Keep: Review tags, hold reasons and counts, "Trash" + Undo, every
+confirmation sheet and the Deep Clean warning, Size-only rows not selectable, the FDA and scan-warning cards.
+
+Wordiest screens. Words are counted in strings ≥ 30 characters, tooltips included; lines are at `7a92dc2`.
+
+| # | Screen | ~Words | Main files |
+|---|---|---|---|
+| 1 | Smart Scan page | 590 | `ScanDashboardView`, `HeroScanView`, `ScanDashboardViewModel+CleanList`, `FullDiskAccessCard`, `CategoryBrowserList`, `CleanActionBar` |
+| 2 | Homebrew Manager | 450 | `HomebrewManagerView`, `HomebrewCleanupSheet` |
+| 3 | Disk Analyzer + Review tray | 255 | `DiskAnalyzerView`, `DiskReviewTray`, `DiskInspectorPane` |
+| 4 | Clean confirmation sheets | 215 | `ScanDashboardView+CleanConfigs`, `CleanConfirmationSheet` |
+| 5 | App Manager | 160 | `AppManagerView` |
+
+Also wordy: Maintenance (descriptions in PareCore), History, Settings, and the Processes tab on #81.
+
+**Smart Scan page**
+- [x] `HeroScanView.swift:200` drop "Progress counts real checks…"; the "N of M checks" counter says it.
+- [x] `HeroScanView.swift:203` → "Last scan <date>". The Trash promise already sits in `CleanActionBar.swift:39`.
+- [x] `HeroScanView.swift:205` → "Find caches and leftovers you can let go."
+- [x] `ScanDashboardView.swift:234-236` drop the subtitle under "What to clean" / "Browse by category".
+- [x] `ScanDashboardView.swift:267` and `:285` drop the chart and "Largest items" subtitles.
+- [x] `ScanDashboardViewModel+CleanList.swift:99-107` category subtitles ≤ 5 words, e.g. "Apps rebuild these.", "Next build is slower.", "Check before removing.", "Size only."
+- [x] `ScanDashboardViewModel+CleanList.swift:184` → "N held back"; the reason goes to the tooltip.
+- [x] `FullDiskAccessCard.swift:103-110` one sentence each, e.g. `:106` → "Found ~0. Full Disk Access is probably off."
+- [x] `CleanActionBar.swift:37` → "Scanning…".
+- [ ] Decide on the bigger cuts: categories collapsed by default; remove the "Largest items" card (first move hot labelling, "Exclude from Scans" and reveal feedback out of it); one primary "Move X GB to Trash" button with Quick/Deep in a menu.
+
+**Homebrew Manager**
+- [x] `HomebrewManagerView.swift:102` → "Formulae, casks and updates".
+- [x] `:423` (31 words) → "Auto casks update themselves. Upgrade All skips them."; the `--greedy` advice goes to the badge tooltip.
+- [x] `:546` → "Installed outside Homebrew; a cask exists."
+- [ ] `:573` → "Homebrew isn't installed." next to the Install button.
+- [x] `:463` → "Nothing to adopt."
+- [x] `:684` drop; `:691` → "Self-updating cask: save your work first."
+- [x] `:834` → "Updates itself"; the advice goes to the tooltip.
+- [x] `:930-935` Leave Homebrew: 4 bullets → 2 ("Keeps the app and its data.", "Homebrew stops upgrading it.").
+- [x] `HomebrewCleanupSheet.swift:76` drop; `:91` → "Deletes N items (~X). Not via the Trash."
+
+**Disk Analyzer + Review tray**
+- [x] `DiskAnalyzerView.swift:202` → "Measures one folder level at a time."
+- [x] `DiskReviewTray.swift:121-131` 3 lines → 2: "N items (X) → Trash, restorable." and "Each finding is cleaned whole."
+- [x] `DiskReviewTray.swift:145` → "Not in the latest scan; skipped."; `:161` → "Includes Review items."
+
+**Clean confirmation sheets** (`ScanDashboardView+CleanConfigs.swift`)
+- [x] `:10` Spotlight note → "Spotlight may reindex for a while."
+- [x] `:21` + `:45` → one line: "N files → Trash · Undo available". Same for `:68` + `:99` and `:133` + `:156`.
+- [x] `:26` drop (the subtitle `:55` says Safe only); `:80` → "Advanced items are never cleaned."
+- [x] `:74-75` → "Every Safe and Review item, even unticked ones."
+- [x] `:113` → "Includes Review items. Check them first."; `:140` → "N Review items (may include site data)".
+- [x] Update the DEBUG previews in `CleanConfirmationSheet.swift:202-233` to match.
+
+**App Manager**
+- [x] `AppManagerView.swift:61` → "Update and uninstall apps".
+- [x] `:668` → "Shared with other apps in this suite."
+- [x] `:433` tooltip → "System app (protected)".
+
+**Others**
+- [x] `MaintenanceView.swift:12` → "Prune actions skip the Trash."; `MaintenanceAction.swift:38-80` one short line per action (the Docker texts run 25-35 words).
+- [ ] `HistoryView.swift:17` and `:33` say the same thing; keep one. `:109` → "Pare can no longer restore these."
+- [x] `SettingsView.swift:90` drop the tagline.
+- [x] #81: `ProcessesView.swift:12`, `:118-119` help texts; cut together with the status-style layout.
+
+### Exit criteria
+
+- [ ] CI green on `release/2026-10` after all merges, and on #79.
+- [ ] Manual test script in #79, steps 0–13, run on the 1.0 candidate installed from the DMG (not `make run-app`).
+- [ ] Gatekeeper pass on a clean machine or a fresh user account, following the chosen signing path below.
+- [ ] Quick Clean smoke test after #101's fail-closed change: Safe cache items still go to the Trash with Undo; refused items show a reason; with `lsof` working, nothing is refused for lack of an open-file snapshot.
+- [ ] `CHANGELOG.md` has a `1.0.0` entry in place of `[Unreleased]`.
+- [ ] #79 merged to `master`, `v1.0.0` tagged, tap cask bumped.
+
+### Open decisions
+
+- **Apple Developer ID (99 USD/year): undecided.** Both paths ship 1.0:
+  - **(a) Developer ID + notarization.** `make release` / `scripts/release.sh` with `CERT_NAME`, `APPLE_ID`, `NOTARY_PASSWORD`, `TEAM_ID`: hardened runtime, `notarytool`, staple. Opens without a warning, FDA stays across updates. Needed before charging for Pro anyway.
+  - **(b) No account: a stable self-signed code-signing certificate instead of ad-hoc.** Create it once (Keychain Access → Certificate Assistant → Create a Certificate, type Code Signing) and back up the `.p12`: a new certificate changes the requirement and every user re-grants FDA. The designated requirement becomes identifier + certificate, the same on every build, so FDA is likely kept across updates. **Verify on macOS 27 before relying on it:** `codesign -d -r-` matches on two builds, and FDA survives an upgrade. `scripts/sign-app.sh` already takes `SIGN_IDENTITY`; `scripts/release-adhoc.sh:140-141` hardcodes `--sign -`, and the release workflow needs the certificate as a secret (or sign locally). Gatekeeper still blocks the first launch: "Open Anyway" in System Settings → Privacy & Security. Homebrew tap users need `brew trust` (#99).
+- Rule A variant for held-back rows (proposed: running-app hold + project active within 3 days, without `FETCH_HEAD`).
+- Chrome caches as Safe while Chrome is closed.
+- Which of the bigger Smart Scan cuts go in (section 3).
+- #85 (one button per diagnostic) and #89 (Docker VM RAM, needs a Docker-running check): after 1.0 unless pulled in.
+
 ## Done
 
 - **Phase 0 — Rename to Pare.** Bundle ID `com.yudgnahk.pare`.
@@ -78,6 +188,7 @@ slice 1 (#69, registered in the developer profile) are done. Duplicate Chrome `I
 - [ ] Maintenance: confirm Docker prune actions before running (they delete permanently), and fix the card layout. Needs a screenshot of the actual layout defect first.
 - [ ] uv reclaim: a native `uv cache prune` / `uv cache clean` Maintenance action, never `--force`, no Undo (uv findings are `.advanced` until then). Later: adapters for pip, Poetry and pyenv (descriptors exist in `ToolCacheDescriptor`), user-added cache roots, and generic discovery by `CACHEDIR.TAG` (a hint only: tagged folders stay `.review`; check the tag's first 43 bytes)
 - [ ] A "space freed over time" ledger from cleanup history
+- [ ] Runaway system daemons: disk-write `.diag` reports, sustained CPU, known loop signatures (first: Photos syndication sync); explain-only. Doc: `docs/features/runaway-system-daemons.md`
 - [ ] Category-level exclusions (today exclusions are paths only)
 - [ ] Login items browser; large Mail attachments
 - [ ] First-launch onboarding, ⌘1–⌘7 sidebar shortcuts, VoiceOver labels across modules
