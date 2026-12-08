@@ -36,22 +36,53 @@ final class PathFamilySafetyTests: XCTestCase {
     }
 
     /// Trap: a `.safe` label from a stale or mis-tagged finding must not let Quick Clean take site data.
-    func testQuickCleanRefusesServiceWorkerLabelledSafeButDeepCleanMayTakeIt() async throws {
-        let serviceWorker = try makeTree(
-            "Library/Application Support/Google/Chrome/Default/Service Worker", file: "ScriptCache/sw.bin"
-        )
-        let engine = makeEngine()
+    func testQuickCleanReportsServiceWorkerLabelledSafeAsSkipped() async throws {
+        let serviceWorker = try makeServiceWorker()
 
-        let quick = try await engine.quickClean(
+        let quick = try await makeEngine().quickClean(
             findings: [finding(serviceWorker, category: .browserCaches, risk: .safe)], profileName: "test", dryRun: true
-        )
-        let deep = try await engine.deepClean(
-            findings: [finding(serviceWorker, category: .browserCaches, risk: .review)],
-            profileName: "test", dryRun: true, confirmed: true
         )
 
         XCTAssertTrue(quick.succeeded.isEmpty, "Quick Clean took \(quick.succeeded.map(\.originalPath))")
+        try assertReviewRequired(quick, path: serviceWorker.path)
+    }
+
+    /// Trap: Select All Safe → Clean Selected routes through `clean()`, which must not trust the label either.
+    func testCleanSelectedRefusesServiceWorkerLabelledSafe() async throws {
+        let serviceWorker = try makeServiceWorker()
+
+        let result = try await makeEngine().clean(
+            findings: [finding(serviceWorker, category: .browserCaches, risk: .safe)], profileName: "test", dryRun: true
+        )
+
+        XCTAssertTrue(result.succeeded.isEmpty, "Clean Selected took \(result.succeeded.map(\.originalPath))")
+        try assertReviewRequired(result, path: serviceWorker.path)
+    }
+
+    func testDeepCleanRefusesServiceWorkerLabelledSafe() async throws {
+        let serviceWorker = try makeServiceWorker()
+
+        let deep = try await makeEngine().deepClean(
+            findings: [finding(serviceWorker, category: .browserCaches, risk: .safe)],
+            profileName: "test", dryRun: true, confirmed: true
+        )
+
+        XCTAssertTrue(deep.succeeded.isEmpty, "Deep Clean took \(deep.succeeded.map(\.originalPath))")
+        try assertReviewRequired(deep, path: serviceWorker.path)
+    }
+
+    func testServiceWorkerLabelledReviewStillCleansThroughDeepCleanAndCleanSelected() async throws {
+        let serviceWorker = try makeServiceWorker()
+        let reviewFinding = finding(serviceWorker, category: .browserCaches, risk: .review)
+        let engine = makeEngine()
+
+        let deep = try await engine.deepClean(
+            findings: [reviewFinding], profileName: "test", dryRun: true, confirmed: true
+        )
+        let selected = try await engine.clean(findings: [reviewFinding], profileName: "test", dryRun: true)
+
         XCTAssertEqual(deep.succeeded.map(\.originalPath), [serviceWorker.path], "\(deep.skipped)")
+        XCTAssertEqual(selected.succeeded.map(\.originalPath), [serviceWorker.path], "\(selected.skipped)")
     }
 
     func testCodeCacheStaysQuickCleanable() async throws {
@@ -141,6 +172,15 @@ final class PathFamilySafetyTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    private func makeServiceWorker() throws -> URL {
+        try makeTree("Library/Application Support/Google/Chrome/Default/Service Worker", file: "ScriptCache/sw.bin")
+    }
+
+    private func assertReviewRequired(_ result: CleanupResult, path: String) throws {
+        let skipped = try XCTUnwrap(result.skipped.first { $0.path == path }, "not reported in skipped: \(result.skipped)")
+        guard case .reviewRequired = skipped.error else { return XCTFail("expected .reviewRequired, got \(skipped.error)") }
+    }
 
     private func makeEngine() -> CleanupEngine {
         CleanupEngineFixture.make(

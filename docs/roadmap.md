@@ -13,7 +13,7 @@ scope until after 1.0. Scope is rc.3, the Processes tab and a UI text cut. The t
 - [x] Merge #99 (brew trust step), #100 (Smart Scan by category), #101 (fail-closed cleanup).
 - [x] Project activity: drop `FETCH_HEAD` from `projectActivityGitMarkers` (`ScanPolicy+ProjectDependencies.swift:41`).
 - [x] Hold-check every row, not only the top-40 `largestItems` (`ScanDashboardViewModel.publishPostScanDetails`, `:549`).
-- [x] Safety review: Chrome `ScriptCache`, `~/.cargo/registry/src`, project-local `.cache/go-build` (#118). Quick Clean never takes Service Worker data; a folder holding a nested `.cache/go-build` is refused; `registry/src` stays Safe because cargo re-extracts it offline from `registry/cache`.
+- [x] Safety review: Chrome `ScriptCache`, `~/.cargo/registry/src`, project-local `.cache/go-build` (#118). No cleanup path trusts a `.safe` label on Service Worker data (skipped as `.reviewRequired`); a folder holding a nested `.cache/go-build` is refused; `registry/src` stays Safe because cargo re-extracts it offline from `registry/cache`.
 - [x] Rebase #84 (stuck iCloud uploads) onto rc.3 and fold its note into `DiagnosticsBlock`.
 - [ ] Tag `v1.0.0-rc.3`; bump the tap cask by hand (`HOMEBREW_TAP_TOKEN` is unset).
 
