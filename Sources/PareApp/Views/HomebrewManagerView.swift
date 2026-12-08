@@ -567,13 +567,9 @@ struct HomebrewManagerView: View {
             Image(systemName: "shippingbox.fill")
                 .font(scale.font(64))
                 .foregroundStyle(AppTheme.textSecondary.opacity(0.4))
-            Text("Homebrew Not Installed")
+            Text("Homebrew isn't installed.")
                 .font(scale.font(22, weight: .bold, design: .rounded))
                 .foregroundStyle(AppTheme.textPrimary)
-            Text("Install it to manage formulae and casks.")
-                .font(scale.body)
-                .foregroundStyle(AppTheme.textSecondary)
-                .multilineTextAlignment(.center)
             Button("Visit brew.sh") {
                 NSWorkspace.shared.open(URL(string: "https://brew.sh")!)
             }

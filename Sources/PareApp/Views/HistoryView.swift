@@ -29,8 +29,7 @@ struct HistoryView: View {
                 if viewModel.transactions.isEmpty {
                     EmptyStateView(
                         icon: "clock.arrow.circlepath",
-                        title: "No cleanups yet",
-                        message: "Nothing cleaned yet.",
+                        message: "No cleanups yet.",
                         tint: DestinationStyle.tint(for: .history)
                     )
                 } else {

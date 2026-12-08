@@ -62,7 +62,7 @@ Also wordy: Maintenance (descriptions in PareCore), History, Settings, and the P
 - [x] `HomebrewManagerView.swift:102` → "Formulae, casks and updates".
 - [x] `:423` (31 words) → "Auto casks update themselves. Upgrade All skips them."; the `--greedy` advice goes to the badge tooltip.
 - [x] `:546` → "Installed outside Homebrew; a cask exists."
-- [ ] `:573` → "Homebrew isn't installed." next to the Install button.
+- [x] `:573` → "Homebrew isn't installed." next to the Install button.
 - [x] `:463` → "Nothing to adopt."
 - [x] `:684` drop; `:691` → "Self-updating cask: save your work first."
 - [x] `:834` → "Updates itself"; the advice goes to the tooltip.
@@ -89,7 +89,7 @@ Also wordy: Maintenance (descriptions in PareCore), History, Settings, and the P
 
 **Others**
 - [x] `MaintenanceView.swift:12` → "Prune actions skip the Trash."; `MaintenanceAction.swift:38-80` one short line per action (the Docker texts run 25-35 words).
-- [ ] `HistoryView.swift:17` and `:33` say the same thing; keep one. `:109` → "Pare can no longer restore these."
+- [x] `HistoryView.swift:17` and `:33` say the same thing; keep one. `:109` → "Pare can no longer restore these."
 - [x] `SettingsView.swift:90` drop the tagline.
 - [x] #81: `ProcessesView.swift:12`, `:118-119` help texts; cut together with the status-style layout.
 
@@ -97,16 +97,20 @@ Also wordy: Maintenance (descriptions in PareCore), History, Settings, and the P
 
 - [ ] CI green on `release/2026-10` after all merges, and on #79.
 - [ ] Manual test script in #79, steps 0–13, run on the 1.0 candidate installed from the DMG (not `make run-app`).
-- [ ] Gatekeeper pass on a clean machine or a fresh user account, following the chosen signing path below.
+- [ ] Gatekeeper pass on a clean machine or a fresh user account, with the ad-hoc signed build.
 - [ ] Quick Clean smoke test after #101's fail-closed change: Safe cache items still go to the Trash with Undo; refused items show a reason; with `lsof` working, nothing is refused for lack of an open-file snapshot.
 - [ ] `CHANGELOG.md` has a `1.0.0` entry in place of `[Unreleased]`.
 - [ ] #79 merged to `master`, `v1.0.0` tagged, tap cask bumped.
 
+### Signing
+
+Decided 2026-12-08: 1.0 ships ad-hoc signed, like Mole; no Apple Developer account. Gatekeeper blocks the
+first launch ("Open Anyway" in System Settings → Privacy & Security); Homebrew tap users need `brew trust` (#99).
+
+Post-1.0 idea: a stable self-signed code-signing certificate so Full Disk Access survives updates; verify on macOS 27 first.
+
 ### Open decisions
 
-- **Apple Developer ID (99 USD/year): undecided.** Both paths ship 1.0:
-  - **(a) Developer ID + notarization.** `make release` / `scripts/release.sh` with `CERT_NAME`, `APPLE_ID`, `NOTARY_PASSWORD`, `TEAM_ID`: hardened runtime, `notarytool`, staple. Opens without a warning, FDA stays across updates. Needed before charging for Pro anyway.
-  - **(b) No account: a stable self-signed code-signing certificate instead of ad-hoc.** Create it once (Keychain Access → Certificate Assistant → Create a Certificate, type Code Signing) and back up the `.p12`: a new certificate changes the requirement and every user re-grants FDA. The designated requirement becomes identifier + certificate, the same on every build, so FDA is likely kept across updates. **Verify on macOS 27 before relying on it:** `codesign -d -r-` matches on two builds, and FDA survives an upgrade. `scripts/sign-app.sh` already takes `SIGN_IDENTITY`; `scripts/release-adhoc.sh:140-141` hardcodes `--sign -`, and the release workflow needs the certificate as a secret (or sign locally). Gatekeeper still blocks the first launch: "Open Anyway" in System Settings → Privacy & Security. Homebrew tap users need `brew trust` (#99).
 - Rule A variant for held-back rows (proposed: running-app hold + project active within 3 days, without `FETCH_HEAD`).
 - Chrome caches as Safe while Chrome is closed.
 - Which of the bigger Smart Scan cuts go in (section 3).
@@ -129,6 +133,7 @@ Also wordy: Maintenance (descriptions in PareCore), History, Settings, and the P
 ## Phase 9 — Distribution
 
 Done: hardened-runtime entitlements, privacy usage strings, app icon, `scripts/release.sh`, `make release`, CHANGELOG. Distribution is a GitHub Releases DMG; the Mac App Store sandbox cannot scan the full disk.
+1.0 ships ad-hoc signed (decided 2026-12-08); the Developer ID and notarization items below are post-1.0.
 
 - [ ] Code signing with a Developer ID Application certificate
 - [ ] Notarize (`xcrun notarytool`) and staple (`xcrun stapler`) through `scripts/release.sh`
