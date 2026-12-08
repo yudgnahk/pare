@@ -25,6 +25,7 @@ public struct ScanRunner: Sendable {
     /// Progress callback: (completedRules, totalRules, lastRuleTitle).
     public typealias ProgressHandler = @Sendable (Int, Int, String) -> Void
 
+    /// `forceRescan` is kept for callers; every run already starts from an empty listing cache.
     public func run(
         rules: [any ScanRule],
         forceRescan: Bool = false,
@@ -32,11 +33,8 @@ public struct ScanRunner: Sendable {
     ) async -> ScanReport {
         let effectiveTraversal: any FileTraversing
         if let cache {
-            let fingerprint = rules.map(\.id).sorted().joined(separator: ",")
-            await cache.setProfile(fingerprint)
-            if forceRescan {
-                await cache.invalidate()
-            }
+            // Listings live for one run only: a root's mtime misses changes in nested folders.
+            await cache.invalidate()
             effectiveTraversal = CachedFileTraversal(inner: traversal, cache: cache)
         } else {
             effectiveTraversal = traversal
