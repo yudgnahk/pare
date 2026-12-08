@@ -1,0 +1,116 @@
+# Manual test script — Pare 1.0 candidate
+
+Replaces the script in the #79 PR body. Run it on the ad-hoc **DMG** build from the release page
+(for example `Pare-1.0.0-rc.3-adhoc.dmg`), installed in `/Applications`. Do not use `make run-app`:
+it signs differently and skips Gatekeeper.
+
+Record for each step: pass/fail, scan time, Pare's memory, finding count, and a screenshot of anything odd.
+
+## Prep (main account)
+
+- **`lsof` works:** `/usr/sbin/lsof -p $$ >/dev/null && echo ok` prints `ok`.
+- **Test cache** (an old, Safe cache folder):
+  ```bash
+  d=~/Library/Caches/com.example.pare-test
+  mkdir -p "$d" && dd if=/dev/zero of="$d/blob.bin" bs=1m count=20
+  touch -t 202610010000 "$d/blob.bin" "$d"
+  ```
+- **Test project** `~/pare-test/proj`: a git repo with `Package.swift`, an ignored `.build/`, a tracked
+  file inside `build/`, and `.cache/go-build/` holding one file. Age it past the 7-day gate:
+  `find .build .build/* -maxdepth 0 -exec touch -t 202610010000 {} +`.
+- **Throwaway process:** `cp /bin/sleep /tmp/qtest-sleep && /tmp/qtest-sleep 3000 &`
+- Step 6 trashes every Safe item on the Mac. That is reversible (Undo, History → Restore), but don't
+  empty the Trash until the run is over.
+
+## Steps
+
+**0. Gatekeeper on a fresh user account.** Create a new standard user (System Settings → Users &
+Groups), log in, and download the DMG **with a browser** (a copied file has no quarantine flag and
+skips Gatekeeper). Check `xattr -p com.apple.quarantine ~/Downloads/Pare-*.dmg` prints a value, then
+`shasum -a 256 -c SHA256SUMS`. Drag Pare to Applications and open it.
+*Expected:* macOS blocks it ("can't verify"); **Done** → System Settings → Privacy & Security →
+**Open Anyway** → password → **Open**. Pare launches without crashing. Next launch opens directly.
+Repeat steps 1–2 here, then return to the main account for the rest.
+
+**1. Full Disk Access.** Before granting it, run Smart Scan.
+*Expected:* the Full Disk Access card appears. Then System Settings → Privacy & Security → Full Disk
+Access: remove any old Pare entry (**−**), add `/Applications/Pare.app`, turn it on, quit and reopen
+Pare. The card is gone after a rescan and protected Library locations show up.
+
+**2. Smart Scan.** Run Scan; watch Pare in Activity Monitor.
+*Expected:* a warm scan takes about 5–8 s on an idle Mac (10–20 s when busy) and memory stays under
+about 250 MB. Results show in categories (App caches, Developer tools, …), all collapsed; diagnostics
+sit under the hero; no Largest items card. A scan that stops early says so.
+
+**3. Rescan sees changes (#116).** Add a 10 MB file to the test cache folder and Rescan; then delete
+it and Rescan again.
+*Expected:* the folder's size goes up, then back down, within the same app session. `~`, `.app`
+bundles and SDKs (`~/flutter`, conda) are not listed as projects; nested projects show only the
+outermost one.
+
+**4. Test project.**
+*Expected:* the ignored `.build` is offered; `build/` with a tracked file is **not** offered; the
+project's `.cache` holding `go-build` is **not** offered; Go's own caches are report-only. Advanced
+items and diagnostics can't be ticked.
+
+**5. Hot and held rows (#102, #103).** Write to any existing cache folder
+(`touch ~/Library/Caches/<some-folder>/x`) and Rescan. Expand its category.
+*Expected:* that row starts unticked with "Last written …" under its size, and Quick Clean's
+confirmation sheet doesn't include it. Idle-project dependency folders (`node_modules`, `.venv`) are
+Review, never pre-ticked, and a project whose only recent git activity is a `git fetch` counts as idle.
+
+**6. Quick Clean smoke test (#101).** Make sure `com.example.pare-test` is listed as Safe, then open
+the menu next to **Move … to Trash** → **Quick Clean**, read the sheet and confirm.
+*Expected:* the test folder and the other Safe cache rows go to the Trash; the result card shows
+the space freed and **Undo**. The card does **not** say "Couldn't check which files are in use".
+`log show --last 15m --predicate 'subsystem == "Pare" AND category == "cleanup"' | grep -c 'snapshot unavailable'`
+prints `0`. **Undo** puts the folder back.
+
+**7. Refused items show a reason.** Run `tail -f ~/Library/Caches/com.example.pare-test/blob.bin`
+in Terminal and leave it running. Rescan, then Quick Clean again.
+*Expected:* the card says 1 item (or more) was skipped by the safety check, and the folder stays.
+The Smart Scan card shows only the count. To see the reason: Disk Analyzer → `~/Library/Caches` →
+right-click the test folder → **Add to Review** → **Review & Clean** → confirm. The banner reads
+"Skipped: in use by tail: …". Stop `tail` afterwards.
+
+**8. Never offered for Quick Clean (#104, #105, #118).** With Chrome (or Edge/Brave/Arc) used for a
+while, expand Site data.
+*Expected:* `Service Worker` folders appear only as Review and stay in place after Quick Clean.
+Nothing under `~/Library/Mobile Documents` (iCloud Drive) is listed. OpenCode data, Google identity
+caches and the Docker VM disk (if present) can never be ticked.
+
+**9. Processes tab.**
+*Expected:* a process tree with Memory, Resident and CPU; CPU reads "—" for the first sample, then
+numbers. The CPU, GPU, Memory, Swap, Free space, Network and Thermals cards and the status line fill
+in (an unknown value reads "—"). "Many copies" chips appear when a process runs 2+ times, and clicking
+one expands those branches. Tick `qtest-sleep` → **Quit…** → confirm: it exits. Pare itself and system
+processes (for example anything under `/usr/libexec`) have a greyed-out checkbox whose tooltip gives
+the reason ("Can't quit: Part of macOS.", "Can't quit: This is Pare."). With Paseo running, agents
+show their project and "Open in Paseo"; their checkbox is greyed out ("Close it in Paseo.").
+
+**10. Maintenance → Flush DNS (#119).** Run it.
+*Expected:* no password prompt and no error. The log shows "Clearing directory service cache…",
+then "Directory cache cleared. The system resolver needs admin rights and was not flushed."
+
+**11. History.** Open History after steps 6–7.
+*Expected:* each real cleanup from this session is listed with its items; none carries a
+**DRY RUN** tag (dry runs are no longer recorded). Expand the step 6 entry: **Restore** on an item
+puts it back if it is still in the Trash. Export as JSON and CSV both save a file.
+
+**12. Homebrew and App Manager.** Homebrew: preview `brew cleanup` (don't run it on your main Mac).
+App Manager: uninstall a small throwaway app only.
+*Expected:* the cleanup preview lists exactly what it will delete, and a run can be stopped.
+Uninstall lets you untick each leftover; `<bundle-id>.*` items aren't pre-ticked; system
+LaunchAgents/LaunchDaemons are report-only; a running app is refused; a leftover held open by
+`tail -f` is skipped with "In use by tail"; History lists the uninstall and Undo restores it.
+
+**13. Opened from Finder; Disk Analyzer and Settings in light and dark.** Quit Pare, open it from
+Applications and Scan. Switch appearance and visit every tab.
+*Expected:* uv cache and Go caches (report-only) appear as they do from Terminal. Disk Analyzer only
+adds items a Smart Scan finding covers, and every delete goes through a confirmation and the Trash.
+No screen crashes or shows clipped text in either appearance.
+
+## Cleanup
+
+Delete `~/pare-test`, `~/Library/Caches/com.example.pare-test`, `/tmp/qtest-sleep` and the test user,
+and empty the Trash.

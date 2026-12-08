@@ -96,10 +96,11 @@ Also wordy: Maintenance (descriptions in PareCore), History, Settings, and the P
 ### Exit criteria
 
 - [ ] CI green on `release/2026-10` after all merges, and on #79.
-- [ ] Manual test script in #79, steps 0–13, run on the 1.0 candidate installed from the DMG (not `make run-app`).
+- [ ] Manual test script `docs/manual-test-1.0.md` (was in #79), steps 0–13, run on the 1.0 candidate installed from the DMG (not `make run-app`).
 - [ ] Gatekeeper pass on a clean machine or a fresh user account, following the chosen signing path below.
 - [ ] Quick Clean smoke test after #101's fail-closed change: Safe cache items still go to the Trash with Undo; refused items show a reason; with `lsof` working, nothing is refused for lack of an open-file snapshot.
-- [ ] `CHANGELOG.md` has a `1.0.0` entry in place of `[Unreleased]`.
+- [x] `CHANGELOG.md` has a `1.0.0` entry in place of `[Unreleased]`.
+- [x] Release notes for the GitHub release: `docs/release-notes-1.0.0.md`.
 - [ ] #79 merged to `master`, `v1.0.0` tagged, tap cask bumped.
 
 ### Open decisions

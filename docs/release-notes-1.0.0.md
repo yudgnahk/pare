@@ -1,0 +1,68 @@
+# Pare 1.0.0
+
+<!-- Paste everything below this comment into the GitHub release for v1.0.0. -->
+
+Pare is a free, open-source (MIT) disk cleanup app for macOS 13 or later. It finds caches, logs,
+installers, old app versions, build leftovers and idle project dependencies, and marks each finding
+Safe, Review or Advanced. Cleanup moves items to the Trash and records them in History, so you can
+put them back. Pare also has an App Manager (uninstall with leftovers), a Disk Analyzer, a Homebrew
+manager, a Processes tab and a few Maintenance actions.
+
+Universal build: Apple silicon and Intel.
+
+> **Ad-hoc signed, not notarized.** Pare has no Apple Developer ID, so macOS blocks the first launch
+> until you approve it once (step 2 below). Only install builds from this releases page.
+
+## What's new since rc.2
+
+- **Processes tab:** what is using memory and CPU, as a tree, with system cards and Quit.
+- **Smart Scan** lists results in familiar categories, starts collapsed, and has one "Move to Trash"
+  button with Quick Clean and Deep Clean in its menu.
+- **Safer cleanup:** if Pare can't check which files are open, it holds back folders and app data
+  instead of trashing them. Browser Service Worker data needs review and is never in Quick Clean.
+  iCloud Drive is never cleaned.
+- **Flush DNS** clears the directory service cache only; the system resolver needs admin rights.
+- Shorter text everywhere. Full list: [`CHANGELOG.md`](https://github.com/yudgnahk/pare/blob/master/CHANGELOG.md).
+
+## 1. Install
+
+**DMG.** Download `Pare-1.0.0-adhoc.dmg`, open it and drag **Pare** to **Applications**.
+To check the download, put `SHA256SUMS` in the same folder and run `shasum -a 256 -c SHA256SUMS`.
+
+**Homebrew.**
+
+```bash
+brew tap yudgnahk/tap
+brew trust yudgnahk/tap      # Homebrew 7+ only; older Homebrew skips this step
+brew install --cask pare
+```
+
+Homebrew 7 needs the `brew trust` step for third-party taps such as this one.
+
+## 2. First launch: Open Anyway
+
+1. Open Pare from Applications. macOS says it can't verify the app. Click **Done**.
+2. Open **System Settings → Privacy & Security**, scroll to **Security**, and click **Open Anyway**
+   next to "Pare was blocked". Enter your password, then click **Open**.
+
+You need this once per installed version, whether you installed from the DMG or Homebrew.
+
+## 3. Grant Full Disk Access
+
+Without it, Pare can't read protected Library folders and shows a Full Disk Access card.
+
+1. **System Settings → Privacy & Security → Full Disk Access.**
+2. Click **+**, choose `/Applications/Pare.app`, and turn it on.
+3. Quit and reopen Pare.
+
+**After every update, grant it again.** An ad-hoc signature changes with each build, so macOS
+treats the new version as a different app. Remove the old Pare entry (select it, click **−**), then
+add the new one.
+
+## Safety
+
+- Only Safe items are selected for you. Review items need a tick; Advanced items are report-only.
+- Every path is checked again at cleanup time. Items another process has open are skipped.
+- Cleanup goes to the Trash with Undo. The exceptions are Maintenance and Homebrew actions that run
+  the tool's own command (for example `docker system prune`, `brew cleanup`); they say so before
+  they run.
