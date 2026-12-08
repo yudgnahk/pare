@@ -36,6 +36,7 @@ BUILD_DIR="$REPO_ROOT/.build"
 DIST_DIR="$REPO_ROOT/dist"
 
 APP_NAME="Pare"
+EXECUTABLE="PareApp"  # must match CFBundleExecutable in scripts/AppInfo.plist
 BUNDLE_ID="com.yudgnahk.pare"
 ENTITLEMENTS="$SCRIPTS_DIR/PareApp.entitlements"
 INFO_PLIST="$SCRIPTS_DIR/AppInfo.plist"
@@ -101,10 +102,12 @@ echo "▶  [2/7] Assembling app bundle…"
 mkdir -p "$APP_BUNDLE/Contents/MacOS"
 mkdir -p "$APP_BUNDLE/Contents/Resources"
 
-cp "$DIST_DIR/PareApp-universal" "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
-chmod +x "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
+cp "$DIST_DIR/PareApp-universal" "$APP_BUNDLE/Contents/MacOS/$EXECUTABLE"
+chmod +x "$APP_BUNDLE/Contents/MacOS/$EXECUTABLE"
 
 cp "$INFO_PLIST" "$APP_BUNDLE/Contents/Info.plist"
+plist_exec=$(plutil -extract CFBundleExecutable raw "$APP_BUNDLE/Contents/Info.plist")
+[[ -x "$APP_BUNDLE/Contents/MacOS/$plist_exec" ]] || { echo "✗  Contents/MacOS/$plist_exec missing (CFBundleExecutable)" >&2; exit 1; }
 
 # Dock icon + in-app logo (generate from SVG if assets are missing/stale)
 if [ ! -f "$SCRIPTS_DIR/AppIcon.icns" ] || [ ! -f "$SCRIPTS_DIR/PareLogo.png" ] \
