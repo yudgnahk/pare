@@ -53,7 +53,7 @@ extension ScanPolicy {
         case budgetExhausted
     }
 
-    /// Walks `root` (no symlink following) looking for sensitive/app-state markers on any entry.
+    /// Walks `root` (no symlink following) looking for sensitive/app-state markers or a Go build cache on any entry.
     /// Fail-closed: an unreadable enumerator or an exhausted budget returns `.budgetExhausted`.
     public static func directorySensitiveContent(
         under root: URL,
@@ -77,7 +77,7 @@ extension ScanPolicy {
             if visited > entryBudget || now() >= deadline {
                 return .budgetExhausted
             }
-            if containsSensitiveDataMarker(entry) || containsAppStateSensitiveMarker(entry) {
+            if containsSensitiveDataMarker(entry) || containsAppStateSensitiveMarker(entry) || isGoBuildCacheRoot(entry) {
                 return .found
             }
             let isLink = (try? entry.resourceValues(forKeys: Set(keys)))?.isSymbolicLink == true

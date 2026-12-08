@@ -246,14 +246,17 @@ public actor CleanupEngine {
 
     // MARK: - Quick Clean (safe-risk only)
 
-    /// Moves all `.safe`-risk findings to Trash. Skips `.review` and `.advanced` findings.
+    /// Moves all `.safe`-risk findings to Trash. Skips `.review`, `.advanced` and `ScanPolicy.requiresReview` paths.
     /// Returns a `CleanupResult` and persists a `CleanupTransaction`.
     public func quickClean(
         findings: [ScanFinding],
         profileName: String,
         dryRun: Bool = false
     ) async throws -> CleanupResult {
-        let safeFindings = findings.filter { $0.riskLevel == .safe }
+        // A `.safe` label on site data (stale or mis-tagged) is not trusted; Deep Clean may still take it.
+        let safeFindings = findings.filter {
+            $0.riskLevel == .safe && !ScanPolicy.requiresReview(URL(fileURLWithPath: $0.path))
+        }
         return try await clean(
             findings: safeFindings, reportOnlyHolders: Self.reportOnlyHolderKeys(findings), profileName: profileName, dryRun: dryRun
         )

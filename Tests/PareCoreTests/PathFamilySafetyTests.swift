@@ -19,6 +19,22 @@ final class PathFamilySafetyTests: XCTestCase {
 
     // MARK: - Chromium Service Worker / ScriptCache
 
+    func testRequiresReviewMatchesServiceWorkerComponentsOnly() {
+        let cases: [(path: String, review: Bool)] = [
+            ("/Users/u/Library/Application Support/Google/Chrome/Default/Service Worker", true),
+            ("/Users/u/Library/Application Support/Google/Chrome/Profile 1/Service Worker/ScriptCache", true),
+            ("/Users/u/Library/Application Support/Google/Chrome/Default/Service Worker/CacheStorage/ab", true),
+            ("/Users/u/Library/Application Support/Slack/Service Worker/ScriptCache/index", true),
+            ("/Users/u/Library/Application Support/Google/Chrome/Default/Code Cache/js", false),
+            ("/Users/u/Library/Application Support/Google/Chrome/Default/GPUCache", false),
+            ("/Users/u/Projects/service worker-docs", false),
+            ("/Users/u/Projects/scriptcacheless", false),
+        ]
+        for testCase in cases {
+            XCTAssertEqual(ScanPolicy.requiresReview(URL(fileURLWithPath: testCase.path)), testCase.review, testCase.path)
+        }
+    }
+
     /// Trap: a `.safe` label from a stale or mis-tagged finding must not let Quick Clean take site data.
     func testQuickCleanRefusesServiceWorkerLabelledSafeButDeepCleanMayTakeIt() async throws {
         let serviceWorker = try makeTree(

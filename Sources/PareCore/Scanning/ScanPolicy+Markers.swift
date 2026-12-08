@@ -254,8 +254,7 @@ extension ScanPolicy {
         "/library/application support/bravesoftware/brave-browser/grshadercache",
         "/library/application support/arc/user data/grshadercache",
         "/library/application support/com.operasoftware.opera/grshadercache",
-        // Regenerable Chromium profile caches (Service Worker, GPU, Code Cache).
-        "/service worker",
+        // Regenerable Chromium profile caches (GPU, Code Cache).
         "/gpucache",
         "/code cache",
         "/dawnwebgpucache",
@@ -337,6 +336,8 @@ extension ScanPolicy {
     ]
 
     public static let browserExtendedReviewPathMarkers: [String] = [
+        // Any Chromium profile: registrations, ScriptCache and CacheStorage are site data.
+        "/service worker",
         "/library/application support/google/chrome/default/sessions",
         "/library/application support/google/chrome/default/databases",
         "/library/application support/google/chrome/default/indexeddb",

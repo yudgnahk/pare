@@ -67,6 +67,11 @@ extension ScanPolicy {
         fileExists(url.appending(path: "go-build").path)
     }
 
+    /// True when `url` is a `go-build` folder in a never-clean spelling, at any depth below a folder being trashed.
+    public static func isGoBuildCacheRoot(_ url: URL) -> Bool {
+        url.lastPathComponent.lowercased() == "go-build" && isNeverCleanPath(url, customRoots: [], aiDataRoots: [])
+    }
+
     /// Docker Desktop's VM disk folder under home, as matched by `isDockerNeverDeletePath`.
     static let dockerVMDiskComponents = ["library", "containers", "com.docker.docker", "data", "vms"]
 
