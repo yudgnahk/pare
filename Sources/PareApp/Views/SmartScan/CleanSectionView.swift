@@ -90,6 +90,7 @@ struct CleanSectionView: View {
             selectionState: viewModel.folderSelectionState(folder),
             canReveal: viewModel.canReveal(path: row.record.folderPath),
             isReview: row.record.riskLevel == .review,
+            actions: viewModel.rowActions(folderId: row.id, folderPath: row.record.folderPath),
             onToggle: { viewModel.toggleFolder(folder) },
             onReveal: { viewModel.revealInFinder(path: row.record.folderPath) }
         )

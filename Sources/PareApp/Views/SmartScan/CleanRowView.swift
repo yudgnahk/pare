@@ -2,6 +2,7 @@ import SwiftUI
 import PareCore
 
 /// One folder in a clean category: checkbox, owner icon, `Owner · kind`, Review tag, path line, size, reveal.
+/// The context menu holds Exclude from Scans and the row's held-back members.
 struct CleanRowView: View, Equatable {
     let row: CategoryFolderRow
     let owner: FolderOwner
@@ -12,6 +13,7 @@ struct CleanRowView: View, Equatable {
     let selectionState: CategorySelectState
     let canReveal: Bool
     let isReview: Bool
+    var actions = RowActions()
     let onToggle: () -> Void
     let onReveal: () -> Void
     @Environment(\.pareDisplayScale) private var scale
@@ -20,6 +22,7 @@ struct CleanRowView: View, Equatable {
         lhs.row == rhs.row && lhs.owner == rhs.owner && lhs.appPath == rhs.appPath
             && lhs.title == rhs.title && lhs.subtitle == rhs.subtitle && lhs.sizeText == rhs.sizeText
             && lhs.selectionState == rhs.selectionState && lhs.canReveal == rhs.canReveal && lhs.isReview == rhs.isReview
+            && lhs.actions == rhs.actions
     }
 
     var body: some View {
@@ -68,11 +71,7 @@ struct CleanRowView: View, Equatable {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            Text(sizeText)
-                .font(scale.font(13, weight: .bold, design: .rounded))
-                .foregroundStyle(AppTheme.textPrimary)
-                .lineLimit(1)
-                .layoutPriority(1)
+            RowSizeText(sizeText: sizeText, activityText: actions.activityText)
 
             Button(action: onReveal) {
                 Image(systemName: "folder")
@@ -90,5 +89,15 @@ struct CleanRowView: View, Equatable {
             RoundedRectangle(cornerRadius: AppTheme.Radius.sm, style: .continuous)
                 .fill(AppTheme.panelSecondary.opacity(0.55))
         )
+        .contextMenu {
+            RowContextMenu(
+                isSelectable: row.isSelectable,
+                isSelected: selectionState == .all,
+                canReveal: canReveal,
+                actions: actions,
+                onToggle: onToggle,
+                onReveal: onReveal
+            )
+        }
     }
 }

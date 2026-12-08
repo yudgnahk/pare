@@ -84,7 +84,8 @@ struct CategoryBrowserList: View {
                             canReveal: viewModel.canReveal(path: row.folderPath),
                             onToggle: { viewModel.toggleFolder(row) },
                             onReveal: { viewModel.revealInFinder(path: row.folderPath) },
-                            holdReason: viewModel.holdReason(forFolderId: row.id)
+                            holdReason: viewModel.holdReason(forFolderId: row.id),
+                            actions: viewModel.rowActions(folderId: row.id, folderPath: row.folderPath)
                         )
                     }
                     let rolled = rows.reduce(0) { $0 + $1.itemCount }
@@ -138,7 +139,8 @@ struct CategoryBrowserList: View {
                             canReveal: viewModel.canReveal(path: row.folderPath),
                             onToggle: { viewModel.toggleFolder(row) },
                             onReveal: { viewModel.revealInFinder(path: row.folderPath) },
-                            holdReason: viewModel.holdReason(forFolderId: row.id)
+                            holdReason: viewModel.holdReason(forFolderId: row.id),
+                            actions: viewModel.rowActions(folderId: row.id, folderPath: row.folderPath)
                         )
                     }
                     if rows.isEmpty {

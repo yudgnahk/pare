@@ -17,6 +17,7 @@ struct CategoryFolderRowView: View, Equatable {
     var label: String? = nil
     /// Why the row started unticked (recent writes or edits); nil when it is not held.
     var holdReason: String? = nil
+    var actions = RowActions()
     @Environment(\.pareDisplayScale) private var scale
 
     nonisolated static func == (lhs: CategoryFolderRowView, rhs: CategoryFolderRowView) -> Bool {
@@ -28,6 +29,7 @@ struct CategoryFolderRowView: View, Equatable {
             && lhs.chip == rhs.chip
             && lhs.label == rhs.label
             && lhs.holdReason == rhs.holdReason
+            && lhs.actions == rhs.actions
     }
 
     var body: some View {
@@ -73,11 +75,7 @@ struct CategoryFolderRowView: View, Equatable {
                     .foregroundStyle(AppTheme.textSecondary)
             }
 
-            Text(sizeText)
-                .font(scale.font(13, weight: .bold, design: .rounded))
-                .foregroundStyle(AppTheme.textPrimary)
-                .lineLimit(1)
-                .layoutPriority(1)
+            RowSizeText(sizeText: sizeText, activityText: actions.activityText)
 
             Button(action: onReveal) {
                 Image(systemName: "folder")
@@ -96,17 +94,14 @@ struct CategoryFolderRowView: View, Equatable {
                 .fill(AppTheme.panelSecondary.opacity(0.55))
         )
         .contextMenu {
-            if row.isSelectable {
-                Button(action: onToggle) {
-                    Label(
-                        selectionState == .all ? "Deselect folder" : "Select folder",
-                        systemImage: "checkmark.circle"
-                    )
-                }
-            }
-            Button(action: onReveal) {
-                Label("Show in Finder", systemImage: "folder")
-            }
+            RowContextMenu(
+                isSelectable: row.isSelectable,
+                isSelected: selectionState == .all,
+                canReveal: canReveal,
+                actions: actions,
+                onToggle: onToggle,
+                onReveal: onReveal
+            )
         }
     }
 

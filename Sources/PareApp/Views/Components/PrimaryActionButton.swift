@@ -114,7 +114,7 @@ struct PrimaryActionButton: View {
 
     private var loadingTitle: String {
         if title.lowercased().contains("scan") { return "Scanning…" }
-        if title.lowercased().contains("clean") { return "Cleaning…" }
+        if title.lowercased().contains("clean") || title.lowercased().contains("trash") { return "Cleaning…" }
         return "Working…"
     }
 }
