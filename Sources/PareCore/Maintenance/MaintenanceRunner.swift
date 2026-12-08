@@ -83,13 +83,12 @@ public struct MaintenanceRunner: Sendable {
 
     // MARK: - Action implementations
 
+    // mDNSResponder runs as root, so `killall -HUP` fails (exit 1) without admin rights.
     private func runFlushDNS() -> AsyncThrowingStream<String, Error> {
         sequence([
-            Step(label: "Flushing DNS cache…",
+            Step(label: "Clearing directory service cache…",
                  executable: "/usr/bin/dscacheutil", args: ["-flushcache"]),
-            Step(label: "Restarting mDNSResponder…",
-                 executable: "/usr/bin/killall", args: ["-HUP", "mDNSResponder"]),
-        ], doneMessage: "DNS cache flushed successfully.")
+        ], doneMessage: "Directory cache cleared. The system resolver needs admin rights and was not flushed.")
     }
 
     private func runRestartFinder() -> AsyncThrowingStream<String, Error> {

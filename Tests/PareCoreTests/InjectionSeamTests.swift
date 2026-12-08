@@ -197,7 +197,7 @@ final class BrewOutdatedCheckerSeamTests: XCTestCase {
 
 final class MaintenanceRunnerSeamTests: XCTestCase {
 
-    func testFlushDNSRunsBothStepsThroughInjectedRunner() async throws {
+    func testFlushDNSRunsOnlyUnprivilegedStep() async throws {
         let stub = StubProcessRunner(lines: [.stdout("ok")])
         let runner = MaintenanceRunner(processRunner: stub)
 
@@ -208,10 +208,9 @@ final class MaintenanceRunnerSeamTests: XCTestCase {
 
         XCTAssertEqual(stub.invocations, [
             .init(executablePath: "/usr/bin/dscacheutil", arguments: ["-flushcache"]),
-            .init(executablePath: "/usr/bin/killall", arguments: ["-HUP", "mDNSResponder"]),
         ])
-        XCTAssertEqual(collected.first, "→ Flushing DNS cache…")
-        XCTAssertEqual(collected.last, "✓ DNS cache flushed successfully.")
+        XCTAssertEqual(collected.first, "→ Clearing directory service cache…")
+        XCTAssertEqual(collected.last, "✓ Directory cache cleared. The system resolver needs admin rights and was not flushed.")
         XCTAssertTrue(collected.contains("ok"))
     }
 
