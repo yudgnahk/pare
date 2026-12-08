@@ -287,7 +287,7 @@ public actor CleanupEngine {
     /// - Parameters:
     ///   - findings: The findings to clean. `ADVANCED`-risk items are always skipped.
     ///   - profileName: Name of the scan profile (recorded in the transaction log).
-    ///   - dryRun: When `true`, no files are moved but a transaction is still recorded.
+    ///   - dryRun: When `true`, no files are moved and nothing is persisted.
     public func clean(
         findings: [ScanFinding],
         profileName: String,
@@ -595,12 +595,9 @@ public actor CleanupEngine {
         let transaction = makeTransaction(succeeded)
 
         var resultTransaction: CleanupTransaction? = transaction
+        // Dry runs are returned but never persisted, so History only lists real cleanups.
         if dryRun {
-            do {
-                try store.save(transaction)
-            } catch {
-                transactionSaveError = error.localizedDescription
-            }
+            transactionSaveError = nil
         } else if succeeded.isEmpty {
             // Nothing was trashed — drop the empty placeholder record.
             try? store.delete(id: transactionID)
