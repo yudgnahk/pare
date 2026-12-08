@@ -812,7 +812,8 @@ final class ScanDashboardViewModel: ObservableObject {
             NSLog("Saving exclusion failed: \(error.localizedDescription)")
         }
         // Capture findings before removal so totals can be adjusted (R0.6).
-        let excluded = latestFindings.filter { Self.isCovered($0.path, byAnyOf: entries) }
+        let roots = Set(paths.map { $0.lowercased() })
+        let excluded = latestFindings.filter { Self.isCovered($0.path, byAnyOf: roots) }
         let excludedPaths = Set(excluded.map(\.path))
         guard !excludedPaths.isEmpty else { return }
         latestFindings.removeAll { excludedPaths.contains($0.path) }
@@ -846,10 +847,8 @@ final class ScanDashboardViewModel: ObservableObject {
         perToolRollups = owned.toolRollups
     }
 
-    /// One entry: a direct match. Many (a row's members): an ancestor walk keeps it O(depth), not O(entries).
-    nonisolated static func isCovered(_ path: String, byAnyOf entries: [ExclusionEntry]) -> Bool {
-        guard entries.count > 1 else { return entries.first?.matches(path) ?? false }
-        let roots = Set(entries.map { $0.path.lowercased() })
+    /// Ancestor walk against lowercased roots: O(depth) per finding however many paths a row excludes.
+    nonisolated static func isCovered(_ path: String, byAnyOf roots: Set<String>) -> Bool {
         var url = URL(fileURLWithPath: path.lowercased())
         while url.path != "/" {
             if roots.contains(url.path) { return true }
