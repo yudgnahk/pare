@@ -54,7 +54,7 @@ swift test --filter ScanRunnerTests # run a single test class
 
 **CleanupEngine (actor)** — `quickClean` (safe only), `deepClean` (safe + review, requires `confirmed: true`), `clean` (generic). Always moves to Trash (never permanent delete). Re-verifies ScanPolicy on every item at cleanup time as a belt-and-suspenders check. Persists `CleanupTransaction` JSON records to `~/Library/Application Support/Pare/transactions/` for undo/restore.
 
-**ExclusionList** — user-defined path exclusions (prefix or exact). Loaded by `ScanRunner` and checked after rule matching; persisted to `~/Library/Application Support/Pare/exclusions.json`.
+**ExclusionList** — user-defined path exclusions (prefix on whole path components, or exact). Loaded by `ScanRunner` and checked after rule matching; persisted to `~/Library/Application Support/Pare/exclusions.json`.
 
 **ScanReportAnnotator** — maps `ScanFinding` paths to source apps (`sourceApp(for:)`) using ordered path-pattern matching plus reverse-DNS bundle ID extraction from `~/Library/Caches/`. `appRollups(from:)` returns per-app totals with the top 10 files ≥ 1 MB each; apps below 1 MB total are folded into "Other".
 

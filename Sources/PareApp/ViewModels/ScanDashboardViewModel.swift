@@ -793,16 +793,26 @@ final class ScanDashboardViewModel: ObservableObject {
 
     // MARK: - Exclusion
 
-    /// Excludes a finding or a whole folder row; every current finding the entry covers leaves the results.
+    /// Excludes the findings a row stands for; its folder may be a rolled-up parent such as `~/Downloads`.
+    func excludeRow(folderId: String) {
+        exclude(paths: pathsByFolderId[folderId] ?? [])
+    }
+
+    /// Excludes a finding; every current finding the entry covers leaves the results.
     func exclude(path: String) {
-        let entry = ExclusionEntry(path: path)
+        exclude(paths: [path])
+    }
+
+    private func exclude(paths: [String]) {
+        guard !paths.isEmpty else { return }
+        let entries = paths.map { ExclusionEntry(path: $0) }
         do {
-            try exclusionStore.addEntry(entry)
+            try exclusionStore.addEntries(entries)
         } catch {
             NSLog("Saving exclusion failed: \(error.localizedDescription)")
         }
         // Capture findings before removal so totals can be adjusted (R0.6).
-        let excluded = latestFindings.filter { $0.path == path || entry.matches($0.path) }
+        let excluded = latestFindings.filter { Self.isCovered($0.path, byAnyOf: entries) }
         let excludedPaths = Set(excluded.map(\.path))
         guard !excludedPaths.isEmpty else { return }
         latestFindings.removeAll { excludedPaths.contains($0.path) }
@@ -834,6 +844,18 @@ final class ScanDashboardViewModel: ObservableObject {
         candidateStats = CandidateStats.compute(from: bulkCleanFindings)
         foundCandidateStats = CandidateStats.compute(from: latestFindings)
         perToolRollups = owned.toolRollups
+    }
+
+    /// One entry: a direct match. Many (a row's members): an ancestor walk keeps it O(depth), not O(entries).
+    nonisolated static func isCovered(_ path: String, byAnyOf entries: [ExclusionEntry]) -> Bool {
+        guard entries.count > 1 else { return entries.first?.matches(path) ?? false }
+        let roots = Set(entries.map { $0.path.lowercased() })
+        var url = URL(fileURLWithPath: path.lowercased())
+        while url.path != "/" {
+            if roots.contains(url.path) { return true }
+            url = url.deletingLastPathComponent()
+        }
+        return false
     }
 
     /// Category totals after `excluded` leave; a category with no findings left drops out.

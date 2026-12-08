@@ -19,13 +19,13 @@ struct RowActions: Equatable, Sendable {
 }
 
 extension ScanDashboardViewModel {
-    func rowActions(folderId: String, folderPath: String) -> RowActions {
+    func rowActions(folderId: String) -> RowActions {
         RowActions(
             activityText: activityText(forFolderId: folderId),
             heldCount: heldMemberCount(forFolderId: folderId),
             heldSelected: areHeldMembersSelected(forFolderId: folderId),
             onToggleHeld: { [weak self] in self?.toggleHeldMembers(forFolderId: folderId) },
-            onExclude: { [weak self] in self?.exclude(path: folderPath) }
+            onExclude: { [weak self] in self?.excludeRow(folderId: folderId) }
         )
     }
 }

@@ -22,12 +22,22 @@ final class RowActionsTests: XCTestCase {
     }
 
     private func loaded(
-        labels: [String: CacheActivityLabel], store: ExclusionStore? = nil
+        labels: [String: CacheActivityLabel], store: ExclusionStore? = nil, findings custom: [ScanFinding]? = nil
     ) -> ScanDashboardViewModel {
         let vm = store.map { ScanDashboardViewModel(exclusionStore: $0) } ?? ScanDashboardViewModel()
-        let summary = ScanCategorySummary(category: .userCaches, reclaimableBytes: 130, fileCount: 3)
-        vm.applySnapshotResults(ScanReport(findings: findings, summaries: [summary]), cacheActivity: labels)
+        let report = custom ?? findings
+        let summaries = Dictionary(grouping: report, by: \.category).map { category, members in
+            ScanCategorySummary(
+                category: category, reclaimableBytes: members.reduce(0) { $0 + $1.sizeBytes }, fileCount: members.count
+            )
+        }
+        vm.applySnapshotResults(ScanReport(findings: report, summaries: summaries), cacheActivity: labels)
         return vm
+    }
+
+    private func temporaryStore() -> (store: ExclusionStore, dir: URL) {
+        let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("pare-rows-\(UUID().uuidString)")
+        return (ExclusionStore(fileURL: dir.appendingPathComponent("exclusions.json")), dir)
     }
 
     private func folderId(of path: String, in vm: ScanDashboardViewModel) throws -> String {
@@ -83,19 +93,42 @@ final class RowActionsTests: XCTestCase {
     // MARK: - Exclude from Scans
 
     func testExcludingAFolderRowDropsEveryFindingUnderIt() throws {
-        let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("pare-rows-\(UUID().uuidString)")
+        let (store, dir) = temporaryStore()
         defer { try? FileManager.default.removeItem(at: dir) }
-        let store = ExclusionStore(fileURL: dir.appendingPathComponent("exclusions.json"))
         let vm = loaded(labels: [:], store: store)
         let mixedFolder = try XCTUnwrap(vm.categoryFolderRows[.userCaches]?.first { mixedOne.hasPrefix($0.folderPath) })
 
-        vm.exclude(path: mixedFolder.folderPath)
+        vm.excludeRow(folderId: mixedFolder.id)
 
-        XCTAssertTrue(try store.load().isExcluded(mixedTwo))
+        let saved = try store.load()
+        XCTAssertEqual(Set(saved.entries.map(\.path)), [mixedOne, mixedTwo], "only the row's findings, never its folder")
+        XCTAssertTrue(saved.isExcluded(mixedTwo))
         XCTAssertEqual(vm.latestFindingsSnapshot.map(\.path), [solo])
         XCTAssertEqual(vm.totalReclaimableBytes, 100)
         XCTAssertEqual(vm.summaries.first?.fileCount, 1)
         XCTAssertEqual(vm.selectedCandidatesBytes, 100)
+    }
+
+    /// Trap: a file finding rolls up to its parent, so excluding the row's folder would hide all of `~/Downloads`.
+    func testExcludingARolledUpRowWritesTheFindingNotItsParentFolder() throws {
+        let (store, dir) = temporaryStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let downloads = "/nonexistent/pare-rows/Downloads"
+        let installer = ScanFinding(
+            category: .installerFiles, riskLevel: .safe, reason: "test", path: downloads + "/Setup.dmg",
+            sizeBytes: 500, lastUsed: nil, confidence: 0.9
+        )
+        let vm = loaded(labels: [:], store: store, findings: [installer])
+        let row = try XCTUnwrap(vm.categoryFolderRows[.installerFiles]?.first)
+        XCTAssertEqual(row.folderPath, downloads, "fixture must exercise the parent roll-up")
+
+        vm.excludeRow(folderId: row.id)
+
+        let saved = try store.load()
+        XCTAssertEqual(saved.entries.map(\.path), [installer.path])
+        XCTAssertFalse(saved.isExcluded(downloads))
+        XCTAssertFalse(saved.isExcluded(downloads + "/Other.pdf"))
+        XCTAssertTrue(vm.latestFindingsSnapshot.isEmpty)
     }
 
     // MARK: - Expansion
