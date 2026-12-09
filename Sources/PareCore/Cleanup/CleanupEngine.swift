@@ -9,6 +9,8 @@ public enum CleanupError: Error, LocalizedError, Sendable {
     case tooNew(String)
     /// The file is an ADVANCED-risk finding and must not be deleted directly.
     case advancedRiskBlocked(String)
+    /// Site data (`ScanPolicy.requiresReview`) labelled `.safe` — only a `.review` finding may take it.
+    case reviewRequired(String)
     /// Docker VM disk / volume data — never delete as a filesystem path.
     case dockerNeverDelete(String)
     /// A tool-managed working set (Go build/module cache) or protected app user data — never trash it.
@@ -46,6 +48,8 @@ public enum CleanupError: Error, LocalizedError, Sendable {
             return "File is too new to clean: \(path)"
         case .advancedRiskBlocked(let path):
             return "ADVANCED-risk file blocked from direct deletion: \(path). Use the app's native cleanup flow instead."
+        case .reviewRequired(let path):
+            return "Skipped: website data that needs review, not a safe cache: \(path)"
         case .dockerNeverDelete(let path):
             return "Docker VM disk/volume data blocked: \(path). Use docker system prune (never --volumes)."
         case .workingSetProtected(let path):
@@ -287,7 +291,7 @@ public actor CleanupEngine {
     /// - Parameters:
     ///   - findings: The findings to clean. `ADVANCED`-risk items are always skipped.
     ///   - profileName: Name of the scan profile (recorded in the transaction log).
-    ///   - dryRun: When `true`, no files are moved but a transaction is still recorded.
+    ///   - dryRun: When `true`, no files are moved and nothing is persisted.
     public func clean(
         findings: [ScanFinding],
         profileName: String,
@@ -417,6 +421,12 @@ public actor CleanupEngine {
             // ADVANCED findings must never be deleted directly; diagnostics never, whatever their label.
             if finding.riskLevel == .advanced || finding.category == .diagnostics {
                 skipped.append(CleanupSkippedItem(path: finding.path, error: .advancedRiskBlocked(finding.path)))
+                continue
+            }
+
+            // A stale or mis-tagged `.safe` label on site data is never trusted, whichever entry point sent it.
+            if finding.riskLevel == .safe, ScanPolicy.requiresReview(url) {
+                skipped.append(CleanupSkippedItem(path: finding.path, error: .reviewRequired(finding.path)))
                 continue
             }
 
@@ -595,12 +605,9 @@ public actor CleanupEngine {
         let transaction = makeTransaction(succeeded)
 
         var resultTransaction: CleanupTransaction? = transaction
+        // Dry runs are returned but never persisted, so History only lists real cleanups.
         if dryRun {
-            do {
-                try store.save(transaction)
-            } catch {
-                transactionSaveError = error.localizedDescription
-            }
+            transactionSaveError = nil
         } else if succeeded.isEmpty {
             // Nothing was trashed — drop the empty placeholder record.
             try? store.delete(id: transactionID)

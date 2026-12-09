@@ -39,8 +39,8 @@ public enum MaintenanceCatalog {
     public static let flushDNS = MaintenanceAction(
         id: "flush-dns",
         title: "Flush DNS Cache",
-        description: "Fixes stale hostname lookups.",
-        detail: "Clears the system DNS resolver cache.",
+        description: "Clears the directory service cache.",
+        detail: "Clears the per-user lookup cache. The system resolver needs admin rights and is untouched.",
         systemImage: "network.badge.shield.half.filled",
         estimatedSeconds: 2
     )

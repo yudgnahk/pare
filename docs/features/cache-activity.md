@@ -20,20 +20,21 @@ APFS). Hot labels also drive the default selection (below).
 Labels land after results appear (largest shown items, 3 s budget). `ScanSelectionModel.applyHotPaths`
 then:
 
-- **Unticks hot rows the user has not clicked.** A row counts as clicked once its Largest-items checkbox
-  or its folder row was toggled in this scan; a clicked row keeps whatever the user chose.
+- **Unticks hot rows the user has not clicked.** A row counts as clicked once its folder row (or that
+  row's "Include N recent items" menu item) was toggled in this scan; a clicked row keeps whatever the user chose.
 - **Leaves unlabelled rows alone.** No label means no change.
 - **Keeps hot rows out of every bulk action.** A selected folder never covers its hot members, and
   Select All Safe, category and tool-group ticks skip them. Quick Clean All and Deep Clean All ignore
   the selection, so they leave hot rows out too and their sheets say how many. A hot row is ticked only
-  by its own checkbox (a folder row whose members are all hot is that row). Unticking a category or
+  by its own checkbox (a folder row whose members are all hot is that row) or, for hot members of a
+  partly hot folder, by that row's context menu ("Include N recent items"). Unticking a category or
   tool group also unticks hot rows inside it.
 - **Group checkboxes show unticked hot rows.** A category, tool group or folder with an unticked hot row
   shows partial, even when every other row is ticked; it shows fully ticked only once its hot rows are.
   Clicking a partial group ticks its non-hot rows, or unticks the whole group when they already are.
 - **Totals follow.** Selected count/bytes on the summary card and `CleanActionBar` subtract hot members of
   selected folders; the clean expands folders without them.
-- **Clean Selected warns.** With hot rows ticked, the sheet says "N items were written to in the last
+- **Move to Trash (the selection) warns.** With hot rows ticked, the sheet says "N items were written to in the last
   3 days, so their apps will download or rebuild them again."
 - **A new scan starts over.** Labels from an older scan are dropped by scan generation, and a new
   scan resets hot and clicked state.

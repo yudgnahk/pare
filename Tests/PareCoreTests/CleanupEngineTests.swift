@@ -186,7 +186,7 @@ final class CleanupEngineTests: XCTestCase {
         XCTAssertEqual(result.skipped.count, 1)
     }
 
-    // MARK: - Dry-run: no files are moved but transaction is recorded
+    // MARK: - Dry-run: no files are moved and nothing is persisted
 
     func testDryRunDoesNotDeleteFiles() async throws {
         let (_, finding) = try makeTempFile(name: "dryrun-cache.bin")
@@ -200,6 +200,18 @@ final class CleanupEngineTests: XCTestCase {
         XCTAssertTrue(result.transaction?.isDryRun == true)
         // Dry-run items have no trashedPath.
         XCTAssertNil(result.succeeded.first?.trashedPath)
+    }
+
+    func testDryRunIsNotPersisted() async throws {
+        let (_, finding) = try makeTempFile(name: "dryrun-store.bin")
+        let store = makeStore()
+        let engine = CleanupEngineFixture.make(store: store)
+
+        let result = try await engine.clean(findings: [finding], profileName: "test", dryRun: true)
+
+        XCTAssertNotNil(result.transaction)
+        XCTAssertNil(result.transactionSaveError)
+        XCTAssertTrue(try store.loadAll().isEmpty, "Dry runs must not appear in History")
     }
 
     func testDryRunTotalBytesFreedIsZero() async throws {

@@ -24,6 +24,8 @@ final class ScanDashboardViewModel: ObservableObject {
     @Published private(set) var scanWarnings: [String] = []
     /// Cache activity by finding path, filled after results appear; hot rows the user has not clicked get unticked.
     @Published private(set) var cacheActivity: [String: CacheActivityLabel] = [:]
+    /// Newest cache label per folder row, so rows can say when their cache was last written.
+    @Published private(set) var activityByFolderId: [String: CacheActivityLabel] = [:]
     /// True from results appearing until the labels land; clean actions wait so no hot row slips through.
     @Published private(set) var isLabelingCacheActivity = false
     /// Newest-edit label per project root, filled with the cache labels; active projects' rows start unticked.
@@ -235,6 +237,11 @@ final class ScanDashboardViewModel: ObservableObject {
         selection.toggleFolder(row)
     }
 
+    /// A partly held row's recent members, ticked only by the user from that row's menu.
+    func toggleHeldMembers(forFolderId folderId: String) {
+        selection.toggleHotMembers(inFolder: folderId)
+    }
+
     func folderSelectionState(_ row: CategoryFolderRow) -> CategorySelectState {
         selection.folderSelectionState(row)
     }
@@ -364,7 +371,7 @@ final class ScanDashboardViewModel: ObservableObject {
         latestFindings.filter { !selection.hotPaths.contains($0.path) }
     }
 
-    // MARK: - Category browser (folder-only) + largest items
+    // MARK: - Category browser (folder-only)
 
     func folderRows(for category: ScanCategory) -> [CategoryFolderRow] {
         categoryFolderRows[category] ?? []
@@ -391,19 +398,9 @@ final class ScanDashboardViewModel: ObservableObject {
             .sorted { $0.totalBytes > $1.totalBytes }
     }
 
-    /// Unique findings for the merged “Largest items” section (SAFE then REVIEW, by size).
+    /// The 40 largest findings; hot labelling covers every finding, not just these.
     var largestItems: [FindingItem] {
         Array(topFindings.prefix(40))
-    }
-
-    /// SAFE items in largest list (for sectioned UI).
-    var largestSafeItems: [FindingItem] {
-        largestItems.filter { $0.riskLevel == .safe }
-    }
-
-    /// REVIEW items in largest list (for sectioned UI).
-    var largestReviewItems: [FindingItem] {
-        largestItems.filter { $0.riskLevel == .review }
     }
 
     /// Largest reclaimable findings by size, then ordered SAFE group → REVIEW group
@@ -551,7 +548,7 @@ final class ScanDashboardViewModel: ObservableObject {
         projectActivity = [:]
         isLabelingCacheActivity = true
         let store = growthStore
-        // Every row is checked: a hot row past the "Largest items" cut would otherwise stay ticked for bulk cleans.
+        // Every row is checked, not only the largest, so no hot row stays ticked for bulk cleans.
         let rows = latestFindings
         let growthJob = Task.detached(priority: .utility) { Self.recordGrowth(report: report, store: store) }
         let labeler = cacheActivityLabeler
@@ -576,6 +573,7 @@ final class ScanDashboardViewModel: ObservableObject {
         guard generation == scanGeneration else { return }
         isLabelingCacheActivity = false
         cacheActivity = labels
+        rebuildFolderActivity()
         selection.applyHotPaths(Set(labels.filter { $0.value.activity == .hot }.keys))
         candidateStats = CandidateStats.compute(from: bulkCleanFindings)
     }
@@ -601,6 +599,23 @@ final class ScanDashboardViewModel: ObservableObject {
 
     func cacheActivityText(path: String) -> String? {
         cacheActivity[path]?.text(now: Date())
+    }
+
+    private func rebuildFolderActivity() {
+        guard !cacheActivity.isEmpty else {
+            activityByFolderId = [:]
+            return
+        }
+        activityByFolderId = pathsByFolderId.compactMapValues { paths in
+            Self.newestLabel(paths.compactMap { cacheActivity[$0] })
+        }
+    }
+
+    /// The most recent write wins; an unknown date only when nothing in the folder has one.
+    nonisolated static func newestLabel(_ labels: [CacheActivityLabel]) -> CacheActivityLabel? {
+        labels.max { lhs, rhs in
+            (lhs.newestEntryDate ?? .distantPast) < (rhs.newestEntryDate ?? .distantPast)
+        }
     }
 
     /// Compares with the last complete snapshot, saves this scan's, and returns the top growth as one line.
@@ -667,6 +682,7 @@ final class ScanDashboardViewModel: ObservableObject {
         applyCleanRows(prepared.cleanRows)
         projectActivity = [:]
         heldProjectPaths = []
+        activityByFolderId = [:]
         totalReclaimableBytes = prepared.totalReclaimableBytes
         isTotalSizePartial = prepared.isTotalSizePartial
         scanWarnings = prepared.scanWarnings
@@ -777,15 +793,33 @@ final class ScanDashboardViewModel: ObservableObject {
 
     // MARK: - Exclusion
 
+    /// Excludes the findings a row stands for; its folder may be a rolled-up parent such as `~/Downloads`.
+    func excludeRow(folderId: String) {
+        exclude(paths: pathsByFolderId[folderId] ?? [])
+    }
+
+    /// Excludes a finding; every current finding the entry covers leaves the results.
     func exclude(path: String) {
-        let entry = ExclusionEntry(path: path)
-        try? exclusionStore.addEntry(entry)
-        // Capture the finding before removal so totals can be adjusted (R0.6).
-        let excluded = findingsByPath[path] ?? latestFindings.first { $0.path == path }
-        latestFindings.removeAll { $0.path == path }
+        exclude(paths: [path])
+    }
+
+    private func exclude(paths: [String]) {
+        guard !paths.isEmpty else { return }
+        let entries = paths.map { ExclusionEntry(path: $0) }
+        do {
+            try exclusionStore.addEntries(entries)
+        } catch {
+            NSLog("Saving exclusion failed: \(error.localizedDescription)")
+        }
+        // Capture findings before removal so totals can be adjusted (R0.6).
+        let roots = Set(paths.map { $0.lowercased() })
+        let excluded = latestFindings.filter { Self.isCovered($0.path, byAnyOf: roots) }
+        let excludedPaths = Set(excluded.map(\.path))
+        guard !excludedPaths.isEmpty else { return }
+        latestFindings.removeAll { excludedPaths.contains($0.path) }
         isTotalSizePartial = ScanReport.hasPartialSizes(in: latestFindings)
-        findingsByPath.removeValue(forKey: path)
-        topFindings.removeAll { $0.path == path }
+        for removed in excludedPaths { findingsByPath.removeValue(forKey: removed) }
+        topFindings.removeAll { excludedPaths.contains($0.path) }
         // Rebuild private maps + lightweight rows (not on scroll hot path).
         let resolver = SmartScanFeatures.ownerView ? CachedOwnerResolver(owners: ownerByFolderPath) : nil
         let owned = Self.ownerResults(
@@ -797,41 +831,51 @@ final class ScanDashboardViewModel: ObservableObject {
         categoryToolGroups = aggregate.toolGroupsByCategory
         ownerSections = owned.sections
         applyCleanRows(owned.cleanRows)
-        // Only the excluded finding's category loses bytes/count; `.advanced` findings
-        // were never counted as reclaimable, so they don't reduce totals (R0.6).
-        let excludedBytes = excluded?.sizeBytes ?? 0
-        let countsAsReclaimable = excluded.map { $0.riskLevel != .advanced } ?? false
-        if countsAsReclaimable {
-            totalReclaimableBytes = max(0, totalReclaimableBytes - excludedBytes)
-        }
-        summaries = summaries.compactMap { item in
-            var reclaimable = item.reclaimableBytes
-            var fileCount = item.fileCount
-            if item.category == excluded?.category {
-                fileCount = max(0, fileCount - 1)
-                if countsAsReclaimable {
-                    reclaimable = max(0, reclaimable - excludedBytes)
-                }
-                guard fileCount > 0 else { return nil }
-            }
-            return SummaryItem(
-                summary: ScanCategorySummary(
-                    category: item.category,
-                    reclaimableBytes: reclaimable,
-                    fileCount: fileCount
-                ),
-                folderCount: categoryFolderRows[item.category]?.count ?? 0
-            )
-        }
-        selection.removePath(path)
+        // `.advanced` findings were never counted as reclaimable, so they don't reduce totals (R0.6).
+        let reclaimed = excluded.filter { $0.riskLevel != .advanced }
+        totalReclaimableBytes = max(0, totalReclaimableBytes - reclaimed.reduce(0) { $0 + $1.sizeBytes })
+        summaries = Self.summaries(summaries, removing: excluded, folderRows: categoryFolderRows)
+        for removed in excludedPaths { selection.removePath(removed) }
         selection.updateContext(
             aggregate: aggregate,
             findingsByPath: findingsByPath,
             resetToSafeSelection: false
         )
+        rebuildFolderActivity()
         candidateStats = CandidateStats.compute(from: bulkCleanFindings)
         foundCandidateStats = CandidateStats.compute(from: latestFindings)
         perToolRollups = owned.toolRollups
+    }
+
+    /// Ancestor walk against lowercased roots: O(depth) per finding however many paths a row excludes.
+    nonisolated static func isCovered(_ path: String, byAnyOf roots: Set<String>) -> Bool {
+        var url = URL(fileURLWithPath: path.lowercased())
+        while url.path != "/" {
+            if roots.contains(url.path) { return true }
+            url = url.deletingLastPathComponent()
+        }
+        return false
+    }
+
+    /// Category totals after `excluded` leave; a category with no findings left drops out.
+    nonisolated static func summaries(
+        _ current: [SummaryItem], removing excluded: [ScanFinding], folderRows: [ScanCategory: [CategoryFolderRow]]
+    ) -> [SummaryItem] {
+        let byCategory = Dictionary(grouping: excluded, by: \.category)
+        return current.compactMap { item in
+            var reclaimable = item.reclaimableBytes
+            var fileCount = item.fileCount
+            if let removed = byCategory[item.category] {
+                fileCount = max(0, fileCount - removed.count)
+                let bytes = removed.filter { $0.riskLevel != .advanced }.reduce(Int64(0)) { $0 + $1.sizeBytes }
+                reclaimable = max(0, reclaimable - bytes)
+                guard fileCount > 0 else { return nil }
+            }
+            return SummaryItem(
+                summary: ScanCategorySummary(category: item.category, reclaimableBytes: reclaimable, fileCount: fileCount),
+                folderCount: folderRows[item.category]?.count ?? 0
+            )
+        }
     }
 
     // MARK: - Formatting

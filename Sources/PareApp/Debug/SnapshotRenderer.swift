@@ -114,6 +114,7 @@ extension SnapshotRenderer {
                     projectActivity: SnapshotFixtures.projectActivity, owners: SnapshotFixtures.ownerInputs
                 )
                 store.scan.setOwnerFilter(ScanDashboardViewModel.toolsChipId)
+                store.scan.toggleCleanExpanded(.developerTools)
             },
             Scene(name: "04-smart-scan-cleaned", destination: .smartScan) { store in
                 store.scan.applySnapshotResults(SnapshotFixtures.scanReport, owners: SnapshotFixtures.ownerInputs)
@@ -124,7 +125,7 @@ extension SnapshotRenderer {
                     SnapshotFixtures.scanReport, cacheActivity: SnapshotFixtures.cacheActivity,
                     projectActivity: SnapshotFixtures.projectActivity, owners: SnapshotFixtures.ownerInputs
                 )
-                store.scan.toggleCleanExpanded(.sizeOnly)
+                CleanCategory.allCases.forEach(store.scan.toggleCleanExpanded)
                 store.scan.toggleSmallRowsExpanded(.appCaches)
             },
             Scene(name: "05-disk-analyzer-empty", destination: .disk) { _ in },
