@@ -4,7 +4,36 @@ All notable changes to Pare are documented here.
 
 ---
 
-## [Unreleased]
+## [1.0.0] — TODO(Kelvin): YYYY-MM-DD, fill in at tag time
+
+Changes since `v1.0.0-rc.2`: #99–#117 and #118–#120. Ad-hoc signed, not notarized (`docs/distribution-adhoc.md`).
+
+### Added
+- **Processes tab.** Your processes as a tree with Memory, Resident and CPU. Cards for CPU, GPU, Memory, Swap, Free space, Network and Thermals, plus a one-line status. "Many copies" chips total repeated processes. Paseo agents show their project, idle time and "Open in Paseo". Tick a process and choose Quit…; anything still running after 5 s gets a Force Quit sheet. System processes and Pare itself can't be quit, and Paseo agents close in Paseo (#106–#109).
+- Smart Scan lists results in familiar categories (App caches, Communication, Developer tools, Projects, AI tools, Site data, Old versions, System) with owner chips under a one-line hero. Diagnostics sit under the hero (#100).
+- Diagnostic: warns when iCloud uploads have been stuck on a full quota for 3+ days (#105).
+- Install docs: the `brew trust yudgnahk/tap` step Homebrew 7 needs (#99).
+
+### Changed
+- Cleanup fails closed when the open-file check (`lsof`) is unavailable: folders, App Support and risky cache items are held back instead of trashed. A folder holding sign-in or app-state files is skipped whole (#101).
+- Chromium `Service Worker` data (Chrome, Edge, Brave, Arc, Opera) is Review with a 3-day age gate; no clean path trashes it while it is labelled Safe, and the skip says why (#104, #118).
+- iCloud Drive (`~/Library/Mobile Documents`, `CloudDocs`) is never cleaned and no longer searched for installers (#105).
+- Smart Scan: categories start collapsed; the Largest items card is gone (activity labels, Exclude from Scans and reveal feedback moved to the rows); one "Move X to Trash" button, with Quick Clean and Deep Clean in its menu (#120).
+- Flush DNS clears only the directory service cache. The system resolver needs admin rights, so Pare leaves it alone and says so; the old step always failed (#119).
+- Shorter text on every screen (#110–#115, #119).
+
+### Fixed
+- A second scan in the same session no longer misses new files or lists deleted ones (#116).
+- Recently written cache rows are unticked wherever they rank, not only in the top 40 (#103).
+- A background `git fetch` no longer keeps an idle project "active" (#102).
+- A `.cache/go-build` is never trashed, even inside a folder that holds it (#104, #118).
+- App Manager refuses uninstall leftovers reached through a symlink (#101), and lists only installed apps; the Homebrew badge follows the install, not the name (#100).
+- Dry runs are no longer recorded in History (#119).
+- Exclusions match whole path components (excluding `com.spotify.client` no longer hides `com.spotify.client.helper`), and Exclude from Scans on a row excludes only that row's items, not its parent folder (#120).
+
+---
+
+## [1.0.0-rc.2] — 2026-11-10
 
 Release candidate `release/2026-10`: pull requests #37–#80 (#38–#69 via `integration/2026-10-07`, merged in #73).
 
@@ -67,9 +96,9 @@ Release candidate `release/2026-10`: pull requests #37–#80 (#38–#69 via `int
 
 ---
 
-## [1.0.0] — 2026-06-29
+## Pre-release baseline — 2026-06-29
 
-Initial public release.
+Feature set before the release candidates; never tagged. Entries above supersede it where they differ.
 
 ### Scan Rules (36 unique rules in `RuleCatalog.all`)
 

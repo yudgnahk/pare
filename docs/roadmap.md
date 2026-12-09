@@ -96,10 +96,11 @@ Also wordy: Maintenance (descriptions in PareCore), History, Settings, and the P
 ### Exit criteria
 
 - [ ] CI green on `release/2026-10` after all merges, and on #79.
-- [ ] Manual test script in #79, steps 0–13, run on the 1.0 candidate installed from the DMG (not `make run-app`).
+- [ ] Manual test script `docs/manual-test-1.0.md` (was in #79), steps 0–13, run on the 1.0 candidate installed from the DMG (not `make run-app`).
 - [ ] Gatekeeper pass on a clean machine or a fresh user account, with the ad-hoc signed build.
 - [ ] Quick Clean smoke test after #101's fail-closed change: Safe cache items still go to the Trash with Undo; refused items show a reason; with `lsof` working, nothing is refused for lack of an open-file snapshot.
-- [ ] `CHANGELOG.md` has a `1.0.0` entry in place of `[Unreleased]`.
+- [x] `CHANGELOG.md` has a `1.0.0` entry in place of `[Unreleased]`.
+- [x] Release notes for the GitHub release: `docs/release-notes-1.0.0.md`.
 - [ ] #79 merged to `master`, `v1.0.0` tagged, tap cask bumped.
 
 ### Signing
@@ -113,7 +114,6 @@ Post-1.0 idea: a stable self-signed code-signing certificate so Full Disk Access
 
 - Rule A variant for held-back rows (proposed: running-app hold + project active within 3 days, without `FETCH_HEAD`).
 - Chrome caches as Safe while Chrome is closed.
-- Which of the bigger Smart Scan cuts go in (section 3).
 - #85 (one button per diagnostic) and #89 (Docker VM RAM, needs a Docker-running check): after 1.0 unless pulled in.
 
 ## Done
