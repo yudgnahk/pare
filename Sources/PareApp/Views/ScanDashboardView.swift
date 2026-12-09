@@ -91,7 +91,6 @@ struct ScanDashboardView: View {
                 categoryBrowser
                     .modifier(RevealOnAppear(appeared: resultsAppeared, index: 1))
                 toolShareSection
-                largestItemsSection
             }
             .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
             .padding(.top, AppTheme.Spacing.pageVertical)
@@ -231,6 +230,10 @@ struct ScanDashboardView: View {
                     .font(scale.sectionTitle)
                     .foregroundStyle(AppTheme.textPrimary)
 
+                if let feedback = viewModel.revealFeedback {
+                    StatusBanner(kind: .warning, title: feedback, style: .inline)
+                }
+
                 if viewModel.summaries.isEmpty {
                     EmptyStateView(
                         icon: "tray",
@@ -258,108 +261,5 @@ struct ScanDashboardView: View {
                 ToolShareChart(rollups: viewModel.perToolRollups, formatBytes: viewModel.formattedBytes)
             }
         }
-    }
-
-    // MARK: - Largest items (merged Top Files + Large Files)
-
-    private var largestItemsSection: some View {
-        GlassCard {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Largest items")
-                    .font(scale.sectionTitle)
-                    .foregroundStyle(AppTheme.textPrimary)
-
-                if let feedback = viewModel.revealFeedback {
-                    StatusBanner(kind: .warning, title: feedback, style: .inline)
-                }
-
-                let safeItems = viewModel.largestSafeItems
-                let reviewItems = viewModel.largestReviewItems
-                if safeItems.isEmpty && reviewItems.isEmpty {
-                    EmptyStateView(
-                        icon: "doc.text.magnifyingglass",
-                        title: "Nothing to review yet",
-                        message: "Largest candidates appear after a completed scan.",
-                        layout: .inline
-                    )
-                } else {
-                    LazyVStack(alignment: .leading, spacing: 10) {
-                        if !safeItems.isEmpty {
-                            largestRiskGroupHeader(
-                                title: "SAFE",
-                                detail: "\(safeItems.count) items · \(viewModel.formattedBytes(safeItems.reduce(0) { $0 + $1.sizeBytes }))",
-                                color: AppTheme.success
-                            )
-                            ForEach(safeItems) { finding in
-                                largestItemRow(finding)
-                            }
-                        }
-                        if !reviewItems.isEmpty {
-                            largestRiskGroupHeader(
-                                title: "REVIEW",
-                                detail: "\(reviewItems.count) items · \(viewModel.formattedBytes(reviewItems.reduce(0) { $0 + $1.sizeBytes }))",
-                                color: AppTheme.warning
-                            )
-                            ForEach(reviewItems) { finding in
-                                largestItemRow(finding)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private func largestRiskGroupHeader(title: String, detail: String, color: Color) -> some View {
-        HStack(spacing: 8) {
-            Text(title)
-                .font(scale.badge)
-                .tracking(0.4)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .background(color.opacity(0.2), in: Capsule(style: .continuous))
-                .foregroundStyle(color)
-            Text(detail)
-                .font(scale.caption)
-                .foregroundStyle(AppTheme.textSecondary)
-            Spacer(minLength: 0)
-        }
-        .padding(.top, 4)
-    }
-
-    private func largestItemRow(_ finding: FindingItem) -> some View {
-        SelectableCandidateRow(
-            path: finding.path,
-            displayName: largestItemDisplayName(finding),
-            subtitle: largestItemSubtitle(finding),
-            sizeText: viewModel.formattedFindingSize(finding),
-            riskLevel: finding.riskLevel,
-            isSelected: viewModel.isSelected(path: finding.path),
-            isSelectable: finding.riskLevel != .advanced,
-            canReveal: viewModel.canReveal(path: finding.path),
-            indent: 0,
-            onToggle: { viewModel.toggleSelection(path: finding.path) },
-            onReveal: { viewModel.revealInFinder(path: finding.path) },
-            onExclude: { viewModel.exclude(path: finding.path) },
-            isFolder: isLikelyFolderFinding(finding),
-            activityText: viewModel.cacheActivityText(path: finding.path)
-        )
-    }
-
-    private func largestItemDisplayName(_ finding: FindingItem) -> String {
-        let name = URL(fileURLWithPath: finding.path).lastPathComponent
-        if finding.category == .userCaches {
-            return "\(name) · app cache"
-        }
-        return name
-    }
-
-    private func largestItemSubtitle(_ finding: FindingItem) -> String {
-        "\(finding.category.rawValue) · \(viewModel.abbreviatedPath(finding.path))"
-    }
-
-    private func isLikelyFolderFinding(_ finding: FindingItem) -> Bool {
-        // Precomputed at scan finish — no FileManager calls during body evaluation.
-        viewModel.isFolderFinding(path: finding.path)
     }
 }

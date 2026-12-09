@@ -124,8 +124,8 @@ final class CleanListBrowseTests: XCTestCase {
     func testExpansionDefaultsAndToggles() {
         let vm = loaded()
 
-        XCTAssertTrue(vm.isCleanExpanded(.appCaches))
-        XCTAssertTrue(vm.isCleanExpanded(.siteData))
+        XCTAssertFalse(vm.isCleanExpanded(.appCaches))
+        XCTAssertFalse(vm.isCleanExpanded(.siteData))
         XCTAssertFalse(vm.isCleanExpanded(.sizeOnly))
         XCTAssertFalse(vm.isSmallRowsExpanded(.appCaches))
 
@@ -133,9 +133,12 @@ final class CleanListBrowseTests: XCTestCase {
         vm.toggleCleanExpanded(.sizeOnly)
         vm.toggleSmallRowsExpanded(.appCaches)
 
-        XCTAssertFalse(vm.isCleanExpanded(.appCaches))
+        XCTAssertTrue(vm.isCleanExpanded(.appCaches))
         XCTAssertTrue(vm.isCleanExpanded(.sizeOnly))
         XCTAssertTrue(vm.isSmallRowsExpanded(.appCaches))
+
+        vm.toggleCleanExpanded(.appCaches)
+        XCTAssertFalse(vm.isCleanExpanded(.appCaches))
     }
 
     // MARK: - Bulk ticks

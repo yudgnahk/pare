@@ -137,7 +137,7 @@ extension ScanDashboardView {
         }
 
         return .init(
-            title: "Clean selected",
+            title: "Move to Trash",
             subtitle: "Only items you checked",
             headerIcon: "checkmark.circle.fill",
             headerTint: AppTheme.accent,

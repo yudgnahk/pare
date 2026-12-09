@@ -56,7 +56,7 @@ Also wordy: Maintenance (descriptions in PareCore), History, Settings, and the P
 - [x] `ScanDashboardViewModel+CleanList.swift:184` → "N held back"; the reason goes to the tooltip.
 - [x] `FullDiskAccessCard.swift:103-110` one sentence each, e.g. `:106` → "Found ~0. Full Disk Access is probably off."
 - [x] `CleanActionBar.swift:37` → "Scanning…".
-- [ ] Decide on the bigger cuts: categories collapsed by default; remove the "Largest items" card (first move hot labelling, "Exclude from Scans" and reveal feedback out of it); one primary "Move X GB to Trash" button with Quick/Deep in a menu.
+- [x] Bigger cuts (decided 2026-12-08, Kelvin approved for 1.0): categories start collapsed and keep the user's open/closed choice for the session; the "Largest items" card is gone; `CleanActionBar` has one primary "Move X to Trash" button (the selection) with Quick Clean / Deep Clean in a chevron menu, each still opening `CleanConfirmationSheet`. What the card did now lives on the folder rows: last-write label under the size (held rows keep their reason in the subtitle), "Include N recent items" and "Exclude from Scans" (the row's own findings, never a rolled-up parent such as `~/Downloads`) in the row context menu, and the reveal-failure banner at the top of "What to clean".
 
 **Homebrew Manager**
 - [x] `HomebrewManagerView.swift:102` → "Formulae, casks and updates".

@@ -14,7 +14,7 @@ enum CategorySelectState: Equatable {
 struct ScanSelectionModel {
     /// Folder-level selection (dozens of ids — never tens of thousands of file paths).
     private(set) var selectedFolderIds: Set<String> = []
-    /// Optional individual paths (Largest items only — small, ≤ ~40).
+    /// Individual paths: hot members the user ticked on their own row (small).
     private(set) var selectedPaths: Set<String> = []
     /// Cached selection totals from folder meta + individual paths.
     private(set) var selectedCount: Int = 0
@@ -29,7 +29,7 @@ struct ScanSelectionModel {
     var expandedCategories: Set<String> = []
     /// Expanded tool groups (e.g. Developer Package Caches → JetBrains).
     var expandedToolGroups: Set<String> = []
-    /// Clean categories the user flipped from their default open/closed state.
+    /// Clean categories the user flipped from their default (collapsed, for the session).
     var flippedCleanCategories: Set<String> = []
 
     /// Per-path size/risk for individual selections (rebuilt per scan).
@@ -153,7 +153,7 @@ struct ScanSelectionModel {
 
     // MARK: - Mutations
 
-    /// Largest-items path toggle. Never materializes folder children into `selectedPaths`.
+    /// Single-path toggle. Never materializes folder children into `selectedPaths`.
     mutating func togglePath(_ path: String) {
         guard isSelectable(path: path) else { return }
         touchedPaths.insert(path)
@@ -188,6 +188,19 @@ struct ScanSelectionModel {
             selectedPaths.subtract(hot)
         } else {
             selectedFolderIds.insert(row.id)
+        }
+        recomputeMetrics()
+    }
+
+    /// Ticks or unticks a partly hot folder's hot members together; only this row's own menu calls it.
+    mutating func toggleHotMembers(inFolder folderId: String) {
+        let hot = (hotPathsByFolderId[folderId] ?? []).filter(isSelectable(path:))
+        guard !hot.isEmpty else { return }
+        touchedPaths.formUnion(hot)
+        if hot.isSubset(of: selectedPaths) {
+            selectedPaths.subtract(hot)
+        } else {
+            selectedPaths.formUnion(hot)
         }
         recomputeMetrics()
     }

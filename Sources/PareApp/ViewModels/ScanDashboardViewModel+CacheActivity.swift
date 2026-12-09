@@ -27,6 +27,30 @@ extension ScanDashboardViewModel {
     func heldOutHotNotice(includeReview: Bool) -> String? {
         let count = heldOutHotCount(includeReview: includeReview)
         guard count > 0 else { return nil }
-        return "\(count) recent cache\(count == 1 ? "" : "s") left out; tick and use Clean Selected."
+        return "\(count) recent cache\(count == 1 ? "" : "s") left out; tick them to include them."
+    }
+
+    // MARK: Row labels and held members
+
+    /// Last-write label for a row that is not held; held rows show their reason instead.
+    func activityText(forFolderId folderId: String) -> String? {
+        guard holdReason(forFolderId: folderId) == nil else { return nil }
+        return activityByFolderId[folderId]?.text(now: Date())
+    }
+
+    /// Hot members of a partly hot row; a fully hot row is ticked by its own checkbox instead.
+    func heldMemberCount(forFolderId folderId: String) -> Int {
+        guard !selection.isFullyHot(folderId) else { return 0 }
+        return selection.hotPaths(inFolder: folderId).filter(selection.isSelectable(path:)).count
+    }
+
+    func areHeldMembersSelected(forFolderId folderId: String) -> Bool {
+        let hot = selection.hotPaths(inFolder: folderId)
+        return !hot.isEmpty && hot.allSatisfy(selection.isSelected(path:))
+    }
+
+    static func heldMembersMenuTitle(count: Int, selected: Bool) -> String {
+        let noun = count == 1 ? "1 recent item" : "\(count) recent items"
+        return selected ? "Leave Out \(noun)" : "Include \(noun)"
     }
 }

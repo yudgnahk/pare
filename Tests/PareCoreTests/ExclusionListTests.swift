@@ -33,6 +33,29 @@ final class ExclusionListTests: XCTestCase {
         XCTAssertFalse(entry.matches("/Users/other/dir/file.bin"))
     }
 
+    func testPrefixMatchUsesWholePathComponents() {
+        let spotify = "/Users/test/Library/Caches/com.spotify.client"
+        let cases: [(name: String, entry: String, candidate: String, expected: Bool)] = [
+            ("exact", spotify, spotify, true),
+            ("exact, other case", spotify, "/Users/test/Library/Caches/COM.Spotify.Client", true),
+            ("descendant", spotify, spotify + "/Data/index", true),
+            ("sibling sharing the name prefix", spotify, spotify + ".helper", false),
+            ("sibling descendant sharing the name prefix", spotify, spotify + ".helper/Cache", false),
+            ("entry with trailing slash, exact", spotify + "/", spotify, true),
+            ("entry with trailing slash, descendant", spotify + "/", spotify + "/Data", true),
+            ("entry with trailing slash, sibling", spotify + "/", spotify + ".helper", false),
+            ("candidate with trailing slash", spotify, spotify + "/", true),
+            ("parent is not covered", spotify, "/Users/test/Library/Caches", false),
+        ]
+        for testCase in cases {
+            let entry = ExclusionEntry(path: testCase.entry, matchType: .prefix)
+            XCTAssertEqual(entry.matches(testCase.candidate), testCase.expected, testCase.name)
+            XCTAssertEqual(
+                ExclusionList(entries: [entry]).isExcluded(testCase.candidate), testCase.expected, testCase.name
+            )
+        }
+    }
+
     // MARK: - ExclusionList.isExcluded
 
     func testIsExcludedReturnsFalseWhenEmpty() {

@@ -125,11 +125,10 @@ extension ScanDashboardViewModel {
         count == 1 ? "1 small item" : "\(count) small items"
     }
 
-    // MARK: Expansion (size-only starts closed, the rest open)
+    // MARK: Expansion (every category starts collapsed; the user's choice holds for the session)
 
     func isCleanExpanded(_ group: CleanCategory) -> Bool {
-        let flipped = selection.flippedCleanCategories.contains(Self.expansionId(group))
-        return (group != .sizeOnly) != flipped
+        selection.flippedCleanCategories.contains(Self.expansionId(group))
     }
 
     func isSmallRowsExpanded(_ group: CleanCategory) -> Bool {
