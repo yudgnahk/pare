@@ -30,6 +30,7 @@ extension ScanPolicy {
         [".colima"],
         [".config", "colima"],
         [".minikube", "machines"],
+        [".local", "share", "containers", "podman", "machine"],
         [".android", "avd"],
     ] + neverCleanAIDataComponentSequences + neverCleanUserCacheFolderNames.sorted().map { ["library", "caches", $0] }
 
