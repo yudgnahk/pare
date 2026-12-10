@@ -78,22 +78,17 @@ extension ScanPolicy {
         "temporaryitems",               // TemporaryFilesRule
     ]).union(searchIndexSensitiveCacheFolderNames)
 
-    // AI dotfile markers (e.g. "/.continue/cache", "/.tabnine") are appended from app-catalog.json
-    // at first access — add new AI tools to the catalog, not here.
+    // Matched as whole components; temp folders go through `isTemporaryLocation`. AI dotfile markers
+    // (e.g. "/.continue/cache", "/.tabnine") are appended from app-catalog.json — add new AI tools there.
     static let lowImpactMarkers: [String] = {
         let base: [String] = [
             "/library/caches/",
             "/library/logs/",
             "/library/diagnosticreports/",
-            "/tmp/",
-            "/temp/",
-            "temporaryitems",
-            "deriveddata",
-            "/xcode/archives",
-            "_cacache",
-            "coresimulator/caches",
-            "code cache",
-            "gpucache",
+            "/library/developer/xcode/deriveddata",
+            "/library/developer/xcode/archives",
+            "/library/developer/coresimulator/caches",
+            "/.npm/_cacache",
         ]
         let catalogHomePaths = AppCatalog.shared.entries(forCategory: "ai")
             .flatMap { $0.homePaths }
@@ -254,13 +249,7 @@ extension ScanPolicy {
         "/library/application support/bravesoftware/brave-browser/grshadercache",
         "/library/application support/arc/user data/grshadercache",
         "/library/application support/com.operasoftware.opera/grshadercache",
-        // Regenerable Chromium profile caches (GPU, Code Cache).
-        "/gpucache",
-        "/code cache",
-        "/dawnwebgpucache",
-        "/dawngraphitecache",
-        "/graphitedawncache",
-        "/shadercache",
+        // Profile caches (GPUCache, Code Cache, …) go through `isChromiumProfileFolderPath`, never a bare name.
     ]
 
     /// Session restore, WebSQL, IndexedDB, and local storage for Chromium-based browsers.
@@ -336,8 +325,7 @@ extension ScanPolicy {
     ]
 
     public static let browserExtendedReviewPathMarkers: [String] = [
-        // Any Chromium profile: registrations, ScriptCache and CacheStorage are site data.
-        "/service worker",
+        // `Service Worker` goes through `isChromiumProfileFolderPath`: only inside a known browser profile.
         "/library/application support/google/chrome/default/sessions",
         "/library/application support/google/chrome/default/databases",
         "/library/application support/google/chrome/default/indexeddb",

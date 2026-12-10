@@ -22,7 +22,7 @@ extension ScanPolicy {
     public static func isReconstructibleCachePath(_ url: URL) -> Bool {
         if isNeverCleanPath(url) || isSearchIndexSensitivePath(url) { return false }
         let path = url.path.lowercased()
-        return containsAnyMarker(path, reconstructibleCachePathMarkers)
+        return containsAnyMarker(path, reconstructibleCachePathMarkers, wholeComponents: true)
     }
 
     /// True when the path contains a credential/user-data marker (bookmarks, history,
@@ -225,7 +225,14 @@ extension ScanPolicy {
     private static let projectDiscoveryExcludedComponentRuns: [[String]] =
         projectDiscoveryExcludedPathComponents.map { $0.split(separator: "/").map(String.init) }
 
-    public static func matchesPersonaPath(_ url: URL, allowedMarkers: [String]) -> Bool {
+    /// `allowedMarkers` match as substrings (prefixes), `componentMarkers` only as whole components; with
+    /// `allowsChromiumProfileFolders`, a Chromium cache folder inside a known browser profile is allowed too.
+    public static func matchesPersonaPath(
+        _ url: URL,
+        allowedMarkers: [String],
+        componentMarkers: [String] = [],
+        allowsChromiumProfileFolders: Bool = false
+    ) -> Bool {
         // Tool-managed working sets beat every allow-marker below.
         if isNeverCleanPath(url) { return false }
         // Parity with isLowImpactPath (R1.6): search-index stores must never pass
@@ -233,26 +240,23 @@ extension ScanPolicy {
         if isSearchIndexSensitivePath(url) { return false }
 
         let path = url.path.lowercased()
+        let isChromiumProfileFolder = isChromiumProfileFolderPath(url)
 
-        let isProtected = containsAnyMarker(path, protectedPathMarkers)
-        if isProtected {
-            let allowsProtectedPath = containsAnyMarker(path, personaProtectedPathOverrides)
+        if containsAnyMarker(path, protectedPathMarkers) {
+            let allowsProtectedPath = isChromiumProfileFolder || containsAnyMarker(path, personaProtectedPathOverrides)
             guard allowsProtectedPath else {
                 return false
             }
         }
 
-        let containsSensitiveDataMarker = containsAnyMarker(path, sensitiveDataMarkers)
-        guard !containsSensitiveDataMarker else {
-            return false
-        }
-
-        let containsAppStateSensitiveMarker = containsAnyMarker(path, appStateSensitiveMarkers, orSuffix: true)
-        guard !containsAppStateSensitiveMarker else {
+        guard !containsAnyMarker(path, sensitiveDataMarkers),
+              !containsAnyMarker(path, appStateSensitiveMarkers, orSuffix: true) else {
             return false
         }
 
         return containsAnyMarker(path, allowedMarkers)
+            || containsAnyMarker(path, componentMarkers, wholeComponents: true)
+            || (allowsChromiumProfileFolders && isChromiumProfileFolder)
     }
 
     public static func isLowImpactPath(_ url: URL) -> Bool {
@@ -278,7 +282,7 @@ extension ScanPolicy {
             return false
         }
 
-        return containsAnyMarker(path, lowImpactMarkers)
+        return containsAnyMarker(path, lowImpactMarkers, wholeComponents: true) || isTemporaryLocation(url)
     }
 
     /// Returns `true` for apps inside /System/Applications — SIP-protected and cannot be removed.

@@ -67,6 +67,11 @@ final class ScanPolicySnapshotTests: XCTestCase {
             ("nonMacPlatformDirectoryNames", Array(ScanPolicy.nonMacPlatformDirectoryNames)),
             ("macPlatformDirectoryNames", Array(ScanPolicy.macPlatformDirectoryNames)),
             ("wrongPlatformScanRootRelativePaths", ScanPolicy.wrongPlatformScanRootRelativePaths),
+            ("chromiumBrowserDataRoots", ScanPolicy.chromiumBrowserDataRoots.map { $0.relativePath + "|" + $0.name }),
+            ("chromiumRootCacheFolderNames", Array(ScanPolicy.chromiumRootCacheFolderNames)),
+            ("chromiumProfileFolderNames", Array(ScanPolicy.chromiumProfileFolderNames)),
+            ("systemTemporaryRootPaths", ScanPolicy.systemTemporaryRootPaths),
+            ("temporaryFolderNames", Array(ScanPolicy.temporaryFolderNames)),
         ]
     }
 
@@ -111,13 +116,13 @@ final class ScanPolicySnapshotTests: XCTestCase {
         "developerDockerReviewPathMarkers": "007eb9443682cca8:2",
         "developerDockerSafePathMarkers": "328649fc99388bdb:3",
         "developerDockerAdvancedPathMarkers": "5e4194b6b3b1dd25:3",
-        "browserExtendedSafePathMarkers": "1ebd35eeac017481:11",
+        "browserExtendedSafePathMarkers": "bc0e16f191bee4df:5",
         "browserReviewDataPathMarkers": "a93d580895cac6d8:29",
         "mobileSyncBackupPathMarkers": "cd517c2b83fdb9bc:1",
         "productivitySafePathMarkers": "c7e57a338e0f7160:14",
         "productivityReviewPathMarkers": "b35a18fe9efc599a:1",
         "launchAgentPathMarkers": "9a83f54eeb03d9e8:1",
-        "browserExtendedReviewPathMarkers": "cd24220be131517f:21",
+        "browserExtendedReviewPathMarkers": "51b1ec4db03e22e3:20",
         "projectDependencyDirectoryNames": "3571220bfbcb3fc7:4",
         "projectLocalArtifactDirectoryNames": "22c7cc588d03e967:24",
         "projectArtifactNamesRequiringGitIgnoreEvidence": "e248168fd9663d3c:4",
@@ -139,5 +144,10 @@ final class ScanPolicySnapshotTests: XCTestCase {
         "nonMacPlatformDirectoryNames": "81fedb75dd69777b:12",
         "macPlatformDirectoryNames": "e12ced4ef61e7ace:14",
         "wrongPlatformScanRootRelativePaths": "c2c450e4bf70fee3:6",
+        "chromiumBrowserDataRoots": "cbea74a942d4e351:5",
+        "chromiumRootCacheFolderNames": "7c3418eef0da5f58:3",
+        "chromiumProfileFolderNames": "022e0541adcad9cd:5",
+        "systemTemporaryRootPaths": "e2245346054efb07:2",
+        "temporaryFolderNames": "594a1e83df8de7f1:3",
     ]
 }

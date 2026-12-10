@@ -26,13 +26,10 @@ public struct BrowserExtendedArtifactsRule: ScanRule {
         var findings: [ScanFinding] = []
 
         // -- Shader / GPU / Code caches (.safe) — no age gate (regenerable) --
-        let safeRoots: [(String, String)] = [
-            ("Library/Application Support/Google/Chrome", "Chrome"),
-            ("Library/Application Support/Microsoft Edge", "Microsoft Edge"),
-            ("Library/Application Support/BraveSoftware/Brave-Browser", "Brave"),
-            ("Library/Application Support/Arc/User Data", "Arc"),
-            ("Library/Application Support/com.operasoftware.Opera", "Opera"),
-        ]
+        // Cleanup admits these names only inside the same roots and profiles (`isChromiumProfileFolderPath`).
+        let safeRoots: [(String, String)] = ScanPolicy.chromiumBrowserDataRoots.map {
+            ("Library/Application Support/" + $0.relativePath, $0.name)
+        }
         let safeSuffixes: [(String, String)] = [
             ("GrShaderCache", "GPU shader cache"),
             ("GraphiteDawnCache", "Graphite Dawn cache"),
@@ -114,12 +111,7 @@ public struct BrowserExtendedArtifactsRule: ScanRule {
             guard (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else {
                 return false
             }
-            let name = url.lastPathComponent
-            if name == "Default" || name == "Guest Profile" || name == "System Profile" {
-                return true
-            }
-            if name.hasPrefix("Profile ") { return true }
-            return false
+            return ScanPolicy.isChromiumProfileName(url.lastPathComponent)
         }
     }
 
