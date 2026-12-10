@@ -103,7 +103,7 @@ private struct ActionCard: View {
                 Text(action.title)
                     .font(scale.font(14, weight: .semibold))
                     .foregroundStyle(AppTheme.textPrimary)
-                    .lineLimit(2)
+                    .lineLimit(2, reservesSpace: true)
                     .fixedSize(horizontal: false, vertical: true)
                 statusBadge
             }
@@ -119,6 +119,7 @@ private struct ActionCard: View {
             .help(action.detail ?? "")
             .font(scale.caption)
             .foregroundStyle(AppTheme.textSecondary)
+            .lineLimit(2, reservesSpace: true)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.top, 10)
     }
