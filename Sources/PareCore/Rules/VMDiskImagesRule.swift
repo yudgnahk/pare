@@ -79,14 +79,34 @@ public struct VMDiskImagesRule: ScanRule {
                 minikubeDiskExtensions.contains(URL(fileURLWithPath: $0).pathExtension.lowercased())
             }
             guard !disks.isEmpty else { return nil }
-            let profile = folder.lastPathComponent
-            let command = profile == minikubeDefaultProfile ? "minikube delete" : "minikube delete -p \(profile)"
-            return VMDiskCandidate(
-                folder: folder, disks: disks,
-                headline: "minikube cluster \"\(profile)\" disk",
-                action: "Run `\(command)`"
+            let copy = minikubeCopy(machine: folder.lastPathComponent, root: root)
+            return VMDiskCandidate(folder: folder, disks: disks, headline: copy.headline, action: copy.action)
+        }
+    }
+
+    /// Extra nodes of a multi-node cluster live in `machines/<profile>-mNN`, which is not a profile.
+    static func minikubeCopy(machine: String, root: URL) -> (headline: String, action: String) {
+        func isProfile(_ name: String) -> Bool {
+            VMDiskFiles.isRealFolder(root.appending(path: "profiles").appending(path: name))
+        }
+        if !isProfile(machine), let node = minikubeNode(machine), isProfile(node.profile) {
+            return (
+                "minikube cluster \"\(node.profile)\" node \(node.node) disk",
+                "Run `minikube node delete \(node.node) -p \(node.profile)`"
             )
         }
+        let command = machine == minikubeDefaultProfile ? "minikube delete" : "minikube delete -p \(machine)"
+        return ("minikube cluster \"\(machine)\" disk", "Run `\(command)`")
+    }
+
+    private static func minikubeNode(_ machine: String) -> (profile: String, node: String)? {
+        guard let dash = machine.lastIndex(of: "-") else { return nil }
+        let profile = machine[..<dash]
+        let node = machine[machine.index(after: dash)...]
+        let digits = node.dropFirst()
+        guard !profile.isEmpty, node.first == "m", digits.count >= 2,
+              digits.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        return (String(profile), String(node))
     }
 
     private static func sharedDiskCandidate(_ folder: URL, root: VMDiskRoots.LimaRoot) -> VMDiskCandidate? {

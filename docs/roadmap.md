@@ -213,6 +213,7 @@ Not built yet, from field scans of a 228 GB Mac mini (2026-09-28 to 2026-10-03):
 - [ ] Large old archives in Downloads (> 200 MB, > 90 days); never `.safe` for `.gpg`, `.age` or backup-named files
 - [ ] Stale home dot-folders (e.g. `~/.9router` 2.1 GB, untouched > 90 days)
 - [x] VM disks: minikube (11 GB seen), lima, colima — report-only `VMDiskImagesRule` (explain-only, delete via the owning tool); Podman machines and `~/.minikube/cache` not covered
+- [x] Android emulator devices (`<name>.avd` under the AVD homes) — report-only `AndroidEmulatorImagesRule` (explain-only, delete via Device Manager or `avdmanager`); SDK system images not covered
 - [ ] Partial downloads and updater payloads (`*.tmp-*`, `.partial`, stuck `com.docker.install/in_progress`)
 - [ ] `.app` bundles outside `/Applications`, old Chrome `Versions`, extra Go toolchains, version managers, Homebrew `Library/Taps`, database dumps (`*.rdb`, `*.aof`, `*.sql`), duplicate clones
 - [ ] A large-file rule (`largeFileThresholdBytes` only filters the detail list today)

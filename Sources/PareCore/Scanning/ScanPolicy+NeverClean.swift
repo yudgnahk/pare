@@ -28,7 +28,9 @@ extension ScanPolicy {
         // VM disks: trashing one under a VM corrupts it, so only the owning tool removes them.
         [".lima"],
         [".colima"],
+        [".config", "colima"],
         [".minikube", "machines"],
+        [".android", "avd"],
     ] + neverCleanAIDataComponentSequences + neverCleanUserCacheFolderNames.sorted().map { ["library", "caches", $0] }
 
     /// File-name prefixes protected directly inside a parent run, so SQLite `-wal`/`-shm` side files match too.

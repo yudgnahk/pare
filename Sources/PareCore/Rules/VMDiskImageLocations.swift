@@ -1,6 +1,6 @@
 import Foundation
 
-/// Lima and minikube homes to search, from default spellings and `LIMA_HOME`/`COLIMA_HOME`/`MINIKUBE_HOME`.
+/// Lima and minikube homes to search, from default spellings and `LIMA_HOME`/`COLIMA_HOME`/`XDG_CONFIG_HOME`/`MINIKUBE_HOME`.
 enum VMDiskRoots {
     struct LimaRoot: Equatable {
         let url: URL
@@ -13,6 +13,9 @@ enum VMDiskRoots {
         let lima: [LimaRoot?] = [
             LimaRoot(url: home.appending(path: ".colima/_lima"), isColima: true),
             declared("COLIMA_HOME").map { LimaRoot(url: $0.appending(path: "_lima"), isColima: true) },
+            // Colima falls back to the XDG config home when `~/.colima` is missing.
+            declared("XDG_CONFIG_HOME").map { LimaRoot(url: $0.appending(path: "colima/_lima"), isColima: true) },
+            LimaRoot(url: home.appending(path: ".config/colima/_lima"), isColima: true),
             LimaRoot(url: home.appending(path: ".lima"), isColima: false),
             declared("LIMA_HOME").map { LimaRoot(url: $0, isColima: false) },
         ]
@@ -33,7 +36,7 @@ enum VMDiskRoots {
         return url
     }
 
-    private static func unique<Element>(_ items: [Element], by url: (Element) -> URL) -> [Element] {
+    static func unique<Element>(_ items: [Element], by url: (Element) -> URL) -> [Element] {
         var seen = Set<String>()
         return items.filter { seen.insert(ScanPolicy.canonicalPathURL(url($0)).path.lowercased()).inserted }
     }
@@ -51,10 +54,13 @@ enum VMDiskFiles {
     ]
 
     static func childFolders(of folder: URL) -> [URL] {
-        entries(of: folder).filter { url in
-            guard let values = try? url.resourceValues(forKeys: Set(keys)) else { return false }
-            return values.isDirectory == true && values.isSymbolicLink != true
-        }
+        entries(of: folder).filter(isRealFolder)
+    }
+
+    /// A directory that is not itself a symlink.
+    static func isRealFolder(_ url: URL) -> Bool {
+        guard let values = try? url.resourceValues(forKeys: Set(keys)) else { return false }
+        return values.isDirectory == true && values.isSymbolicLink != true
     }
 
     static func regularFiles(in folder: URL, named names: [String]) -> [DiskFile] {

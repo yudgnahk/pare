@@ -91,7 +91,8 @@ final class VMDiskImagesRuleTests: XCTestCase {
     func testColimaDefaultProfile() async throws {
         try makeDisk(".colima/_lima/colima/diffdisk")
 
-        let finding = try XCTUnwrap(try await scan().first)
+        let findings = try await scan()
+        let finding = try XCTUnwrap(findings.first)
 
         XCTAssertTrue(finding.reason.hasPrefix("Colima VM disk — "))
         XCTAssertEqual(action(finding), "Run `colima delete` if you no longer need it")
@@ -100,7 +101,8 @@ final class VMDiskImagesRuleTests: XCTestCase {
     func testColimaNamedProfile() async throws {
         try makeDisk(".colima/_lima/colima-work/diffdisk")
 
-        let finding = try XCTUnwrap(try await scan().first)
+        let findings = try await scan()
+        let finding = try XCTUnwrap(findings.first)
 
         XCTAssertTrue(finding.reason.hasPrefix("Colima VM \"work\" disk — "))
         XCTAssertEqual(action(finding), "Run `colima delete -p work` if you no longer need it")
@@ -109,14 +111,16 @@ final class VMDiskImagesRuleTests: XCTestCase {
     func testLegacyColimaUnderLimaHome() async throws {
         try makeDisk(".lima/colima/diffdisk")
 
-        let finding = try XCTUnwrap(try await scan().first)
+        let findings = try await scan()
+        let finding = try XCTUnwrap(findings.first)
         XCTAssertEqual(action(finding), "Run `colima delete` if you no longer need it")
     }
 
     func testColimaDataDiskWarnsAgainstFinder() async throws {
         try makeDisk(".colima/_lima/_disks/colima/datadisk")
 
-        let finding = try XCTUnwrap(try await scan().first)
+        let findings = try await scan()
+        let finding = try XCTUnwrap(findings.first)
 
         XCTAssertTrue(finding.reason.hasPrefix("Colima container data disk — "))
         XCTAssertTrue(action(finding)?.contains("never in Finder") == true)
@@ -131,22 +135,85 @@ final class VMDiskImagesRuleTests: XCTestCase {
         XCTAssertEqual(findings.map(\.path), [colimaHome.appending(path: "_lima/colima").path])
     }
 
+    func testColimaUnderDefaultConfigHome() async throws {
+        try makeDisk(".config/colima/_lima/colima/diffdisk")
+
+        let findings = try await scan()
+
+        XCTAssertEqual(findings.map(\.path), [home.appending(path: ".config/colima/_lima/colima").path])
+        XCTAssertEqual(findings.first.flatMap(action), "Run `colima delete` if you no longer need it")
+    }
+
+    func testColimaUnderXDGConfigHome() async throws {
+        let configHome = tmp.appending(path: "xdg-config")
+        try makeDisk("colima/_lima/colima-work/diffdisk", under: configHome)
+
+        let findings = try await scan(environment: ["XDG_CONFIG_HOME": configHome.path])
+
+        XCTAssertEqual(findings.map(\.path), [configHome.appending(path: "colima/_lima/colima-work").path])
+        XCTAssertEqual(findings.first.flatMap(action), "Run `colima delete -p work` if you no longer need it")
+    }
+
+    func testRelativeXDGConfigHomeIsIgnored() async throws {
+        let findings = try await scan(environment: ["XDG_CONFIG_HOME": "xdg-config"])
+        XCTAssertTrue(findings.isEmpty)
+    }
+
     // MARK: - minikube
 
+    private func makeMinikubeProfile(_ name: String) throws {
+        try FileManager.default.createDirectory(
+            at: home.appending(path: ".minikube/profiles/\(name)"), withIntermediateDirectories: true
+        )
+    }
+
     func testMinikubeDefaultProfile() async throws {
+        try makeMinikubeProfile("minikube")
         try makeDisk(".minikube/machines/minikube/minikube.rawdisk")
 
-        let finding = try XCTUnwrap(try await scan().first)
+        let findings = try await scan()
+        let finding = try XCTUnwrap(findings.first)
 
         XCTAssertEqual(finding.path, home.appending(path: ".minikube/machines/minikube").path)
         XCTAssertEqual(action(finding), "Run `minikube delete`")
     }
 
     func testMinikubeNamedProfile() async throws {
+        try makeMinikubeProfile("dev")
         try makeDisk(".minikube/machines/dev/disk.qcow2")
 
-        let finding = try XCTUnwrap(try await scan().first)
+        let findings = try await scan()
+        let finding = try XCTUnwrap(findings.first)
         XCTAssertEqual(action(finding), "Run `minikube delete -p dev`")
+    }
+
+    func testMinikubeExtraNodeNamesItsClusterAndNode() async throws {
+        try makeMinikubeProfile("minikube")
+        try makeDisk(".minikube/machines/minikube-m02/minikube-m02.rawdisk")
+
+        let findings = try await scan()
+        let finding = try XCTUnwrap(findings.first)
+
+        XCTAssertTrue(finding.reason.hasPrefix("minikube cluster \"minikube\" node m02 disk — "))
+        XCTAssertEqual(action(finding), "Run `minikube node delete m02 -p minikube`")
+    }
+
+    func testMinikubeProfileNamedLikeANodeStaysAProfile() async throws {
+        try makeMinikubeProfile("minikube")
+        try makeMinikubeProfile("minikube-m02")
+        try makeDisk(".minikube/machines/minikube-m02/disk.rawdisk")
+
+        let findings = try await scan()
+        let finding = try XCTUnwrap(findings.first)
+        XCTAssertEqual(action(finding), "Run `minikube delete -p minikube-m02`")
+    }
+
+    func testMinikubeNodeWithoutClusterProfileKeepsFolderName() async throws {
+        try makeDisk(".minikube/machines/dev-m03/disk.rawdisk")
+
+        let findings = try await scan()
+        let finding = try XCTUnwrap(findings.first)
+        XCTAssertEqual(action(finding), "Run `minikube delete -p dev-m03`")
     }
 
     func testMinikubeDockerDriverProfileHasNoDisk() async throws {
@@ -158,6 +225,9 @@ final class VMDiskImagesRuleTests: XCTestCase {
 
     func testMinikubeHomeGetsDotMinikubeAppended() async throws {
         let declared = tmp.appending(path: "mk")
+        try FileManager.default.createDirectory(
+            at: declared.appending(path: ".minikube/profiles/minikube"), withIntermediateDirectories: true
+        )
         try makeDisk(".minikube/machines/minikube/minikube.rawdisk", under: declared)
 
         let findings = try await scan(environment: ["MINIKUBE_HOME": declared.path])
@@ -232,6 +302,8 @@ final class VMDiskImagesRuleTests: XCTestCase {
         let cases: [(path: String, neverClean: Bool)] = [
             ("/Users/u/.lima/dev/diffdisk", true),
             ("/Users/u/.colima/x", true),
+            ("/Users/u/.config/colima/_lima/colima/diffdisk", true),
+            ("/Users/u/.config/other/x", false),
             ("/Users/u/.minikube/machines/m", true),
             ("/Users/u/Library/Caches/lima/x", false),
             ("/Users/u/.minikube/cache/x", false),
