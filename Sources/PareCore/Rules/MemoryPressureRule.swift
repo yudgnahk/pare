@@ -115,7 +115,7 @@ public struct MemoryPressureRule: ScanRule {
         let largest = event.largestProcess ?? "an unknown process"
         let largestSize = event.topProcesses.first { $0.name == largest }.map { " (\(Self.memory($0.residentBytes)))" } ?? ""
         let when = event.date.map { DateFormatter.localizedString(from: $0, dateStyle: .medium, timeStyle: .short) } ?? "a recent day"
-        var sentences = ["Ran out of memory on \(when) — largest process was \(largest)\(largestSize)."]
+        var sentences = ["Ran out of memory on \(when); largest process was \(largest)\(largestSize)."]
         let others = event.topProcesses.filter { $0.name != largest }
         if !others.isEmpty {
             sentences.append("Other large processes: \(others.map { "\($0.name) (\(Self.memory($0.residentBytes)))" }.joined(separator: ", ")).")

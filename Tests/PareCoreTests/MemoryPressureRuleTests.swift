@@ -103,6 +103,7 @@ final class MemoryPressureRuleTests: XCTestCase {
         XCTAssertTrue(finding.path.hasSuffix("JetsamEvent-2026-10-06-210125.ips"), finding.path)
         XCTAssertTrue(finding.reason.hasPrefix("Ran out of memory on "), finding.reason)
         XCTAssertTrue(finding.reason.contains("largest process was Google Chrome (2 GB)"), finding.reason)
+        XCTAssertFalse(finding.reason.contains(" — "), "the diagnostic headline cuts at an em dash")
         XCTAssertFalse(finding.reason.contains("Low disk"), finding.reason)
         XCTAssertEqual(finding.annotations, [.explainOnly(action: "Quit memory-heavy apps such as Google Chrome")])
     }

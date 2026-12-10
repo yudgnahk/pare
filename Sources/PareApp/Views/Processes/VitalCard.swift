@@ -57,12 +57,17 @@ struct SystemVitalsPanel: View {
             Label(status.text, systemImage: status.severity == .normal ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                 .font(scale.font(13, weight: .semibold))
                 .foregroundStyle(Self.color(status.severity))
-            // One row when the window is wide enough, else an even 4 + 3 grid instead of an orphaned last card.
+            // One row when wide enough, else an even 4 + 3 grid, else as many columns as fit untruncated.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: AppTheme.Spacing.sm) {
-                    Group { cards }.frame(minWidth: scale.scaled(108), maxWidth: .infinity)
+                    Group { cards }.frame(minWidth: scale.scaled(128), maxWidth: .infinity)
                 }
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AppTheme.Spacing.sm), count: 4),
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: scale.scaled(128)), spacing: AppTheme.Spacing.sm),
+                                         count: 4),
+                          spacing: AppTheme.Spacing.sm) {
+                    cards
+                }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: scale.scaled(128)), spacing: AppTheme.Spacing.sm)],
                           spacing: AppTheme.Spacing.sm) {
                     cards
                 }

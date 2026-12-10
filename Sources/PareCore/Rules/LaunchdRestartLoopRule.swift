@@ -115,7 +115,10 @@ public struct LaunchdRestartLoopRule: ScanRule {
         let runs = Self.grouped(service.runs ?? 0)
         let exit = service.lastSignal.map { "last terminated by signal \($0)" }
             ?? "last exit code \(service.lastExitCode ?? 0)"
-        let action = service.plistPath == nil ? "Check its app or Login Items" : "Check or remove its launch agent"
+        let action = service.plistPath.map { path in
+            let url = URL(fileURLWithPath: path)
+            return "Check or remove \(url.lastPathComponent) in \(url.deletingLastPathComponent().lastPathComponent)"
+        } ?? "Check its app or Login Items"
         let advice = service.plistPath.map { "check or remove the agent in \($0)" }
             ?? "check the app that registered it, or remove it from Login Items"
         return ScanFinding(

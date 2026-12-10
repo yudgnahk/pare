@@ -940,8 +940,8 @@ private struct LeaveHomebrewConfirmSheet: View {
                 Spacer()
                 Button("Cancel", action: onCancel)
                     .keyboardShortcut(.cancelAction)
+                // No default-key shortcut: with force quit ticked, Return must not quit an app.
                 Button("Leave Homebrew", action: onConfirm)
-                    .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
             }
         }

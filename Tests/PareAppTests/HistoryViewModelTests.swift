@@ -171,6 +171,37 @@ final class HistoryViewModelTests: XCTestCase {
         XCTAssertEqual(ids, [kept.id])
     }
 
+    func testTrashHintStaysWhenTheTrashIsUnreadable() async throws {
+        try store.save(makeTrashedTransaction(trashedPaths: ["/fake/.Trash/a"]))
+        let vm = HistoryViewModel(store: store, itemExists: { _ in HistoryViewModel.countsAsPresent(lstatErrno: EPERM) })
+
+        await vm.refreshTrashPresence()
+
+        let record = try XCTUnwrap(vm.transactions.first)
+        XCTAssertTrue(vm.showsTrashHint(for: record))
+    }
+
+    func testOnlyMissingEntryErrnosCountAsGone() {
+        XCTAssertTrue(HistoryViewModel.countsAsPresent(lstatErrno: EPERM))
+        XCTAssertTrue(HistoryViewModel.countsAsPresent(lstatErrno: EACCES))
+        XCTAssertFalse(HistoryViewModel.countsAsPresent(lstatErrno: ENOENT))
+        XCTAssertFalse(HistoryViewModel.countsAsPresent(lstatErrno: ENOTDIR))
+    }
+
+    func testItemExistsWithoutFollowingLinksOnRealPaths() throws {
+        try FileManager.default.createDirectory(at: storeDir, withIntermediateDirectories: true)
+        let file = storeDir.appending(path: "present.txt")
+        try Data("x".utf8).write(to: file)
+        let dangling = storeDir.appending(path: "dangling")
+        try FileManager.default.createSymbolicLink(atPath: dangling.path, withDestinationPath: "/nonexistent-\(UUID())")
+
+        XCTAssertTrue(HistoryViewModel.itemExistsWithoutFollowingLinks(file.path))
+        XCTAssertTrue(HistoryViewModel.itemExistsWithoutFollowingLinks(dangling.path), "the link itself is still in the Trash")
+        XCTAssertFalse(HistoryViewModel.itemExistsWithoutFollowingLinks(storeDir.appending(path: "missing").path))
+        XCTAssertFalse(HistoryViewModel.itemExistsWithoutFollowingLinks(storeDir.appending(path: "no-dir/missing").path))
+        XCTAssertFalse(HistoryViewModel.itemExistsWithoutFollowingLinks(file.appending(path: "child").path))
+    }
+
     // MARK: - Formatting
 
     func testFormattedBytesUsesFileStyleUnits() {

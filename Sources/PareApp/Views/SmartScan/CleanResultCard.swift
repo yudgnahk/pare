@@ -7,7 +7,7 @@ struct CleanResultCard: View {
     let skippedCount: Int
     let canUndo: Bool
     let onUndo: () -> Void
-    /// Replaces the generic skip count when one symlinked ancestor blocked every item.
+    /// Replaces the generic skip count with why items were skipped (symlinked folders, all or N of M; no in-use check).
     var skipExplanation: String?
     /// Estimate next to the measured free-space gain, when the cleanup was measured.
     var reclaim: ReclaimSummary?
