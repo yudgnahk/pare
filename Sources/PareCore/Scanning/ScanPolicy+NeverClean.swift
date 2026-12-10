@@ -30,6 +30,7 @@ extension ScanPolicy {
         [".colima"],
         [".config", "colima"],
         [".minikube", "machines"],
+        [".android", "avd"],
     ] + neverCleanAIDataComponentSequences + neverCleanUserCacheFolderNames.sorted().map { ["library", "caches", $0] }
 
     /// File-name prefixes protected directly inside a parent run, so SQLite `-wal`/`-shm` side files match too.

@@ -36,7 +36,7 @@ enum VMDiskRoots {
         return url
     }
 
-    private static func unique<Element>(_ items: [Element], by url: (Element) -> URL) -> [Element] {
+    static func unique<Element>(_ items: [Element], by url: (Element) -> URL) -> [Element] {
         var seen = Set<String>()
         return items.filter { seen.insert(ScanPolicy.canonicalPathURL(url($0)).path.lowercased()).inserted }
     }

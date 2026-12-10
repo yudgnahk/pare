@@ -124,7 +124,7 @@ final class ScanPolicySnapshotTests: XCTestCase {
         "projectArtifactRequiredSiblingMarkers": "1148dc4920103d3e:11",
         "developerPackageCacheMarkers": "0a9650438f6953f4:21",
         "neverCleanComponentSequences": "2e125537826dbaf4:3",
-        "neverCleanUserDataComponentSequences": "6de5b48f12822ff9:21",
+        "neverCleanUserDataComponentSequences": "599b5fd447241fca:22",
         "neverCleanUserCacheFolderNames": "498acc123faa2201:3",
         "reviewOnlyComponentNames": "c6fe69c60d114894:3",
         "reviewRequiredUserCacheFolderNames": "1c9f141839466e81:4",

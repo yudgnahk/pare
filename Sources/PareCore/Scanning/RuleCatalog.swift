@@ -63,6 +63,7 @@ public enum RuleCatalog {
             WrongPlatformBinariesRule(),
             DockerStorageRule(),
             VMDiskImagesRule(),
+            AndroidEmulatorImagesRule(),
             AIToolCachesRule(),
             HomebrewCacheRule(),
             PythonCachesRule(),
