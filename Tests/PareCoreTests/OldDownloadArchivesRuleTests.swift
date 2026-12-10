@@ -1,7 +1,7 @@
 import XCTest
 @testable import PareCore
 
-/// Big, long-untouched archives at the top of ~/Downloads are explained, never offered for cleanup.
+/// Big, long-unchanged archives at the top of ~/Downloads are explained, never offered for cleanup.
 final class OldDownloadArchivesRuleTests: XCTestCase {
 
     private static let fileBytes = 2 * 1024 * 1024
@@ -53,7 +53,7 @@ final class OldDownloadArchivesRuleTests: XCTestCase {
         XCTAssertEqual(finding.category, .diagnostics)
         XCTAssertEqual(finding.riskLevel, .advanced)
         XCTAssertGreaterThan(finding.sizeBytes, Self.threshold)
-        XCTAssertTrue(finding.reason.hasPrefix("\"photos-2019.zip\" untouched for "), finding.reason)
+        XCTAssertTrue(finding.reason.hasPrefix("\"photos-2019.zip\" in Downloads, unchanged for "), finding.reason)
         XCTAssertTrue(finding.reason.hasSuffix(" days — \(OldDownloadArchivesRule.action)"), finding.reason)
         XCTAssertEqual(finding.annotations, [.explainOnly(action: OldDownloadArchivesRule.action)])
     }
@@ -64,6 +64,21 @@ final class OldDownloadArchivesRuleTests: XCTestCase {
         try makeFile("set.7z")
         let findings = try await scan()
         XCTAssertEqual(findings.count, 3)
+    }
+
+    func testOnlyTheFiveLargestAreListedAndTheLastCountsTheRest() async throws {
+        for index in 1...7 {
+            try makeFile("set-\(index).zip", bytes: Self.fileBytes + index * 64 * 1024)
+        }
+
+        let findings = try await scan()
+
+        XCTAssertEqual(findings.count, 5)
+        XCTAssertEqual(findings.map { URL(fileURLWithPath: $0.path).lastPathComponent },
+                       ["set-7.zip", "set-6.zip", "set-5.zip", "set-4.zip", "set-3.zip"])
+        let last = try XCTUnwrap(findings.last)
+        XCTAssertTrue(last.reason.contains(" days (+2 more) — "), last.reason)
+        XCTAssertFalse(findings.dropLast().contains { $0.reason.contains("more)") })
     }
 
     func testSmallArchiveIsIgnored() async throws {
