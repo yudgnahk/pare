@@ -181,7 +181,7 @@ slice 1 (#69, registered in the developer profile) are done. Duplicate Chrome `I
 - [ ] `CrashLoopRule` and `RegrowthDetector` keep their facts only in `reason`; move them to `FindingAnnotation` (e.g. `.regrew(days:)`).
 - [ ] `RegrowthDetector`: a restored (undone) item looks 100 % regrown. Restores are not recorded.
 - [x] `Tests/PareAppTests/DiskAnalyzerViewModelTests.swift` still builds a real `CleanupEngine()` (5 sites); switch to the hermetic fixture. Done 2026-12-11, plus the 3 `CleanupCoordinator()` sites in `ScanDashboardViewModelTests`.
-- [ ] The discovery-timeout notice shows only on the scan that ran discovery.
+- [x] The discovery-timeout notice shows only on the scan that ran discovery. Already correct: notice only when discovery ran (971dd7f).
 - [x] Verified reclaim measures only the first finding's volume. Fixed 2026-12-11: a batch spanning volumes records no measurement and shows only the estimate.
 - [x] History keeps a stale empty-the-Trash hint. Fixed 2026-12-11: shown only while a trashed item still exists.
 - [x] Category and tool totals don't say "at least" when a size was cut short. Fixed 2026-12-11.
@@ -194,7 +194,7 @@ slice 1 (#69, registered in the developer profile) are done. Duplicate Chrome `I
 - [ ] App Manager: hide system apps by default, multi-select with bulk uninstall and update, confirm every update (a single cask update runs `brew upgrade --cask --greedy` without asking today)
 - [x] Maintenance: confirm Docker prune actions before running (they delete permanently), and fix the card layout. Needs a screenshot of the actual layout defect first.
 - [ ] uv reclaim: a native `uv cache prune` / `uv cache clean` Maintenance action, never `--force`, no Undo (uv findings are `.advanced` until then). Later: adapters for pip, Poetry and pyenv (descriptors exist in `ToolCacheDescriptor`), user-added cache roots, and generic discovery by `CACHEDIR.TAG` (a hint only: tagged folders stay `.review`; check the tag's first 43 bytes)
-- [ ] A "space freed over time" ledger from cleanup history
+- [x] A "space freed over time" ledger from cleanup history. Done 2026-12-11 (`CleanupLedger`, History header); an estimate from item sizes at cleanup time, not measured free space.
 - [ ] Runaway system daemons: disk-write `.diag` reports, sustained CPU, known loop signatures (first: Photos syndication sync); explain-only. Doc: `docs/features/runaway-system-daemons.md`
 - [ ] Category-level exclusions (today exclusions are paths only)
 - [ ] Login items browser; large Mail attachments
