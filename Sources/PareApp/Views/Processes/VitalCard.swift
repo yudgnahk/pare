@@ -59,7 +59,7 @@ struct SystemVitalsPanel: View {
                 .foregroundStyle(Self.color(status.severity))
             LazyVGrid(columns: [GridItem(.adaptive(minimum: scale.scaled(128)), spacing: AppTheme.Spacing.sm)], spacing: AppTheme.Spacing.sm) {
                 VitalCard(title: "CPU", value: Self.percent(vitals?.cpuPercent), detail: "all cores",
-                          help: "Share of all cores. Rows count one core as 100 %.")
+                          help: "Share of all cores. Rows count one core as 100%.")
                 VitalCard(title: "GPU", value: Self.percent(vitals?.gpuPercent))
                 VitalCard(title: "Memory", value: Self.bytes(vitals?.memoryUsedBytes),
                           detail: vitals?.memoryTotalBytes.map { "of " + ProcessFormat.memory($0) },
@@ -89,7 +89,7 @@ struct SystemVitalsPanel: View {
     }
 
     static func percent(_ value: Double?) -> String {
-        value.map { String(format: "%.0f %%", $0) } ?? "—"
+        value.map { String(format: "%.0f%%", $0) } ?? "—"
     }
 
     static func bytes(_ value: UInt64?) -> String {
@@ -97,8 +97,8 @@ struct SystemVitalsPanel: View {
     }
 
     static func rate(_ value: Double?, arrow: String) -> String {
-        guard let value else { return "—" }
-        return arrow + " " + ScanReportPresenter.formatBytes(Int64(value)) + "/s"
+        guard let value, value.isFinite else { return "—" }
+        return arrow + " " + ProcessFormat.memory(UInt64(max(0, value))) + "/s"
     }
 
     static func temperature(_ vitals: SystemVitalsReading?) -> String {

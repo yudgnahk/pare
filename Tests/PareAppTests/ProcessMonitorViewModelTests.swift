@@ -127,7 +127,15 @@ final class ProcessMonitorViewModelTests: XCTestCase {
         XCTAssertEqual(ProcessFormat.duration(2 * 86400), "2 d")
         XCTAssertNil(ProcessFormat.quiet(nil))
         XCTAssertNil(ProcessFormat.quiet(119))
-        XCTAssertEqual(ProcessFormat.quiet(7 * 60), "0 % CPU · 7 min")
+        XCTAssertEqual(ProcessFormat.quiet(7 * 60), "0% CPU · 7 min")
+    }
+
+    func testMemoryAndCPUFormatting() {
+        XCTAssertEqual(ProcessFormat.memory(0), "0 KB")
+        XCTAssertEqual(ProcessFormat.cpu(nil), "—")
+        XCTAssertEqual(ProcessFormat.cpu(0.05), "0%")
+        XCTAssertEqual(ProcessFormat.cpu(3.24), "3.2%")
+        XCTAssertEqual(ProcessFormat.cpu(45.6), "46%")
     }
 
     func testChipExpandsEveryBranchHoldingACopy() {

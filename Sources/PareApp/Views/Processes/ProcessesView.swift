@@ -128,17 +128,18 @@ enum ProcessFormat {
     static let memoryHelp = "Memory as Activity Monitor shows it, including compressed and swapped pages."
     static let residentHelp = "In RAM right now; shared pages count in every process using them."
 
+    /// ByteCountFormatter spells zero as "Zero KB".
     static func memory(_ bytes: UInt64) -> String {
-        ScanReportPresenter.formatBytes(Int64(clamping: bytes))
+        bytes == 0 ? "0 KB" : ScanReportPresenter.formatBytes(Int64(clamping: bytes))
     }
 
     /// Quiet time is shown only once it says something: two minutes without CPU.
     static let minQuietSeconds: Double = 120
 
-    /// "0 % CPU · 7 min" for a branch quiet at least `minQuietSeconds`.
+    /// "0% CPU · 7 min" for a branch quiet at least `minQuietSeconds`.
     static func quiet(_ seconds: Double?) -> String? {
         guard let seconds, seconds >= minQuietSeconds else { return nil }
-        return "0 % CPU · " + duration(seconds)
+        return "0% CPU · " + duration(seconds)
     }
 
     /// "<1 min", "52 min", "3 h", "2 d".
