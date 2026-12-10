@@ -8,21 +8,27 @@ APP=${1:?usage: sign-app.sh <app-bundle>}
 SCRIPTS_DIR=$(cd "$(dirname "$0")" && pwd)
 ENTITLEMENTS="$SCRIPTS_DIR/PareApp.entitlements"
 
-# Developer ID first (matches release builds), then a local dev certificate.
+SELF_SIGNED_CN="Pare Self-Signed"
+
+first_hash() {
+	printf '%s\n' "$1" | grep -F "\"$2" | grep -vE 'EXPIRED|REVOKED' | head -1 | awk '{print $2}' || true
+}
+
+# Developer ID first (matches release builds), then a local dev certificate, then the release self-signed one.
 find_identity() {
-	local identities
-	identities=$(security find-identity -v -p codesigning 2>/dev/null || true)
+	local valid all hash
+	valid=$(security find-identity -v -p codesigning 2>/dev/null || true)
 	for prefix in "Developer ID Application" "Apple Development"; do
-		local hash
-		hash=$(printf '%s\n' "$identities" \
-			| grep -F "\"$prefix" \
-			| head -1 \
-			| awk '{print $2}')
+		hash=$(first_hash "$valid" "$prefix")
 		if [ -n "$hash" ]; then
 			echo "$hash"
 			return 0
 		fi
 	done
+	# -v hides untrusted self-signed identities (CSSMERR_TP_NOT_TRUSTED), yet codesign signs with them.
+	all=$(security find-identity -p codesigning 2>/dev/null || true)
+	hash=$(first_hash "$all" "$SELF_SIGNED_CN\"")
+	[ -n "$hash" ] && echo "$hash" && return 0
 	return 1
 }
 
