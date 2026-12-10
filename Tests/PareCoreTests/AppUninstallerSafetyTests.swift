@@ -278,6 +278,53 @@ final class AppUninstallerSafetyTests: XCTestCase {
         }
     }
 
+    func testContainerHoldingNestedVMBundleIsReportOnly() throws {
+        let container = library.appendingPathComponent("Containers/\(chromeID)")
+        try makeFile(container.appendingPathComponent("Data/Library/vm/Win.pvm/config.pvs"))
+
+        let leftovers = makeUninstaller().findLeftovers(for: try makeApp())
+
+        let offered = try XCTUnwrap(leftovers.first { $0.path == container.path })
+        XCTAssertTrue(offered.isReportOnly)
+        XCTAssertFalse(offered.isSelectedByDefault)
+        XCTAssertEqual(offered.reportOnlyReason, AppUninstaller.vmDataReason)
+    }
+
+    func testOrdinaryContainerWithFilesStaysSelectable() throws {
+        let container = library.appendingPathComponent("Containers/\(chromeID)")
+        try makeFile(container.appendingPathComponent("Data/Library/Preferences/settings.plist"))
+
+        let leftovers = makeUninstaller().findLeftovers(for: try makeApp())
+
+        let offered = try XCTUnwrap(leftovers.first { $0.path == container.path })
+        XCTAssertFalse(offered.isReportOnly)
+        XCTAssertTrue(offered.isSelectedByDefault)
+    }
+
+    func testContainsVMBundleFailsClosedWhenBudgetRunsOut() throws {
+        let folder = library.appendingPathComponent("Containers/\(chromeID)")
+        try makeFile(folder.appendingPathComponent("a.txt"))
+        try makeFile(folder.appendingPathComponent("b.txt"))
+
+        XCTAssertTrue(ScanPolicy.containsVMBundle(at: folder, maxEntries: 1))
+        XCTAssertFalse(ScanPolicy.containsVMBundle(at: folder))
+    }
+
+    func testUninstallRefusesContainerHoldingNestedVMBundle() async throws {
+        let app = try makeApp()
+        let container = library.appendingPathComponent("Containers/\(chromeID)")
+        try makeFile(container.appendingPathComponent("Data/Library/vm/Win.pvm/config.pvs"))
+
+        let result = try await makeUninstaller().uninstall(app: app, leftovers: [
+            AppLeftover(path: container.path, sizeBytes: 1, category: .containers),
+        ])
+
+        XCTAssertEqual(result.trashed, [app.path])
+        XCTAssertEqual(result.skipped.map(\.path), [container.path])
+        XCTAssertEqual(result.skipped.first?.reason, AppUninstaller.vmDataReason)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: container.path))
+    }
+
     func testOrdinaryContainerStaysSelectable() throws {
         let container = try makeDirectory(library.appendingPathComponent("Containers/\(chromeID)"))
 

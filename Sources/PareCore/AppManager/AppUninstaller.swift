@@ -252,8 +252,14 @@ public struct AppUninstaller: Sendable {
     /// Set when trashing `url` would take VM disks or other never-clean data with it.
     private func vmDataReason(for url: URL) -> String? {
         if ScanPolicy.isOrHoldsVMDisk(url, home: home) { return Self.vmDataReason }
+        if isRealDirectory(url), ScanPolicy.containsVMBundle(at: url) { return Self.vmDataReason }
         let protected = ScanPolicy.isNeverCleanPath(url) || ScanPolicy.holdsNeverCleanLocation(url, home: home)
         return protected ? Self.neverCleanReason : nil
+    }
+
+    private func isRealDirectory(_ url: URL) -> Bool {
+        let type = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.type] as? FileAttributeType
+        return type == .typeDirectory
     }
 
     /// Checks if the app is managed by Homebrew by inspecting the caskroom receipt.
