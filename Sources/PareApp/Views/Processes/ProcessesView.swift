@@ -40,11 +40,12 @@ struct ProcessesView: View {
                 onConfirm: { viewModel.confirmForceQuit() }
             )
         }
+        .background(WindowOcclusionReader { viewModel.setWindowVisible($0) })
         .onAppear {
             volume.refresh()
-            viewModel.start()
+            viewModel.activate()
         }
-        .onDisappear { viewModel.stop() }
+        .onDisappear { viewModel.deactivate() }
     }
 
     @ViewBuilder

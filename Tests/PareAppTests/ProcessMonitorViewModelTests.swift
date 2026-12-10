@@ -59,6 +59,32 @@ final class ProcessMonitorViewModelTests: XCTestCase {
         XCTAssertFalse(model.isRefreshing)
     }
 
+    func testHiddenWindowStopsSamplingAndBlocksStart() {
+        let model = ProcessMonitorViewModel(monitor: ProcessMonitor(provider: EmptyProvider(), paseo: nil), vitals: nil)
+        model.activate()
+        XCTAssertTrue(model.isRefreshing)
+
+        model.setWindowVisible(false)
+        XCTAssertFalse(model.isRefreshing)
+        model.start()
+        XCTAssertFalse(model.isRefreshing, "no sampling while the window is hidden")
+        model.deactivate()
+    }
+
+    func testVisibleWindowResumesOnlyWhileTheTabIsActive() {
+        let model = ProcessMonitorViewModel(monitor: ProcessMonitor(provider: EmptyProvider(), paseo: nil), vitals: nil)
+        model.activate()
+        model.setWindowVisible(false)
+
+        model.setWindowVisible(true)
+        XCTAssertTrue(model.isRefreshing)
+
+        model.deactivate()
+        model.setWindowVisible(false)
+        model.setWindowVisible(true)
+        XCTAssertFalse(model.isRefreshing, "an inactive tab stays stopped")
+    }
+
     func testSnapshotFixtureIsAPopulatedTreeUnderTheFakeRoot() {
         let tree = SnapshotFixtures.processTree
 
