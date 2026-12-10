@@ -185,7 +185,7 @@ slice 1 (#69, registered in the developer profile) are done. Duplicate Chrome `I
 - [x] Verified reclaim measures only the first finding's volume. Fixed 2026-12-11: a batch spanning volumes records no measurement and shows only the estimate.
 - [x] History keeps a stale empty-the-Trash hint. Fixed 2026-12-11: shown only while a trashed item still exists.
 - [x] Category and tool totals don't say "at least" when a size was cut short. Fixed 2026-12-11.
-- [x] A symlinked home directory makes every cleanup item skip with no clear message. (SymlinkSkipSummary; still hidden when any other skip reason is mixed in)
+- [x] A symlinked home directory makes every cleanup item skip with no clear message. (SymlinkSkipSummary; mixed skips now summarised as N of M)
 
 ## Product backlog
 
@@ -199,7 +199,7 @@ slice 1 (#69, registered in the developer profile) are done. Duplicate Chrome `I
 - [ ] Category-level exclusions (today exclusions are paths only)
 - [ ] Login items browser; large Mail attachments
 - [x] ⌘1–⌘7 sidebar shortcuts (2026-12-11)
-- [ ] First-launch onboarding, VoiceOver labels across modules (Processes rows done)
+- [ ] First-launch onboarding, VoiceOver labels across modules (Processes rows done; icon-only buttons in Apps, Homebrew, Disk and Smart Scan labelled)
 - [ ] Results: a per-tool filter chip; suggest the 1-day Docker build-cache action when disk is low
 - [x] Disk Analyzer: "Run Smart Scan" should switch to the Smart Scan tab; skip reasons all read "policy check", and the review tray clears even when items were skipped. Done: it switches tabs, skips show the engine's reason, the tray keeps skipped items.
 - [ ] Cap very large project-root sets (the store once held 495 roots)

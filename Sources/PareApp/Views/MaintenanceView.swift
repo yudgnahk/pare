@@ -28,7 +28,9 @@ struct MaintenanceView: View {
             presenting: viewModel.pendingConfirmation
         ) { action in
             Button("Run", role: .destructive) { viewModel.confirm(action) }
+            // Return cancels: an irreversible prune must always be a deliberate click.
             Button("Cancel", role: .cancel) { viewModel.cancelPending() }
+                .keyboardShortcut(.defaultAction)
         } message: { action in
             Text("Runs `\(action.confirmationCommand ?? "")`. Deleted items skip the Trash and can't be restored.")
         }

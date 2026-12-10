@@ -4,6 +4,7 @@ import PareCore
 struct HomebrewManagerView: View {
     @ObservedObject var viewModel: HomebrewManagerViewModel
     @Environment(\.pareDisplayScale) private var scale
+    @FocusState private var isSearchFocused: Bool
 
     /// Resets list scroll when search, tab, or dependency toggle changes.
     private var listResetToken: String {
@@ -46,6 +47,7 @@ struct HomebrewManagerView: View {
                                     .foregroundStyle(AppTheme.textSecondary)
                             }
                             .buttonStyle(.borderless)
+                            .accessibilityLabel("Dismiss")
                         }
                         .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
                         .padding(.vertical, 6)
@@ -182,6 +184,7 @@ struct HomebrewManagerView: View {
                     .font(scale.caption)
                 TextField("Search…", text: $viewModel.searchText)
                     .textFieldStyle(.plain)
+                    .focused($isSearchFocused)
                     .font(scale.body)
                     .foregroundStyle(AppTheme.textPrimary)
                 if !viewModel.searchText.isEmpty {
@@ -190,12 +193,14 @@ struct HomebrewManagerView: View {
                             .foregroundStyle(AppTheme.textSecondary)
                     }
                     .buttonStyle(.borderless)
+                    .accessibilityLabel("Clear search")
                 }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .background(AppTheme.Fill.subtle, in: RoundedRectangle(cornerRadius: AppTheme.Radius.row, style: .continuous))
             .frame(maxWidth: 280)
+            .background(FindShortcut(focus: $isSearchFocused))
 
             Spacer(minLength: 8)
 
@@ -777,6 +782,7 @@ private struct FormulaRow: View {
             }
             .buttonStyle(.borderless)
             .help("Uninstall \(formula.name)")
+            .accessibilityLabel("Uninstall \(formula.name)")
             .frame(width: scale.scaled(50), alignment: .trailing)
             .opacity(isHovered ? 1 : 0.5)
         }
@@ -865,6 +871,7 @@ private struct CaskRow: View {
                     }
                     .buttonStyle(.borderless)
                     .help("Leave Homebrew — keep \(cask.token) app, stop Brew upgrades")
+                    .accessibilityLabel("Leave Homebrew for \(cask.token)")
                 }
 
                 Button(action: onUninstall) {
@@ -881,6 +888,7 @@ private struct CaskRow: View {
                 .help(cask.isOrphaned
                       ? "Remove \(cask.token) from Homebrew records (app already deleted)"
                       : "Uninstall \(cask.token) (removes the app)")
+                .accessibilityLabel(cask.isOrphaned ? "Clean up \(cask.token)" : "Uninstall \(cask.token)")
             }
             .frame(width: cask.isOrphaned ? scale.scaled(90) : scale.scaled(100), alignment: .trailing)
             .opacity(isHovered ? 1 : (cask.isOrphaned ? 0.8 : 0.5))

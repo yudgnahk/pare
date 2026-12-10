@@ -71,6 +71,13 @@ final class DiskAnalyzerViewModel: ObservableObject {
     var cleanupIsBusy: Bool { coordinator.isCleaning || coordinator.isUndoing }
     var cleanupSkippedReasons: [String] { coordinator.lastResult?.skipped.map(\.reason) ?? [] }
     var cleanupSymlinkSkipExplanation: String? { coordinator.symlinkSkipExplanation }
+    /// Reasons for skips the symlink explanation does not cover.
+    var cleanupNonSymlinkSkipReasons: [String] {
+        (coordinator.lastResult?.skipped ?? []).compactMap { item in
+            if case .symbolicLinkBlocked = item.error { return nil }
+            return item.reason
+        }
+    }
     var cleanupReclaim: ReclaimSummary? { coordinator.lastReclaim }
     var transactionSaveError: String? { coordinator.transactionSaveError }
 

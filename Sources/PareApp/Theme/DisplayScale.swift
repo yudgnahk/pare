@@ -127,7 +127,7 @@ struct DisplayScale: Equatable {
     }
 
     /// Column widths used by Apps / Homebrew tables.
-    var colVersion: CGFloat { scaled(100) }
+    var colVersion: CGFloat { scaled(124) }
     var colSize: CGFloat { scaled(90) }
     var colDate: CGFloat { scaled(100) }
     var colActions: CGFloat { scaled(80) }

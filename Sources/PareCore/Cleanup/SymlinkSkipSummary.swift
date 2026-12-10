@@ -1,20 +1,23 @@
 import Foundation
 
-/// Collapses N symlink-blocked skip rows into one line when a single symlinked ancestor (e.g. home) caused them all.
+/// Collapses symlink-blocked skip rows into one line when a single symlinked ancestor (e.g. home) caused them.
 public enum SymlinkSkipSummary {
 
-    /// One explanatory line, or nil unless every skip is `.symbolicLinkBlocked` under one shared symlinked ancestor.
+    /// One line for the symlink-blocked skips sharing one symlinked ancestor (at least two), or nil.
     public static func message(
         for skipped: [CleanupSkippedItem],
         hasSymbolicLinkComponent: (String) -> Bool = ScanPolicy.hasSymbolicLinkComponent(atPath:)
     ) -> String? {
-        guard skipped.allSatisfy(isSymlinkBlocked),
-              let ancestor = sharedSymlinkedAncestor(
-                of: skipped.map(\.path),
-                hasSymbolicLinkComponent: hasSymbolicLinkComponent
-              )
-        else { return nil }
-        return "All \(skipped.count) items skipped: \(ancestor) is a symbolic link, and Pare never trashes through one."
+        let linked = skipped.filter(isSymlinkBlocked)
+        guard let ancestor = sharedSymlinkedAncestor(
+            of: linked.map(\.path),
+            hasSymbolicLinkComponent: hasSymbolicLinkComponent
+        ) else { return nil }
+        let reason = "\(ancestor) is a symbolic link, and Pare never trashes through one."
+        if linked.count == skipped.count {
+            return "All \(skipped.count) items skipped: \(reason)"
+        }
+        return "\(linked.count) of \(skipped.count) items skipped: \(reason)"
     }
 
     /// Shallowest prefix shared by all `paths` that contains a symbolic link; needs at least two paths.
