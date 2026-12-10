@@ -164,10 +164,13 @@ struct DiskAnalyzerView: View {
     }
 
     private func skipDetailsText(skippedCount: Int) -> String? {
-        if let explanation = viewModel.cleanupSymlinkSkipExplanation { return explanation }
-        let reasons = viewModel.cleanupSkippedReasons.prefix(3)
-        let omitted = max(0, skippedCount - reasons.count)
+        let explanation = viewModel.cleanupSymlinkSkipExplanation
+        let remaining = explanation == nil ? viewModel.cleanupSkippedReasons : viewModel.cleanupNonSymlinkSkipReasons
+        let remainingCount = explanation == nil ? skippedCount : remaining.count
+        let reasons = remaining.prefix(3)
+        let omitted = max(0, remainingCount - reasons.count)
         let lines = [
+            explanation,
             reasons.isEmpty ? nil : reasons.joined(separator: "\n"),
             omitted > 0 ? "and \(omitted) more skipped item\(omitted == 1 ? "" : "s")" : nil
         ].compactMap { $0 }
