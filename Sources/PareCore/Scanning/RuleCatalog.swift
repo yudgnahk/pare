@@ -62,6 +62,7 @@ public enum RuleCatalog {
             JetBrainsReviewRequiredRule(),
             WrongPlatformBinariesRule(),
             DockerStorageRule(),
+            VMDiskImagesRule(),
             AIToolCachesRule(),
             HomebrewCacheRule(),
             PythonCachesRule(),

@@ -1,0 +1,265 @@
+import XCTest
+@testable import PareCore
+
+/// Lima, Colima and minikube VM disks are reported with the owning tool's delete command, never cleaned.
+final class VMDiskImagesRuleTests: XCTestCase {
+
+    private static let diskBytes = 64 * 1024
+
+    private var tmp: URL!
+    private var home: URL { tmp.appending(path: "home") }
+
+    override func setUpWithError() throws {
+        // Canonical `/private/var/…` spelling, as directory listings report it.
+        tmp = ScanPolicy.canonicalPathURL(FileManager.default.temporaryDirectory)
+            .appending(path: "pare_vmdisks_\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: tmp)
+    }
+
+    private func makeDisk(_ relative: String, under base: URL? = nil) throws {
+        let url = (base ?? home).appending(path: relative)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(repeating: 0xA5, count: Self.diskBytes).write(to: url)
+    }
+
+    private func scan(
+        environment: [String: String] = [:],
+        minimumReportedBytes: Int64 = 1
+    ) async throws -> [ScanFinding] {
+        let rule = VMDiskImagesRule(environment: environment, minimumReportedBytes: minimumReportedBytes)
+        let findings = await rule.customScan(environment: ScanEnvironment(homeDirectory: home))
+        return try XCTUnwrap(findings, "a custom-scan rule must answer non-nil")
+    }
+
+    private func action(_ finding: ScanFinding) -> String? {
+        finding.annotations.lazy.compactMap { annotation -> String? in
+            if case .explainOnly(let action) = annotation { return action }
+            return nil
+        }.first
+    }
+
+    // MARK: - Lima
+
+    func testEmptyHomeReportsNothing() async throws {
+        let findings = try await scan()
+        XCTAssertTrue(findings.isEmpty)
+    }
+
+    func testLimaInstanceIsOneExplainOnlyFinding() async throws {
+        try makeDisk(".lima/dev/diffdisk")
+        try makeDisk(".lima/dev/basedisk")
+
+        let findings = try await scan()
+
+        XCTAssertEqual(findings.count, 1)
+        let finding = try XCTUnwrap(findings.first)
+        XCTAssertEqual(finding.category, .diagnostics)
+        XCTAssertEqual(finding.riskLevel, .advanced)
+        XCTAssertEqual(finding.path, home.appending(path: ".lima/dev").path)
+        XCTAssertGreaterThan(finding.sizeBytes, 0)
+        XCTAssertTrue(finding.isSizeComplete)
+        XCTAssertNotNil(finding.lastUsed)
+        XCTAssertTrue(action(finding)?.contains("`limactl delete dev`") == true)
+        XCTAssertTrue(finding.reason.hasPrefix("Lima VM \"dev\" disk — "))
+    }
+
+    func testLimaInternalAndDisklessFoldersAreIgnored() async throws {
+        try makeDisk(".lima/_config/diffdisk")
+        try makeDisk(".lima/_cache/basedisk")
+        try FileManager.default.createDirectory(at: home.appending(path: ".lima/empty"), withIntermediateDirectories: true)
+        try makeDisk(".lima/notes/readme.txt")
+
+        let findings = try await scan()
+        XCTAssertTrue(findings.isEmpty, findings.map(\.path).description)
+    }
+
+    func testLimaSharedDataDisk() async throws {
+        try makeDisk(".lima/_disks/data1/datadisk")
+
+        let findings = try await scan()
+
+        XCTAssertEqual(findings.map(\.path), [home.appending(path: ".lima/_disks/data1").path])
+        XCTAssertTrue(findings.first.flatMap(action)?.contains("`limactl disk delete data1`") == true)
+    }
+
+    // MARK: - Colima
+
+    func testColimaDefaultProfile() async throws {
+        try makeDisk(".colima/_lima/colima/diffdisk")
+
+        let finding = try XCTUnwrap(try await scan().first)
+
+        XCTAssertTrue(finding.reason.hasPrefix("Colima VM disk — "))
+        XCTAssertEqual(action(finding), "Run `colima delete` if you no longer need it")
+    }
+
+    func testColimaNamedProfile() async throws {
+        try makeDisk(".colima/_lima/colima-work/diffdisk")
+
+        let finding = try XCTUnwrap(try await scan().first)
+
+        XCTAssertTrue(finding.reason.hasPrefix("Colima VM \"work\" disk — "))
+        XCTAssertEqual(action(finding), "Run `colima delete -p work` if you no longer need it")
+    }
+
+    func testLegacyColimaUnderLimaHome() async throws {
+        try makeDisk(".lima/colima/diffdisk")
+
+        let finding = try XCTUnwrap(try await scan().first)
+        XCTAssertEqual(action(finding), "Run `colima delete` if you no longer need it")
+    }
+
+    func testColimaDataDiskWarnsAgainstFinder() async throws {
+        try makeDisk(".colima/_lima/_disks/colima/datadisk")
+
+        let finding = try XCTUnwrap(try await scan().first)
+
+        XCTAssertTrue(finding.reason.hasPrefix("Colima container data disk — "))
+        XCTAssertTrue(action(finding)?.contains("never in Finder") == true)
+    }
+
+    func testColimaHomeFromEnvironment() async throws {
+        let colimaHome = tmp.appending(path: "colima-home")
+        try makeDisk("_lima/colima/diffdisk", under: colimaHome)
+
+        let findings = try await scan(environment: ["COLIMA_HOME": colimaHome.path])
+
+        XCTAssertEqual(findings.map(\.path), [colimaHome.appending(path: "_lima/colima").path])
+    }
+
+    // MARK: - minikube
+
+    func testMinikubeDefaultProfile() async throws {
+        try makeDisk(".minikube/machines/minikube/minikube.rawdisk")
+
+        let finding = try XCTUnwrap(try await scan().first)
+
+        XCTAssertEqual(finding.path, home.appending(path: ".minikube/machines/minikube").path)
+        XCTAssertEqual(action(finding), "Run `minikube delete`")
+    }
+
+    func testMinikubeNamedProfile() async throws {
+        try makeDisk(".minikube/machines/dev/disk.qcow2")
+
+        let finding = try XCTUnwrap(try await scan().first)
+        XCTAssertEqual(action(finding), "Run `minikube delete -p dev`")
+    }
+
+    func testMinikubeDockerDriverProfileHasNoDisk() async throws {
+        try makeDisk(".minikube/machines/dockerprof/config.json")
+
+        let findings = try await scan()
+        XCTAssertTrue(findings.isEmpty)
+    }
+
+    func testMinikubeHomeGetsDotMinikubeAppended() async throws {
+        let declared = tmp.appending(path: "mk")
+        try makeDisk(".minikube/machines/minikube/minikube.rawdisk", under: declared)
+
+        let findings = try await scan(environment: ["MINIKUBE_HOME": declared.path])
+
+        XCTAssertEqual(findings.map(\.path), [declared.appending(path: ".minikube/machines/minikube").path])
+    }
+
+    // MARK: - Gates
+
+    func testMinimumSizeDropsSmallDisks() async throws {
+        try makeDisk(".lima/dev/diffdisk")
+
+        let findings = try await scan(minimumReportedBytes: 1024 * 1024)
+        XCTAssertTrue(findings.isEmpty)
+    }
+
+    func testSymlinkedInstanceFolderIsSkipped() async throws {
+        let elsewhere = tmp.appending(path: "elsewhere/dev")
+        try makeDisk("diffdisk", under: elsewhere)
+        try FileManager.default.createDirectory(at: home.appending(path: ".lima"), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: home.appending(path: ".lima/dev"), withDestinationURL: elsewhere)
+
+        let findings = try await scan()
+        XCTAssertTrue(findings.isEmpty, findings.map(\.path).description)
+    }
+
+    func testSymlinkedDiskFileIsSkipped() async throws {
+        try makeDisk("real-diffdisk", under: tmp)
+        try FileManager.default.createDirectory(at: home.appending(path: ".lima/dev"), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+            at: home.appending(path: ".lima/dev/diffdisk"), withDestinationURL: tmp.appending(path: "real-diffdisk")
+        )
+
+        let findings = try await scan()
+        XCTAssertTrue(findings.isEmpty)
+    }
+
+    // MARK: - Environment roots
+
+    func testLimaHomeAddsASecondRoot() async throws {
+        let limaHome = tmp.appending(path: "lima-home")
+        try makeDisk(".lima/dev/diffdisk")
+        try makeDisk("build/diffdisk", under: limaHome)
+
+        let findings = try await scan(environment: ["LIMA_HOME": limaHome.path])
+
+        XCTAssertEqual(Set(findings.map(\.path)), [
+            home.appending(path: ".lima/dev").path,
+            limaHome.appending(path: "build").path,
+        ])
+    }
+
+    func testLimaHomeEqualToDefaultIsReportedOnce() async throws {
+        try makeDisk(".lima/dev/diffdisk")
+
+        let findings = try await scan(environment: ["LIMA_HOME": " \(home.appending(path: ".lima").path)/ \n"])
+        XCTAssertEqual(findings.count, 1)
+    }
+
+    func testRelativeAndHomeEnvironmentValuesAreIgnored() {
+        XCTAssertNil(VMDiskRoots.declaredPath("lima-home", home: home))
+        XCTAssertNil(VMDiskRoots.declaredPath("~/.lima", home: home))
+        XCTAssertNil(VMDiskRoots.declaredPath(home.path, home: home))
+        XCTAssertNil(VMDiskRoots.declaredPath("/", home: home))
+        XCTAssertNil(VMDiskRoots.declaredPath(nil, home: home))
+        XCTAssertNotNil(VMDiskRoots.declaredPath("/Volumes/VMs/lima", home: home))
+    }
+
+    // MARK: - Safety and registration
+
+    func testVMHomesAreNeverClean() {
+        let cases: [(path: String, neverClean: Bool)] = [
+            ("/Users/u/.lima/dev/diffdisk", true),
+            ("/Users/u/.colima/x", true),
+            ("/Users/u/.minikube/machines/m", true),
+            ("/Users/u/Library/Caches/lima/x", false),
+            ("/Users/u/.minikube/cache/x", false),
+        ]
+        for testCase in cases {
+            XCTAssertEqual(
+                ScanPolicy.isNeverCleanPath(URL(fileURLWithPath: testCase.path), customRoots: [], aiDataRoots: []),
+                testCase.neverClean,
+                testCase.path
+            )
+        }
+    }
+
+    func testRegisteredInDeveloperProfileOnly() {
+        let id = VMDiskImagesRule().id
+        XCTAssertEqual(id, "vm-disk-images")
+        XCTAssertTrue(RuleCatalog.developer.contains { $0.id == id })
+        XCTAssertTrue(RuleCatalog.all.contains { $0.id == id })
+        XCTAssertFalse(RuleCatalog.baseline.contains { $0.id == id })
+    }
+
+    func testFindingsAreExcludedFromReclaimableTotals() async throws {
+        try makeDisk(".lima/dev/diffdisk")
+        let runner = ScanRunner(environment: ScanEnvironment(homeDirectory: home))
+
+        let report = await runner.run(rules: [VMDiskImagesRule(environment: [:], minimumReportedBytes: 1)])
+
+        XCTAssertEqual(report.findings.count, 1)
+        XCTAssertEqual(report.totalReclaimableBytes, 0)
+    }
+}
