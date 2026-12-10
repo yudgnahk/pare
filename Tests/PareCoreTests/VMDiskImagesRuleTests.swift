@@ -256,12 +256,65 @@ final class VMDiskImagesRuleTests: XCTestCase {
         XCTAssertEqual(action(finding), "Run `podman machine rm podman-machine-default` if you no longer need it")
     }
 
-    func testPodmanConfigNameWinsOverArchStripping() async throws {
+    private func writePodmanConfig(_ relative: String, imagePath: String?) throws {
+        let url = home.appending(path: relative)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let body = imagePath.map { "{\"Name\":\"x\",\"ImagePath\":{\"Path\":\"\($0)\"}}" } ?? "{}"
+        try Data(body.utf8).write(to: url)
+    }
+
+    func testPodmanArchSuffixedNameIsNotClaimedByShorterMachine() async throws {
+        try makeDisk("\(podmanData)/applehv/dev-arm64.raw")
         try makeDisk("\(podmanData)/applehv/dev-arm64-arm64.raw")
+        try makeDisk("\(podmanConfig)/applehv/dev.json")
         try makeDisk("\(podmanConfig)/applehv/dev-arm64.json")
 
         let findings = try await scan()
+        let actions = Dictionary(uniqueKeysWithValues: findings.map { (URL(fileURLWithPath: $0.path).lastPathComponent, action($0)) })
+
+        XCTAssertEqual(actions["dev-arm64.raw"], "Run `podman machine rm dev` if you no longer need it")
+        XCTAssertEqual(actions["dev-arm64-arm64.raw"], "Run `podman machine rm dev-arm64` if you no longer need it")
+    }
+
+    func testPodmanOtherMachineDiskIsNotClaimedByNamePrefix() async throws {
+        try makeDisk("\(podmanData)/applehv/dev-test-arm64.raw")
+        try makeDisk("\(podmanConfig)/applehv/dev.json")
+
+        let findings = try await scan()
+        let finding = try XCTUnwrap(findings.first)
+
+        XCTAssertEqual(findings.count, 1)
+        XCTAssertFalse(action(finding)?.contains("podman machine rm") == true)
+        XCTAssertEqual(action(finding), "No Podman machine config found for this disk; check `podman machine ls`")
+        XCTAssertTrue(finding.reason.hasPrefix("Podman machine disk \"dev-test-arm64.raw\" — "))
+    }
+
+    func testPodmanRecordedImagePathWinsOverName() async throws {
+        try makeDisk("\(podmanData)/applehv/dev-test-arm64.raw")
+        let disk = home.appending(path: "\(podmanData)/applehv/dev-test-arm64.raw").path
+        try writePodmanConfig("\(podmanConfig)/applehv/dev.json", imagePath: nil)
+        try writePodmanConfig("\(podmanConfig)/applehv/dev-test.json", imagePath: disk)
+
+        let findings = try await scan()
+        XCTAssertEqual(findings.first.flatMap(action), "Run `podman machine rm dev-test` if you no longer need it")
+    }
+
+    func testPodmanRecordedImagePathOverridesArchMatch() async throws {
+        try makeDisk("\(podmanData)/applehv/dev-arm64.raw")
+        let disk = home.appending(path: "\(podmanData)/applehv/dev-arm64.raw").path
+        try writePodmanConfig("\(podmanConfig)/applehv/dev.json", imagePath: "/elsewhere/dev.raw")
+        try writePodmanConfig("\(podmanConfig)/applehv/dev-arm64.json", imagePath: disk)
+
+        let findings = try await scan()
         XCTAssertEqual(findings.first.flatMap(action), "Run `podman machine rm dev-arm64` if you no longer need it")
+    }
+
+    func testPodmanVersion4ImageSuffixMatches() async throws {
+        try makeDisk("\(podmanData)/qemu/dev_fedora-coreos-39-qemu.aarch64.qcow2")
+        try makeDisk("\(podmanConfig)/qemu/dev.json")
+
+        let findings = try await scan()
+        XCTAssertEqual(findings.first.flatMap(action), "Run `podman machine rm dev` if you no longer need it")
     }
 
     func testPodmanQemuQcow2() async throws {
@@ -273,11 +326,13 @@ final class VMDiskImagesRuleTests: XCTestCase {
         XCTAssertEqual(findings.first.flatMap(action), "Run `podman machine rm work` if you no longer need it")
     }
 
-    func testPodmanWithoutConfigStripsArchSuffix() async throws {
+    func testPodmanWithoutConfigNamesNoMachine() async throws {
         try makeDisk("\(podmanData)/libkrun/build-arm64.raw")
 
         let findings = try await scan()
-        XCTAssertEqual(findings.first.flatMap(action), "Run `podman machine rm build` if you no longer need it")
+        XCTAssertEqual(
+            findings.first.flatMap(action), "No Podman machine config found for this disk; check `podman machine ls`"
+        )
     }
 
     func testPodmanCacheAndNonDiskFilesAreIgnored() async throws {
