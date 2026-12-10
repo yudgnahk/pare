@@ -104,7 +104,9 @@ struct HistoryView: View {
                 titleVisibility: .visible
             ) {
                 Button("Clear History", role: .destructive) { viewModel.clearAll() }
+                // Return cancels: cleared records can't be restored.
                 Button("Cancel", role: .cancel) {}
+                    .keyboardShortcut(.defaultAction)
             } message: {
                 Text("Pare can no longer restore these.")
             }
