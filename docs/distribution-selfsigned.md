@@ -50,6 +50,18 @@ SIGN_IDENTITY=<SHA-1 printed by the script> make release-adhoc
 
 `make run-app` (`sign-app.sh`) picks Developer ID, then Apple Development, then `Pare Self-Signed`. A dev build signed with a different certificate has a different DR and replaces the grant for `com.yudgnahk.pare`; use `SIGN_IDENTITY=<same SHA-1> make run-app` to share one grant with releases.
 
+## Publishing a signed release
+
+CI tag releases (`.github/workflows/release.yml`) stay ad-hoc for now: they build without `SIGN_IDENTITY`, publish `Pare-<version>-adhoc.{zip,dmg}` and point the tap cask at the ad-hoc DMG. A signed release is a manual job:
+
+1. Build locally with `SIGN_IDENTITY=<SHA-1> make release-adhoc` and run the checks under [Verify](#verify).
+2. Upload the `-signed` assets and a fresh `SHA256SUMS` by hand: `gh release upload <tag> dist/adhoc/Pare-<version>-signed.dmg dist/adhoc/Pare-<version>-signed.zip dist/adhoc/SHA256SUMS --clobber`.
+3. Update the tap cask's `url` and `sha256` to the signed DMG by hand.
+
+**Never let a CI ad-hoc release follow a signed one.** The ad-hoc build's DR is its cdhash again, so every user who upgrades re-grants Full Disk Access, and the next signed release costs them another. Until CI signs, every release after the first signed one must be built and published by hand (or the tag-triggered tap update skipped).
+
+Signing in CI needs the `.p12` and its password as repository secrets, imported into a temporary keychain on the runner. Whether the key may leave the maintainer's machine is the maintainer's decision; nothing is wired yet.
+
 ## Verify
 
 ```bash
