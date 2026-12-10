@@ -14,8 +14,7 @@ public enum SymlinkSkipSummary {
                 hasSymbolicLinkComponent: hasSymbolicLinkComponent
               )
         else { return nil }
-        return "All \(skipped.count) items were skipped because \(ancestor) is a symbolic link. "
-            + "Pare never moves items through a symbolic link to the Trash."
+        return "All \(skipped.count) items skipped: \(ancestor) is a symbolic link, and Pare never trashes through one."
     }
 
     /// Shallowest prefix shared by all `paths` that contains a symbolic link; needs at least two paths.

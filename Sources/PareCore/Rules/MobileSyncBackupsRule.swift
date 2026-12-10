@@ -88,7 +88,7 @@ public struct MobileSyncBackupsRule: ScanRule {
                     findings.append(ScanFinding(
                         category: category,
                         riskLevel: riskLevel,
-                        reason: "Only backup is \(ageStr) old — consider making a fresh backup before deleting. Device: \(single.deviceName) (\(single.iosVersion))",
+                        reason: "Only backup of \(single.deviceName) (\(single.iosVersion)), \(ageStr) old. Back up again before deleting.",
                         path: single.url.path,
                         sizeBytes: single.sizeBytes,
                         lastUsed: single.backupDate,

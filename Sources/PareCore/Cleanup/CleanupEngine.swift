@@ -120,8 +120,7 @@ public struct CleanupResult: Sendable {
     public let inUseCheckUnavailable: Bool
 
     public static let inUseCheckUnavailableNote =
-        "Couldn't check which files are in use — only app caches, databases, partial downloads "
-        + "and project dependency folders were held back."
+        "Couldn't check open files, so app caches, databases, downloads and dependency folders were held back."
 
     init(
         succeeded: [CleanupItem],
