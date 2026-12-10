@@ -107,6 +107,7 @@ struct AppManagerView: View {
                             .foregroundStyle(AppTheme.textSecondary)
                     }
                     .buttonStyle(.borderless)
+                    .accessibilityLabel("Clear search")
                 }
             }
             .padding(.horizontal, 12)
@@ -242,6 +243,7 @@ struct AppManagerView: View {
                             .foregroundStyle(AppTheme.textSecondary)
                     }
                     .buttonStyle(.borderless)
+                    .accessibilityLabel("Dismiss")
                 }
                 .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
                 .padding(.vertical, 8)
@@ -388,6 +390,8 @@ private struct AppRow: View {
                 .foregroundStyle(AppTheme.textSecondary)
                 .frame(width: scale.colVersion, alignment: .leading)
                 .lineLimit(1)
+                .truncationMode(.middle)
+                .help(app.version)
 
             // Size
             Text(ByteCountFormatter.string(fromByteCount: app.sizeBytes, countStyle: .file))
@@ -423,6 +427,7 @@ private struct AppRow: View {
                 }
                 .buttonStyle(.borderless)
                 .help("Reveal in Finder")
+                .accessibilityLabel("Reveal \(app.name) in Finder")
 
                 Button(action: onUninstall) {
                     Image(systemName: "trash")
@@ -431,6 +436,7 @@ private struct AppRow: View {
                 .buttonStyle(.borderless)
                 .disabled(app.isSystemApp)
                 .help(app.isSystemApp ? "System app (protected)" : "Uninstall \(app.name)")
+                .accessibilityLabel(app.isSystemApp ? "Uninstall \(app.name), protected system app" : "Uninstall \(app.name)")
             }
             .frame(width: scale.scaled(120), alignment: .trailing)
             .opacity(isHovered || hasUpdate ? 1 : 0.6)

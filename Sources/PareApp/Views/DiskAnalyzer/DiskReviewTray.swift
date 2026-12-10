@@ -57,6 +57,7 @@ struct DiskReviewTray: View {
             .buttonStyle(.plain)
             .disabled(isCleaning)
             .help("Remove from Review")
+            .accessibilityLabel("Remove \(URL(fileURLWithPath: finding.path).lastPathComponent) from Review")
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)

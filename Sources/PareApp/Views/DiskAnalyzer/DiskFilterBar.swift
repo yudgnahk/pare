@@ -32,6 +32,7 @@ struct DiskFilterBar: View {
                         .foregroundStyle(AppTheme.textSecondary)
                 }
                 .buttonStyle(.borderless)
+                .accessibilityLabel("Clear search")
             }
         }
         .padding(.horizontal, 12)
