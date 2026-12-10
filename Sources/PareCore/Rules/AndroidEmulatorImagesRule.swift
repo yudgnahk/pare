@@ -40,7 +40,9 @@ public struct AndroidEmulatorImagesRule: ScanRule {
         let size = sizeIndex.directorySizeResult(url: candidate.folder)
         guard size.bytes >= minimumReportedBytes || !size.isComplete else { return nil }
         let headline = "Android emulator \"\(candidate.name)\""
-        let action = "Delete it in Android Studio's Device Manager, or run `avdmanager delete avd -n \(candidate.name)`"
+        let action = candidate.isRegistered
+            ? "Delete it in Android Studio's Device Manager, or run `avdmanager delete avd -n \(candidate.name)`"
+            : "Not registered with Android Studio (no \(candidate.name).ini); quit the emulator and delete the folder in Finder if you no longer need it"
         return ScanFinding(
             category: category,
             riskLevel: riskLevel,
@@ -66,7 +68,10 @@ public struct AndroidEmulatorImagesRule: ScanRule {
                 return diskExtensions.contains { lower.hasSuffix($0) }
             }
             let newestDisk = disks.compactMap(\.modified).max()
-            return AndroidAVDCandidate(folder: folder, name: name, lastWritten: newestDisk ?? config.modified)
+            let isRegistered = !VMDiskFiles.regularFiles(in: root, named: ["\(name).ini"]).isEmpty
+            return AndroidAVDCandidate(
+                folder: folder, name: name, lastWritten: newestDisk ?? config.modified, isRegistered: isRegistered
+            )
         }
     }
 
@@ -83,4 +88,6 @@ struct AndroidAVDCandidate {
     let folder: URL
     let name: String
     let lastWritten: Date?
+    /// The sibling `<name>.ini` exists; without it Device Manager and `avdmanager` cannot see the device.
+    let isRegistered: Bool
 }

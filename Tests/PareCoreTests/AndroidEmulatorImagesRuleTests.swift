@@ -26,9 +26,10 @@ final class AndroidEmulatorImagesRuleTests: XCTestCase {
         try Data(repeating: 0xA5, count: Self.diskBytes).write(to: url)
     }
 
-    /// A `<name>.avd` folder with `config.ini` and one disk under `root` (default `~/.android/avd`).
-    private func makeAVD(_ name: String, under root: URL? = nil) throws {
+    /// A `<name>.avd` folder with `config.ini`, one disk and (when registered) the sibling `<name>.ini` under `root`.
+    private func makeAVD(_ name: String, under root: URL? = nil, registered: Bool = true) throws {
         let base = root ?? home.appending(path: ".android/avd")
+        if registered { try makeFile("\(name).ini", under: base) }
         try makeFile("\(name).avd/config.ini", under: base)
         try makeFile("\(name).avd/userdata-qemu.img.qcow2", under: base)
     }
@@ -70,6 +71,20 @@ final class AndroidEmulatorImagesRuleTests: XCTestCase {
         XCTAssertNotNil(finding.lastUsed)
         XCTAssertTrue(action(finding)?.contains("`avdmanager delete avd -n Pixel_8`") == true)
         XCTAssertTrue(finding.reason.hasPrefix("Android emulator \"Pixel_8\" — "))
+    }
+
+    func testUnregisteredAVDGetsFinderAction() async throws {
+        try makeAVD("Orphan", registered: false)
+
+        let findings = try await scan()
+        let finding = try XCTUnwrap(findings.first)
+
+        XCTAssertEqual(findings.count, 1)
+        XCTAssertTrue(finding.reason.hasPrefix("Android emulator \"Orphan\" — "))
+        XCTAssertEqual(
+            action(finding),
+            "Not registered with Android Studio (no Orphan.ini); quit the emulator and delete the folder in Finder if you no longer need it"
+        )
     }
 
     func testAVDWithoutConfigIsIgnored() async throws {
