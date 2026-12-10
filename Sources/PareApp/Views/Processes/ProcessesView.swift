@@ -6,6 +6,9 @@ struct ProcessesView: View {
     @ObservedObject var viewModel: ProcessMonitorViewModel
     @ObservedObject var volume: VolumeUsageModel
     @Environment(\.pareDisplayScale) private var scale
+    /// Each window's copy of the tab is its own sampling host; all windows share one view model.
+    @State private var hostID = UUID()
+    @State private var isWindowVisible = true
 
     var body: some View {
         ModuleChrome(
@@ -40,12 +43,15 @@ struct ProcessesView: View {
                 onConfirm: { viewModel.confirmForceQuit() }
             )
         }
-        .background(WindowOcclusionReader { viewModel.setWindowVisible($0) })
+        .background(WindowOcclusionReader { visible in
+            isWindowVisible = visible
+            viewModel.setWindowVisible(visible, host: hostID)
+        })
         .onAppear {
             volume.refresh()
-            viewModel.activate()
+            viewModel.activate(host: hostID, visible: isWindowVisible)
         }
-        .onDisappear { viewModel.deactivate() }
+        .onDisappear { viewModel.deactivate(host: hostID) }
     }
 
     @ViewBuilder

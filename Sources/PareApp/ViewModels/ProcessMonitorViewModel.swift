@@ -1,7 +1,7 @@
 import Foundation
 import PareCore
 
-/// Drives the Processes tab; samples only while the tab is shown in a visible window.
+/// Drives the Processes tab; samples only while some window shows the tab and is visible.
 @MainActor
 final class ProcessMonitorViewModel: ObservableObject {
     static let refreshIntervalNanos: UInt64 = 2_500_000_000
@@ -27,10 +27,8 @@ final class ProcessMonitorViewModel: ObservableObject {
     let quitter: ProcessQuitter
     let makeQuitContext: () -> ProcessQuitContext
     private var refreshTask: Task<Void, Never>?
-    /// True while the Processes tab is on screen.
-    private(set) var isActive = false
-    /// False while the window is minimised, hidden or fully covered.
-    private(set) var isWindowVisible = true
+    /// One entry per window showing the tab, keyed by host: whether that window is visible.
+    private var hosts: [UUID: Bool] = [:]
 
     init(
         monitor: ProcessMonitor = ProcessMonitor(),
@@ -54,30 +52,35 @@ final class ProcessMonitorViewModel: ObservableObject {
 
     var showsQuitBar: Bool { !selection.isEmpty || isQuitting || quitMessage != nil }
 
-    func activate() {
-        isActive = true
-        start()
+    /// True while at least one window shows the tab and is not minimised, hidden or fully covered.
+    var hasVisibleHost: Bool { hosts.values.contains(true) }
+
+    func activate(host: UUID, visible: Bool) {
+        updateHosts { $0[host] = visible }
     }
 
-    func deactivate() {
-        isActive = false
-        stop()
+    func deactivate(host: UUID) {
+        updateHosts { $0[host] = nil }
     }
 
-    func setWindowVisible(_ visible: Bool) {
-        isWindowVisible = visible
-        if !visible {
-            stop()
-        } else if isActive {
-            start()
-        }
+    /// Ignored for hosts not showing the tab, so a late occlusion report cannot revive one.
+    func setWindowVisible(_ visible: Bool, host: UUID) {
+        guard hosts[host] != nil else { return }
+        updateHosts { $0[host] = visible }
+    }
+
+    private func updateHosts(_ change: (inout [UUID: Bool]) -> Void) {
+        let wasVisible = hasVisibleHost
+        change(&hosts)
+        guard hasVisibleHost != wasVisible else { return }
+        if hasVisibleHost { start() } else { stop() }
     }
 
     func start() {
         #if DEBUG
         guard !isSnapshotPinned else { return }
         #endif
-        guard isWindowVisible, refreshTask == nil else { return }
+        guard refreshTask == nil else { return }
         canOpenPaseo = paseo.appURL() != nil
         if tree.roots.isEmpty { state = .loading }
         refreshTask = Task { [weak self] in
