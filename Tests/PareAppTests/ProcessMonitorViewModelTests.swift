@@ -59,30 +59,101 @@ final class ProcessMonitorViewModelTests: XCTestCase {
         XCTAssertFalse(model.isRefreshing)
     }
 
-    func testHiddenWindowStopsSamplingAndBlocksStart() {
-        let model = ProcessMonitorViewModel(monitor: ProcessMonitor(provider: EmptyProvider(), paseo: nil), vitals: nil)
-        model.activate()
-        XCTAssertTrue(model.isRefreshing)
-
-        model.setWindowVisible(false)
-        XCTAssertFalse(model.isRefreshing)
-        model.start()
-        XCTAssertFalse(model.isRefreshing, "no sampling while the window is hidden")
-        model.deactivate()
+    private func samplingModel() -> ProcessMonitorViewModel {
+        ProcessMonitorViewModel(monitor: ProcessMonitor(provider: EmptyProvider(), paseo: nil), vitals: nil)
     }
 
-    func testVisibleWindowResumesOnlyWhileTheTabIsActive() {
-        let model = ProcessMonitorViewModel(monitor: ProcessMonitor(provider: EmptyProvider(), paseo: nil), vitals: nil)
-        model.activate()
-        model.setWindowVisible(false)
-
-        model.setWindowVisible(true)
+    func testHiddenWindowStopsSampling() {
+        let model = samplingModel()
+        let host = UUID()
+        model.activate(host: host, visible: true)
         XCTAssertTrue(model.isRefreshing)
 
-        model.deactivate()
-        model.setWindowVisible(false)
-        model.setWindowVisible(true)
-        XCTAssertFalse(model.isRefreshing, "an inactive tab stays stopped")
+        model.setWindowVisible(false, host: host)
+        XCTAssertFalse(model.isRefreshing)
+        model.deactivate(host: host)
+    }
+
+    func testHostThatAppearsHiddenDoesNotSample() {
+        let model = samplingModel()
+        let host = UUID()
+
+        model.activate(host: host, visible: false)
+        XCTAssertFalse(model.isRefreshing)
+
+        model.setWindowVisible(true, host: host)
+        XCTAssertTrue(model.isRefreshing)
+        model.deactivate(host: host)
+    }
+
+    func testVisibilityOfAHostThatLeftTheTabIsIgnored() {
+        let model = samplingModel()
+        let host = UUID()
+        model.activate(host: host, visible: false)
+
+        model.deactivate(host: host)
+        model.setWindowVisible(true, host: host)
+        XCTAssertFalse(model.isRefreshing, "a host off the tab stays stopped")
+    }
+
+    func testOneHiddenWindowDoesNotFreezeAnotherVisibleOne() {
+        let model = samplingModel()
+        let a = UUID(), b = UUID()
+        model.activate(host: a, visible: true)
+        model.activate(host: b, visible: true)
+
+        model.setWindowVisible(false, host: a)
+        XCTAssertTrue(model.isRefreshing)
+        model.deactivate(host: a)
+        model.deactivate(host: b)
+    }
+
+    func testOneWindowLeavingTheTabKeepsAnotherSampling() {
+        let model = samplingModel()
+        let a = UUID(), b = UUID()
+        model.activate(host: a, visible: true)
+        model.activate(host: b, visible: true)
+
+        model.deactivate(host: b)
+        XCTAssertTrue(model.isRefreshing)
+        model.deactivate(host: a)
+    }
+
+    func testAllWindowsHiddenStopsSampling() {
+        let model = samplingModel()
+        let a = UUID(), b = UUID()
+        model.activate(host: a, visible: true)
+        model.activate(host: b, visible: true)
+
+        model.setWindowVisible(false, host: a)
+        model.setWindowVisible(false, host: b)
+        XCTAssertFalse(model.isRefreshing)
+        XCTAssertFalse(model.hasVisibleHost)
+    }
+
+    func testLastWindowLeavingStopsSampling() {
+        let model = samplingModel()
+        let a = UUID(), b = UUID()
+        model.activate(host: a, visible: true)
+        model.activate(host: b, visible: false)
+
+        model.deactivate(host: a)
+        XCTAssertFalse(model.isRefreshing)
+        model.deactivate(host: b)
+        XCTAssertFalse(model.isRefreshing)
+    }
+
+    func testHiddenWindowResumesAfterTheOtherLeft() {
+        let model = samplingModel()
+        let a = UUID(), b = UUID()
+        model.activate(host: a, visible: true)
+        model.activate(host: b, visible: false)
+        model.deactivate(host: a)
+        XCTAssertFalse(model.isRefreshing)
+
+        model.setWindowVisible(true, host: b)
+        XCTAssertTrue(model.isRefreshing)
+        model.deactivate(host: b)
     }
 
     func testSnapshotFixtureIsAPopulatedTreeUnderTheFakeRoot() {
