@@ -217,6 +217,22 @@ Not built yet, from field scans of a 228 GB Mac mini (2026-09-28 to 2026-10-03):
 - [ ] Suggest `.metadata_never_index` for dependency trees (95 % of indexed `.js` files sat in `node_modules`)
 - [ ] An "unaccounted space" line in the disk header; `--json` output for the CLI
 
+From the 2026-12-10 field scan (`docs/features/missed-disk-hogs-20261210.md`, triage of what Pare missed):
+
+- [ ] Staged and current-symlink versions: `VersionSiblingsRule` ignores dot-prefixed siblings (`~/.local/share/cursor-agent/versions/.2026.*`, 0.9 GB) and `_versions/<n>` beside a `current` symlink (devin, 0.6 GB); group them with the live version, keep its target, offer the rest as `.review`
+- [ ] Explain-only: "npm project, `node_modules` > 200 MB, no pnpm lockfile; pnpm would share one store" (never offer deleting `node_modules`)
+- [ ] Show "System, not measurable" rows (`/private/var/db`, Spotlight, Preboot, AssetsV2) so scan totals reconcile with used space; no actions
+- [ ] Clone-aware sizes: label pnpm >= 12 `node_modules` and uv venvs "shared with the store", show an estimated gain, keep them out of reclaimable totals; verify with `df`
+- [ ] Orchestrator backups in `~` (`.drover.bak-<ts>`, 6 GB in 2 h): extend `StaleUpgradeBackupsRule`, keep the newest, `.review`
+- [ ] Merged agent worktrees (`~/.drover/worktrees/<project>/<n>`, 2 GB): `.review` finding that runs `git worktree remove` via `GitLocator` only; needs a `CleanupEngine` arm and safety review
+- [ ] "Tool no longer used" signal for home dot-folders and plugin deps (binary missing, or no write for N months); fold into the stale dot-folder line above (`~/.codeium`, `~/.rembg`, `~/.antigravity`, opencode `node_modules`)
+- [ ] Unused apps with data (Blender, kiro-cli): a Smart Scan suggestion from App Manager last-used dates, handing off to the uninstaller
+- [ ] Flutter `~/fvm/versions/*` and `~/.pub-cache` idle for months (2.1 GB), `.review` (extends the version-managers line)
+- [ ] Growth mode acceptance (Part B3): default "Top growers, 7 days" view grouped by owner; snapshot depth 3 under dot-dirs and `~/.local/share`
+- [ ] Failed cask upgrades: `/opt/homebrew/Caskroom/<token>/<ver>.upgrading` (+ `.metadata/<ver>.upgrading`) beside a current version, ≥ 7 days, no `brew` running; `.review`, own `CleanupEngine` arm (1 GB seen)
+- [ ] pnpm via corepack: offer corepack's native `pnpm-native` Mach-O as a confirmable candidate so `PnpmOldStoreRule` can run; today an unconfirmed pnpm reports nothing and says nothing
+- [ ] "Not my repo" project flag: client repos get Review only for project-local caches (workaround today: an exclusion)
+
 ## Long-term direction: machine-wide storage inventory
 
 Not started. One inventory of the whole machine with several persona views, instead of more
