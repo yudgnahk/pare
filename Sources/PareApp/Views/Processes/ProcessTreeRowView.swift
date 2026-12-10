@@ -8,6 +8,7 @@ struct ProcessTreeRowView: View {
     var canOpenPaseo = false
     var eligibility: ProcessQuitEligibility? = nil
     var isSelected = false
+    var isQuitting = false
     let onToggle: () -> Void
     var onOpenInPaseo: (PaseoAgentInfo) -> Void = { _ in }
     var onSelect: () -> Void = {}
@@ -79,6 +80,7 @@ struct ProcessTreeRowView: View {
     private var menu: some View {
         if canQuit {
             Button("Quit…", action: onQuit)
+                .disabled(isQuitting)
         }
         if let path = node.executablePath {
             Button("Show in Finder") {

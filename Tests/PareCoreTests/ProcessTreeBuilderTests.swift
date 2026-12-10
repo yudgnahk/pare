@@ -3,14 +3,14 @@ import XCTest
 
 final class ProcessTreeBuilderTests: XCTestCase {
 
-    private func input(_ pid: Int32, parent: Int32, mb: UInt64 = 1, residentMB: UInt64? = nil, cpu: Double? = nil) -> ProcessTreeBuilder.Input {
+    private func input(_ pid: Int32, parent: Int32, mb: UInt64 = 1, extraBytes: UInt64 = 0, residentMB: UInt64? = nil, cpu: Double? = nil) -> ProcessTreeBuilder.Input {
         ProcessTreeBuilder.Input(
             record: ProcessRecord(
                 id: ProcessID(pid: pid, startMicros: 1),
                 parentPID: parent,
                 kernelName: "p\(pid)",
                 executablePath: nil,
-                footprintBytes: mb << 20,
+                footprintBytes: (mb << 20) + extraBytes,
                 residentBytes: (residentMB ?? mb) << 20,
                 cpuTimeNanos: 0
             ),
@@ -111,6 +111,22 @@ final class ProcessTreeBuilderTests: XCTestCase {
 
         XCTAssertEqual(tree.roots.map(\.id.pid), [2, 1])
         XCTAssertEqual(tree.roots[1].children.map(\.id.pid), [5, 4])
+    }
+
+    func testNearEqualSiblingsKeepPIDOrder() {
+        let first = ProcessTreeBuilder.build([input(1, parent: 0), input(7, parent: 0, mb: 100, extraBytes: 4096), input(3, parent: 0, mb: 100)])
+        let second = ProcessTreeBuilder.build([input(1, parent: 0), input(7, parent: 0, mb: 100), input(3, parent: 0, mb: 100, extraBytes: 4096)])
+
+        XCTAssertEqual(first.roots.map(\.id.pid), [3, 7, 1])
+        XCTAssertEqual(second.roots.map(\.id.pid), [3, 7, 1])
+    }
+
+    func testSortKeyRoundsToThreeSignificantFigures() {
+        XCTAssertEqual(ProcessTreeBuilder.sortKey(0), 0)
+        XCTAssertEqual(ProcessTreeBuilder.sortKey(999), 999)
+        XCTAssertEqual(ProcessTreeBuilder.sortKey(123_456), 123_000)
+        XCTAssertEqual(ProcessTreeBuilder.sortKey(123_500), 124_000)
+        XCTAssertGreaterThan(ProcessTreeBuilder.sortKey(2 << 20), ProcessTreeBuilder.sortKey(1 << 20))
     }
 
     func testEmptyInputIsEmptyTree() {

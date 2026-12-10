@@ -96,12 +96,19 @@ public enum ProcessTreeBuilder {
         return shortest
     }
 
+    /// Sorting on three significant figures keeps near-equal siblings from swapping every refresh.
     private static func sorted(_ nodes: [ProcessNode]) -> [ProcessNode] {
         nodes.sorted {
-            if $0.branchFootprintBytes != $1.branchFootprintBytes {
-                return $0.branchFootprintBytes > $1.branchFootprintBytes
-            }
+            let lhs = sortKey($0.branchFootprintBytes), rhs = sortKey($1.branchFootprintBytes)
+            if lhs != rhs { return lhs > rhs }
             return $0.id < $1.id
         }
+    }
+
+    static func sortKey(_ bytes: UInt64) -> Double {
+        guard bytes > 0 else { return 0 }
+        let value = Double(bytes)
+        let step = pow(10, floor(log10(value)) - 2)
+        return (value / step).rounded() * step
     }
 }

@@ -48,6 +48,8 @@ final class ProcessMonitorViewModel: ObservableObject {
 
     var isRefreshing: Bool { refreshTask != nil }
 
+    var showsQuitBar: Bool { !selection.isEmpty || isQuitting || quitMessage != nil }
+
     func start() {
         #if DEBUG
         guard !isSnapshotPinned else { return }
@@ -91,6 +93,12 @@ final class ProcessMonitorViewModel: ObservableObject {
         eligibility = ProcessQuitPolicy.eligibility(in: tree, context: makeQuitContext())
         let allowed = selection.filter { eligibility[$0] == .allowed }
         if allowed != selection { selection = allowed }
+        let live = expanded.intersection(Self.ids(in: tree.roots))
+        if live != expanded { expanded = live }
+    }
+
+    private static func ids(in nodes: [ProcessNode]) -> Set<ProcessID> {
+        nodes.reduce(into: []) { $0.insert($1.id); $0.formUnion(ids(in: $1.children)) }
     }
 
     func openInPaseo(_ agent: PaseoAgentInfo) {

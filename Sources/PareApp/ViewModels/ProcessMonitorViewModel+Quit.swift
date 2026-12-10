@@ -30,6 +30,7 @@ extension ProcessMonitorViewModel {
 
     /// Opens the confirmation for the ticked processes, or for `only` from a row menu.
     func requestQuit(only id: ProcessID? = nil) {
+        guard !isQuitting else { return }
         let ids = id.map { canSelect($0) ? [$0] : [] } ?? selection
         guard !ids.isEmpty else { return }
         quitMessage = nil
