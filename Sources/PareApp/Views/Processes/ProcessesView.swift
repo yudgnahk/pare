@@ -18,13 +18,14 @@ struct ProcessesView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .bottom) {
-            if !viewModel.selection.isEmpty || viewModel.isQuitting || viewModel.quitMessage != nil {
+            if viewModel.showsQuitBar {
                 ProcessQuitBar(viewModel: viewModel)
                     .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
                     .padding(.bottom, AppTheme.Spacing.lg)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        .motionAwareAnimation(AppTheme.Motion.standard, value: viewModel.showsQuitBar)
         .sheet(item: $viewModel.quitRequest) { request in
             CleanConfirmationSheet(
                 config: ProcessQuitSheets.quit(request),
@@ -99,6 +100,7 @@ struct ProcessesView: View {
                                 canOpenPaseo: viewModel.canOpenPaseo,
                                 eligibility: viewModel.eligibility[row.id],
                                 isSelected: viewModel.selection.contains(row.id),
+                                isQuitting: viewModel.isQuitting,
                                 onToggle: { viewModel.toggle(row.id) },
                                 onOpenInPaseo: { viewModel.openInPaseo($0) },
                                 onSelect: { viewModel.toggleSelection(row.id) },
@@ -108,7 +110,7 @@ struct ProcessesView: View {
                     }
                     .padding(.vertical, AppTheme.Spacing.xs)
                     // Room for the floating quit bar so the last row never hides under it.
-                    .padding(.bottom, viewModel.selection.isEmpty ? 0 : scale.space(88))
+                    .padding(.bottom, viewModel.showsQuitBar ? scale.space(88) : 0)
                 }
             }
         }
