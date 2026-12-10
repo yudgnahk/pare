@@ -103,25 +103,30 @@ extension ScanPolicy {
         }
     }
 
-    /// Entry budget for `containsVMBundle`; a bigger tree counts as holding one.
+    /// Outcome of looking for a VM bundle inside a folder.
+    public enum VMBundleScan: Sendable, Equatable {
+        case found, clear, unknown
+    }
+
+    /// Entry budget for `scanForVMBundle`; a bigger tree is `.unknown`.
     public static let vmBundleWalkMaxEntries = 20_000
 
-    /// True when a VM bundle sits anywhere under directory `url`, or the walk errs or runs out of budget.
-    public static func containsVMBundle(at url: URL, maxEntries: Int = vmBundleWalkMaxEntries) -> Bool {
+    /// Whether a VM bundle sits anywhere under directory `url`; `.unknown` when the walk errs or exceeds `maxEntries`.
+    public static func scanForVMBundle(at url: URL, maxEntries: Int = vmBundleWalkMaxEntries) -> VMBundleScan {
         var failed = false
         guard let enumerator = FileManager.default.enumerator(
             at: url,
             includingPropertiesForKeys: [],
             options: [.skipsPackageDescendants],
             errorHandler: { _, _ in failed = true; return false }
-        ) else { return true }
+        ) else { return .unknown }
         var seen = 0
         for case let entry as URL in enumerator {
-            if isVMBundleComponent(entry.lastPathComponent.lowercased()) { return true }
+            if isVMBundleComponent(entry.lastPathComponent.lowercased()) { return .found }
             seen += 1
-            if seen >= maxEntries { return true }
+            if seen > maxEntries { return .unknown }
         }
-        return failed
+        return failed ? .unknown : .clear
     }
 
     /// The non-Go subset of `isNeverCleanPath`: app user data or identity state, never a cache.
