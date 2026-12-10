@@ -91,8 +91,21 @@ extension ScanPolicy {
             || aiDataRoots.contains { isCanonicallyEqualToOrDescendant(candidate: url, root: $0) }
     }
 
+    /// VM bundle extensions protected wherever they sit: trashing one file inside breaks the VM.
+    static let neverCleanVMBundleExtensions = [".pvm", ".utm", ".vmwarevm"]
+    private static let reverseDNSRoots: Set<String> = ["com", "org", "net", "io", "app", "dev", "co", "me"]
+
+    /// A VM bundle name, not a bundle ID such as UTM's own `com.utmapp.utm` container and cache folders.
+    static func isVMBundleComponent(_ component: String) -> Bool {
+        guard neverCleanVMBundleExtensions.contains(where: { component.hasSuffix($0) }) else { return false }
+        let labels = component.split(separator: ".")
+        let isBundleID = labels.count >= 3 && !component.contains(" ") && reverseDNSRoots.contains(String(labels[0]))
+        return !isBundleID
+    }
+
     private static func isProtectedUserDataPath(components: [String]) -> Bool {
         neverCleanUserDataComponentSequences.contains { containsRun($0, in: components) }
+            || components.contains(where: isVMBundleComponent)
             || neverCleanUserDataFilePrefixes.contains { entry in
                 components.indices.contains { index in
                     index >= entry.parent.count
