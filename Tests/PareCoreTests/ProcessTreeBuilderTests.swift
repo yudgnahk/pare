@@ -121,12 +121,21 @@ final class ProcessTreeBuilderTests: XCTestCase {
         XCTAssertEqual(second.roots.map(\.id.pid), [3, 7, 1])
     }
 
-    func testSortKeyRoundsToThreeSignificantFigures() {
+    func testSortKeyRoundsToFourSignificantFigures() {
         XCTAssertEqual(ProcessTreeBuilder.sortKey(0), 0)
         XCTAssertEqual(ProcessTreeBuilder.sortKey(999), 999)
-        XCTAssertEqual(ProcessTreeBuilder.sortKey(123_456), 123_000)
-        XCTAssertEqual(ProcessTreeBuilder.sortKey(123_500), 124_000)
+        XCTAssertEqual(ProcessTreeBuilder.sortKey(9_999), 9_999)
+        XCTAssertEqual(ProcessTreeBuilder.sortKey(123_456), 123_500)
+        XCTAssertEqual(ProcessTreeBuilder.sortKey(123_449), 123_400)
         XCTAssertGreaterThan(ProcessTreeBuilder.sortKey(2 << 20), ProcessTreeBuilder.sortKey(1 << 20))
+    }
+
+    func testSiblingsDifferingInDisplayedDigitSortLargerFirst() {
+        let small = { (pid: Int32) in self.input(pid, parent: 0, mb: 0, extraBytes: 104_600_000) }
+        let large = { (pid: Int32) in self.input(pid, parent: 0, mb: 0, extraBytes: 104_900_000) }
+
+        XCTAssertEqual(ProcessTreeBuilder.build([small(2), large(9)]).roots.map(\.id.pid), [9, 2])
+        XCTAssertEqual(ProcessTreeBuilder.build([small(9), large(2)]).roots.map(\.id.pid), [2, 9])
     }
 
     func testEmptyInputIsEmptyTree() {

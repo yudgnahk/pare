@@ -98,7 +98,8 @@ struct SystemVitalsPanel: View {
 
     static func rate(_ value: Double?, arrow: String) -> String {
         guard let value, value.isFinite else { return "—" }
-        return arrow + " " + ProcessFormat.memory(UInt64(max(0, value))) + "/s"
+        let bytes = value >= Double(UInt64.max) ? UInt64.max : UInt64(max(0, value))
+        return arrow + " " + ProcessFormat.memory(bytes) + "/s"
     }
 
     static func temperature(_ vitals: SystemVitalsReading?) -> String {
