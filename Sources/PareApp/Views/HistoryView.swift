@@ -39,6 +39,7 @@ struct HistoryView: View {
                                 TransactionCard(
                                     transaction: transaction,
                                     isExpanded: expandedIDs.contains(transaction.id),
+                                    showsTrashHint: viewModel.showsTrashHint(for: transaction),
                                     restoringItemID: viewModel.restoringItemID,
                                     formatBytes: viewModel.formattedBytes,
                                     formatDate: viewModel.formattedDate,
@@ -159,6 +160,7 @@ private struct TransactionCard: View {
     @Environment(\.pareDisplayScale) private var scale
     let transaction: CleanupTransaction
     let isExpanded: Bool
+    let showsTrashHint: Bool
     let restoringItemID: String?
     let formatBytes: (Int64) -> String
     let formatDate: (Date) -> String
@@ -192,7 +194,10 @@ private struct TransactionCard: View {
                                 .font(scale.font(12, weight: .medium))
                                 .foregroundStyle(AppTheme.textSecondary)
                             if transaction.measuredBytesFreed != nil {
-                                ReclaimSummaryText(summary: ReclaimSummary(transaction: transaction))
+                                ReclaimSummaryText(
+                                    summary: ReclaimSummary(transaction: transaction),
+                                    showsTrashHint: showsTrashHint
+                                )
                             }
                         }
 

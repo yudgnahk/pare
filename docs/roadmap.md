@@ -27,6 +27,7 @@ Processes list to this file (`20851f5`); merge that into this section when rebas
 - [x] **Select and quit.** Paseo agents close through Paseo, never by signal; MCP servers under an agent are not quittable alone.
 - [x] **Rename or drop "Repeated processes".**
 - [x] **Status-style layout, tree kept.** Cards: CPU · GPU · Memory · Swap · Free space · Network · Thermals (read-only), plus a status line instead of a health score.
+- [x] Polish (2026-12-11): quit bar, 0 KB, % format, stable row order, VoiceOver, pause sampling while hidden.
 
 ### 3. UI text cut
 
@@ -181,8 +182,9 @@ slice 1 (#69, registered in the developer profile) are done. Duplicate Chrome `I
 - [ ] `RegrowthDetector`: a restored (undone) item looks 100 % regrown. Restores are not recorded.
 - [ ] `Tests/PareAppTests/DiskAnalyzerViewModelTests.swift` still builds a real `CleanupEngine()` (5 sites); switch to the hermetic fixture.
 - [ ] The discovery-timeout notice shows only on the scan that ran discovery.
-- [ ] Verified reclaim measures only the first finding's volume; History keeps a stale empty-the-Trash hint.
-- [ ] Category and tool totals don't say "at least" when a size was cut short.
+- [ ] Verified reclaim measures only the first finding's volume.
+- [x] History keeps a stale empty-the-Trash hint. Fixed 2026-12-11: shown only while a trashed item still exists.
+- [x] Category and tool totals don't say "at least" when a size was cut short. Fixed 2026-12-11.
 - [ ] A symlinked home directory makes every cleanup item skip with no clear message.
 
 ## Product backlog
@@ -196,9 +198,10 @@ slice 1 (#69, registered in the developer profile) are done. Duplicate Chrome `I
 - [ ] Runaway system daemons: disk-write `.diag` reports, sustained CPU, known loop signatures (first: Photos syndication sync); explain-only. Doc: `docs/features/runaway-system-daemons.md`
 - [ ] Category-level exclusions (today exclusions are paths only)
 - [ ] Login items browser; large Mail attachments
-- [ ] First-launch onboarding, ⌘1–⌘7 sidebar shortcuts, VoiceOver labels across modules
+- [x] ⌘1–⌘7 sidebar shortcuts (2026-12-11)
+- [ ] First-launch onboarding, VoiceOver labels across modules (Processes rows done)
 - [ ] Results: a per-tool filter chip; suggest the 1-day Docker build-cache action when disk is low
-- [ ] Disk Analyzer: "Run Smart Scan" should switch to the Smart Scan tab; skip reasons all read "policy check", and the review tray clears even when items were skipped
+- [x] Disk Analyzer: "Run Smart Scan" should switch to the Smart Scan tab; skip reasons all read "policy check", and the review tray clears even when items were skipped. Done: it switches tabs, skips show the engine's reason, the tray keeps skipped items.
 - [ ] Cap very large project-root sets (the store once held 495 roots)
 
 ## Scan coverage backlog
