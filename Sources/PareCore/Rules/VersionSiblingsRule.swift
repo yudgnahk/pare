@@ -106,12 +106,16 @@ public struct VersionSiblingsRule: ScanRule {
     ) -> [ScanFinding] {
         // The newest real installs are kept; a newer folder with no program must not push the working one into the offer.
         let newestFirst = group.sorted { $1.name.version < $0.name.version }.filter { ScanPolicy.isVersionInstall($0.url) }
-        let kept = Array(newestFirst.prefix(ScanPolicy.versionSiblingKeepCount))
-        guard kept.count == ScanPolicy.versionSiblingKeepCount,
+        // Staged (dot-prefixed) copies are never kept; with fewer than two live installs only staged copies are offered.
+        let kept = Array(newestFirst.filter { !$0.name.isStaged }.prefix(ScanPolicy.versionSiblingKeepCount))
+        let keptPaths = Set(kept.map(\.url.path))
+        guard !kept.isEmpty,
               !ScanPolicy.isPinnedVersionSiblingGroup(group.map(\.url)) else { return [] }
         let label = Self.displayVersion(for: group)
         let appName = Self.appName(for: group[0].url)
-        return newestFirst.dropFirst(kept.count).compactMap { (candidate: (url: URL, name: VersionedName)) -> ScanFinding? in
+        let keptText = kept.map { label($0.name) }.joined(separator: " and ") + (kept.count == 1 ? " is kept" : " are kept")
+        let offered = newestFirst.filter { !keptPaths.contains($0.url.path) }
+        return offered.compactMap { (candidate: (url: URL, name: VersionedName)) -> ScanFinding? in
             guard !ScanPolicy.isExecutedFrom(candidate.url, runningExecutables: executables),
                   !ScanPolicy.containsSensitiveDataMarker(candidate.url) else { return nil }
             let size = sizeIndex.directorySize(url: candidate.url)
@@ -119,8 +123,8 @@ public struct VersionSiblingsRule: ScanRule {
             return ScanFinding(
                 category: category,
                 riskLevel: riskLevel,
-                reason: "Older \(appName) version \(label(candidate.name)); newest \(label(kept[0].name)) "
-                    + "and \(label(kept[1].name)) are kept",
+                reason: "\(candidate.name.isStaged ? "Staged" : "Older") \(appName) version \(label(candidate.name)); "
+                    + "newest \(keptText)",
                 path: candidate.url.path,
                 sizeBytes: size,
                 lastUsed: try? candidate.url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,

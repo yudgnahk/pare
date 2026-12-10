@@ -68,8 +68,8 @@ extension ScanPolicy {
         return siblings.count < versionSiblingMinimumGroupSize
     }
 
-    /// Cleanup-time gate: an app install, still at least two newer siblings, no alias pins the group, and no running process
-    /// executes from it. Fail-closed: no process snapshot means not reclaimable.
+    /// Cleanup-time gate: an app install, still at least two newer live siblings (one for a staged copy), no alias pins the
+    /// group, and no running process executes from it. Fail-closed: no process snapshot means not reclaimable.
     public static func isReclaimableVersionSibling(
         _ url: URL,
         runningExecutables: [String]?,
@@ -91,9 +91,12 @@ extension ScanPolicy {
         guard isVersionInstall(url) else { return .notAnAppInstall }
         guard let runningExecutables else { return .processListUnavailable }
         let siblings = versionSiblings(of: url)
-        // Only real installs count as newer: an empty newer folder must not leave the sole working version offered.
-        let newerInstalls = siblings.filter { own.version < $0.name.version && isVersionInstall($0.url) }
-        guard newerInstalls.count >= versionSiblingKeepCount else {
+        // Only live installs are kept: an empty newer folder or a staged (dot-prefixed) copy never stands in for one.
+        let liveInstalls = siblings.filter {
+            !$0.name.isStaged && $0.url.lastPathComponent != url.lastPathComponent && isVersionInstall($0.url)
+        }
+        let keptCount = own.isStaged ? 1 : versionSiblingKeepCount
+        guard liveInstalls.filter({ own.isStaged || own.version < $0.name.version }).count >= keptCount else {
             return .fewerNewerVersions
         }
         guard !isPinnedVersionSiblingGroup(siblings.map(\.url)) else { return .pinnedByAlias }

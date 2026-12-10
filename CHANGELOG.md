@@ -4,6 +4,11 @@ All notable changes to Pare are documented here.
 
 ---
 
+## [Unreleased]
+
+### Changed
+- **Old app versions** now include hidden staged copies (e.g. `.2026.10.05-…` beside `2026.09.18-…` in `~/.local/share/cursor-agent/versions`) for review; a staged copy is never one of the two versions kept, and a folder with no live version offers none.
+
 ## [1.0.0] — TODO(Kelvin): YYYY-MM-DD, fill in at tag time
 
 Changes since `v1.0.0-rc.2`: #99–#117 and #118–#120. Ad-hoc signed, not notarized (`docs/distribution-adhoc.md`).

@@ -310,6 +310,79 @@ final class VersionSiblingTests: XCTestCase {
         XCTAssertEqual(VersionSiblingRefusal.fewerNewerVersions.reason, "fewer than 2 newer versions")
     }
 
+    // MARK: - Staged (dot-prefixed) copies
+
+    func testStagedNameJoinsItsVersionFamily() {
+        let live = VersionedName("2026.09.18-9a7762b")
+        let staged = VersionedName(".2026.10.05-bbbb")
+        XCTAssertEqual(staged?.isStaged, true)
+        XCTAssertEqual(live?.isStaged, false)
+        XCTAssertEqual(staged?.groupKey, live?.groupKey)
+        XCTAssertEqual(staged?.token, "2026.10.05-bbbb")
+    }
+
+    func testStagedCopiesAreOfferedButNeverKept() async throws {
+        let cases: [(name: String, folders: [(String, Bool)], running: [String], offered: Set<String>)] = [
+            ("live and newest kept, staged offered",
+             [("2026.09.18-9a7762b", true), ("2026.10.01-aaaa", true), (".2026.10.05-bbbb", true), (".2026.08.01-cccc", true)],
+             [], [".2026.10.05-bbbb", ".2026.08.01-cccc"]),
+            ("single live version, staged offered",
+             [("2026.09.18-9a7762b", true), (".2026.10.05-bbbb", true), (".2026.08.01-cccc", true)],
+             [], [".2026.10.05-bbbb", ".2026.08.01-cccc"]),
+            ("dot-only set offers nothing",
+             [(".1.0.0", true), (".1.1.0", true), (".1.2.0", true)], [], []),
+            ("staged copy with no program is not offered",
+             [("2026.09.18-9a7762b", true), (".2026.10.05-bbbb", false), (".2026.08.01-cccc", true)],
+             [], [".2026.08.01-cccc"]),
+            ("running staged copy is kept",
+             [("2026.09.18-9a7762b", true), (".2026.10.05-bbbb", true), (".2026.08.01-cccc", true)],
+             [".2026.08.01-cccc/bin/tool"], [".2026.10.05-bbbb"]),
+            ("staged copies do not count as newer kept versions",
+             [("1.0.0", true), ("1.1.0", true), (".1.2.0", true), (".1.3.0", true)],
+             [], [".1.2.0", ".1.3.0"]),
+        ]
+        for testCase in cases {
+            try? FileManager.default.removeItem(at: home.appending(path: ".local"))
+            let versions = home.appending(path: ".local/share/cursor-agent/versions")
+            for (name, machO) in testCase.folders {
+                try makeVersion(versions, name, machO: machO)
+            }
+            let running = testCase.running.map { versions.appending(path: $0).path }
+
+            let findings = await rule(StubExecutables(running)).customScan(environment: environment()) ?? []
+
+            XCTAssertEqual(Set(findings.map(\.path)), Set(testCase.offered.map { versions.appending(path: $0).path }), testCase.name)
+            XCTAssertTrue(findings.allSatisfy { $0.riskLevel == .review }, testCase.name)
+        }
+    }
+
+    func testStagedCopyRefusalAtCleanupTime() throws {
+        let versions = home.appending(path: ".local/share/cursor-agent/versions")
+        let live = try makeVersion(versions, "2026.09.18-9a7762b")
+        let staged = try makeVersion(versions, ".2026.10.05-bbbb")
+        try makeVersion(versions, ".2026.08.01-cccc")
+        let dotOnly = home.appending(path: ".other/versions")
+        let dotOnlyOldest = try makeVersion(dotOnly, ".1.0.0")
+        try makeVersion(dotOnly, ".1.1.0")
+        try makeVersion(dotOnly, ".1.2.0")
+        let mixed = home.appending(path: ".mixed/versions")
+        let mixedOldest = try makeVersion(mixed, "1.0.0")
+        try makeVersion(mixed, "1.1.0")
+        try makeVersion(mixed, ".1.2.0")
+        let cases: [(name: String, url: URL, executables: [String]?, refusal: VersionSiblingRefusal?)] = [
+            ("staged beside a live version", staged, [], nil),
+            ("live version is kept", live, [], .fewerNewerVersions),
+            ("running staged copy", staged, [staged.appending(path: "bin/tool").path], .runningFrom),
+            ("no snapshot", staged, nil, .processListUnavailable),
+            ("dot-only set", dotOnlyOldest, [], .fewerNewerVersions),
+            ("staged copy is not a newer kept version", mixedOldest, [], .fewerNewerVersions),
+        ]
+        for testCase in cases {
+            let refusal = ScanPolicy.versionSiblingRefusal(testCase.url, runningExecutables: testCase.executables, customRoots: [])
+            XCTAssertEqual(refusal, testCase.refusal, testCase.name)
+        }
+    }
+
     func testShrunkGroupIsRecognisedOnlyBelowTheMinimum() throws {
         let versions = home.appending(path: ".tool/versions")
         let oldest = try makeVersion(versions, "1.0.0")
