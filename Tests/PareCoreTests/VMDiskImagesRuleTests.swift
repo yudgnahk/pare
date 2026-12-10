@@ -1,7 +1,7 @@
 import XCTest
 @testable import PareCore
 
-/// Lima, Colima, minikube and Podman VM disks are reported with the owning tool's delete command, never cleaned.
+/// Lima, Colima, minikube, Podman and desktop-hypervisor VMs are reported with the owning tool's delete advice, never cleaned.
 final class VMDiskImagesRuleTests: XCTestCase {
 
     private static let diskBytes = 64 * 1024
@@ -415,6 +415,70 @@ final class VMDiskImagesRuleTests: XCTestCase {
         XCTAssertTrue(findings.isEmpty)
     }
 
+    // MARK: - Desktop VM bundles
+
+    func testDesktopVMBundlesAreReportedPerVendor() async throws {
+        try makeDisk("Parallels/Windows 11.pvm/harddisk.hdd/data.hds")
+        try makeDisk("Library/Containers/com.utmapp.UTM/Data/Documents/Debian.utm/Data/disk.qcow2")
+        try makeDisk("Documents/Virtual Machines.localized/Win10.vmwarevm/Win10.vmdk")
+
+        let findings = try await scan()
+        let byPath = Dictionary(uniqueKeysWithValues: findings.map { ($0.path, $0) })
+
+        let parallels = try XCTUnwrap(byPath[home.appending(path: "Parallels/Windows 11.pvm").path])
+        XCTAssertEqual(parallels.category, .diagnostics)
+        XCTAssertEqual(parallels.riskLevel, .advanced)
+        XCTAssertGreaterThan(parallels.sizeBytes, 0)
+        XCTAssertTrue(parallels.reason.hasPrefix("Parallels VM \"Windows 11\" — "))
+        XCTAssertEqual(action(parallels), "Delete it from Parallels Desktop if you no longer need it")
+
+        let utm = try XCTUnwrap(byPath[home.appending(path: "Library/Containers/com.utmapp.UTM/Data/Documents/Debian.utm").path])
+        XCTAssertTrue(utm.reason.hasPrefix("UTM VM \"Debian\" — "))
+        XCTAssertEqual(action(utm), "Delete it in UTM if you no longer need it")
+
+        let fusion = try XCTUnwrap(byPath[home.appending(path: "Documents/Virtual Machines.localized/Win10.vmwarevm").path])
+        XCTAssertTrue(fusion.reason.hasPrefix("VMware Fusion VM \"Win10\" — "))
+        XCTAssertEqual(action(fusion), "Delete it in VMware Fusion if you no longer need it")
+        XCTAssertEqual(findings.count, 3)
+    }
+
+    func testFusionUnlocalizedLibraryIsSearched() async throws {
+        try makeDisk("Documents/Virtual Machines/Ubuntu.vmwarevm/disk.vmdk")
+
+        let findings = try await scan()
+        XCTAssertEqual(findings.map(\.path), [home.appending(path: "Documents/Virtual Machines/Ubuntu.vmwarevm").path])
+    }
+
+    func testSmallDesktopVMBundleIsDropped() async throws {
+        try makeDisk("Parallels/Tiny.pvm/config.pvs")
+
+        let findings = try await scan(minimumReportedBytes: 1024 * 1024)
+        XCTAssertTrue(findings.isEmpty)
+    }
+
+    func testSymlinkedDesktopVMBundleIsSkipped() async throws {
+        try makeDisk("elsewhere/Real.pvm/data.hds", under: tmp)
+        try FileManager.default.createDirectory(at: home.appending(path: "Parallels"), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+            at: home.appending(path: "Parallels/Real.pvm"), withDestinationURL: tmp.appending(path: "elsewhere/Real.pvm")
+        )
+
+        let findings = try await scan()
+        XCTAssertTrue(findings.isEmpty, findings.map(\.path).description)
+    }
+
+    func testNonBundleFoldersInVMLibrariesAreIgnored() async throws {
+        try makeDisk("Parallels/Shared/notes.hds")
+        try makeDisk("Parallels/Old.utm/disk.qcow2")
+        try makeDisk("Parallels/Nested/Deep.pvm/data.hds")
+        try makeDisk("Parallels/file.pvm")
+        try makeDisk("Library/Containers/com.utmapp.UTM/Data/Documents/Inbox/disk.qcow2")
+        try makeDisk("Documents/Virtual Machines.localized/Win.pvm/data.hds")
+
+        let findings = try await scan()
+        XCTAssertTrue(findings.isEmpty, findings.map(\.path).description)
+    }
+
     // MARK: - Environment roots
 
     func testLimaHomeAddsASecondRoot() async throws {
@@ -469,6 +533,10 @@ final class VMDiskImagesRuleTests: XCTestCase {
             ("/Users/u/.minikube/cache/x", false),
             ("/Users/u/.local/share/containers/podman/machine/applehv/dev-arm64.raw", true),
             ("/Users/u/.local/share/containers/storage/overlay/x", false),
+            ("/Users/u/Library/Containers/com.utmapp.UTM/Data/Documents/Linux.utm", true),
+            ("/Users/u/Documents/Virtual Machines.localized/Win.vmwarevm", true),
+            ("/Users/u/Documents/Virtual Machines/Win.vmwarevm", true),
+            ("/Users/u/Library/Containers/com.utmapp.UTM/Data/Library/Caches/x", false),
         ]
         for testCase in cases {
             XCTAssertEqual(

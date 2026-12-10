@@ -212,7 +212,7 @@ Not built yet, from field scans of a 228 GB Mac mini (2026-09-28 to 2026-10-03):
 - [ ] ML model weights (`*.safetensors`, `*.gguf`, `*.pth`), e.g. `Application Support/tts` 1.7 GB, Hugging Face
 - [ ] Large old archives in Downloads (> 200 MB, > 90 days); never `.safe` for `.gpg`, `.age` or backup-named files
 - [ ] Stale home dot-folders (e.g. `~/.9router` 2.1 GB, untouched > 90 days)
-- [x] VM disks: minikube (11 GB seen), lima, colima, Podman machines — report-only `VMDiskImagesRule` (explain-only, delete via the owning tool); `~/.minikube/cache` and Podman's image store not covered
+- [x] VM disks: minikube (11 GB seen), lima, colima, Podman machines, Parallels/UTM/VMware Fusion bundles in their default folders — report-only `VMDiskImagesRule` (explain-only, delete via the owning tool); `~/.minikube/cache`, Podman's image store and VM bundles in custom locations not covered
 - [x] Android emulator devices (`<name>.avd` under the AVD homes) — report-only `AndroidEmulatorImagesRule` (explain-only, delete via Device Manager or `avdmanager`); SDK system images not covered
 - [ ] Partial downloads and updater payloads (`*.tmp-*`, `.partial`, stuck `com.docker.install/in_progress`)
 - [ ] `.app` bundles outside `/Applications`, old Chrome `Versions`, extra Go toolchains, version managers, Homebrew `Library/Taps`, database dumps (`*.rdb`, `*.aof`, `*.sql`), duplicate clones
