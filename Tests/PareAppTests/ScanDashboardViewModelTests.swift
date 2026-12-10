@@ -163,4 +163,26 @@ final class ScanDashboardViewModelTests: XCTestCase {
             "Project Local Build Caches: scan incomplete, results are partial. Stopped after 60 s, 3 of 9 project folders fully scanned."
         ])
     }
+
+    func testExcludingTheOnlyPartialFindingClearsTheCategoryFlag() {
+        let partial = ScanFinding(
+            category: .userCaches, riskLevel: .safe, reason: "test", path: "/a",
+            sizeBytes: 1000, lastUsed: nil, confidence: 1, isSizeComplete: false
+        )
+        let complete = ScanFinding(
+            category: .userCaches, riskLevel: .safe, reason: "test", path: "/b",
+            sizeBytes: 1000, lastUsed: nil, confidence: 1
+        )
+        let current = [SummaryItem(
+            summary: ScanCategorySummary(category: .userCaches, reclaimableBytes: 2000, fileCount: 2),
+            hasPartialSize: true
+        )]
+
+        let kept = ScanDashboardViewModel.summaries(current, removing: [complete], remaining: [partial], folderRows: [:])
+        let cleared = ScanDashboardViewModel.summaries(current, removing: [partial], remaining: [complete], folderRows: [:])
+
+        XCTAssertEqual(kept.map(\.hasPartialSize), [true])
+        XCTAssertEqual(cleared.map(\.hasPartialSize), [false])
+        XCTAssertEqual(cleared.map(\.reclaimableBytes), [1000])
+    }
 }

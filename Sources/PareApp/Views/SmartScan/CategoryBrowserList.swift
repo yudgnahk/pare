@@ -24,7 +24,9 @@ struct CategoryBrowserList: View {
                 style: .category,
                 title: summary.category.rawValue,
                 badgeText: categoryBadge(summary),
-                sizeText: viewModel.formattedBytes(summary.reclaimableBytes),
+                sizeText: ScanReportPresenter.formatFindingSize(
+                    bytes: summary.reclaimableBytes, isComplete: !summary.hasPartialSize
+                ),
                 isExpanded: isExpanded,
                 selection: TriSelectionState(selectionState),
                 selectHelp: "Toggle all SAFE folders in this category",
@@ -112,7 +114,9 @@ struct CategoryBrowserList: View {
                 style: .tool,
                 title: group.toolName,
                 badgeText: "\(group.folderCount) folder\(group.folderCount == 1 ? "" : "s")",
-                sizeText: viewModel.formattedBytes(group.totalBytes),
+                sizeText: ScanReportPresenter.formatFindingSize(
+                    bytes: group.totalBytes, isComplete: !group.hasPartialSize
+                ),
                 isExpanded: isExpanded,
                 selection: TriSelectionState(selectionState),
                 isSelectable: group.isSelectable,
