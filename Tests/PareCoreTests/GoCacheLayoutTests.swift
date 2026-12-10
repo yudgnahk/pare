@@ -153,7 +153,8 @@ final class GoCacheLayoutTests: XCTestCase {
         try write(Data(repeating: 0x05, count: 1024), to: plainDist.appending(path: "bundle.js"))
         try backdate(tmp.appending(path: "app"))
 
-        let findings = await scan()
+        // `dist` is git-gated (only `.ignoredUntracked` passes), so the Go-cache check alone must drop the module's.
+        let findings = await scan(gitStatus: .ignoredUntracked)
         let paths = Set(findings.map(\.path))
 
         XCTAssertFalse(paths.contains(dist.path), "\(paths)")
@@ -275,7 +276,7 @@ final class GoCacheLayoutTests: XCTestCase {
         )
     }
 
-    private func scan() async -> [ScanFinding] {
+    private func scan(gitStatus: GitArtifactStatus = .notInRepository) async -> [ScanFinding] {
         let storeURL = FileManager.default.temporaryDirectory
             .appending(path: "pare_test_store_\(UUID().uuidString)/project-roots.json")
         defer { try? FileManager.default.removeItem(at: storeURL.deletingLastPathComponent()) }
@@ -288,7 +289,7 @@ final class GoCacheLayoutTests: XCTestCase {
         let rule = ProjectArtifactsRule(
             discovery: ProjectRootDiscovery(storeURL: storeURL),
             pathStore: ProjectScanPathStore(defaults: defaults),
-            gitInspector: StubGitInspector(status: .notInRepository)
+            gitInspector: StubGitInspector(status: gitStatus)
         )
         return await rule.customScan(environment: ScanEnvironment.current()) ?? []
     }
