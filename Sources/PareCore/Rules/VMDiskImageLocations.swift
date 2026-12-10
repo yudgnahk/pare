@@ -36,9 +36,12 @@ enum VMDiskRoots {
         return url
     }
 
+    /// Keeps the first spelling of each physical folder; the key resolves symlinks so a linked root is not scanned twice.
     static func unique<Element>(_ items: [Element], by url: (Element) -> URL) -> [Element] {
         var seen = Set<String>()
-        return items.filter { seen.insert(ScanPolicy.canonicalPathURL(url($0)).path.lowercased()).inserted }
+        return items.filter {
+            seen.insert(ScanPolicy.canonicalPathURL(url($0).resolvingSymlinksInPath()).path.lowercased()).inserted
+        }
     }
 }
 

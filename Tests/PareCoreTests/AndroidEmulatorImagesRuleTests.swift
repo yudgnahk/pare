@@ -29,9 +29,15 @@ final class AndroidEmulatorImagesRuleTests: XCTestCase {
     /// A `<name>.avd` folder with `config.ini`, one disk and (when registered) the sibling `<name>.ini` under `root`.
     private func makeAVD(_ name: String, under root: URL? = nil, registered: Bool = true) throws {
         let base = root ?? home.appending(path: ".android/avd")
-        if registered { try makeFile("\(name).ini", under: base) }
+        if registered { try writeIni(name, under: base, lines: ["path=\(base.appending(path: "\(name).avd").path)"]) }
         try makeFile("\(name).avd/config.ini", under: base)
         try makeFile("\(name).avd/userdata-qemu.img.qcow2", under: base)
+    }
+
+    private func writeIni(_ name: String, under base: URL, lines: [String]) throws {
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        let body = (["avd.ini.encoding=UTF-8"] + lines + ["target=android-34"]).joined(separator: "\n") + "\n"
+        try Data(body.utf8).write(to: base.appending(path: "\(name).ini"))
     }
 
     private func scan(
@@ -83,8 +89,41 @@ final class AndroidEmulatorImagesRuleTests: XCTestCase {
         XCTAssertTrue(finding.reason.hasPrefix("Android emulator \"Orphan\" — "))
         XCTAssertEqual(
             action(finding),
-            "Not registered with Android Studio (no Orphan.ini); quit the emulator and delete the folder in Finder if you no longer need it"
+            "Not registered with Android Studio (no .ini points at this folder); quit the emulator and delete the folder in Finder if you no longer need it"
         )
+    }
+
+    func testIniNamingADifferentFolderRegistersItUnderItsName() async throws {
+        let base = home.appending(path: ".android/avd")
+        try makeAVD("bar", registered: false)
+        try writeIni("foo", under: base, lines: ["path=\(base.appending(path: "bar.avd").path)"])
+
+        let findings = try await scan()
+        let finding = try XCTUnwrap(findings.first)
+
+        XCTAssertEqual(findings.count, 1)
+        XCTAssertEqual(finding.path, base.appending(path: "bar.avd").path)
+        XCTAssertTrue(finding.reason.hasPrefix("Android emulator \"foo\" — "))
+        XCTAssertTrue(action(finding)?.contains("`avdmanager delete avd -n foo`") == true)
+        XCTAssertFalse(action(finding)?.contains("Finder") == true)
+    }
+
+    func testRelativeIniPathRegistersTheFolder() async throws {
+        let base = home.appending(path: ".android/avd")
+        try makeAVD("bar", registered: false)
+        try writeIni("foo", under: base, lines: ["path=/nowhere/bar.avd", "path.rel=avd/bar.avd"])
+
+        let findings = try await scan()
+        XCTAssertTrue(findings.first.flatMap(action)?.contains("`avdmanager delete avd -n foo`") == true)
+    }
+
+    func testSameNamedIniPointingElsewhereDoesNotRegister() async throws {
+        let base = home.appending(path: ".android/avd")
+        try makeAVD("Pixel_8", registered: false)
+        try writeIni("Pixel_8", under: base, lines: ["path=/Volumes/Other/Pixel_8.avd"])
+
+        let findings = try await scan()
+        XCTAssertTrue(findings.first.flatMap(action)?.hasPrefix("Not registered") == true)
     }
 
     func testAVDWithoutConfigIsIgnored() async throws {

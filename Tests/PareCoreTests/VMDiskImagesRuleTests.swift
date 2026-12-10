@@ -1,7 +1,7 @@
 import XCTest
 @testable import PareCore
 
-/// Lima, Colima, minikube and Podman VM disks are reported with the owning tool's delete command, never cleaned.
+/// Lima, Colima, minikube, Podman and desktop-hypervisor VMs are reported with the owning tool's delete advice, never cleaned.
 final class VMDiskImagesRuleTests: XCTestCase {
 
     private static let diskBytes = 64 * 1024
@@ -256,12 +256,65 @@ final class VMDiskImagesRuleTests: XCTestCase {
         XCTAssertEqual(action(finding), "Run `podman machine rm podman-machine-default` if you no longer need it")
     }
 
-    func testPodmanConfigNameWinsOverArchStripping() async throws {
+    private func writePodmanConfig(_ relative: String, imagePath: String?) throws {
+        let url = home.appending(path: relative)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let body = imagePath.map { "{\"Name\":\"x\",\"ImagePath\":{\"Path\":\"\($0)\"}}" } ?? "{}"
+        try Data(body.utf8).write(to: url)
+    }
+
+    func testPodmanArchSuffixedNameIsNotClaimedByShorterMachine() async throws {
+        try makeDisk("\(podmanData)/applehv/dev-arm64.raw")
         try makeDisk("\(podmanData)/applehv/dev-arm64-arm64.raw")
+        try makeDisk("\(podmanConfig)/applehv/dev.json")
         try makeDisk("\(podmanConfig)/applehv/dev-arm64.json")
 
         let findings = try await scan()
+        let actions = Dictionary(uniqueKeysWithValues: findings.map { (URL(fileURLWithPath: $0.path).lastPathComponent, action($0)) })
+
+        XCTAssertEqual(actions["dev-arm64.raw"], "Run `podman machine rm dev` if you no longer need it")
+        XCTAssertEqual(actions["dev-arm64-arm64.raw"], "Run `podman machine rm dev-arm64` if you no longer need it")
+    }
+
+    func testPodmanOtherMachineDiskIsNotClaimedByNamePrefix() async throws {
+        try makeDisk("\(podmanData)/applehv/dev-test-arm64.raw")
+        try makeDisk("\(podmanConfig)/applehv/dev.json")
+
+        let findings = try await scan()
+        let finding = try XCTUnwrap(findings.first)
+
+        XCTAssertEqual(findings.count, 1)
+        XCTAssertFalse(action(finding)?.contains("podman machine rm") == true)
+        XCTAssertEqual(action(finding), "No Podman machine config found for this disk; check `podman machine ls`")
+        XCTAssertTrue(finding.reason.hasPrefix("Podman machine disk \"dev-test-arm64.raw\" — "))
+    }
+
+    func testPodmanRecordedImagePathWinsOverName() async throws {
+        try makeDisk("\(podmanData)/applehv/dev-test-arm64.raw")
+        let disk = home.appending(path: "\(podmanData)/applehv/dev-test-arm64.raw").path
+        try writePodmanConfig("\(podmanConfig)/applehv/dev.json", imagePath: nil)
+        try writePodmanConfig("\(podmanConfig)/applehv/dev-test.json", imagePath: disk)
+
+        let findings = try await scan()
+        XCTAssertEqual(findings.first.flatMap(action), "Run `podman machine rm dev-test` if you no longer need it")
+    }
+
+    func testPodmanRecordedImagePathOverridesArchMatch() async throws {
+        try makeDisk("\(podmanData)/applehv/dev-arm64.raw")
+        let disk = home.appending(path: "\(podmanData)/applehv/dev-arm64.raw").path
+        try writePodmanConfig("\(podmanConfig)/applehv/dev.json", imagePath: "/elsewhere/dev.raw")
+        try writePodmanConfig("\(podmanConfig)/applehv/dev-arm64.json", imagePath: disk)
+
+        let findings = try await scan()
         XCTAssertEqual(findings.first.flatMap(action), "Run `podman machine rm dev-arm64` if you no longer need it")
+    }
+
+    func testPodmanVersion4ImageSuffixMatches() async throws {
+        try makeDisk("\(podmanData)/qemu/dev_fedora-coreos-39-qemu.aarch64.qcow2")
+        try makeDisk("\(podmanConfig)/qemu/dev.json")
+
+        let findings = try await scan()
+        XCTAssertEqual(findings.first.flatMap(action), "Run `podman machine rm dev` if you no longer need it")
     }
 
     func testPodmanQemuQcow2() async throws {
@@ -273,11 +326,13 @@ final class VMDiskImagesRuleTests: XCTestCase {
         XCTAssertEqual(findings.first.flatMap(action), "Run `podman machine rm work` if you no longer need it")
     }
 
-    func testPodmanWithoutConfigStripsArchSuffix() async throws {
+    func testPodmanWithoutConfigNamesNoMachine() async throws {
         try makeDisk("\(podmanData)/libkrun/build-arm64.raw")
 
         let findings = try await scan()
-        XCTAssertEqual(findings.first.flatMap(action), "Run `podman machine rm build` if you no longer need it")
+        XCTAssertEqual(
+            findings.first.flatMap(action), "No Podman machine config found for this disk; check `podman machine ls`"
+        )
     }
 
     func testPodmanCacheAndNonDiskFilesAreIgnored() async throws {
@@ -360,6 +415,70 @@ final class VMDiskImagesRuleTests: XCTestCase {
         XCTAssertTrue(findings.isEmpty)
     }
 
+    // MARK: - Desktop VM bundles
+
+    func testDesktopVMBundlesAreReportedPerVendor() async throws {
+        try makeDisk("Parallels/Windows 11.pvm/harddisk.hdd/data.hds")
+        try makeDisk("Library/Containers/com.utmapp.UTM/Data/Documents/Debian.utm/Data/disk.qcow2")
+        try makeDisk("Documents/Virtual Machines.localized/Win10.vmwarevm/Win10.vmdk")
+
+        let findings = try await scan()
+        let byPath = Dictionary(uniqueKeysWithValues: findings.map { ($0.path, $0) })
+
+        let parallels = try XCTUnwrap(byPath[home.appending(path: "Parallels/Windows 11.pvm").path])
+        XCTAssertEqual(parallels.category, .diagnostics)
+        XCTAssertEqual(parallels.riskLevel, .advanced)
+        XCTAssertGreaterThan(parallels.sizeBytes, 0)
+        XCTAssertTrue(parallels.reason.hasPrefix("Parallels VM \"Windows 11\" — "))
+        XCTAssertEqual(action(parallels), "Delete it from Parallels Desktop if you no longer need it")
+
+        let utm = try XCTUnwrap(byPath[home.appending(path: "Library/Containers/com.utmapp.UTM/Data/Documents/Debian.utm").path])
+        XCTAssertTrue(utm.reason.hasPrefix("UTM VM \"Debian\" — "))
+        XCTAssertEqual(action(utm), "Delete it in UTM if you no longer need it")
+
+        let fusion = try XCTUnwrap(byPath[home.appending(path: "Documents/Virtual Machines.localized/Win10.vmwarevm").path])
+        XCTAssertTrue(fusion.reason.hasPrefix("VMware Fusion VM \"Win10\" — "))
+        XCTAssertEqual(action(fusion), "Delete it in VMware Fusion if you no longer need it")
+        XCTAssertEqual(findings.count, 3)
+    }
+
+    func testFusionUnlocalizedLibraryIsSearched() async throws {
+        try makeDisk("Documents/Virtual Machines/Ubuntu.vmwarevm/disk.vmdk")
+
+        let findings = try await scan()
+        XCTAssertEqual(findings.map(\.path), [home.appending(path: "Documents/Virtual Machines/Ubuntu.vmwarevm").path])
+    }
+
+    func testSmallDesktopVMBundleIsDropped() async throws {
+        try makeDisk("Parallels/Tiny.pvm/config.pvs")
+
+        let findings = try await scan(minimumReportedBytes: 1024 * 1024)
+        XCTAssertTrue(findings.isEmpty)
+    }
+
+    func testSymlinkedDesktopVMBundleIsSkipped() async throws {
+        try makeDisk("elsewhere/Real.pvm/data.hds", under: tmp)
+        try FileManager.default.createDirectory(at: home.appending(path: "Parallels"), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+            at: home.appending(path: "Parallels/Real.pvm"), withDestinationURL: tmp.appending(path: "elsewhere/Real.pvm")
+        )
+
+        let findings = try await scan()
+        XCTAssertTrue(findings.isEmpty, findings.map(\.path).description)
+    }
+
+    func testNonBundleFoldersInVMLibrariesAreIgnored() async throws {
+        try makeDisk("Parallels/Shared/notes.hds")
+        try makeDisk("Parallels/Old.utm/disk.qcow2")
+        try makeDisk("Parallels/Nested/Deep.pvm/data.hds")
+        try makeDisk("Parallels/file.pvm")
+        try makeDisk("Library/Containers/com.utmapp.UTM/Data/Documents/Inbox/disk.qcow2")
+        try makeDisk("Documents/Virtual Machines.localized/Win.pvm/data.hds")
+
+        let findings = try await scan()
+        XCTAssertTrue(findings.isEmpty, findings.map(\.path).description)
+    }
+
     // MARK: - Environment roots
 
     func testLimaHomeAddsASecondRoot() async throws {
@@ -380,6 +499,16 @@ final class VMDiskImagesRuleTests: XCTestCase {
 
         let findings = try await scan(environment: ["LIMA_HOME": " \(home.appending(path: ".lima").path)/ \n"])
         XCTAssertEqual(findings.count, 1)
+    }
+
+    func testLimaHomeSymlinkedToDefaultIsReportedOnce() async throws {
+        try makeDisk(".lima/dev/diffdisk")
+        let link = tmp.appending(path: "lima-link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: home.appending(path: ".lima"))
+
+        let findings = try await scan(environment: ["LIMA_HOME": link.path])
+
+        XCTAssertEqual(findings.map(\.path), [home.appending(path: ".lima/dev").path])
     }
 
     func testRelativeAndHomeEnvironmentValuesAreIgnored() {
@@ -404,6 +533,10 @@ final class VMDiskImagesRuleTests: XCTestCase {
             ("/Users/u/.minikube/cache/x", false),
             ("/Users/u/.local/share/containers/podman/machine/applehv/dev-arm64.raw", true),
             ("/Users/u/.local/share/containers/storage/overlay/x", false),
+            ("/Users/u/Library/Containers/com.utmapp.UTM/Data/Documents/Linux.utm", true),
+            ("/Users/u/Documents/Virtual Machines.localized/Win.vmwarevm", true),
+            ("/Users/u/Documents/Virtual Machines/Win.vmwarevm", true),
+            ("/Users/u/Library/Containers/com.utmapp.UTM/Data/Library/Caches/x", false),
         ]
         for testCase in cases {
             XCTAssertEqual(

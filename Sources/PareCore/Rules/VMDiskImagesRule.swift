@@ -1,6 +1,6 @@
 import Foundation
 
-/// Lima, Colima, minikube and Podman VM disk images, one finding per VM or data disk. Explain-only:
+/// Lima, Colima, minikube and Podman VM disks plus Parallels/UTM/VMware Fusion bundles, one finding per VM. Explain-only:
 /// only the owning tool can drop a disk without breaking its VM, so Pare never deletes them.
 public struct VMDiskImagesRule: ScanRule {
     public let id = "vm-disk-images"
@@ -39,6 +39,7 @@ public struct VMDiskImagesRule: ScanRule {
         let candidates = roots.lima.flatMap(Self.limaCandidates(in:))
             + roots.minikube.flatMap(Self.minikubeCandidates(in:))
             + podmanCandidates(home: scanEnvironment.homeDirectory)
+            + Self.desktopBundleCandidates(home: scanEnvironment.homeDirectory)
         return candidates.compactMap { finding(for: $0, sizeIndex: scanEnvironment.sizeIndex) }
     }
 

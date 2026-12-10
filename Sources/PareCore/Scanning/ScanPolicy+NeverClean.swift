@@ -32,6 +32,9 @@ extension ScanPolicy {
         [".minikube", "machines"],
         [".local", "share", "containers", "podman", "machine"],
         [".android", "avd"],
+        ["library", "containers", "com.utmapp.utm", "data", "documents"],
+        ["documents", "virtual machines.localized"],
+        ["documents", "virtual machines"],
     ] + neverCleanAIDataComponentSequences + neverCleanUserCacheFolderNames.sorted().map { ["library", "caches", $0] }
 
     /// File-name prefixes protected directly inside a parent run, so SQLite `-wal`/`-shm` side files match too.
