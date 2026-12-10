@@ -37,6 +37,7 @@ final class SystemStatusLineTests: XCTestCase {
         XCTAssertEqual(SystemVitalsPanel.bytes(0), "0 KB")
         XCTAssertEqual(SystemVitalsPanel.rate(0, arrow: "↓"), "↓ 0 KB/s")
         XCTAssertEqual(SystemVitalsPanel.rate(nil, arrow: "↓"), "—")
+        XCTAssertNotEqual(SystemVitalsPanel.rate(1e30, arrow: "↓"), "—", "huge finite rates clamp instead of trapping")
         XCTAssertEqual(SystemVitalsPanel.temperature(SystemVitalsReading(cpuTemperatureCelsius: 54.4)), "54 °C")
         XCTAssertEqual(SystemVitalsPanel.temperature(SystemVitalsReading(thermal: .serious)), "Hot")
         XCTAssertNil(SystemVitalsPanel.fan(SystemVitalsReading(fanCount: 0)), "fanless Macs show no fan")

@@ -96,7 +96,7 @@ public enum ProcessTreeBuilder {
         return shortest
     }
 
-    /// Sorting on three significant figures keeps near-equal siblings from swapping every refresh.
+    /// Four significant figures (the memory column's precision) make near-equal siblings swap less, not never.
     private static func sorted(_ nodes: [ProcessNode]) -> [ProcessNode] {
         nodes.sorted {
             let lhs = sortKey($0.branchFootprintBytes), rhs = sortKey($1.branchFootprintBytes)
@@ -108,7 +108,7 @@ public enum ProcessTreeBuilder {
     static func sortKey(_ bytes: UInt64) -> Double {
         guard bytes > 0 else { return 0 }
         let value = Double(bytes)
-        let step = pow(10, floor(log10(value)) - 2)
+        let step = pow(10, floor(log10(value)) - 3)
         return (value / step).rounded() * step
     }
 }

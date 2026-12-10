@@ -11,13 +11,16 @@ struct SummaryItem: Identifiable, Sendable {
     let fileCount: Int
     /// Aggregated folder rows shown in the browser (not raw file count).
     let folderCount: Int
+    /// True when a reclaimable member's size is a lower bound, so the total is "at least".
+    let hasPartialSize: Bool
 
-    init(summary: ScanCategorySummary, folderCount: Int = 0) {
+    init(summary: ScanCategorySummary, folderCount: Int = 0, hasPartialSize: Bool = false) {
         self.id = summary.category.rawValue
         self.category = summary.category
         self.reclaimableBytes = summary.reclaimableBytes
         self.fileCount = summary.fileCount
         self.folderCount = folderCount
+        self.hasPartialSize = hasPartialSize
     }
 }
 

@@ -40,11 +40,12 @@ struct ProcessesView: View {
                 onConfirm: { viewModel.confirmForceQuit() }
             )
         }
+        .background(WindowOcclusionReader { viewModel.setWindowVisible($0) })
         .onAppear {
             volume.refresh()
-            viewModel.start()
+            viewModel.activate()
         }
-        .onDisappear { viewModel.stop() }
+        .onDisappear { viewModel.deactivate() }
     }
 
     @ViewBuilder
@@ -151,6 +152,12 @@ enum ProcessFormat {
         if minutes < 60 { return "\(minutes) min" }
         if minutes < 24 * 60 { return "\(minutes / 60) h" }
         return "\(minutes / (24 * 60)) d"
+    }
+
+    /// VoiceOver value for a row's numbers: "Memory 1.2 GB, resident 800 MB, CPU 3.2%".
+    static func accessibilityValue(_ node: ProcessNode) -> String {
+        let cpuText = node.branchCPUPercent == nil ? "not measured yet" : cpu(node.branchCPUPercent)
+        return "Memory \(memory(node.branchFootprintBytes)), resident \(memory(node.branchResidentBytes)), CPU \(cpuText)"
     }
 
     /// "—" until a second sample makes CPU measurable.

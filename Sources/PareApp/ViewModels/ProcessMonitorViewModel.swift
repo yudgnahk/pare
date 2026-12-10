@@ -1,7 +1,7 @@
 import Foundation
 import PareCore
 
-/// Drives the Processes tab; samples only while the tab is on screen.
+/// Drives the Processes tab; samples only while the tab is shown in a visible window.
 @MainActor
 final class ProcessMonitorViewModel: ObservableObject {
     static let refreshIntervalNanos: UInt64 = 2_500_000_000
@@ -27,6 +27,10 @@ final class ProcessMonitorViewModel: ObservableObject {
     let quitter: ProcessQuitter
     let makeQuitContext: () -> ProcessQuitContext
     private var refreshTask: Task<Void, Never>?
+    /// True while the Processes tab is on screen.
+    private(set) var isActive = false
+    /// False while the window is minimised, hidden or fully covered.
+    private(set) var isWindowVisible = true
 
     init(
         monitor: ProcessMonitor = ProcessMonitor(),
@@ -50,11 +54,30 @@ final class ProcessMonitorViewModel: ObservableObject {
 
     var showsQuitBar: Bool { !selection.isEmpty || isQuitting || quitMessage != nil }
 
+    func activate() {
+        isActive = true
+        start()
+    }
+
+    func deactivate() {
+        isActive = false
+        stop()
+    }
+
+    func setWindowVisible(_ visible: Bool) {
+        isWindowVisible = visible
+        if !visible {
+            stop()
+        } else if isActive {
+            start()
+        }
+    }
+
     func start() {
         #if DEBUG
         guard !isSnapshotPinned else { return }
         #endif
-        guard refreshTask == nil else { return }
+        guard isWindowVisible, refreshTask == nil else { return }
         canOpenPaseo = paseo.appURL() != nil
         if tree.roots.isEmpty { state = .loading }
         refreshTask = Task { [weak self] in

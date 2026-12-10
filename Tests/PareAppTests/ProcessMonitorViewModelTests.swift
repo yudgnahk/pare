@@ -59,6 +59,32 @@ final class ProcessMonitorViewModelTests: XCTestCase {
         XCTAssertFalse(model.isRefreshing)
     }
 
+    func testHiddenWindowStopsSamplingAndBlocksStart() {
+        let model = ProcessMonitorViewModel(monitor: ProcessMonitor(provider: EmptyProvider(), paseo: nil), vitals: nil)
+        model.activate()
+        XCTAssertTrue(model.isRefreshing)
+
+        model.setWindowVisible(false)
+        XCTAssertFalse(model.isRefreshing)
+        model.start()
+        XCTAssertFalse(model.isRefreshing, "no sampling while the window is hidden")
+        model.deactivate()
+    }
+
+    func testVisibleWindowResumesOnlyWhileTheTabIsActive() {
+        let model = ProcessMonitorViewModel(monitor: ProcessMonitor(provider: EmptyProvider(), paseo: nil), vitals: nil)
+        model.activate()
+        model.setWindowVisible(false)
+
+        model.setWindowVisible(true)
+        XCTAssertTrue(model.isRefreshing)
+
+        model.deactivate()
+        model.setWindowVisible(false)
+        model.setWindowVisible(true)
+        XCTAssertFalse(model.isRefreshing, "an inactive tab stays stopped")
+    }
+
     func testSnapshotFixtureIsAPopulatedTreeUnderTheFakeRoot() {
         let tree = SnapshotFixtures.processTree
 
@@ -136,6 +162,21 @@ final class ProcessMonitorViewModelTests: XCTestCase {
         XCTAssertEqual(ProcessFormat.cpu(0.05), "0%")
         XCTAssertEqual(ProcessFormat.cpu(3.24), "3.2%")
         XCTAssertEqual(ProcessFormat.cpu(45.6), "46%")
+    }
+
+    func testAccessibilityValueReadsTheBranchNumbers() {
+        let measured = ProcessNode(
+            id: ProcessID(pid: 9, startMicros: 1), name: "p9", executableName: "p9",
+            footprintBytes: 1, residentBytes: 1, cpuPercent: 3.24,
+            branchFootprintBytes: 2_000_000, branchResidentBytes: 1_000_000, branchCPUPercent: 3.24,
+            descendantCount: 0, paseoAgent: nil, children: []
+        )
+
+        XCTAssertEqual(
+            ProcessFormat.accessibilityValue(measured),
+            "Memory \(ProcessFormat.memory(2_000_000)), resident \(ProcessFormat.memory(1_000_000)), CPU 3.2%"
+        )
+        XCTAssertTrue(ProcessFormat.accessibilityValue(node(1)).hasSuffix("CPU not measured yet"))
     }
 
     func testChipExpandsEveryBranchHoldingACopy() {

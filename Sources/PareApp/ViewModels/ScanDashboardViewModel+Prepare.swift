@@ -39,10 +39,12 @@ extension ScanDashboardViewModel {
         let owned = ownerResults(aggregate: base, findings: findings, resolver: resolver)
         let aggregate = owned.aggregate
         let pathIndex = Dictionary(findings.map { ($0.path, $0) }, uniquingKeysWith: { _, last in last })
+        let partialCategories = ScanReport.categoriesWithPartialSizes(in: findings)
         let summaries: [SummaryItem] = report.summaries.map { summary in
             SummaryItem(
                 summary: summary,
-                folderCount: aggregate.rowsByCategory[summary.category]?.count ?? 0
+                folderCount: aggregate.rowsByCategory[summary.category]?.count ?? 0,
+                hasPartialSize: partialCategories.contains(summary.category)
             )
         }
         let sortedTopFindings = largestItemsSorted(from: findings, limit: 40)
