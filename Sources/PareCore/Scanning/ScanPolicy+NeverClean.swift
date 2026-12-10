@@ -28,6 +28,7 @@ extension ScanPolicy {
         // VM disks: trashing one under a VM corrupts it, so only the owning tool removes them.
         [".lima"],
         [".colima"],
+        [".config", "colima"],
         [".minikube", "machines"],
     ] + neverCleanAIDataComponentSequences + neverCleanUserCacheFolderNames.sorted().map { ["library", "caches", $0] }
 
