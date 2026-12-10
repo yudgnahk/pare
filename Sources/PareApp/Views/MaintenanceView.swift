@@ -121,7 +121,7 @@ private struct ActionCard: View {
             .help(action.detail ?? "")
             .font(scale.caption)
             .foregroundStyle(AppTheme.textSecondary)
-            .lineLimit(2, reservesSpace: true)
+            .lineLimit(3, reservesSpace: true)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.top, 10)
     }
