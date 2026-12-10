@@ -12,6 +12,8 @@ public struct MaintenanceAction: Identifiable, Sendable, Equatable {
     /// Rough wall-clock estimate shown as a hint to the user.
     public let estimatedSeconds: Int
     public let requiresSudo: Bool
+    /// Exact command shown in a confirmation before running; nil runs without asking.
+    public let confirmationCommand: String?
 
     public init(
         id: String,
@@ -20,7 +22,8 @@ public struct MaintenanceAction: Identifiable, Sendable, Equatable {
         detail: String? = nil,
         systemImage: String,
         estimatedSeconds: Int,
-        requiresSudo: Bool = false
+        requiresSudo: Bool = false,
+        confirmationCommand: String? = nil
     ) {
         self.id = id
         self.title = title
@@ -29,11 +32,14 @@ public struct MaintenanceAction: Identifiable, Sendable, Equatable {
         self.systemImage = systemImage
         self.estimatedSeconds = estimatedSeconds
         self.requiresSudo = requiresSudo
+        self.confirmationCommand = confirmationCommand
     }
+
+    public var isDocker: Bool { id.hasPrefix("docker-") }
 }
 
 /// Static catalog of all available maintenance actions.
-/// Docker prune is included here; the ViewModel filters it out when Docker is not running.
+/// Docker actions (ids prefixed `docker-`) are hidden by the ViewModel when Docker is not running.
 /// No Launch Services rebuild: it drops VPN tunnels and forces a Spotlight reindex.
 public enum MaintenanceCatalog {
     public static let flushDNS = MaintenanceAction(
@@ -69,7 +75,8 @@ public enum MaintenanceCatalog {
         description: "Removes stopped containers and dangling images; volumes stay.",
         detail: "Runs `docker system prune -f` only: stopped containers, unused networks, dangling images, and dangling build cache. Never uses --volumes — named volumes and database data are left intact. Does not delete Docker.raw.",
         systemImage: "shippingbox.and.arrow.backward",
-        estimatedSeconds: 30
+        estimatedSeconds: 30,
+        confirmationCommand: dockerCommand(MaintenanceRunner.dockerSystemPruneArguments)
     )
 
     /// Prefer this for routine reclaim: build cache older than 7 days only.
@@ -79,7 +86,8 @@ public enum MaintenanceCatalog {
         description: "Removes build cache older than 7 days.",
         detail: "Runs `docker builder prune -f --filter until=168h`. Never touches volumes or Docker.raw.",
         systemImage: "cube.transparent",
-        estimatedSeconds: 45
+        estimatedSeconds: 45,
+        confirmationCommand: dockerCommand(MaintenanceRunner.dockerBuilderPruneArguments(untilHours: 168))
     )
 
     /// Aggressive option when the disk is critically low.
@@ -89,10 +97,16 @@ public enum MaintenanceCatalog {
         description: "Keeps only the last day of build cache.",
         detail: "Runs `docker builder prune -f --filter until=24h`. Never uses --volumes.",
         systemImage: "exclamationmark.triangle",
-        estimatedSeconds: 60
+        estimatedSeconds: 60,
+        confirmationCommand: dockerCommand(MaintenanceRunner.dockerBuilderPruneArguments(untilHours: 24))
     )
 
-    /// All actions. Docker prune is included; callers filter based on availability.
+    /// Built from the runner's argument constants so the confirmation cannot drift from what runs.
+    static func dockerCommand(_ arguments: [String]) -> String {
+        (["docker"] + arguments).joined(separator: " ")
+    }
+
+    /// All actions, including Docker ones; callers filter on availability.
     public static let all: [MaintenanceAction] = [
         flushDNS,
         restartFinder,

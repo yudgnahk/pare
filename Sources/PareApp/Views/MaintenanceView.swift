@@ -21,6 +21,24 @@ struct MaintenanceView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear { viewModel.onAppear() }
+        .confirmationDialog(
+            "Run \(viewModel.pendingConfirmation?.title ?? "action")?",
+            isPresented: confirmationPresented,
+            titleVisibility: .visible,
+            presenting: viewModel.pendingConfirmation
+        ) { action in
+            Button("Run", role: .destructive) { viewModel.confirm(action) }
+            Button("Cancel", role: .cancel) { viewModel.cancelPending() }
+        } message: { action in
+            Text("Runs `\(action.confirmationCommand ?? "")`. Deleted items skip the Trash and can't be restored.")
+        }
+    }
+
+    private var confirmationPresented: Binding<Bool> {
+        Binding(
+            get: { viewModel.pendingConfirmation != nil },
+            set: { if !$0 { viewModel.cancelPending() } }
+        )
     }
 
     // MARK: - Action cards
@@ -155,7 +173,7 @@ private struct ActionCard: View {
             isLoading: state == .running,
             role: .accent
         ) {
-            viewModel.runAction(action)
+            viewModel.requestRun(action)
         }
         .help(action.title)
     }

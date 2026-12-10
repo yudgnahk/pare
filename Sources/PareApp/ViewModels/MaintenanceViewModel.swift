@@ -17,14 +17,17 @@ final class MaintenanceViewModel: ObservableObject {
     @Published private(set) var states: [String: ActionState] = [:]
     @Published private(set) var logs: [String: [String]] = [:]
     @Published private(set) var showDockerAction = false
+    @Published var pendingConfirmation: MaintenanceAction?
 
-    private let runner = MaintenanceRunner.shared
+    private let runner: MaintenanceRunner
     private var runningTasks: [String: Task<Void, Never>] = [:]
 
+    init(runner: MaintenanceRunner = .shared) {
+        self.runner = runner
+    }
+
     var visibleActions: [MaintenanceAction] {
-        MaintenanceCatalog.all.filter { action in
-            action.id == MaintenanceCatalog.dockerPrune.id ? showDockerAction : true
-        }
+        MaintenanceCatalog.all.filter { !$0.isDocker || showDockerAction }
     }
 
     func state(for action: MaintenanceAction) -> ActionState {
@@ -42,6 +45,30 @@ final class MaintenanceViewModel: ObservableObject {
     }
 
     // MARK: - Run
+
+    /// Actions with a confirmation command wait for `confirmPending()`; the rest run now.
+    func requestRun(_ action: MaintenanceAction) {
+        guard action.confirmationCommand != nil else {
+            runAction(action)
+            return
+        }
+        pendingConfirmation = action
+    }
+
+    func confirmPending() {
+        guard let action = pendingConfirmation else { return }
+        confirm(action)
+    }
+
+    /// Takes the presented action so a dismissal clearing `pendingConfirmation` first cannot drop the run.
+    func confirm(_ action: MaintenanceAction) {
+        pendingConfirmation = nil
+        runAction(action)
+    }
+
+    func cancelPending() {
+        pendingConfirmation = nil
+    }
 
     func runAction(_ action: MaintenanceAction) {
         guard state(for: action) != .running else { return }
