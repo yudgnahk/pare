@@ -182,7 +182,7 @@ slice 1 (#69, registered in the developer profile) are done. Duplicate Chrome `I
 - [ ] `RegrowthDetector`: a restored (undone) item looks 100 % regrown. Restores are not recorded.
 - [x] `Tests/PareAppTests/DiskAnalyzerViewModelTests.swift` still builds a real `CleanupEngine()` (5 sites); switch to the hermetic fixture. Done 2026-12-11, plus the 3 `CleanupCoordinator()` sites in `ScanDashboardViewModelTests`.
 - [ ] The discovery-timeout notice shows only on the scan that ran discovery.
-- [ ] Verified reclaim measures only the first finding's volume.
+- [x] Verified reclaim measures only the first finding's volume. Fixed 2026-12-11: a batch spanning volumes records no measurement and shows only the estimate.
 - [x] History keeps a stale empty-the-Trash hint. Fixed 2026-12-11: shown only while a trashed item still exists.
 - [x] Category and tool totals don't say "at least" when a size was cut short. Fixed 2026-12-11.
 - [ ] A symlinked home directory makes every cleanup item skip with no clear message.

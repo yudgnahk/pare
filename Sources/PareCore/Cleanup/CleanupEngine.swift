@@ -245,6 +245,26 @@ public actor CleanupEngine {
         return url
     }
 
+    /// The first finding's directory, or nil when the batch spans volumes: one before/after reading can't measure that.
+    private func measurementVolume(for findings: [ScanFinding]) -> URL? {
+        guard let first = findings.first else { return nil }
+        var identifierByParent: [String: String?] = [:]
+        var identifiers = Set<String>()
+        for finding in findings {
+            let parent = (finding.path as NSString).deletingLastPathComponent
+            let identifier: String?
+            if let cached = identifierByParent[parent] {
+                identifier = cached
+            } else {
+                identifier = freeSpace.volumeIdentifier(for: Self.nearestExistingDirectory(of: finding.path))
+                identifierByParent[parent] = identifier
+            }
+            if let identifier { identifiers.insert(identifier) }
+            if identifiers.count > 1 { return nil }
+        }
+        return Self.nearestExistingDirectory(of: first.path)
+    }
+
     private static let moveToSystemTrash: @Sendable (URL) throws -> URL? = { url in
         var trashURL: NSURL?
         try FileManager.default.trashItem(at: url, resultingItemURL: &trashURL)
@@ -356,7 +376,7 @@ public actor CleanupEngine {
         let transactionID = UUID()
         let transactionTimestamp = Date()
         var transactionSaveError: String?
-        let volumeURL = dryRun ? nil : findings.first.map { Self.nearestExistingDirectory(of: $0.path) }
+        let volumeURL = dryRun ? nil : measurementVolume(for: findings)
         let readingBefore = volumeURL.flatMap { freeSpace.freeSpace(forVolumeContaining: $0) }
         var readingAfter: VolumeFreeSpace?
         var executablesSnapshot: [String]??
