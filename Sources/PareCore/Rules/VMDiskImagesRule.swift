@@ -1,6 +1,6 @@
 import Foundation
 
-/// Lima, Colima and minikube VM disk images, one finding per VM or data disk. Explain-only:
+/// Lima, Colima, minikube and Podman VM disk images, one finding per VM or data disk. Explain-only:
 /// only the owning tool can drop a disk without breaking its VM, so Pare never deletes them.
 public struct VMDiskImagesRule: ScanRule {
     public let id = "vm-disk-images"
@@ -38,11 +38,19 @@ public struct VMDiskImagesRule: ScanRule {
         let roots = VMDiskRoots.resolve(environment: environment, home: scanEnvironment.homeDirectory)
         let candidates = roots.lima.flatMap(Self.limaCandidates(in:))
             + roots.minikube.flatMap(Self.minikubeCandidates(in:))
+            + podmanCandidates(home: scanEnvironment.homeDirectory)
         return candidates.compactMap { finding(for: $0, sizeIndex: scanEnvironment.sizeIndex) }
     }
 
+    private func podmanCandidates(home: URL) -> [VMDiskCandidate] {
+        let roots = PodmanMachineRoots.resolve(environment: environment, home: home)
+        return Self.podmanCandidates(dataRoots: roots.data, configRoots: roots.config)
+    }
+
     private func finding(for candidate: VMDiskCandidate, sizeIndex: DirectorySizeIndex) -> ScanFinding? {
-        let size = sizeIndex.directorySizeResult(url: candidate.folder)
+        let size = candidate.isFile
+            ? DirectorySizeResult(bytes: FileSystemUtils.fileSize(url: candidate.folder), isComplete: true)
+            : sizeIndex.directorySizeResult(url: candidate.folder)
         guard size.bytes >= minimumReportedBytes || !size.isComplete else { return nil }
         return ScanFinding(
             category: category,
@@ -150,10 +158,12 @@ public struct VMDiskImagesRule: ScanRule {
 
 /// A VM folder holding at least one disk image; names in the copy are display-only, never executed.
 struct VMDiskCandidate {
+    /// The VM folder, or the disk file itself when `isFile` (Podman keeps every machine in one folder).
     let folder: URL
     let disks: [VMDiskFiles.DiskFile]
     let headline: String
     let action: String
+    var isFile = false
 
     var lastWritten: Date? { disks.compactMap(\.modified).max() }
 }

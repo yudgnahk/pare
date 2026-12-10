@@ -1,7 +1,7 @@
 import XCTest
 @testable import PareCore
 
-/// Lima, Colima and minikube VM disks are reported with the owning tool's delete command, never cleaned.
+/// Lima, Colima, minikube and Podman VM disks are reported with the owning tool's delete command, never cleaned.
 final class VMDiskImagesRuleTests: XCTestCase {
 
     private static let diskBytes = 64 * 1024
@@ -235,6 +235,101 @@ final class VMDiskImagesRuleTests: XCTestCase {
         XCTAssertEqual(findings.map(\.path), [declared.appending(path: ".minikube/machines/minikube").path])
     }
 
+    // MARK: - Podman
+
+    private let podmanData = ".local/share/containers/podman/machine"
+    private let podmanConfig = ".config/containers/podman/machine"
+
+    func testPodmanAppleHVDiskNamedFromConfig() async throws {
+        try makeDisk("\(podmanData)/applehv/podman-machine-default-arm64.raw")
+        try makeDisk("\(podmanConfig)/applehv/podman-machine-default.json")
+
+        let findings = try await scan()
+        let finding = try XCTUnwrap(findings.first)
+
+        XCTAssertEqual(findings.count, 1)
+        XCTAssertEqual(finding.path, home.appending(path: "\(podmanData)/applehv/podman-machine-default-arm64.raw").path)
+        XCTAssertEqual(finding.category, .diagnostics)
+        XCTAssertEqual(finding.riskLevel, .advanced)
+        XCTAssertGreaterThan(finding.sizeBytes, 0)
+        XCTAssertTrue(finding.reason.hasPrefix("Podman machine \"podman-machine-default\" disk — "))
+        XCTAssertEqual(action(finding), "Run `podman machine rm podman-machine-default` if you no longer need it")
+    }
+
+    func testPodmanConfigNameWinsOverArchStripping() async throws {
+        try makeDisk("\(podmanData)/applehv/dev-arm64-arm64.raw")
+        try makeDisk("\(podmanConfig)/applehv/dev-arm64.json")
+
+        let findings = try await scan()
+        XCTAssertEqual(findings.first.flatMap(action), "Run `podman machine rm dev-arm64` if you no longer need it")
+    }
+
+    func testPodmanQemuQcow2() async throws {
+        try makeDisk("\(podmanData)/qemu/work-amd64.qcow2")
+        try makeDisk("\(podmanConfig)/qemu/work.json")
+
+        let findings = try await scan()
+        XCTAssertEqual(findings.map(\.path), [home.appending(path: "\(podmanData)/qemu/work-amd64.qcow2").path])
+        XCTAssertEqual(findings.first.flatMap(action), "Run `podman machine rm work` if you no longer need it")
+    }
+
+    func testPodmanWithoutConfigStripsArchSuffix() async throws {
+        try makeDisk("\(podmanData)/libkrun/build-arm64.raw")
+
+        let findings = try await scan()
+        XCTAssertEqual(findings.first.flatMap(action), "Run `podman machine rm build` if you no longer need it")
+    }
+
+    func testPodmanCacheAndNonDiskFilesAreIgnored() async throws {
+        try makeDisk("\(podmanData)/applehv/cache/fedora-coreos.raw")
+        try makeDisk("\(podmanData)/applehv/dev.ign")
+        try makeDisk("\(podmanData)/applehv/dev-arm64.raw.zst")
+        try makeDisk("\(podmanData)/hyperv/dev.raw")
+
+        let findings = try await scan()
+        XCTAssertTrue(findings.isEmpty, findings.map(\.path).description)
+    }
+
+    func testPodmanSmallDiskIsDropped() async throws {
+        try makeDisk("\(podmanData)/applehv/dev-arm64.raw")
+
+        let findings = try await scan(minimumReportedBytes: 1024 * 1024)
+        XCTAssertTrue(findings.isEmpty)
+    }
+
+    func testPodmanSymlinkedDiskAndProviderAreSkipped() async throws {
+        try makeDisk("real.raw", under: tmp)
+        try makeDisk("elsewhere/qemu/dev-amd64.qcow2", under: tmp)
+        let data = home.appending(path: podmanData)
+        try FileManager.default.createDirectory(at: data.appending(path: "applehv"), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+            at: data.appending(path: "applehv/dev-arm64.raw"), withDestinationURL: tmp.appending(path: "real.raw")
+        )
+        try FileManager.default.createSymbolicLink(
+            at: data.appending(path: "qemu"), withDestinationURL: tmp.appending(path: "elsewhere/qemu")
+        )
+
+        let findings = try await scan()
+        XCTAssertTrue(findings.isEmpty, findings.map(\.path).description)
+    }
+
+    func testPodmanUnderXDGDataHome() async throws {
+        let dataHome = tmp.appending(path: "xdg-data")
+        let configHome = tmp.appending(path: "xdg-config")
+        try makeDisk("containers/podman/machine/applehv/team-vm-arm64.raw", under: dataHome)
+        try makeDisk("containers/podman/machine/applehv/team-vm.json", under: configHome)
+
+        let findings = try await scan(environment: ["XDG_DATA_HOME": dataHome.path, "XDG_CONFIG_HOME": configHome.path])
+
+        XCTAssertEqual(findings.map(\.path), [dataHome.appending(path: "containers/podman/machine/applehv/team-vm-arm64.raw").path])
+        XCTAssertEqual(findings.first.flatMap(action), "Run `podman machine rm team-vm` if you no longer need it")
+    }
+
+    func testPodmanRelativeXDGDataHomeIsIgnored() async throws {
+        let findings = try await scan(environment: ["XDG_DATA_HOME": "xdg-data"])
+        XCTAssertTrue(findings.isEmpty)
+    }
+
     // MARK: - Gates
 
     func testMinimumSizeDropsSmallDisks() async throws {
@@ -307,6 +402,8 @@ final class VMDiskImagesRuleTests: XCTestCase {
             ("/Users/u/.minikube/machines/m", true),
             ("/Users/u/Library/Caches/lima/x", false),
             ("/Users/u/.minikube/cache/x", false),
+            ("/Users/u/.local/share/containers/podman/machine/applehv/dev-arm64.raw", true),
+            ("/Users/u/.local/share/containers/storage/overlay/x", false),
         ]
         for testCase in cases {
             XCTAssertEqual(
