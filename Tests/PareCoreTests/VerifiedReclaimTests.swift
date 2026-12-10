@@ -97,6 +97,39 @@ final class VerifiedReclaimTests: XCTestCase {
         XCTAssertEqual(provider.calls, 0)
     }
 
+    func testBatchSpanningVolumesRecordsNoMeasurement() async throws {
+        let first = try makeCacheFile()
+        let second = try makeCacheFile(folder: "com.pare.other")
+        let otherFolder = second.deletingLastPathComponent().path
+        let provider = StubFreeSpace(
+            [VolumeFreeSpace(importantUsageBytes: gb, availableBytes: gb)],
+            volumeIdentifier: { $0.path == otherFolder ? "volume-b" : "volume-a" }
+        )
+
+        let result = try await makeEngine(provider).clean(findings: [finding(first), finding(second)], profileName: "test")
+
+        XCTAssertEqual(result.succeeded.count, 2, "measurement never changes what is cleaned")
+        XCTAssertNil(result.transaction?.freeBytesBefore)
+        XCTAssertNil(result.transaction?.measuredBytesFreed)
+        XCTAssertEqual(provider.calls, 0)
+    }
+
+    func testBatchOnOneVolumeStillMeasures() async throws {
+        let first = try makeCacheFile()
+        let second = try makeCacheFile(folder: "com.pare.other")
+        let provider = StubFreeSpace(
+            [
+                VolumeFreeSpace(importantUsageBytes: 100 * gb, availableBytes: 90 * gb),
+                VolumeFreeSpace(importantUsageBytes: 100 * gb + 8192, availableBytes: 90 * gb),
+            ],
+            volumeIdentifier: { _ in "volume-a" }
+        )
+
+        let result = try await makeEngine(provider).clean(findings: [finding(first), finding(second)], profileName: "test")
+
+        XCTAssertEqual(result.transaction?.measuredBytesFreed, 8192)
+    }
+
     // MARK: - ReclaimSummary
 
     func testReclaimSummaryText() {
@@ -170,8 +203,8 @@ final class VerifiedReclaimTests: XCTestCase {
     }
 
     /// Under `Library/Caches/` so the low-impact gate admits it.
-    private func makeCacheFile() throws -> URL {
-        let dir = root.appending(path: "Library/Caches/com.pare.test")
+    private func makeCacheFile(folder: String = "com.pare.test") throws -> URL {
+        let dir = root.appending(path: "Library/Caches/\(folder)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appending(path: "cache.bin")
         try Data(repeating: 0x41, count: 4096).write(to: url)
@@ -206,10 +239,14 @@ private final class StubFreeSpace: VolumeFreeSpaceProviding, @unchecked Sendable
     private let lock = NSLock()
     private var readings: [VolumeFreeSpace]
     private var count = 0
+    private let identify: @Sendable (URL) -> String?
 
-    init(_ readings: [VolumeFreeSpace]) {
+    init(_ readings: [VolumeFreeSpace], volumeIdentifier: @escaping @Sendable (URL) -> String? = { _ in nil }) {
         self.readings = readings
+        self.identify = volumeIdentifier
     }
+
+    func volumeIdentifier(for url: URL) -> String? { identify(url) }
 
     var calls: Int { lock.withLock { count } }
 

@@ -51,4 +51,37 @@ final class MaintenanceCatalogSafetyTests: XCTestCase {
         }
         XCTAssertTrue(stub.invocations.isEmpty)
     }
+
+    func testOnlyDockerActionsRequireConfirmation() {
+        let docker = MaintenanceCatalog.all.filter(\.isDocker)
+        XCTAssertEqual(docker.map(\.id).sorted(), ["docker-builder-prune-1d", "docker-builder-prune-7d", "docker-prune"])
+        for action in MaintenanceCatalog.all {
+            if action.isDocker {
+                XCTAssertNotNil(action.confirmationCommand, action.id)
+            } else {
+                XCTAssertNil(action.confirmationCommand, action.id)
+            }
+        }
+    }
+
+    /// The confirmation must show exactly the command the runner executes.
+    func testDockerConfirmationMatchesExecutedCommand() async throws {
+        let stub = StubProcessRunner(lines: [.stdout("ok")])
+        let runner = MaintenanceRunner(processRunner: stub)
+        guard let docker = runner.dockerExecutable else {
+            throw XCTSkip("docker is not installed, so the runner never reaches the stub")
+        }
+
+        for action in MaintenanceCatalog.all where action.isDocker {
+            let before = stub.invocations.count
+            for try await _ in runner.run(action: action) {}
+            let invocation = try XCTUnwrap(stub.invocations.dropFirst(before).first, action.id)
+            XCTAssertEqual(invocation.executablePath, docker)
+            XCTAssertEqual(
+                action.confirmationCommand,
+                (["docker"] + invocation.arguments).joined(separator: " "),
+                action.id
+            )
+        }
+    }
 }
