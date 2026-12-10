@@ -185,7 +185,7 @@ slice 1 (#69, registered in the developer profile) are done. Duplicate Chrome `I
 - [x] Verified reclaim measures only the first finding's volume. Fixed 2026-12-11: a batch spanning volumes records no measurement and shows only the estimate.
 - [x] History keeps a stale empty-the-Trash hint. Fixed 2026-12-11: shown only while a trashed item still exists.
 - [x] Category and tool totals don't say "at least" when a size was cut short. Fixed 2026-12-11.
-- [ ] A symlinked home directory makes every cleanup item skip with no clear message.
+- [x] A symlinked home directory makes every cleanup item skip with no clear message. (SymlinkSkipSummary; still hidden when any other skip reason is mixed in)
 
 ## Product backlog
 
