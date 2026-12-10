@@ -108,7 +108,7 @@ Also wordy: Maintenance (descriptions in PareCore), History, Settings, and the P
 Decided 2026-12-08: 1.0 ships ad-hoc signed, like Mole; no Apple Developer account. Gatekeeper blocks the
 first launch ("Open Anyway" in System Settings → Privacy & Security); Homebrew tap users need `brew trust` (#99).
 
-Post-1.0 idea: a stable self-signed code-signing certificate so Full Disk Access survives updates; verify on macOS 27 first.
+Post-1.0 idea: a stable self-signed code-signing certificate so Full Disk Access survives updates (`docs/distribution-selfsigned.md`). Status: script and release wiring ready (`scripts/create-signing-cert.sh`, `SIGN_IDENTITY=… make release-adhoc`), untested live; needs Kelvin to create and install the certificate, then verify on macOS 27.
 
 ### Open decisions
 
