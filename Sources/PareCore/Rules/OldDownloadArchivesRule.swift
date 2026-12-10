@@ -1,17 +1,19 @@
 import Foundation
 
-/// Large archives at the top level of ~/Downloads untouched for months. Explain-only for now:
+/// Large archives at the top level of ~/Downloads unchanged for months. Explain-only for now:
 /// an archive may be the only copy of something, so Pare does not offer to delete it.
 public struct OldDownloadArchivesRule: ScanRule {
     public let id = "old-download-archives"
     public let title = "Old Archives in Downloads"
-    public let reason = "Large archive in Downloads untouched for months"
+    public let reason = "Large archive in Downloads unchanged for months"
     public let category: ScanCategory = .diagnostics
     public let riskLevel: RiskLevel = .advanced
     public let confidence: Double = 0.8
 
     public static let defaultMinimumAllocatedBytes: Int64 = 200 * 1024 * 1024
     public static let minimumAgeDays = 90
+    /// Each finding is a warning row in the diagnostics block, so only the largest few are listed.
+    public static let maxFindings = 5
     public static let action = "Open or move it elsewhere if you still need it; otherwise delete it in Finder"
     static let archiveExtensions: Set<String> = [
         "zip", "tar", "tgz", "txz", "tbz2", "7z", "rar", "gz", "xz", "bz2", "zst",
@@ -42,10 +44,24 @@ public struct OldDownloadArchivesRule: ScanRule {
             at: downloads, includingPropertiesForKeys: Self.resourceKeys, options: []
         ) else { return [] }
         let reference = now()
-        return entries.compactMap { finding(for: $0, now: reference) }
+        let candidates = entries.compactMap { candidate(for: $0, now: reference) }
+            .sorted { $0.allocated > $1.allocated }
+        let shown = candidates.prefix(Self.maxFindings)
+        let hidden = candidates.count - shown.count
+        return shown.enumerated().map { index, entry in
+            let more = hidden > 0 && index == shown.count - 1 ? " (+\(hidden) more)" : ""
+            return finding(for: entry, suffix: more)
+        }
     }
 
-    private func finding(for url: URL, now: Date) -> ScanFinding? {
+    private struct Candidate {
+        let url: URL
+        let allocated: Int64
+        let lastTouched: Date
+        let days: Int
+    }
+
+    private func candidate(for url: URL, now: Date) -> Candidate? {
         guard Self.isCandidateName(url.lastPathComponent),
               let values = try? url.resourceValues(forKeys: Set(Self.resourceKeys)),
               values.isSymbolicLink != true, values.isRegularFile == true,
@@ -54,14 +70,18 @@ public struct OldDownloadArchivesRule: ScanRule {
               let lastTouched = Self.lastTouched(values) else { return nil }
         let days = Int(now.timeIntervalSince(lastTouched) / 86_400)
         guard days > Self.minimumAgeDays, !InstallerFileRule.isInstallerZip(at: url) else { return nil }
-        let headline = "\"\(url.lastPathComponent)\" untouched for \(days) days"
+        return Candidate(url: url, allocated: allocated, lastTouched: lastTouched, days: days)
+    }
+
+    private func finding(for entry: Candidate, suffix: String) -> ScanFinding {
+        let headline = "\"\(entry.url.lastPathComponent)\" in Downloads, unchanged for \(entry.days) days\(suffix)"
         return ScanFinding(
             category: category,
             riskLevel: riskLevel,
             reason: "\(headline) — \(Self.action)",
-            path: url.path,
-            sizeBytes: allocated,
-            lastUsed: lastTouched,
+            path: entry.url.path,
+            sizeBytes: entry.allocated,
+            lastUsed: entry.lastTouched,
             confidence: confidence,
             annotations: [.explainOnly(action: Self.action)]
         )

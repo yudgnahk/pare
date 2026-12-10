@@ -78,7 +78,8 @@ extension ScanPolicy {
                 return .budgetExhausted
             }
             if containsSensitiveDataMarker(entry) || containsAppStateSensitiveMarker(entry)
-                || isGoBuildCacheRoot(entry) || marksGoCacheLayout(entry) {
+                || isGoBuildCacheRoot(entry) || marksGoCacheLayout(entry)
+                || isVMBundleComponent(entry.lastPathComponent.lowercased()) {
                 return .found
             }
             let isLink = (try? entry.resourceValues(forKeys: Set(keys)))?.isSymbolicLink == true

@@ -260,6 +260,48 @@ final class AppUninstallerSafetyTests: XCTestCase {
         XCTAssertFalse(cache.isSelectedByDefault)
     }
 
+    func testVMHoldingContainersAreReportOnly() throws {
+        let cases: [(id: String, name: String, payload: String)] = [
+            ("com.utmapp.UTM", "UTM", "Data/Documents/Linux.utm/config.plist"),
+            ("com.docker.docker", "Docker", "Data/vms/0/data/Docker.raw"),
+        ]
+        for entry in cases {
+            let container = library.appendingPathComponent("Containers/\(entry.id)")
+            try makeFile(container.appendingPathComponent(entry.payload))
+
+            let leftovers = makeUninstaller().findLeftovers(for: try makeApp(bundleID: entry.id, name: entry.name))
+
+            let offered = try XCTUnwrap(leftovers.first { $0.path == container.path }, entry.id)
+            XCTAssertTrue(offered.isReportOnly, entry.id)
+            XCTAssertFalse(offered.isSelectedByDefault, entry.id)
+            XCTAssertEqual(offered.reportOnlyReason, AppUninstaller.vmDataReason, entry.id)
+        }
+    }
+
+    func testOrdinaryContainerStaysSelectable() throws {
+        let container = try makeDirectory(library.appendingPathComponent("Containers/\(chromeID)"))
+
+        let leftovers = makeUninstaller().findLeftovers(for: try makeApp())
+
+        let offered = try XCTUnwrap(leftovers.first { $0.path == container.path })
+        XCTAssertFalse(offered.isReportOnly)
+        XCTAssertTrue(offered.isSelectedByDefault)
+    }
+
+    func testUninstallRefusesVMContainerEvenWithoutReportOnlyFlag() async throws {
+        let app = try makeApp(bundleID: "com.utmapp.UTM", name: "UTM")
+        let container = library.appendingPathComponent("Containers/com.utmapp.UTM")
+        try makeFile(container.appendingPathComponent("Data/Documents/Linux.utm/config.plist"))
+
+        let result = try await makeUninstaller().uninstall(app: app, leftovers: [
+            AppLeftover(path: container.path, sizeBytes: 1, category: .containers),
+        ])
+
+        XCTAssertEqual(result.trashed, [app.path])
+        XCTAssertEqual(result.skipped.map(\.path), [container.path])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: container.path))
+    }
+
     // MARK: - Uninstall
 
     func testUninstallTrashesOnlyVerifiedLeftoversAndRecordsUndo() async throws {
