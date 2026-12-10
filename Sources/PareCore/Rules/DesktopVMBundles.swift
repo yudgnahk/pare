@@ -31,7 +31,8 @@ struct DesktopVMLibrary {
 extension VMDiskImagesRule {
     /// One candidate per real (non-symlink) VM bundle directly in each default library; custom locations are not searched.
     static func desktopBundleCandidates(home: URL, libraries: [DesktopVMLibrary] = DesktopVMLibrary.defaults) -> [VMDiskCandidate] {
-        libraries.flatMap { library -> [VMDiskCandidate] in
+        // Deduped by physical folder, so a `Virtual Machines` symlink to the `.localized` library is read once.
+        VMDiskRoots.unique(libraries, by: { home.appending(path: $0.relativePath) }).flatMap { library -> [VMDiskCandidate] in
             VMDiskFiles.childFolders(of: home.appending(path: library.relativePath)).compactMap { bundle in
                 guard bundle.pathExtension.lowercased() == library.bundleExtension else { return nil }
                 let name = bundle.deletingPathExtension().lastPathComponent

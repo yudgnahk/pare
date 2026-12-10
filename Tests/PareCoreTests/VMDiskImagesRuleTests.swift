@@ -449,6 +449,17 @@ final class VMDiskImagesRuleTests: XCTestCase {
         XCTAssertEqual(findings.map(\.path), [home.appending(path: "Documents/Virtual Machines/Ubuntu.vmwarevm").path])
     }
 
+    func testSymlinkedFusionLibraryIsReportedOnce() async throws {
+        try makeDisk("Documents/Virtual Machines.localized/Win.vmwarevm/disk.vmdk")
+        try FileManager.default.createSymbolicLink(
+            at: home.appending(path: "Documents/Virtual Machines"),
+            withDestinationURL: home.appending(path: "Documents/Virtual Machines.localized")
+        )
+
+        let findings = try await scan()
+        XCTAssertEqual(findings.map(\.path), [home.appending(path: "Documents/Virtual Machines.localized/Win.vmwarevm").path])
+    }
+
     func testSmallDesktopVMBundleIsDropped() async throws {
         try makeDisk("Parallels/Tiny.pvm/config.pvs")
 
@@ -537,6 +548,13 @@ final class VMDiskImagesRuleTests: XCTestCase {
             ("/Users/u/Documents/Virtual Machines.localized/Win.vmwarevm", true),
             ("/Users/u/Documents/Virtual Machines/Win.vmwarevm", true),
             ("/Users/u/Library/Containers/com.utmapp.UTM/Data/Library/Caches/x", false),
+            ("/Users/u/Parallels/W.pvm/harddisk.hdd/x.hds", true),
+            ("/Users/u/vms/Dev.utm/Data/disk.qcow2", true),
+            ("/Users/u/vms/X.vmwarevm/disk.vmdk", true),
+            ("/Users/u/Projects/app.utmost/x", false),
+            ("/Users/u/Projects/pvm/x", false),
+            ("/Users/u/Library/Caches/com.utmapp.UTM/x", false),
+            ("/Users/u/vms/Ubuntu 22.04.utm/disk.qcow2", true),
         ]
         for testCase in cases {
             XCTAssertEqual(
