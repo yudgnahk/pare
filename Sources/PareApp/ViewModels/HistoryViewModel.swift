@@ -51,7 +51,14 @@ final class HistoryViewModel: ObservableObject {
     }
 
     nonisolated static func itemExistsWithoutFollowingLinks(_ path: String) -> Bool {
-        (try? FileManager.default.attributesOfItem(atPath: path)) != nil
+        var info = stat()
+        if lstat(path, &info) == 0 { return true }
+        return countsAsPresent(lstatErrno: errno)
+    }
+
+    /// Only "no such entry" means gone; EPERM (an unreadable Trash without Full Disk Access) keeps the hint.
+    nonisolated static func countsAsPresent(lstatErrno: Int32) -> Bool {
+        lstatErrno != ENOENT && lstatErrno != ENOTDIR
     }
 
     private func scheduleTrashPresenceRefresh() {
