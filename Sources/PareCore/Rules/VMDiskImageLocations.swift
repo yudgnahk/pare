@@ -51,10 +51,13 @@ enum VMDiskFiles {
     ]
 
     static func childFolders(of folder: URL) -> [URL] {
-        entries(of: folder).filter { url in
-            guard let values = try? url.resourceValues(forKeys: Set(keys)) else { return false }
-            return values.isDirectory == true && values.isSymbolicLink != true
-        }
+        entries(of: folder).filter(isRealFolder)
+    }
+
+    /// A directory that is not itself a symlink.
+    static func isRealFolder(_ url: URL) -> Bool {
+        guard let values = try? url.resourceValues(forKeys: Set(keys)) else { return false }
+        return values.isDirectory == true && values.isSymbolicLink != true
     }
 
     static func regularFiles(in folder: URL, named names: [String]) -> [DiskFile] {

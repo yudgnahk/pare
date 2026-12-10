@@ -137,7 +137,14 @@ final class VMDiskImagesRuleTests: XCTestCase {
 
     // MARK: - minikube
 
+    private func makeMinikubeProfile(_ name: String) throws {
+        try FileManager.default.createDirectory(
+            at: home.appending(path: ".minikube/profiles/\(name)"), withIntermediateDirectories: true
+        )
+    }
+
     func testMinikubeDefaultProfile() async throws {
+        try makeMinikubeProfile("minikube")
         try makeDisk(".minikube/machines/minikube/minikube.rawdisk")
 
         let findings = try await scan()
@@ -148,11 +155,41 @@ final class VMDiskImagesRuleTests: XCTestCase {
     }
 
     func testMinikubeNamedProfile() async throws {
+        try makeMinikubeProfile("dev")
         try makeDisk(".minikube/machines/dev/disk.qcow2")
 
         let findings = try await scan()
         let finding = try XCTUnwrap(findings.first)
         XCTAssertEqual(action(finding), "Run `minikube delete -p dev`")
+    }
+
+    func testMinikubeExtraNodeNamesItsClusterAndNode() async throws {
+        try makeMinikubeProfile("minikube")
+        try makeDisk(".minikube/machines/minikube-m02/minikube-m02.rawdisk")
+
+        let findings = try await scan()
+        let finding = try XCTUnwrap(findings.first)
+
+        XCTAssertTrue(finding.reason.hasPrefix("minikube cluster \"minikube\" node m02 disk — "))
+        XCTAssertEqual(action(finding), "Run `minikube node delete m02 -p minikube`")
+    }
+
+    func testMinikubeProfileNamedLikeANodeStaysAProfile() async throws {
+        try makeMinikubeProfile("minikube")
+        try makeMinikubeProfile("minikube-m02")
+        try makeDisk(".minikube/machines/minikube-m02/disk.rawdisk")
+
+        let findings = try await scan()
+        let finding = try XCTUnwrap(findings.first)
+        XCTAssertEqual(action(finding), "Run `minikube delete -p minikube-m02`")
+    }
+
+    func testMinikubeNodeWithoutClusterProfileKeepsFolderName() async throws {
+        try makeDisk(".minikube/machines/dev-m03/disk.rawdisk")
+
+        let findings = try await scan()
+        let finding = try XCTUnwrap(findings.first)
+        XCTAssertEqual(action(finding), "Run `minikube delete -p dev-m03`")
     }
 
     func testMinikubeDockerDriverProfileHasNoDisk() async throws {
@@ -164,6 +201,9 @@ final class VMDiskImagesRuleTests: XCTestCase {
 
     func testMinikubeHomeGetsDotMinikubeAppended() async throws {
         let declared = tmp.appending(path: "mk")
+        try FileManager.default.createDirectory(
+            at: declared.appending(path: ".minikube/profiles/minikube"), withIntermediateDirectories: true
+        )
         try makeDisk(".minikube/machines/minikube/minikube.rawdisk", under: declared)
 
         let findings = try await scan(environment: ["MINIKUBE_HOME": declared.path])
