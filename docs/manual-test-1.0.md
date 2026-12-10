@@ -62,7 +62,7 @@ Review, never pre-ticked, and a project whose only recent git activity is a `git
 **6. Quick Clean smoke test (#101).** Make sure `com.example.pare-test` is listed as Safe, then open
 the menu next to **Move … to Trash** → **Quick Clean**, read the sheet and confirm.
 *Expected:* the test folder and the other Safe cache rows go to the Trash; the result card shows
-the space freed and **Undo**. The card does **not** say "Couldn't check which files are in use".
+the space freed and **Undo**. The card does **not** say "Couldn't check open files".
 `log show --last 15m --predicate 'subsystem == "Pare" AND category == "cleanup"' | grep -c 'snapshot unavailable'`
 prints `0`. **Undo** puts the folder back.
 

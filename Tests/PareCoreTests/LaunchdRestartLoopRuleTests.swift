@@ -99,7 +99,7 @@ final class LaunchdRestartLoopRuleTests: XCTestCase {
             daemon.reason,
             "dev.example.daemon restarted 38,971 times; last exit code 1 — check or remove the agent in /Users/u/Library/LaunchAgents/dev.example.daemon.plist"
         )
-        XCTAssertEqual(daemon.annotations, [.explainOnly(action: "Check or remove the agent in /Users/u/Library/LaunchAgents/dev.example.daemon.plist")])
+        XCTAssertEqual(daemon.annotations, [.explainOnly(action: "Check or remove its launch agent")])
 
         let menu = try XCTUnwrap(findings.first { $0.reason.hasPrefix("com.example.Menu") })
         XCTAssertEqual(menu.path, "/Applications/Example.app/Contents/MacOS/Menu", "no plist: the program path names it")

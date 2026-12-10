@@ -13,7 +13,7 @@ struct DeveloperToolsCard: View {
                     Label("Developer tools", systemImage: "hammer")
                         .font(scale.font(14, weight: .semibold))
                         .foregroundStyle(AppTheme.textPrimary)
-                    Text("Pare runs these only after you confirm them.")
+                    Text("Runs only after you confirm.")
                         .font(scale.caption)
                         .foregroundStyle(AppTheme.textSecondary)
                 }
@@ -74,7 +74,7 @@ struct DeveloperToolsCard: View {
     private func status(_ state: ToolTrustState) -> String {
         switch state {
         case .confirmed: return "Confirmed"
-        case .available(_, let changed): return changed ? "Changed since you confirmed it" : "Not confirmed"
+        case .available(_, let changed): return changed ? "Changed since confirmed" : "Not confirmed"
         case .rejected(_, let reason): return reason.message
         case .notFound: return "Not found"
         }

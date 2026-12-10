@@ -92,6 +92,7 @@ final class DiskAnalyzerViewModelTests: XCTestCase {
         let vm = makeViewModel()
         vm.open(root: tempRoot)
         await waitUntilLoaded(vm)
+        vm.sortOrder = .nameAscending
 
         XCTAssertEqual(vm.visibleEntries.map(\.name), ["alpha.txt", "beta.png", "delta", "gamma.zip"])
 
@@ -101,6 +102,19 @@ final class DiskAnalyzerViewModelTests: XCTestCase {
 
         vm.kindFilter = .image
         XCTAssertEqual(vm.visibleEntries.map(\.name), ["beta.png"])
+    }
+
+    func testDefaultSortIsSizeDescending() async throws {
+        try Data(repeating: 0, count: 10).write(to: tempRoot.appending(path: "small.bin"))
+        try Data(repeating: 0, count: 200_000).write(to: tempRoot.appending(path: "large.bin"))
+        try Data(repeating: 0, count: 20_000).write(to: tempRoot.appending(path: "medium.bin"))
+
+        let vm = makeViewModel()
+        XCTAssertEqual(vm.sortOrder, .sizeDescending)
+        vm.open(root: tempRoot)
+        await waitUntilLoaded(vm)
+
+        XCTAssertEqual(vm.visibleEntries.map(\.name), ["large.bin", "medium.bin", "small.bin"])
     }
 
     // MARK: - Add-to-review dedup

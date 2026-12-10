@@ -116,7 +116,7 @@ final class AppManagerViewModel: ObservableObject {
                 // /System/Applications always exists) — surface it instead of
                 // showing a silent empty list.
                 self.loadState = .error(
-                    "No applications found. Pare may not be able to read the Applications folders — check permissions and try again."
+                    "No apps found. Check permissions and try again."
                 )
                 return
             }

@@ -47,7 +47,7 @@ public enum CleanupError: Error, LocalizedError, Sendable {
         case .tooNew(let path):
             return "File is too new to clean: \(path)"
         case .advancedRiskBlocked(let path):
-            return "ADVANCED-risk file blocked from direct deletion: \(path). Use the app's native cleanup flow instead."
+            return "Skipped: ADVANCED item, size only: \(path)"
         case .reviewRequired(let path):
             if ScanPolicy.isReviewRequiredUserCacheFolder(URL(fileURLWithPath: path)) {
                 return "Skipped: test browsers that need review, not a safe cache: \(path)"
@@ -57,15 +57,15 @@ public enum CleanupError: Error, LocalizedError, Sendable {
             return "Docker VM disk/volume data blocked: \(path). Use docker system prune (never --volumes)."
         case .workingSetProtected(let path):
             if ScanPolicy.isProtectedUserDataPath(URL(fileURLWithPath: path)) {
-                return "App or iCloud data (sessions, sign-in, identity or iCloud Drive) — Pare never deletes it: \(path)"
+                return "Skipped: app or iCloud data Pare never deletes: \(path)"
             }
-            return "Go cache in active use — Go trims it itself and Pare never deletes it: \(path)"
+            return "Skipped: Go cache, managed by Go: \(path)"
         case .excludedByUser(let path):
             return "Excluded by user: \(path)"
         case .searchIndexProtected(let path):
-            return "Search-index path protected — cleaning would force Spotlight/media reindexing: \(path)"
+            return "Skipped: would force Spotlight reindexing: \(path)"
         case .attributesUnreadable(let path):
-            return "File attributes unreadable — blocked for safety: \(path)"
+            return "Skipped: file info unreadable: \(path)"
         case .undoRecordUnavailable(let detail):
             return "Could not persist undo record — cleanup aborted (\(detail))"
         case .fileNotFound(let path):
@@ -120,8 +120,7 @@ public struct CleanupResult: Sendable {
     public let inUseCheckUnavailable: Bool
 
     public static let inUseCheckUnavailableNote =
-        "Couldn't check which files are in use — only app caches, databases, partial downloads "
-        + "and project dependency folders were held back."
+        "Couldn't check open files, so app caches, databases, downloads and dependency folders were held back."
 
     init(
         succeeded: [CleanupItem],

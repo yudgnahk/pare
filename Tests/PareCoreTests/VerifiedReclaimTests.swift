@@ -176,7 +176,7 @@ final class VerifiedReclaimTests: XCTestCase {
         }
         XCTAssertEqual(
             ReclaimSummary(estimatedBytes: 2 * gb, measuredBytes: 0).trashHint,
-            "Items are in the Trash on the same disk — empty the Trash to free the space."
+            "Empty the Trash to free the space."
         )
     }
 
