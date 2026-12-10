@@ -85,6 +85,24 @@ extension ScanPolicy {
     /// Docker Desktop's VM disk folder under home, as matched by `isDockerNeverDeletePath`.
     static let dockerVMDiskComponents = ["library", "containers", "com.docker.docker", "data", "vms"]
 
+    /// VM disk folders under home whose owner app's uninstall must leave them for the user.
+    static let vmDiskComponentSequences: [[String]] = [
+        dockerVMDiskComponents,
+        ["library", "containers", "com.utmapp.utm", "data", "documents"],
+    ]
+
+    /// True when `url` is, sits in or holds Docker's VM disks, UTM's documents or a VM bundle.
+    public static func isOrHoldsVMDisk(_ url: URL, home: URL = FileManager.default.homeDirectoryForCurrentUser) -> Bool {
+        if isDockerNeverDeletePath(url) || url.standardizedFileURL.pathComponents.map({ $0.lowercased() })
+            .contains(where: isVMBundleComponent) {
+            return true
+        }
+        return vmDiskComponentSequences.map { $0.reduce(home) { $0.appending(path: $1) } }.contains {
+            isCanonicallyEqualToOrDescendant(candidate: url, root: $0)
+                || isCanonicallyEqualToOrDescendant(candidate: $0, root: url)
+        }
+    }
+
     /// The non-Go subset of `isNeverCleanPath`: app user data or identity state, never a cache.
     public static func isProtectedUserDataPath(_ url: URL, aiDataRoots: [URL] = processAIDataRoots) -> Bool {
         isProtectedUserDataPath(components: url.standardizedFileURL.pathComponents.map { $0.lowercased() })

@@ -52,7 +52,8 @@ public struct AppUninstaller: Sendable {
     static let logger = Logger(subsystem: "Pare", category: "uninstall")
     static let systemLaunchItemReason = "System launch item — remove it with the app's own uninstaller"
     static let excludedReason = "In your exclusion list"
-    static let vmDataReason = "Holds virtual machines; remove them in the app first"
+    static let vmDataReason = "Holds VM disks; delete them yourself once you no longer need them"
+    static let neverCleanReason = "Holds data Pare never removes"
 
     private let home: URL
     private let systemLibrary: URL
@@ -248,11 +249,11 @@ public struct AppUninstaller: Sendable {
         )
     }
 
-    /// Set when trashing `url` would take VM disks or other never-clean data (UTM's documents, Docker.raw) with it.
+    /// Set when trashing `url` would take VM disks or other never-clean data with it.
     private func vmDataReason(for url: URL) -> String? {
+        if ScanPolicy.isOrHoldsVMDisk(url, home: home) { return Self.vmDataReason }
         let protected = ScanPolicy.isNeverCleanPath(url) || ScanPolicy.holdsNeverCleanLocation(url, home: home)
-            || ScanPolicy.isDockerNeverDeletePath(url)
-        return protected ? Self.vmDataReason : nil
+        return protected ? Self.neverCleanReason : nil
     }
 
     /// Checks if the app is managed by Homebrew by inspecting the caskroom receipt.

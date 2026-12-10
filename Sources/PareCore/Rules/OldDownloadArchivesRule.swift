@@ -45,7 +45,7 @@ public struct OldDownloadArchivesRule: ScanRule {
         ) else { return [] }
         let reference = now()
         let candidates = entries.compactMap { candidate(for: $0, now: reference) }
-            .sorted { $0.allocated > $1.allocated }
+            .sorted { ($0.allocated, $1.url.path) > ($1.allocated, $0.url.path) }
         let shown = candidates.prefix(Self.maxFindings)
         let hidden = candidates.count - shown.count
         return shown.enumerated().map { index, entry in
