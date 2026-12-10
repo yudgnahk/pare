@@ -382,6 +382,16 @@ final class VMDiskImagesRuleTests: XCTestCase {
         XCTAssertEqual(findings.count, 1)
     }
 
+    func testLimaHomeSymlinkedToDefaultIsReportedOnce() async throws {
+        try makeDisk(".lima/dev/diffdisk")
+        let link = tmp.appending(path: "lima-link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: home.appending(path: ".lima"))
+
+        let findings = try await scan(environment: ["LIMA_HOME": link.path])
+
+        XCTAssertEqual(findings.map(\.path), [home.appending(path: ".lima/dev").path])
+    }
+
     func testRelativeAndHomeEnvironmentValuesAreIgnored() {
         XCTAssertNil(VMDiskRoots.declaredPath("lima-home", home: home))
         XCTAssertNil(VMDiskRoots.declaredPath("~/.lima", home: home))
