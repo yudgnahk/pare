@@ -616,7 +616,8 @@ struct AppUninstallConfirmSheet: View {
                 }
                 Spacer()
                 Button("Cancel") { viewModel.cancelUninstall() }
-                    .keyboardShortcut(.escape)
+                    .keyboardShortcut(.cancelAction)
+                // No default-key shortcut: moving files must always be a deliberate click.
                 Button(role: .destructive) {
                     viewModel.confirmUninstall()
                 } label: {
@@ -628,7 +629,6 @@ struct AppUninstallConfirmSheet: View {
                         Text("Move to Trash")
                     }
                 }
-                .keyboardShortcut(.return)
                 .disabled(viewModel.uninstallState == .uninstalling)
             }
             .padding(20)
