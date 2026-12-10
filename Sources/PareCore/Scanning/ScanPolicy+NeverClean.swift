@@ -103,6 +103,27 @@ extension ScanPolicy {
         }
     }
 
+    /// Entry budget for `containsVMBundle`; a bigger tree counts as holding one.
+    public static let vmBundleWalkMaxEntries = 20_000
+
+    /// True when a VM bundle sits anywhere under directory `url`, or the walk errs or runs out of budget.
+    public static func containsVMBundle(at url: URL, maxEntries: Int = vmBundleWalkMaxEntries) -> Bool {
+        var failed = false
+        guard let enumerator = FileManager.default.enumerator(
+            at: url,
+            includingPropertiesForKeys: [],
+            options: [.skipsPackageDescendants],
+            errorHandler: { _, _ in failed = true; return false }
+        ) else { return true }
+        var seen = 0
+        for case let entry as URL in enumerator {
+            if isVMBundleComponent(entry.lastPathComponent.lowercased()) { return true }
+            seen += 1
+            if seen >= maxEntries { return true }
+        }
+        return failed
+    }
+
     /// The non-Go subset of `isNeverCleanPath`: app user data or identity state, never a cache.
     public static func isProtectedUserDataPath(_ url: URL, aiDataRoots: [URL] = processAIDataRoots) -> Bool {
         isProtectedUserDataPath(components: url.standardizedFileURL.pathComponents.map { $0.lowercased() })
