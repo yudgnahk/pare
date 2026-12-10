@@ -92,7 +92,8 @@ final class AppUninstallerSafetyTests: XCTestCase {
         exclusions: ExclusionList? = .empty,
         openFiles: any OpenFileSnapshotProviding = CountingSnapshotProvider(snapshot: .nothingOpen),
         appCopies: [URL] = [],
-        beforeMove: (@Sendable (URL) -> Void)? = nil
+        beforeMove: (@Sendable (URL) -> Void)? = nil,
+        vmWalkMaxEntries: Int = ScanPolicy.vmBundleWalkMaxEntries
     ) -> AppUninstaller {
         let trashDir = self.trashDir
         return AppUninstaller(
@@ -109,7 +110,8 @@ final class AppUninstallerSafetyTests: XCTestCase {
                 try FileManager.default.moveItem(at: url, to: destination)
                 return destination
             },
-            transactionStore: CleanupTransactionStore(directory: transactionsDir)
+            transactionStore: CleanupTransactionStore(directory: transactionsDir),
+            vmWalkMaxEntries: vmWalkMaxEntries
         )
     }
 
@@ -301,13 +303,60 @@ final class AppUninstallerSafetyTests: XCTestCase {
         XCTAssertTrue(offered.isSelectedByDefault)
     }
 
-    func testContainsVMBundleFailsClosedWhenBudgetRunsOut() throws {
+    func testScanForVMBundleIsUnknownOnlyPastTheBudget() throws {
         let folder = library.appendingPathComponent("Containers/\(chromeID)")
         try makeFile(folder.appendingPathComponent("a.txt"))
         try makeFile(folder.appendingPathComponent("b.txt"))
 
-        XCTAssertTrue(ScanPolicy.containsVMBundle(at: folder, maxEntries: 1))
-        XCTAssertFalse(ScanPolicy.containsVMBundle(at: folder))
+        XCTAssertEqual(ScanPolicy.scanForVMBundle(at: folder, maxEntries: 1), .unknown)
+        XCTAssertEqual(ScanPolicy.scanForVMBundle(at: folder, maxEntries: 2), .clear)
+        XCTAssertEqual(ScanPolicy.scanForVMBundle(at: folder), .clear)
+    }
+
+    func testScanForVMBundleFindsNestedBundle() throws {
+        let folder = library.appendingPathComponent("Containers/\(chromeID)")
+        try makeFile(folder.appendingPathComponent("Data/vm/Win.pvm/config.pvs"))
+
+        XCTAssertEqual(ScanPolicy.scanForVMBundle(at: folder), .found)
+    }
+
+    func testOversizedContainerGetsUncheckedReason() throws {
+        let container = library.appendingPathComponent("Containers/\(chromeID)")
+        try makeFile(container.appendingPathComponent("a.txt"))
+        try makeFile(container.appendingPathComponent("b.txt"))
+
+        let leftovers = makeUninstaller(vmWalkMaxEntries: 1).findLeftovers(for: try makeApp())
+
+        let offered = try XCTUnwrap(leftovers.first { $0.path == container.path })
+        XCTAssertTrue(offered.isReportOnly)
+        XCTAssertEqual(offered.reportOnlyReason, AppUninstaller.vmUncheckedReason)
+    }
+
+    func testOversizedCacheIsNotWalkedForVMBundles() throws {
+        let cache = library.appendingPathComponent("Caches/\(chromeID)")
+        try makeFile(cache.appendingPathComponent("a.txt"))
+        try makeFile(cache.appendingPathComponent("b.txt"))
+
+        let leftovers = makeUninstaller(vmWalkMaxEntries: 1).findLeftovers(for: try makeApp())
+
+        let offered = try XCTUnwrap(leftovers.first { $0.path == cache.path })
+        XCTAssertFalse(offered.isReportOnly)
+        XCTAssertNil(offered.reportOnlyReason)
+    }
+
+    func testUninstallRefusesOversizedContainerWithUncheckedReason() async throws {
+        let app = try makeApp()
+        let container = library.appendingPathComponent("Containers/\(chromeID)")
+        try makeFile(container.appendingPathComponent("a.txt"))
+        try makeFile(container.appendingPathComponent("b.txt"))
+
+        let result = try await makeUninstaller(vmWalkMaxEntries: 1).uninstall(app: app, leftovers: [
+            AppLeftover(path: container.path, sizeBytes: 1, category: .containers),
+        ])
+
+        XCTAssertEqual(result.skipped.map(\.path), [container.path])
+        XCTAssertEqual(result.skipped.first?.reason, AppUninstaller.vmUncheckedReason)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: container.path))
     }
 
     func testUninstallRefusesContainerHoldingNestedVMBundle() async throws {
