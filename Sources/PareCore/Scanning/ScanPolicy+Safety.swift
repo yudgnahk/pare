@@ -163,7 +163,8 @@ extension ScanPolicy {
         guard isProjectArtifact(url) else { return false }
         // Before the registered-root shortcut: a root does not prove `.build` belongs to a Swift package.
         guard hasRequiredSiblingMarker(url, fileExists: fileExists),
-              !holdsGoBuildCache(url, fileExists: fileExists), !holdsGoCacheLayout(url) else { return false }
+              !holdsGoBuildCache(url, fileExists: fileExists), !holdsGoCacheLayout(url),
+              !isInsideGoCacheLayout(url, homeDirectory: homeDirectory) else { return false }
 
         // Component matching: `/tmp` roots meet `/private/tmp` paths, and case folds only where the volume does.
         let caseSensitive = !registeredRootPaths.isEmpty && volumeSupportsCaseSensitiveNames(atPath: url.path)
