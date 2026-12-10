@@ -278,6 +278,36 @@ final class DiskAnalyzerViewModelTests: XCTestCase {
         XCTAssertTrue((try? fixture.store.loadAll())?.isEmpty == false)
     }
 
+    /// Items the engine skipped stay in the tray so the user can see and retry them; only trashed items leave.
+    func testCleanupCompletionKeepsSkippedItemsInTray() async throws {
+        let fixture = try HermeticCleanupFixture(name: "DiskAnalyzerViewModelTests-skip")
+        defer { fixture.remove() }
+        let trashable = try fixture.makeFile(named: "trashable.bin")
+        // A `.safe` label under a test-browser cache is always refused with `.reviewRequired`.
+        let heldFolder = fixture.root.appending(path: "Library/Caches/ms-playwright")
+        try FileManager.default.createDirectory(at: heldFolder, withIntermediateDirectories: true)
+        let held = heldFolder.appending(path: "held.bin")
+        try Data("test".utf8).write(to: held)
+        let coordinator = CleanupCoordinator(engine: fixture.makeEngine())
+        let findings = [trashable, held].map { makeFinding(path: $0.path, sizeBytes: 4) }
+        let vm = makeViewModel(findings: findings, coordinator: coordinator)
+        for file in [trashable, held] {
+            vm.addToReview(DiskEntry(
+                id: file.path, url: file, name: file.lastPathComponent, isDirectory: false,
+                isPackage: false, sizeBytes: 4, itemCount: 1, modified: nil, kind: .other
+            ))
+        }
+        XCTAssertEqual(vm.reviewTrayCount, 2)
+
+        vm.requestReviewCleanup()
+        vm.confirmReviewCleanup()
+        await waitForCleanupToFinish(coordinator)
+
+        XCTAssertEqual(coordinator.state, .done(bytesFreed: 4, skippedCount: 1))
+        XCTAssertEqual(vm.reviewTrayFindings.map(\.path), [held.path])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: held.path))
+    }
+
     // MARK: - Pending requests are screen-scoped
 
     /// A Smart Scan request must never be confirmed with the tray's findings.
