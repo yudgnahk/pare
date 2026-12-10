@@ -138,6 +138,21 @@ final class ProcessMonitorViewModelTests: XCTestCase {
         XCTAssertEqual(ProcessFormat.cpu(45.6), "46%")
     }
 
+    func testAccessibilityValueReadsTheBranchNumbers() {
+        let measured = ProcessNode(
+            id: ProcessID(pid: 9, startMicros: 1), name: "p9", executableName: "p9",
+            footprintBytes: 1, residentBytes: 1, cpuPercent: 3.24,
+            branchFootprintBytes: 2_000_000, branchResidentBytes: 1_000_000, branchCPUPercent: 3.24,
+            descendantCount: 0, paseoAgent: nil, children: []
+        )
+
+        XCTAssertEqual(
+            ProcessFormat.accessibilityValue(measured),
+            "Memory \(ProcessFormat.memory(2_000_000)), resident \(ProcessFormat.memory(1_000_000)), CPU 3.2%"
+        )
+        XCTAssertTrue(ProcessFormat.accessibilityValue(node(1)).hasSuffix("CPU not measured yet"))
+    }
+
     func testChipExpandsEveryBranchHoldingACopy() {
         let model = ProcessMonitorViewModel(monitor: ProcessMonitor(provider: EmptyProvider(), paseo: nil), vitals: nil)
         model.applySnapshotTree(SnapshotFixtures.processTree, expanded: [])
