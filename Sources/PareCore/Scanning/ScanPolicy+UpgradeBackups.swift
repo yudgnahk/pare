@@ -106,6 +106,13 @@ extension ScanPolicy {
         return hasNewerLiveSibling && hasNewerBackup
     }
 
+    /// True when the name has a whole `backup`/`backups`/`bak` token, e.g. `photos-backup.zip` but not `bakery.zip`.
+    static func hasBackupNameToken(_ name: String) -> Bool {
+        nameTokens(name).contains { backupNameTokens.contains($0) }
+    }
+
+    static let backupNameTokens: Set<String> = ["backup", "backups", "bak"]
+
     // MARK: - Private
 
     private static func isUpgradeBackupToken(_ token: String) -> Bool {
