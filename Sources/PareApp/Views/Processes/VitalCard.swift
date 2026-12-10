@@ -57,26 +57,38 @@ struct SystemVitalsPanel: View {
             Label(status.text, systemImage: status.severity == .normal ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                 .font(scale.font(13, weight: .semibold))
                 .foregroundStyle(Self.color(status.severity))
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: scale.scaled(128)), spacing: AppTheme.Spacing.sm)], spacing: AppTheme.Spacing.sm) {
-                VitalCard(title: "CPU", value: Self.percent(vitals?.cpuPercent), detail: "all cores",
-                          help: "Share of all cores. Rows count one core as 100%.")
-                VitalCard(title: "GPU", value: Self.percent(vitals?.gpuPercent))
-                VitalCard(title: "Memory", value: Self.bytes(vitals?.memoryUsedBytes),
-                          detail: vitals?.memoryTotalBytes.map { "of " + ProcessFormat.memory($0) },
-                          badge: Self.pressureBadge(vitals?.memoryPressure),
-                          help: "App, wired and compressed memory, as Activity Monitor counts it.")
-                VitalCard(title: "Swap", value: Self.bytes(vitals?.swapUsedBytes),
-                          detail: vitals?.swapTotalBytes.map { "of " + ProcessFormat.memory($0) })
-                VitalCard(title: "Free space", value: volume.map { ScanReportPresenter.formatBytes($0.availableBytes) } ?? "—",
-                          detail: volume.map { "of " + ScanReportPresenter.formatBytes($0.totalBytes) })
-                VitalCard(title: "Network", value: Self.rate(vitals?.networkInBytesPerSecond, arrow: "↓"),
-                          detail: vitals?.networkOutBytesPerSecond.map { Self.rate($0, arrow: "↑") + (vitals?.networkInterface.map { " · " + $0 } ?? "") },
-                          help: "Main network interface only; VPN tunnels are not added on top.")
-                VitalCard(title: "Thermals", value: Self.temperature(vitals), detail: Self.fan(vitals),
-                          badge: Self.thermalBadge(vitals?.thermal),
-                          help: "Hottest CPU sensor and fan speed, read only.")
+            // One row when the window is wide enough, else an even 4 + 3 grid instead of an orphaned last card.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: AppTheme.Spacing.sm) {
+                    Group { cards }.frame(minWidth: scale.scaled(108), maxWidth: .infinity)
+                }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AppTheme.Spacing.sm), count: 4),
+                          spacing: AppTheme.Spacing.sm) {
+                    cards
+                }
             }
         }
+    }
+
+    @ViewBuilder
+    private var cards: some View {
+        VitalCard(title: "CPU", value: Self.percent(vitals?.cpuPercent), detail: "all cores",
+                  help: "Share of all cores. Rows count one core as 100%.")
+        VitalCard(title: "GPU", value: Self.percent(vitals?.gpuPercent))
+        VitalCard(title: "Memory", value: Self.bytes(vitals?.memoryUsedBytes),
+                  detail: vitals?.memoryTotalBytes.map { "of " + ProcessFormat.memory($0) },
+                  badge: Self.pressureBadge(vitals?.memoryPressure),
+                  help: "App, wired and compressed memory, as Activity Monitor counts it.")
+        VitalCard(title: "Swap", value: Self.bytes(vitals?.swapUsedBytes),
+                  detail: vitals?.swapTotalBytes.map { "of " + ProcessFormat.memory($0) })
+        VitalCard(title: "Free space", value: volume.map { ScanReportPresenter.formatBytes($0.availableBytes) } ?? "—",
+                  detail: volume.map { "of " + ScanReportPresenter.formatBytes($0.totalBytes) })
+        VitalCard(title: "Network", value: Self.rate(vitals?.networkInBytesPerSecond, arrow: "↓"),
+                  detail: vitals?.networkOutBytesPerSecond.map { Self.rate($0, arrow: "↑") + (vitals?.networkInterface.map { " · " + $0 } ?? "") },
+                  help: "Main network interface only; VPN tunnels are not added on top.")
+        VitalCard(title: "Thermals", value: Self.temperature(vitals), detail: Self.fan(vitals),
+                  badge: Self.thermalBadge(vitals?.thermal),
+                  help: "Hottest CPU sensor and fan speed, read only.")
     }
 
     static func color(_ severity: SystemStatusLine.Severity) -> Color {
