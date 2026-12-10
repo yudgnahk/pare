@@ -99,7 +99,9 @@ extension ScanPolicy {
         guard liveInstalls.filter({ own.isStaged || own.version < $0.name.version }).count >= keptCount else {
             return .fewerNewerVersions
         }
-        guard !isPinnedVersionSiblingGroup(siblings.map(\.url)) else { return .pinnedByAlias }
+        guard !isPinnedVersionSiblingGroup(siblings.map(\.url)),
+              let liveTargets = versionSiblingLiveLinkTargets(siblings.map(\.url)),
+              !liveTargets.contains(url.lastPathComponent) else { return .pinnedByAlias }
         guard !isExecutedFrom(url, runningExecutables: runningExecutables) else { return .runningFrom }
         return nil
     }

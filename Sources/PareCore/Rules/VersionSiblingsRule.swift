@@ -110,11 +110,12 @@ public struct VersionSiblingsRule: ScanRule {
         let kept = Array(newestFirst.filter { !$0.name.isStaged }.prefix(ScanPolicy.versionSiblingKeepCount))
         let keptPaths = Set(kept.map(\.url.path))
         guard !kept.isEmpty,
-              !ScanPolicy.isPinnedVersionSiblingGroup(group.map(\.url)) else { return [] }
+              !ScanPolicy.isPinnedVersionSiblingGroup(group.map(\.url)),
+              let liveTargets = ScanPolicy.versionSiblingLiveLinkTargets(group.map(\.url)) else { return [] }
         let label = Self.displayVersion(for: group)
         let appName = Self.appName(for: group[0].url)
         let keptText = kept.map { label($0.name) }.joined(separator: " and ") + (kept.count == 1 ? " is kept" : " are kept")
-        let offered = newestFirst.filter { !keptPaths.contains($0.url.path) }
+        let offered = newestFirst.filter { !keptPaths.contains($0.url.path) && !liveTargets.contains($0.url.lastPathComponent) }
         return offered.compactMap { (candidate: (url: URL, name: VersionedName)) -> ScanFinding? in
             guard !ScanPolicy.isExecutedFrom(candidate.url, runningExecutables: executables),
                   !ScanPolicy.containsSensitiveDataMarker(candidate.url) else { return nil }

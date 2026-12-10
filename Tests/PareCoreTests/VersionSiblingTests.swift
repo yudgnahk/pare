@@ -200,9 +200,8 @@ final class VersionSiblingTests: XCTestCase {
                 try FileManager.default.createSymbolicLink(at: manager.appending(path: "aliases/default"),
                                                            withDestinationURL: oldest.appending(path: "bin"))
             }),
-            ("current symlink beside the members", true, { manager, oldest in
-                try FileManager.default.createSymbolicLink(at: manager.appending(path: "node-versions/current"),
-                                                           withDestinationURL: oldest)
+            ("current symlink above the members", true, { manager, oldest in
+                try FileManager.default.createSymbolicLink(at: manager.appending(path: "current"), withDestinationURL: oldest)
             }),
             ("default file naming a partial version", true, { manager, _ in
                 try "v1.0\n".write(to: manager.appending(path: "default"), atomically: true, encoding: .utf8)
@@ -353,6 +352,37 @@ final class VersionSiblingTests: XCTestCase {
 
             XCTAssertEqual(Set(findings.map(\.path)), Set(testCase.offered.map { versions.appending(path: $0).path }), testCase.name)
             XCTAssertTrue(findings.allSatisfy { $0.riskLevel == .review }, testCase.name)
+        }
+    }
+
+    func testCurrentSymlinkTargetIsKeptBesideTheNewestTwo() async throws {
+        let cases: [(name: String, link: String?, linkTarget: String?, offered: Set<String>)] = [
+            ("current target kept even if old", "current", "3000.10.0", ["3000.11.0"]),
+            ("latest target kept", "latest", "3000.11.0", ["3000.10.0"]),
+            ("no link keeps the newest two", nil, nil, ["3000.10.0", "3000.11.0"]),
+            ("broken current offers nothing", "current", "3000.99.0", []),
+            ("current outside the group offers nothing", "current", "_download", []),
+        ]
+        for testCase in cases {
+            try? FileManager.default.removeItem(at: home.appending(path: ".local"))
+            let versions = home.appending(path: ".local/share/devin/cli/_versions")
+            for version in ["3000.10.0", "3000.11.0", "3000.15.0", "3000.16.16"] {
+                try makeVersion(versions, version)
+            }
+            try makeVersion(versions, "_download")
+            if let link = testCase.link, let target = testCase.linkTarget {
+                try FileManager.default.createSymbolicLink(atPath: versions.appending(path: link).path, withDestinationPath: target)
+            }
+
+            let findings = await rule(StubExecutables([])).customScan(environment: environment()) ?? []
+
+            let expected = Set(testCase.offered.map { versions.appending(path: $0).path })
+            XCTAssertEqual(Set(findings.map(\.path)), expected, testCase.name)
+            for version in ["3000.10.0", "3000.11.0", "3000.15.0", "3000.16.16"] {
+                let url = versions.appending(path: version)
+                XCTAssertEqual(ScanPolicy.isReclaimableVersionSibling(url, runningExecutables: [], customRoots: []),
+                               expected.contains(url.path), "\(testCase.name): \(version)")
+            }
         }
     }
 
