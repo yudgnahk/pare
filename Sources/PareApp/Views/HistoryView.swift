@@ -33,6 +33,15 @@ struct HistoryView: View {
                         tint: DestinationStyle.tint(for: .history)
                     )
                 } else {
+                    if let line = viewModel.ledger.text {
+                        Text(line)
+                            .font(scale.font(12, weight: .medium))
+                            .foregroundStyle(AppTheme.textSecondary)
+                            .help(CleanupLedger.helpText)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+                            .padding(.bottom, AppTheme.Spacing.sm)
+                    }
                     ScrollView {
                         LazyVStack(spacing: 12) {
                             ForEach(viewModel.transactions) { transaction in

@@ -25,6 +25,10 @@ final class HistoryViewModel: ObservableObject {
         load()
     }
 
+    var ledger: CleanupLedger {
+        CleanupLedger(transactions: transactions, now: Date())
+    }
+
     /// The empty-the-Trash hint is stale once every item was restored or the Trash was emptied.
     func showsTrashHint(for transaction: CleanupTransaction) -> Bool {
         transactionIDsWithItemsInTrash.contains(transaction.id)

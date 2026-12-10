@@ -22,7 +22,9 @@ final class LaunchdRestartLoopRuleTests: XCTestCase {
     }
     """
 
-    private static func service(path: String = "/Users/u/Library/LaunchAgents/dev.example.daemon.plist",
+    private static let agentPath = NSHomeDirectory() + "/Library/LaunchAgents/dev.example.daemon.plist"
+
+    private static func service(path: String = agentPath,
                                 runs: String? = "38971",
                                 exit: String? = "last exit code = 1",
                                 program: String? = "/Users/u/.local/bin/example-daemon") -> String {
@@ -48,7 +50,7 @@ final class LaunchdRestartLoopRuleTests: XCTestCase {
         XCTAssertEqual(service.runs, 38_971, "nested `runs` inside a block must not override the service's own")
         XCTAssertEqual(service.lastExitCode, 1)
         XCTAssertNil(service.lastSignal)
-        XCTAssertEqual(service.plistPath, "/Users/u/Library/LaunchAgents/dev.example.daemon.plist")
+        XCTAssertEqual(service.plistPath, Self.agentPath)
         XCTAssertTrue(service.isRestartLoop)
     }
 
@@ -97,15 +99,26 @@ final class LaunchdRestartLoopRuleTests: XCTestCase {
         XCTAssertEqual(daemon.sizeBytes, 0)
         XCTAssertEqual(
             daemon.reason,
-            "dev.example.daemon restarted 38,971 times; last exit code 1 — check or remove the agent in /Users/u/Library/LaunchAgents/dev.example.daemon.plist"
+            "dev.example.daemon restarted 38,971 times; last exit code 1 — check or remove the agent in \(Self.agentPath)"
         )
-        XCTAssertEqual(daemon.annotations, [.explainOnly(action: "Check or remove dev.example.daemon.plist in LaunchAgents")])
+        XCTAssertEqual(daemon.annotations, [.explainOnly(action: "Check or remove dev.example.daemon.plist in ~/Library/LaunchAgents")])
 
         let menu = try XCTUnwrap(findings.first { $0.reason.hasPrefix("com.example.Menu") })
         XCTAssertEqual(menu.path, "/Applications/Example.app/Contents/MacOS/Menu", "no plist: the program path names it")
         XCTAssertTrue(menu.reason.contains("last terminated by signal Bus error: 10"), menu.reason)
         XCTAssertTrue(menu.reason.contains("check the app that registered it"), menu.reason)
         XCTAssertEqual(Set(printer.targets), ["gui/501", "gui/501/dev.example.daemon", "gui/501/com.example.Menu"])
+    }
+
+    func testSystemAgentActionNamesTheFullFolder() async throws {
+        let printer = ScriptedLaunchctl(domain: Self.domain, services: [
+            "dev.example.daemon": Self.service(path: "/Library/LaunchAgents/dev.example.daemon.plist"),
+        ])
+
+        let findings = await LaunchdRestartLoopRule(uid: 501, print: printer.print).customScan(environment: .current()) ?? []
+
+        let daemon = try XCTUnwrap(findings.first { $0.path.hasSuffix("dev.example.daemon.plist") })
+        XCTAssertEqual(daemon.annotations, [.explainOnly(action: "Check or remove dev.example.daemon.plist in /Library/LaunchAgents")])
     }
 
     func testPerLabelCallsAreCapped() async {

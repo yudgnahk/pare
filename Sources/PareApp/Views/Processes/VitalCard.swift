@@ -57,15 +57,15 @@ struct SystemVitalsPanel: View {
             Label(status.text, systemImage: status.severity == .normal ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                 .font(scale.font(13, weight: .semibold))
                 .foregroundStyle(Self.color(status.severity))
-            // One row when wide enough, else an even 4 + 3 grid, else as many columns as fit untruncated.
+            // One row, else 4 + 3, else adaptive. A non-lazy Grid reports its widest card's ideal width,
+            // so ViewThatFits skips it when a detail line would truncate.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: AppTheme.Spacing.sm) {
                     Group { cards }.frame(minWidth: scale.scaled(128), maxWidth: .infinity)
                 }
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: scale.scaled(128)), spacing: AppTheme.Spacing.sm),
-                                         count: 4),
-                          spacing: AppTheme.Spacing.sm) {
-                    cards
+                Grid(horizontalSpacing: AppTheme.Spacing.sm, verticalSpacing: AppTheme.Spacing.sm) {
+                    GridRow { Group { firstRow }.frame(minWidth: scale.scaled(128), maxWidth: .infinity) }
+                    GridRow { Group { secondRow }.frame(minWidth: scale.scaled(128), maxWidth: .infinity) }
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: scale.scaled(128)), spacing: AppTheme.Spacing.sm)],
                           spacing: AppTheme.Spacing.sm) {
@@ -77,6 +77,12 @@ struct SystemVitalsPanel: View {
 
     @ViewBuilder
     private var cards: some View {
+        firstRow
+        secondRow
+    }
+
+    @ViewBuilder
+    private var firstRow: some View {
         VitalCard(title: "CPU", value: Self.percent(vitals?.cpuPercent), detail: "all cores",
                   help: "Share of all cores. Rows count one core as 100%.")
         VitalCard(title: "GPU", value: Self.percent(vitals?.gpuPercent))
@@ -86,6 +92,10 @@ struct SystemVitalsPanel: View {
                   help: "App, wired and compressed memory, as Activity Monitor counts it.")
         VitalCard(title: "Swap", value: Self.bytes(vitals?.swapUsedBytes),
                   detail: vitals?.swapTotalBytes.map { "of " + ProcessFormat.memory($0) })
+    }
+
+    @ViewBuilder
+    private var secondRow: some View {
         VitalCard(title: "Free space", value: volume.map { ScanReportPresenter.formatBytes($0.availableBytes) } ?? "—",
                   detail: volume.map { "of " + ScanReportPresenter.formatBytes($0.totalBytes) })
         VitalCard(title: "Network", value: Self.rate(vitals?.networkInBytesPerSecond, arrow: "↓"),

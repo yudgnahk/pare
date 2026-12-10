@@ -117,7 +117,8 @@ public struct LaunchdRestartLoopRule: ScanRule {
             ?? "last exit code \(service.lastExitCode ?? 0)"
         let action = service.plistPath.map { path in
             let url = URL(fileURLWithPath: path)
-            return "Check or remove \(url.lastPathComponent) in \(url.deletingLastPathComponent().lastPathComponent)"
+            let folder = (url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath
+            return "Check or remove \(url.lastPathComponent) in \(folder)"
         } ?? "Check its app or Login Items"
         let advice = service.plistPath.map { "check or remove the agent in \($0)" }
             ?? "check the app that registered it, or remove it from Login Items"
