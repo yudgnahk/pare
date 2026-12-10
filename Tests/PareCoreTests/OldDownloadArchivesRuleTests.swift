@@ -81,6 +81,16 @@ final class OldDownloadArchivesRuleTests: XCTestCase {
         XCTAssertFalse(findings.dropLast().contains { $0.reason.contains("more)") })
     }
 
+    func testEqualSizesAreOrderedByPath() async throws {
+        for name in ["c.zip", "a.zip", "b.zip"] {
+            try makeFile(name)
+        }
+
+        let findings = try await scan()
+
+        XCTAssertEqual(findings.map { URL(fileURLWithPath: $0.path).lastPathComponent }, ["a.zip", "b.zip", "c.zip"])
+    }
+
     func testSmallArchiveIsIgnored() async throws {
         try makeFile("small.zip", bytes: 64 * 1024)
         let findings = try await scan()
