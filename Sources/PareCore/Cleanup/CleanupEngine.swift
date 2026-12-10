@@ -9,7 +9,7 @@ public enum CleanupError: Error, LocalizedError, Sendable {
     case tooNew(String)
     /// The file is an ADVANCED-risk finding and must not be deleted directly.
     case advancedRiskBlocked(String)
-    /// Site data (`ScanPolicy.requiresReview`) labelled `.safe` — only a `.review` finding may take it.
+    /// Site data or test browsers (`ScanPolicy.requiresReview`) labelled `.safe` — only a `.review` finding may take it.
     case reviewRequired(String)
     /// Docker VM disk / volume data — never delete as a filesystem path.
     case dockerNeverDelete(String)
@@ -49,6 +49,9 @@ public enum CleanupError: Error, LocalizedError, Sendable {
         case .advancedRiskBlocked(let path):
             return "ADVANCED-risk file blocked from direct deletion: \(path). Use the app's native cleanup flow instead."
         case .reviewRequired(let path):
+            if ScanPolicy.isReviewRequiredUserCacheFolder(URL(fileURLWithPath: path)) {
+                return "Skipped: test browsers that need review, not a safe cache: \(path)"
+            }
             return "Skipped: website data that needs review, not a safe cache: \(path)"
         case .dockerNeverDelete(let path):
             return "Docker VM disk/volume data blocked: \(path). Use docker system prune (never --volumes)."
@@ -406,7 +409,8 @@ public actor CleanupEngine {
             }
 
             // Before every allow-list: project-artifact evidence would otherwise admit `go/pkg/mod/…/build`.
-            if ScanPolicy.isNeverCleanPath(url, customRoots: goCacheRoots) {
+            // A Go cache under any name (`GOCACHE=$PWD/tmp/.cache`) is the same working set.
+            if ScanPolicy.isNeverCleanPath(url, customRoots: goCacheRoots) || ScanPolicy.isGoCacheLayout(url) {
                 skipped.append(CleanupSkippedItem(path: finding.path, error: .workingSetProtected(finding.path)))
                 continue
             }
@@ -424,14 +428,14 @@ public actor CleanupEngine {
                 continue
             }
 
-            // A stale or mis-tagged `.safe` label on site data is never trusted, whichever entry point sent it.
+            // A stale or mis-tagged `.safe` label on site data or test browsers is never trusted, whichever entry point sent it.
             if finding.riskLevel == .safe, ScanPolicy.requiresReview(url) {
                 skipped.append(CleanupSkippedItem(path: finding.path, error: .reviewRequired(finding.path)))
                 continue
             }
 
             // Trashing a folder takes everything inside it, including content Pare must never delete.
-            if ScanPolicy.holdsNeverCleanLocation(url, customRoots: goCacheRoots)
+            if ScanPolicy.holdsNeverCleanLocation(url, customRoots: goCacheRoots) || ScanPolicy.holdsGoCacheLayout(url)
                 || reportOnlyHolders.contains(ScanPolicy.canonicalPathKey(finding.path)) {
                 skipped.append(CleanupSkippedItem(path: finding.path, error: .holdsProtectedContent(finding.path)))
                 continue
