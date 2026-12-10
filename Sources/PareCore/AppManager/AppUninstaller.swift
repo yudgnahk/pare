@@ -52,6 +52,7 @@ public struct AppUninstaller: Sendable {
     static let logger = Logger(subsystem: "Pare", category: "uninstall")
     static let systemLaunchItemReason = "System launch item — remove it with the app's own uninstaller"
     static let excludedReason = "In your exclusion list"
+    static let vmDataReason = "Holds virtual machines; remove them in the app first"
 
     private let home: URL
     private let systemLibrary: URL
@@ -236,7 +237,7 @@ public struct AppUninstaller: Sendable {
               attributes[.type] as? FileAttributeType != .typeSymbolicLink else { return nil }
         let isDirectory = attributes[.type] as? FileAttributeType == .typeDirectory
         let size = isDirectory ? FileSystemUtils.directorySize(url: url) : ((attributes[.size] as? NSNumber)?.int64Value ?? 0)
-        let reason = reportOnly ?? (excluded.blocksRemoval(of: url.path) ? Self.excludedReason : nil)
+        let reason = vmDataReason(for: url) ?? reportOnly ?? (excluded.blocksRemoval(of: url.path) ? Self.excludedReason : nil)
         return AppLeftover(
             path: url.path,
             sizeBytes: size,
@@ -245,6 +246,13 @@ public struct AppUninstaller: Sendable {
             isSelectedByDefault: selected,
             reportOnlyReason: reason
         )
+    }
+
+    /// Set when trashing `url` would take VM disks or other never-clean data (UTM's documents, Docker.raw) with it.
+    private func vmDataReason(for url: URL) -> String? {
+        let protected = ScanPolicy.isNeverCleanPath(url) || ScanPolicy.holdsNeverCleanLocation(url, home: home)
+            || ScanPolicy.isDockerNeverDeletePath(url)
+        return protected ? Self.vmDataReason : nil
     }
 
     /// Checks if the app is managed by Homebrew by inspecting the caskroom receipt.
@@ -372,7 +380,7 @@ public struct AppUninstaller: Sendable {
         guard !ScanPolicy.hasSymbolicLinkComponent(atPath: leftover.path) else { return "Symbolic link" }
         guard FileManager.default.fileExists(atPath: leftover.path) else { return "Already gone" }
         guard !excluded.blocksRemoval(of: leftover.path) else { return Self.excludedReason }
-        return nil
+        return vmDataReason(for: URL(fileURLWithPath: leftover.path))
     }
 
     private func trash(path: String, size: Int64, reason: String) throws -> CleanupItem {
