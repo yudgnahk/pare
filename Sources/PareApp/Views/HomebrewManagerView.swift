@@ -4,6 +4,7 @@ import PareCore
 struct HomebrewManagerView: View {
     @ObservedObject var viewModel: HomebrewManagerViewModel
     @Environment(\.pareDisplayScale) private var scale
+    @FocusState private var isSearchFocused: Bool
 
     /// Resets list scroll when search, tab, or dependency toggle changes.
     private var listResetToken: String {
@@ -183,6 +184,7 @@ struct HomebrewManagerView: View {
                     .font(scale.caption)
                 TextField("Search…", text: $viewModel.searchText)
                     .textFieldStyle(.plain)
+                    .focused($isSearchFocused)
                     .font(scale.body)
                     .foregroundStyle(AppTheme.textPrimary)
                 if !viewModel.searchText.isEmpty {
@@ -198,6 +200,7 @@ struct HomebrewManagerView: View {
             .padding(.vertical, 8)
             .background(AppTheme.Fill.subtle, in: RoundedRectangle(cornerRadius: AppTheme.Radius.row, style: .continuous))
             .frame(maxWidth: 280)
+            .background(FindShortcut(focus: $isSearchFocused))
 
             Spacer(minLength: 8)
 

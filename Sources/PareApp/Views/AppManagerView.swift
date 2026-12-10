@@ -5,6 +5,7 @@ import PareCore
 struct AppManagerView: View {
     @ObservedObject var viewModel: AppManagerViewModel
     @Environment(\.pareDisplayScale) private var scale
+    @FocusState private var isSearchFocused: Bool
 
     /// Token that changes when list membership / order inputs change so the
     /// scroll view can reset to a stable top origin instead of mid-list jumps.
@@ -99,6 +100,7 @@ struct AppManagerView: View {
                     .font(scale.caption)
                 TextField("Search apps…", text: $viewModel.searchText)
                     .textFieldStyle(.plain)
+                    .focused($isSearchFocused)
                     .font(scale.body)
                     .foregroundStyle(AppTheme.textPrimary)
                 if !viewModel.searchText.isEmpty {
@@ -114,6 +116,7 @@ struct AppManagerView: View {
             .padding(.vertical, 8)
             .background(AppTheme.Fill.subtle, in: RoundedRectangle(cornerRadius: AppTheme.Radius.row, style: .continuous))
             .frame(maxWidth: 280)
+            .background(FindShortcut(focus: $isSearchFocused))
 
             Toggle("Hide system apps", isOn: $viewModel.hideSystemApps)
                 .toggleStyle(.checkbox)
