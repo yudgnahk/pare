@@ -4,6 +4,8 @@ import SwiftUI
 /// "Estimated X · Disk actually gained Y", plus the empty-the-Trash hint when the disk gained far less.
 struct ReclaimSummaryText: View {
     let summary: ReclaimSummary
+    /// False once nothing from the cleanup is left in the Trash, so the hint would be stale.
+    var showsTrashHint = true
 
     @Environment(\.pareDisplayScale) private var scale
 
@@ -12,7 +14,7 @@ struct ReclaimSummaryText: View {
             Text(summary.text)
                 .font(scale.caption)
                 .foregroundStyle(AppTheme.textSecondary)
-            if let hint = summary.trashHint {
+            if showsTrashHint, let hint = summary.trashHint {
                 Label(hint, systemImage: "trash")
                     .font(scale.caption)
                     .foregroundStyle(AppTheme.warning)

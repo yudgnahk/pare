@@ -112,6 +112,65 @@ final class HistoryViewModelTests: XCTestCase {
         XCTAssertTrue(message?.contains("ghost.bin") == true, message ?? "nil")
     }
 
+    // MARK: - Empty-the-Trash hint
+
+    private func makeTrashedTransaction(trashedPaths: [String?]) -> CleanupTransaction {
+        CleanupTransaction(
+            profileName: "test",
+            isDryRun: false,
+            items: trashedPaths.enumerated().map { index, trashed in
+                CleanupItem(
+                    originalPath: "/Users/test/Library/Caches/item\(index)",
+                    trashedPath: trashed,
+                    sizeBytes: 1024,
+                    reason: "Test",
+                    riskLevel: .safe
+                )
+            },
+            freeBytesBefore: 0,
+            freeBytesAfter: 0
+        )
+    }
+
+    func testTrashHintShowsWhileAnyTrashedItemStillExists() async throws {
+        let partly = makeTrashedTransaction(trashedPaths: ["/fake/.Trash/a", "/fake/.Trash/gone"])
+        try store.save(partly)
+        let vm = HistoryViewModel(store: store, itemExists: { $0 == "/fake/.Trash/a" })
+
+        await vm.refreshTrashPresence()
+
+        let record = try XCTUnwrap(vm.transactions.first)
+        XCTAssertTrue(vm.showsTrashHint(for: record))
+    }
+
+    func testTrashHintHiddenOnceTrashIsEmptiedOrItemsRestored() async throws {
+        try store.save(makeTrashedTransaction(trashedPaths: ["/fake/.Trash/a", nil]))
+        let vm = HistoryViewModel(store: store, itemExists: { _ in false })
+
+        await vm.refreshTrashPresence()
+
+        let record = try XCTUnwrap(vm.transactions.first)
+        XCTAssertFalse(vm.showsTrashHint(for: record))
+    }
+
+    func testTrashHintHiddenBeforeTheExistenceCheckLands() throws {
+        try store.save(makeTrashedTransaction(trashedPaths: ["/fake/.Trash/a"]))
+        let vm = HistoryViewModel(store: store, itemExists: { _ in true })
+
+        let record = try XCTUnwrap(vm.transactions.first)
+        XCTAssertFalse(vm.showsTrashHint(for: record))
+    }
+
+    func testIDsWithItemsInTrashChecksEveryRecordSeparately() {
+        let kept = makeTrashedTransaction(trashedPaths: ["/fake/.Trash/kept"])
+        let emptied = makeTrashedTransaction(trashedPaths: ["/fake/.Trash/emptied"])
+        let dryRun = makeTrashedTransaction(trashedPaths: [nil])
+
+        let ids = HistoryViewModel.idsWithItemsInTrash([kept, emptied, dryRun]) { $0 == "/fake/.Trash/kept" }
+
+        XCTAssertEqual(ids, [kept.id])
+    }
+
     // MARK: - Formatting
 
     func testFormattedBytesUsesFileStyleUnits() {
