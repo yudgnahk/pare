@@ -53,7 +53,7 @@ extension ScanPolicy {
         case budgetExhausted
     }
 
-    /// Walks `root` (no symlink following) looking for sensitive/app-state markers or a Go build cache on any entry.
+    /// Walks `root` (no symlink following) looking for sensitive/app-state markers or a Go cache on any entry.
     /// Fail-closed: an unreadable enumerator or an exhausted budget returns `.budgetExhausted`.
     public static func directorySensitiveContent(
         under root: URL,
@@ -77,7 +77,8 @@ extension ScanPolicy {
             if visited > entryBudget || now() >= deadline {
                 return .budgetExhausted
             }
-            if containsSensitiveDataMarker(entry) || containsAppStateSensitiveMarker(entry) || isGoBuildCacheRoot(entry) {
+            if containsSensitiveDataMarker(entry) || containsAppStateSensitiveMarker(entry)
+                || isGoBuildCacheRoot(entry) || marksGoCacheLayout(entry) {
                 return .found
             }
             let isLink = (try? entry.resourceValues(forKeys: Set(keys)))?.isSymbolicLink == true
@@ -162,7 +163,7 @@ extension ScanPolicy {
         guard isProjectArtifact(url) else { return false }
         // Before the registered-root shortcut: a root does not prove `.build` belongs to a Swift package.
         guard hasRequiredSiblingMarker(url, fileExists: fileExists),
-              !holdsGoBuildCache(url, fileExists: fileExists) else { return false }
+              !holdsGoBuildCache(url, fileExists: fileExists), !holdsGoCacheLayout(url) else { return false }
 
         // Component matching: `/tmp` roots meet `/private/tmp` paths, and case folds only where the volume does.
         let caseSensitive = !registeredRootPaths.isEmpty && volumeSupportsCaseSensitiveNames(atPath: url.path)

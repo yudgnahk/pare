@@ -21,12 +21,14 @@ Changes since `v1.0.0-rc.2`: #99–#117 and #118–#120. Ad-hoc signed, not nota
 - Smart Scan: categories start collapsed; the Largest items card is gone (activity labels, Exclude from Scans and reveal feedback moved to the rows); one "Move X to Trash" button, with Quick Clean and Deep Clean in its menu (#120).
 - Flush DNS clears only the directory service cache. The system resolver needs admin rights, so Pare leaves it alone and says so; the old step always failed (#119).
 - Shorter text on every screen (#110–#115, #119).
+- Playwright, Cypress and Selenium browser downloads in `~/Library/Caches` are Review, not Safe; Quick Clean skips them.
 
 ### Fixed
 - A second scan in the same session no longer misses new files or lists deleted ones (#116).
 - Recently written cache rows are unticked wherever they rank, not only in the top 40 (#103).
 - A background `git fetch` no longer keeps an idle project "active" (#102).
 - A `.cache/go-build` is never trashed, even inside a folder that holds it (#104, #118).
+- A Go build or module cache under any name (e.g. a project's `tmp/.cache`) is recognised by its contents and never trashed.
 - App Manager refuses uninstall leftovers reached through a symlink (#101), and lists only installed apps; the Homebrew badge follows the install, not the name (#100).
 - Dry runs are no longer recorded in History (#119).
 - Exclusions match whole path components (excluding `com.spotify.client` no longer hides `com.spotify.client.helper`), and Exclude from Scans on a row excludes only that row's items, not its parent folder (#120).
