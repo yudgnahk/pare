@@ -180,7 +180,7 @@ slice 1 (#69, registered in the developer profile) are done. Duplicate Chrome `I
 - [x] `isReclaimableVersionSibling` should also check `isNeverCleanPath`, and give a clearer skip reason ("kept: fewer than 2 newer versions").
 - [ ] `CrashLoopRule` and `RegrowthDetector` keep their facts only in `reason`; move them to `FindingAnnotation` (e.g. `.regrew(days:)`).
 - [ ] `RegrowthDetector`: a restored (undone) item looks 100 % regrown. Restores are not recorded.
-- [ ] `Tests/PareAppTests/DiskAnalyzerViewModelTests.swift` still builds a real `CleanupEngine()` (5 sites); switch to the hermetic fixture.
+- [x] `Tests/PareAppTests/DiskAnalyzerViewModelTests.swift` still builds a real `CleanupEngine()` (5 sites); switch to the hermetic fixture. Done 2026-12-11, plus the 3 `CleanupCoordinator()` sites in `ScanDashboardViewModelTests`.
 - [ ] The discovery-timeout notice shows only on the scan that ran discovery.
 - [ ] Verified reclaim measures only the first finding's volume.
 - [x] History keeps a stale empty-the-Trash hint. Fixed 2026-12-11: shown only while a trashed item still exists.
