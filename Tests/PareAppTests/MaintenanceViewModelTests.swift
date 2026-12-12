@@ -136,7 +136,7 @@ private final class ContextProbe: BoundedCommandRunning, @unchecked Sendable {
         let command = arguments.first ?? ""
         lock.withLock { recorded.append(command) }
         if command == "context" { return (0, Data("desktop-linux \(host)\n".utf8)) }
-        return daemonUp ? (0, Data("29.1.0\n".utf8)) : (1, Data())
+        return (daemonUp ? 0 : 1, Data((daemonUp ? "29.1.0\n" : "").utf8))
     }
 }
 

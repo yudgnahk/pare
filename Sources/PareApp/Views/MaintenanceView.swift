@@ -32,7 +32,7 @@ struct MaintenanceView: View {
             Button("Cancel", role: .cancel) { viewModel.cancelPending() }
                 .keyboardShortcut(.defaultAction)
         } message: { action in
-            Text("Runs `\(action.confirmationCommand ?? "")`. Deleted items skip the Trash and can't be restored.")
+            Text(LocalizedStringKey(viewModel.confirmationMessage(for: action)))
         }
     }
 

@@ -39,7 +39,8 @@ public struct MaintenanceAction: Identifiable, Sendable, Equatable {
 }
 
 /// Static catalog of all available maintenance actions.
-/// Docker actions (ids prefixed `docker-`) are hidden by the ViewModel when Docker is not running.
+/// Docker actions (ids prefixed `docker-`) are hidden unless a local-socket Docker daemon answers.
+/// No `docker builder prune`: a `builder` alias in config.json reroutes it to any plugin.
 /// No Launch Services rebuild: it drops VPN tunnels and forces a Spotlight reindex.
 public enum MaintenanceCatalog {
     public static let flushDNS = MaintenanceAction(
@@ -79,28 +80,6 @@ public enum MaintenanceCatalog {
         confirmationCommand: dockerCommand(MaintenanceRunner.dockerSystemPruneArguments)
     )
 
-    /// Prefer this for routine reclaim: build cache older than 7 days only.
-    public static let dockerBuilderPrune7d = MaintenanceAction(
-        id: "docker-builder-prune-7d",
-        title: "Docker Build Cache (>7 days)",
-        description: "Removes build cache older than 7 days.",
-        detail: "Runs `docker builder prune -f --filter until=168h`. Never touches volumes or Docker.raw.",
-        systemImage: "cube.transparent",
-        estimatedSeconds: 45,
-        confirmationCommand: dockerCommand(MaintenanceRunner.dockerBuilderPruneArguments(untilHours: 168))
-    )
-
-    /// Aggressive option when the disk is critically low.
-    public static let dockerBuilderPrune1d = MaintenanceAction(
-        id: "docker-builder-prune-1d",
-        title: "Docker Build Cache (>1 day, low space)",
-        description: "Keeps only the last day of build cache.",
-        detail: "Runs `docker builder prune -f --filter until=24h`. Never uses --volumes.",
-        systemImage: "exclamationmark.triangle",
-        estimatedSeconds: 60,
-        confirmationCommand: dockerCommand(MaintenanceRunner.dockerBuilderPruneArguments(untilHours: 24))
-    )
-
     /// Built from the runner's argument constants so the confirmation cannot drift from what runs.
     static func dockerCommand(_ arguments: [String]) -> String {
         (["docker"] + arguments).joined(separator: " ")
@@ -112,7 +91,5 @@ public enum MaintenanceCatalog {
         restartFinder,
         vacuumDatabases,
         dockerPrune,
-        dockerBuilderPrune7d,
-        dockerBuilderPrune1d,
     ]
 }

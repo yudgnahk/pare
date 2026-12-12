@@ -16,7 +16,7 @@ final class MaintenanceViewModel: ObservableObject {
 
     @Published private(set) var states: [String: ActionState] = [:]
     @Published private(set) var logs: [String: [String]] = [:]
-    @Published private(set) var showDockerAction = false
+    @Published private(set) var dockerEndpoint: LocalDockerEndpoint?
     @Published var pendingConfirmation: MaintenanceAction?
 
     private let runner: MaintenanceRunner
@@ -27,7 +27,7 @@ final class MaintenanceViewModel: ObservableObject {
     }
 
     var visibleActions: [MaintenanceAction] {
-        MaintenanceCatalog.all.filter { !$0.isDocker || showDockerAction }
+        MaintenanceCatalog.all.filter { !$0.isDocker || dockerEndpoint != nil }
     }
 
     func state(for action: MaintenanceAction) -> ActionState {
@@ -38,10 +38,15 @@ final class MaintenanceViewModel: ObservableObject {
         logs[action.id] ?? []
     }
 
+    func confirmationMessage(for action: MaintenanceAction) -> String {
+        let target = action.isDocker ? dockerEndpoint.map { " on Docker context `\($0.context)`" } ?? "" : ""
+        return "Runs `\(action.confirmationCommand ?? "")`\(target). Deleted items skip the Trash and can't be restored."
+    }
+
     // MARK: - Lifecycle
 
     func onAppear() {
-        Task { showDockerAction = await runner.isDockerRunning() }
+        Task { dockerEndpoint = await runner.localDockerEndpoint() }
     }
 
     // MARK: - Run
@@ -75,9 +80,10 @@ final class MaintenanceViewModel: ObservableObject {
         states[action.id] = .running
         logs[action.id] = []
 
+        let endpoint = action.isDocker ? dockerEndpoint : nil
         runningTasks[action.id] = Task {
             do {
-                for try await line in runner.run(action: action) {
+                for try await line in runner.run(action: action, docker: endpoint) {
                     logs[action.id, default: []].append(line)
                 }
                 states[action.id] = .success
