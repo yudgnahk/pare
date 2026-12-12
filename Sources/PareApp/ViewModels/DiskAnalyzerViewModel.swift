@@ -30,12 +30,15 @@ final class DiskAnalyzerViewModel: ObservableObject {
     @Published private(set) var reviewFindingsByPath: [String: ScanFinding] = [:]
     /// Mid-scan findings are stale, and a cleanup would cancel the scan via `rescanAfterCleanup`.
     @Published private(set) var isSmartScanRunning = false
+    /// Set only at `/` or the Data volume root: other volumes and unaccounted space, so totals reach used space.
+    @Published private(set) var volumeAccounting: VolumeAccounting.Result?
 
     let coordinator: CleanupCoordinator
 
     private var breadcrumb: DiskBreadcrumb?
     private let findingsProvider: () -> [ScanFinding]
     private let levelLoader: DiskLevelLoader
+    private let containerReader: @Sendable () async -> APFSContainerUsage?
     private var loadTask: Task<Void, Never>?
     private var loadGeneration = UUID()
     private var cancellables: Set<AnyCancellable> = []
@@ -46,10 +49,12 @@ final class DiskAnalyzerViewModel: ObservableObject {
         findingsProvider: @escaping () -> [ScanFinding],
         smartScanRunning: AnyPublisher<Bool, Never> = Just(false).eraseToAnyPublisher(),
         levelLoader: DiskLevelLoader = DiskLevelLoader(),
-        coordinator: CleanupCoordinator = CleanupCoordinator()
+        coordinator: CleanupCoordinator = CleanupCoordinator(),
+        containerReader: @escaping @Sendable () async -> APFSContainerUsage? = { await APFSContainerReader.startupContainer() }
     ) {
         self.findingsProvider = findingsProvider
         self.levelLoader = levelLoader
+        self.containerReader = containerReader
         self.coordinator = coordinator
         smartScanRunning
             .removeDuplicates()
@@ -264,6 +269,12 @@ final class DiskAnalyzerViewModel: ObservableObject {
         )
     }
 
+    private func updateVolumeAccounting(for url: URL, level: DiskLevelLoader.Level, generation: UUID) async {
+        guard let root = VolumeAccounting.MeasuredRoot(path: url.path), let container = await containerReader(),
+              !Task.isCancelled, generation == loadGeneration else { return }
+        volumeAccounting = VolumeAccounting.reconcile(container: container, measuredBytes: level.totalBytes, root: root)
+    }
+
     private func loadLevel(breadcrumb: DiskBreadcrumb) {
         loadGeneration = UUID()
         let generation = loadGeneration
@@ -274,6 +285,7 @@ final class DiskAnalyzerViewModel: ObservableObject {
         isLoading = true
         loadingProgress = nil
         errorMessage = nil
+        volumeAccounting = nil
 
         loadTask?.cancel()
         loadTask = Task {
@@ -288,6 +300,7 @@ final class DiskAnalyzerViewModel: ObservableObject {
                 self.level = level
                 isLoading = false
                 loadingProgress = nil
+                await updateVolumeAccounting(for: breadcrumb.current, level: level, generation: generation)
             } catch is CancellationError {
                 // Superseded by a newer navigation; drop silently.
             } catch {

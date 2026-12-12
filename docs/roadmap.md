@@ -220,13 +220,14 @@ Not built yet, from field scans of a 228 GB Mac mini (2026-09-28 to 2026-10-03):
 - [x] A large-file rule (`largeFileThresholdBytes` only filters the detail list today) — explain-only `LargeFilesRule` (files ≥ 1 GB untouched 30 days in Desktop, Documents, Downloads, Movies; depth 6, 100k entries, 10 s; five largest)
 - [ ] Discovery: skip folders named in MCP configs (`uv run --directory`), `actions-runner/externals` and a custom `GOMODCACHE`; collapse empty `.turbo` / `node_modules` rows
 - [ ] Suggest `.metadata_never_index` for dependency trees (95 % of indexed `.js` files sat in `node_modules`)
-- [ ] An "unaccounted space" line in the disk header; `--json` output for the CLI
+- [x] An "unaccounted space" line in the disk header — Disk Analyzer header at a volume root
+- [ ] `--json` output for the CLI
 
 From the 2026-12-10 field scan (`docs/features/missed-disk-hogs-20261210.md`, triage of what Pare missed):
 
 - [ ] Staged and current-symlink versions: `VersionSiblingsRule` ignores dot-prefixed siblings (`~/.local/share/cursor-agent/versions/.2026.*`, 0.9 GB) and `_versions/<n>` beside a `current` symlink (devin, 0.6 GB); group them with the live version, keep its target, offer the rest as `.review`
 - [x] Explain-only: "npm project, `node_modules` > 200 MB, no pnpm lockfile; pnpm would share one store" (never offer deleting `node_modules`) — `NpmDuplicateDependenciesRule` (developer profile, project roots and their direct children, five largest)
-- [ ] Show "System, not measurable" rows (`/private/var/db`, Spotlight, Preboot, AssetsV2) so scan totals reconcile with used space; no actions
+- [x] Show "System, not measurable" rows (`/private/var/db`, Spotlight, Preboot, AssetsV2) so scan totals reconcile with used space; no actions — Disk Analyzer at `/` or `/System/Volumes/Data` lists the other APFS volumes (`diskutil apfs list -plist`) and "Unaccounted" (root-only folders, Spotlight, snapshots), adding up to used space (`VolumeAccounting`)
 - [ ] Clone-aware sizes: label pnpm >= 12 `node_modules` and uv venvs "shared with the store", show an estimated gain, keep them out of reclaimable totals; verify with `df`
 - [ ] Orchestrator backups in `~` (`.<orchestrator>.bak-<ts>`, 6 GB in 2 h): extend `StaleUpgradeBackupsRule`, keep the newest, `.review`
 - [ ] Merged agent worktrees (`~/.<orchestrator>/worktrees/<project>/<n>`, 2 GB): `.review` finding that runs `git worktree remove` via `GitLocator` only; needs a `CleanupEngine` arm and safety review
