@@ -33,6 +33,7 @@ Changes since `v1.0.0-rc.2`: #99–#117 and #118–#120. Ad-hoc signed, not nota
 - App Manager refuses uninstall leftovers reached through a symlink (#101), and lists only installed apps; the Homebrew badge follows the install, not the name (#100).
 - Dry runs are no longer recorded in History (#119).
 - Exclusions match whole path components (excluding `com.spotify.client` no longer hides `com.spotify.client.helper`), and Exclude from Scans on a row excludes only that row's items, not its parent folder (#120).
+- Cleanup re-checks match cache locations as whole path components: a project's `tmp/`, a `GPUCache` or `ShaderCache` outside a browser profile, or a lookalike such as `pnpm-old` or `opencode-backup` is no longer cleanable.
 
 ---
 

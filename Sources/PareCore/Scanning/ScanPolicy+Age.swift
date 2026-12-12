@@ -30,12 +30,14 @@ extension ScanPolicy {
     /// Age gate for cleanup re-checks. Reconstructible package caches use a short
     /// floor; other categories keep their default.
     public static func minimumAgeSeconds(forCleanupPath url: URL, category: ScanCategory) -> TimeInterval? {
-        let path = url.path.lowercased()
-        if reconstructibleCachePathMarkers.contains(where: { $0 != "/library/caches/" && path.contains($0) }) {
+        if containsAnyMarker(url.path.lowercased(), reconstructibleToolCacheMarkers, wholeComponents: true) {
             return reconstructibleCacheMinAgeSeconds
         }
         return defaultMinimumAgeSeconds(for: category)
     }
+
+    /// Reconstructible markers minus the catch-all `/library/caches/`, which keeps its category gate.
+    private static let reconstructibleToolCacheMarkers = reconstructibleCachePathMarkers.filter { $0 != "/library/caches/" }
 
     /// `true` when the URL's last activity is at least `minimumAgeSeconds` ago.
     /// Prefers **mtime** (updates when the cache is used); falls back to creation date.

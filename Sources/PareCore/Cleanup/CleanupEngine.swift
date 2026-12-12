@@ -716,30 +716,6 @@ public actor CleanupEngine {
 
     // MARK: - Private helpers
 
-    /// All persona marker sets, concatenated once (~250 elements). Built lazily on
-    /// first use instead of per cleaned item — `clean` calls `isPersonaPath` for
-    /// every candidate path.
-    private static let allPersonaMarkers: [String] = ScanPolicy.designerSafePathMarkers
-        + ScanPolicy.designerReviewPathMarkers
-        + ScanPolicy.videoBuilderSafePathMarkers
-        + ScanPolicy.videoBuilderReviewPathMarkers
-        + ScanPolicy.developerSafePathMarkers
-        + ScanPolicy.developerReviewPathMarkers
-        + ScanPolicy.developerDockerReviewPathMarkers
-        + ScanPolicy.developerDockerSafePathMarkers
-        + ScanPolicy.developerPackageCacheMarkers
-        + ScanPolicy.aiToolSafePathMarkers
-        + ScanPolicy.browserExtendedSafePathMarkers
-        + ScanPolicy.browserExtendedReviewPathMarkers
-        + ScanPolicy.browserReviewDataPathMarkers
-        + ScanPolicy.mobileSyncBackupPathMarkers
-        + ScanPolicy.productivitySafePathMarkers
-        + ScanPolicy.productivityReviewPathMarkers
-    // `launchAgentPathMarkers` is deliberately absent: LaunchAgent plists are never cleanable.
-
-    /// A path passes persona policy if it matches any of the known persona marker sets.
-    /// Docker advanced / VM disk markers are intentionally **not** included — those paths
-    /// are hard-blocked via `isDockerNeverDeletePath` and must never become cleanable.
     /// Re-verifies the path is still safe by policy. Fail-closed variants: wrong-platform matches only
     /// inside the scanned trees; project artifacts need project-root evidence plus, for gated names, git evidence.
     private func policyRejection(
@@ -769,8 +745,8 @@ public actor CleanupEngine {
         DiskPressure.tier(for: freeSpace.freeSpace(forVolumeContaining: url.deletingLastPathComponent()))
     }
 
+    /// Docker VM disks are refused inside `isCleanupPersonaPath`, whatever marker they match.
     private func isPersonaPath(_ url: URL) -> Bool {
-        if ScanPolicy.isDockerNeverDeletePath(url) { return false }
-        return ScanPolicy.matchesPersonaPath(url, allowedMarkers: Self.allPersonaMarkers)
+        ScanPolicy.isCleanupPersonaPath(url)
     }
 }
