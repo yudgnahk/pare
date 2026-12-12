@@ -46,6 +46,7 @@ public enum RuleCatalog {
             StaleUpgradeBackupsRule(),
             VersionSiblingsRule(),
             CodexStagingRule(),
+            AIModelWeightsRule(),
         ]
     }
 
