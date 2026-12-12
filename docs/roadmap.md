@@ -224,7 +224,7 @@ Not built yet, from field scans of a 228 GB Mac mini (2026-09-28 to 2026-10-03):
 From the 2026-12-10 field scan (`docs/features/missed-disk-hogs-20261210.md`, triage of what Pare missed):
 
 - [ ] Staged and current-symlink versions: `VersionSiblingsRule` ignores dot-prefixed siblings (`~/.local/share/cursor-agent/versions/.2026.*`, 0.9 GB) and `_versions/<n>` beside a `current` symlink (devin, 0.6 GB); group them with the live version, keep its target, offer the rest as `.review`
-- [ ] Explain-only: "npm project, `node_modules` > 200 MB, no pnpm lockfile; pnpm would share one store" (never offer deleting `node_modules`)
+- [x] Explain-only: "npm project, `node_modules` > 200 MB, no pnpm lockfile; pnpm would share one store" (never offer deleting `node_modules`) — `NpmDuplicateDependenciesRule` (developer profile, project roots and their direct children, five largest)
 - [ ] Show "System, not measurable" rows (`/private/var/db`, Spotlight, Preboot, AssetsV2) so scan totals reconcile with used space; no actions
 - [ ] Clone-aware sizes: label pnpm >= 12 `node_modules` and uv venvs "shared with the store", show an estimated gain, keep them out of reclaimable totals; verify with `df`
 - [ ] Orchestrator backups in `~` (`.<orchestrator>.bak-<ts>`, 6 GB in 2 h): extend `StaleUpgradeBackupsRule`, keep the newest, `.review`
