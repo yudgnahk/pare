@@ -52,6 +52,8 @@ final class AppManagerViewModel: ObservableObject {
     @Published var pendingLeftovers: [AppLeftover] = []
     @Published var selectedLeftoverIDs: Set<UUID> = []
     @Published var showUninstallSheet = false
+    /// True while leftovers for `selectedApp` are being sized; Uninstall stays disabled until it ends.
+    @Published private(set) var checkingLeftovers = false
 
     // MARK: - Private
 
@@ -60,6 +62,18 @@ final class AppManagerViewModel: ObservableObject {
     private let uninstaller = AppUninstaller()
     private var scanTask: Task<Void, Never>?
     private var updateCheckTask: Task<Void, Never>?
+    private var leftoverTask: Task<Void, Never>?
+    private var leftoverRequestID = UUID()
+    private let leftoverFinder: LeftoverFinder
+
+    typealias LeftoverFinder = @Sendable (_ app: InstalledApp, _ otherBundleIDs: Set<String>, _ otherCopyPaths: [String]) -> [AppLeftover]
+
+    init(leftoverFinder: LeftoverFinder? = nil) {
+        let uninstaller = AppUninstaller()
+        self.leftoverFinder = leftoverFinder ?? { app, otherBundleIDs, otherCopyPaths in
+            uninstaller.findLeftovers(for: app, otherBundleIDs: otherBundleIDs, otherCopyPaths: otherCopyPaths)
+        }
+    }
 
     // MARK: - Computed
 
@@ -209,17 +223,30 @@ final class AppManagerViewModel: ObservableObject {
     // MARK: - Uninstall flow
 
     func requestUninstall(for app: InstalledApp) {
+        leftoverTask?.cancel()
         selectedApp = app
-        // Other installed IDs keep e.g. Chrome Canary's files out of Chrome's uninstall.
-        let otherBundleIDs = Set(apps.compactMap(\.bundleID)).subtracting([app.bundleID].compactMap { $0 })
-        pendingLeftovers = uninstaller.findLeftovers(
-            for: app,
-            otherBundleIDs: otherBundleIDs,
-            otherCopyPaths: AppUninstaller.otherCopies(of: app, in: apps)
-        )
-        selectedLeftoverIDs = Set(pendingLeftovers.filter(\.isSelectedByDefault).map(\.id))
+        pendingLeftovers = []
+        selectedLeftoverIDs = []
+        checkingLeftovers = true
         uninstallState = AppUninstaller.linkRefusal(for: app).map { .error($0.localizedDescription) } ?? .confirming
         showUninstallSheet = true
+
+        // Other installed IDs keep e.g. Chrome Canary's files out of Chrome's uninstall.
+        let otherBundleIDs = Set(apps.compactMap(\.bundleID)).subtracting([app.bundleID].compactMap { $0 })
+        let otherCopyPaths = AppUninstaller.otherCopies(of: app, in: apps)
+        let requestID = UUID()
+        leftoverRequestID = requestID
+        let finder = leftoverFinder
+        // Sizing and the VM walk can take seconds on a large app, so they run off the main actor.
+        leftoverTask = Task {
+            let found = await Task.detached(priority: .userInitiated) {
+                finder(app, otherBundleIDs, otherCopyPaths)
+            }.value
+            guard !Task.isCancelled, leftoverRequestID == requestID else { return }
+            pendingLeftovers = found
+            selectedLeftoverIDs = Set(found.filter(\.isSelectedByDefault).map(\.id))
+            checkingLeftovers = false
+        }
     }
 
     func isLeftoverSelected(_ leftover: AppLeftover) -> Bool {
@@ -238,7 +265,7 @@ final class AppManagerViewModel: ObservableObject {
     }
 
     func confirmUninstall() {
-        guard let app = selectedApp else { return }
+        guard let app = selectedApp, !checkingLeftovers else { return }
         let chosen = selectedLeftovers
         let otherCopies = AppUninstaller.otherCopies(of: app, in: apps)
         uninstallState = .uninstalling
@@ -267,6 +294,10 @@ final class AppManagerViewModel: ObservableObject {
     }
 
     private func resetUninstallFlow() {
+        leftoverTask?.cancel()
+        leftoverTask = nil
+        leftoverRequestID = UUID()
+        checkingLeftovers = false
         showUninstallSheet = false
         selectedApp = nil
         pendingLeftovers = []

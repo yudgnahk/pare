@@ -593,6 +593,15 @@ struct AppUninstallConfirmSheet: View {
                         )
                     ])
 
+                    if viewModel.checkingLeftovers {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text("Checking leftovers…")
+                                .font(scale.font(12))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+
                     // Per-category leftovers
                     let grouped = Dictionary(grouping: normalLeftovers, by: { $0.category })
                     ForEach(AppLeftoverCategory.allCases, id: \.self) { cat in
@@ -638,7 +647,7 @@ struct AppUninstallConfirmSheet: View {
                         Text("Move to Trash")
                     }
                 }
-                .disabled(viewModel.uninstallState == .uninstalling)
+                .disabled(viewModel.uninstallState == .uninstalling || viewModel.checkingLeftovers)
             }
             .padding(20)
         }
