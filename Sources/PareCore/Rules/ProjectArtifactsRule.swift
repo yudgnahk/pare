@@ -207,6 +207,10 @@ public struct ProjectArtifactsRule: ScanRule {
             let lower = name.lowercased()
             let item = listing.url(of: entry)
 
+            // A Go cache under any name: never an artifact, never walked (its modules carry their own go.mod).
+            if ScanPolicy.isGoCacheLayout(item) {
+                continue
+            }
             // Never treat dependency trees as free space (node_modules, .venv, …).
             // Skip entirely — not reclaimable and no need to walk inside.
             if ScanPolicy.isProjectDependencyDirectory(lower) {
@@ -219,7 +223,7 @@ public struct ProjectArtifactsRule: ScanRule {
 
             if ScanPolicy.projectLocalArtifactDirectoryNames.contains(lower) {
                 guard ScanPolicy.hasRequiredSiblingMarker(item), !ScanPolicy.holdsGoBuildCache(item),
-                      !ScanPolicy.holdsGoCacheLayout(item),
+                      !ScanPolicy.holdsGoCacheLayout(item), !ScanPolicy.isInsideGoCacheLayout(item),
                       let values = try? item.resourceValues(forKeys: [.isDirectoryKey, .contentModificationDateKey, .creationDateKey])
                 else { continue }
                 if let minAge {

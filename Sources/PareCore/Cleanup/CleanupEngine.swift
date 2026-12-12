@@ -428,8 +428,9 @@ public actor CleanupEngine {
             }
 
             // Before every allow-list: project-artifact evidence would otherwise admit `go/pkg/mod/…/build`.
-            // A Go cache under any name (`GOCACHE=$PWD/tmp/.cache`) is the same working set.
-            if ScanPolicy.isNeverCleanPath(url, customRoots: goCacheRoots) || ScanPolicy.isGoCacheLayout(url) {
+            // A Go cache under any name (`GOCACHE=$PWD/tmp/.cache`), or anything inside one, is the same working set.
+            if ScanPolicy.isNeverCleanPath(url, customRoots: goCacheRoots) || ScanPolicy.isGoCacheLayout(url)
+                || ScanPolicy.isInsideGoCacheLayout(url) {
                 skipped.append(CleanupSkippedItem(path: finding.path, error: .workingSetProtected(finding.path)))
                 continue
             }

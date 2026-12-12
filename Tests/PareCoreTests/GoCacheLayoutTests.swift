@@ -125,6 +125,77 @@ final class GoCacheLayoutTests: XCTestCase {
         guard case .holdsProtectedContent = error else { return XCTFail("\(error)") }
     }
 
+    // MARK: - Inside a Go cache (per-project GOMODCACHE)
+
+    /// `GOMODCACHE=$PWD/tmp/pkg/mod`: a module's own `go.mod` must not make its `dist` a project artifact.
+    private func makeModuleDist() throws -> URL {
+        let mod = try makeLayout(.moduleCache, at: "proj/tmp/pkg/mod")
+        let module = mod.appending(path: "github.com/x/y@v1.2.3")
+        try write(Data("module github.com/x/y\n".utf8), to: module.appending(path: "go.mod"))
+        try write(Data(repeating: 0x04, count: 1024), to: module.appending(path: "dist/bundle.js"))
+        try backdate(tmp.appending(path: "proj"))
+        return module.appending(path: "dist")
+    }
+
+    func testIsInsideGoCacheLayoutWalksAncestors() throws {
+        let dist = try makeModuleDist()
+        let plain = try makeLayout(.plain, at: "other/dist")
+
+        XCTAssertTrue(ScanPolicy.isInsideGoCacheLayout(dist))
+        XCTAssertFalse(ScanPolicy.isInsideGoCacheLayout(plain))
+        XCTAssertFalse(ScanPolicy.isInsideGoCacheLayout(tmp.appending(path: "proj/tmp/pkg/mod")), "ancestors only")
+    }
+
+    func testRuleSkipsArtifactsInsideGoModuleCache() async throws {
+        let dist = try makeModuleDist()
+        let plainDist = tmp.appending(path: "app/dist")
+        try write(Data("module example.com/app\n".utf8), to: tmp.appending(path: "app/go.mod"))
+        try write(Data(repeating: 0x05, count: 1024), to: plainDist.appending(path: "bundle.js"))
+        try backdate(tmp.appending(path: "app"))
+
+        // `dist` is git-gated (only `.ignoredUntracked` passes), so the Go-cache check alone must drop the module's.
+        let findings = await scan(gitStatus: .ignoredUntracked)
+        let paths = Set(findings.map(\.path))
+
+        XCTAssertFalse(paths.contains(dist.path), "\(paths)")
+        XCTAssertTrue(paths.contains(URL(fileURLWithPath: plainDist.path).path), "ordinary dist still reported: \(paths)")
+        XCTAssertFalse(ScanPolicy.isReclaimableProjectArtifact(dist, registeredRootPaths: [tmp.path]))
+    }
+
+    func testCleanupRefusesArtifactInsideGoModuleCache() async throws {
+        let dist = try makeModuleDist()
+
+        let result = try await makeEngine().clean(
+            findings: [finding(dist, category: .projectArtifacts)], profileName: "test", dryRun: true
+        )
+
+        XCTAssertTrue(result.succeeded.isEmpty, "\(result.succeeded.map(\.originalPath))")
+        let error = try XCTUnwrap(result.skipped.first?.error)
+        guard case .workingSetProtected = error else { return XCTFail("\(error)") }
+    }
+
+    func testHolderTwoLevelsAboveGoCacheIsDetected() throws {
+        let cache = try makeLayout(.buildCache, at: "repo2/.cache/go/build")
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let plain = try makeLayout(.plain, at: "repo3/.cache/a/b")
+            .deletingLastPathComponent().deletingLastPathComponent()
+
+        XCTAssertTrue(ScanPolicy.holdsGoCacheLayout(cache))
+        XCTAssertFalse(ScanPolicy.holdsGoCacheLayout(plain))
+    }
+
+    func testRuleDoesNotReportCacheTwoLevelsAboveGoCache() async throws {
+        let repo = tmp.appending(path: "repo2")
+        try write(Data("{}\n".utf8), to: repo.appending(path: "package.json"))
+        _ = try makeLayout(.buildCache, at: "repo2/.cache/go/build")
+        try backdate(repo)
+
+        let findings = await scan()
+        let paths = Set(findings.map(\.path))
+
+        XCTAssertFalse(paths.contains(URL(fileURLWithPath: repo.appending(path: ".cache").path).path), "\(paths)")
+    }
+
     // MARK: - Helpers
 
     /// Creates `relative` holding `layout`, then back-dates the folder and its children past every age gate.
@@ -205,7 +276,7 @@ final class GoCacheLayoutTests: XCTestCase {
         )
     }
 
-    private func scan() async -> [ScanFinding] {
+    private func scan(gitStatus: GitArtifactStatus = .notInRepository) async -> [ScanFinding] {
         let storeURL = FileManager.default.temporaryDirectory
             .appending(path: "pare_test_store_\(UUID().uuidString)/project-roots.json")
         defer { try? FileManager.default.removeItem(at: storeURL.deletingLastPathComponent()) }
@@ -218,7 +289,7 @@ final class GoCacheLayoutTests: XCTestCase {
         let rule = ProjectArtifactsRule(
             discovery: ProjectRootDiscovery(storeURL: storeURL),
             pathStore: ProjectScanPathStore(defaults: defaults),
-            gitInspector: StubGitInspector(status: .notInRepository)
+            gitInspector: StubGitInspector(status: gitStatus)
         )
         return await rule.customScan(environment: ScanEnvironment.current()) ?? []
     }

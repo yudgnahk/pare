@@ -16,15 +16,61 @@ extension ScanPolicy {
         isGoBuildCacheLayout(url) || isGoModuleCacheLayout(url)
     }
 
-    /// True when `url` is a Go cache or directly holds one (`.cache/go`); one listing, never a deep walk.
+    /// Parent levels `isInsideGoCacheLayout` inspects before giving up.
+    static let goCacheAncestorLevelLimit = 32
+
+    /// Levels below a folder `holdsGoCacheLayout` inspects (`.cache/go/build`).
+    static let goCacheHolderDepth = 2
+
+    /// Entries listed per folder by `holdsGoCacheLayout`, and directories kept from them.
+    static let goCacheHolderEntryLimit = 256
+    static let goCacheHolderDirectoryLimit = 64
+
+    /// True when `url` is a Go cache or holds one within two levels (`.cache/go/build`); bounded listings only.
     public static func holdsGoCacheLayout(_ url: URL) -> Bool {
-        if isGoCacheLayout(url) { return true }
-        let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey]
-        let children = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: keys)) ?? []
-        return children.contains { child in
-            let values = try? child.resourceValues(forKeys: Set(keys))
-            return values?.isDirectory == true && values?.isSymbolicLink != true && isGoCacheLayout(child)
+        isGoCacheLayout(url) || holdsGoCacheLayout(below: url, levels: goCacheHolderDepth)
+    }
+
+    /// True when an ancestor of `url`, below the home folder and the volume root, is a Go cache (`GOMODCACHE=$PWD/tmp/pkg/mod`).
+    public static func isInsideGoCacheLayout(
+        _ url: URL,
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> Bool {
+        let home = homeDirectory.standardizedFileURL.path
+        var current = url.standardizedFileURL
+        for _ in 0..<goCacheAncestorLevelLimit {
+            let parent = current.deletingLastPathComponent().standardizedFileURL
+            guard parent.path != current.path, parent.path != "/", parent.path != home,
+                  (try? parent.resourceValues(forKeys: [.isVolumeKey]))?.isVolume != true else { return false }
+            if isGoCacheLayout(parent) { return true }
+            current = parent
         }
+        return false
+    }
+
+    private static func holdsGoCacheLayout(below url: URL, levels: Int) -> Bool {
+        guard levels > 0 else { return false }
+        return boundedChildDirectories(of: url).contains { child in
+            isGoCacheLayout(child) || holdsGoCacheLayout(below: child, levels: levels - 1)
+        }
+    }
+
+    /// Real child directories from a capped listing. A cap hit reads as "not a holder": the rule may offer
+    /// the folder, but CleanupEngine's fail-closed pre-trash walk still refuses any Go cache inside it.
+    private static func boundedChildDirectories(of url: URL) -> [URL] {
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey]
+        guard let enumerator = FileManager.default.enumerator(
+            at: url, includingPropertiesForKeys: keys, options: [.skipsSubdirectoryDescendants, .skipsPackageDescendants]
+        ) else { return [] }
+        var directories: [URL] = []
+        var listed = 0
+        while listed < goCacheHolderEntryLimit, directories.count < goCacheHolderDirectoryLimit,
+              let child = enumerator.nextObject() as? URL {
+            listed += 1
+            let values = try? child.resourceValues(forKeys: Set(keys))
+            if values?.isDirectory == true, values?.isSymbolicLink != true { directories.append(child) }
+        }
+        return directories
     }
 
     /// True for a `README` or `cache` entry whose folder is a Go cache, so the pre-trash walk finds nested ones.
