@@ -39,7 +39,7 @@ final class ScanRunnerTests: XCTestCase {
 
     func testBaselineRuleIncludesKnownRules() {
         let rules = RuleCatalog.baseline
-        XCTAssertEqual(rules.count, 24, "Baseline includes core + Phase 5–8 additions + diagnostics")
+        XCTAssertEqual(rules.count, 25, "Baseline includes core + Phase 5–8 additions + diagnostics")
         XCTAssertTrue(rules.contains(where: { $0.id == "user-caches" }))
         XCTAssertTrue(rules.contains(where: { $0.id == "temporary-files" }))
         XCTAssertTrue(rules.contains(where: { $0.id == "logs-crash-reports" }))
@@ -49,6 +49,7 @@ final class ScanRunnerTests: XCTestCase {
         XCTAssertTrue(rules.contains(where: { $0.id == "installer-files" }))
         XCTAssertTrue(rules.contains(where: { $0.id == "old-download-archives" }))
         XCTAssertTrue(rules.contains(where: { $0.id == "ai-model-weights" }))
+        XCTAssertTrue(rules.contains(where: { $0.id == "stale-dot-folders" }))
         XCTAssertTrue(rules.contains(where: { $0.id == "stale-app-version" }))
         XCTAssertFalse(rules.contains(where: { $0.id == "project-artifacts" }),
                        "Phase 5 project-artifacts was removed in R0.5 (double-counted with v2)")
@@ -65,7 +66,7 @@ final class ScanRunnerTests: XCTestCase {
         let ids = all.map(\.id)
         XCTAssertEqual(ids.count, Set(ids).count, "RuleCatalog.all must be unique by id")
         // Keep in sync with RuleCatalog constructors (developer ∪ designer ∪ videoBuilder).
-        XCTAssertEqual(all.count, 54, "Update this when adding/removing rules from RuleCatalog")
+        XCTAssertEqual(all.count, 55, "Update this when adding/removing rules from RuleCatalog")
     }
 
     func testProjectDependenciesRuleIsDeveloperOnlyAndReviewOnly() {

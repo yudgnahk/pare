@@ -211,7 +211,7 @@ Not built yet, from field scans of a 228 GB Mac mini (2026-09-28 to 2026-10-03):
 - [ ] `~/.cache/<tool>` caches no rule reports: `codex-runtimes` 1.5 GB, `kilo` 424 MB, `github-copilot` 274 MB, `hyperframes` 198 MB
 - [x] ML model weights (`*.safetensors`, `*.gguf`, `*.pth`), e.g. `Application Support/tts` 1.7 GB, Hugging Face — explain-only `AIModelWeightsRule` (Hugging Face models, Ollama store, weight files in Application Support to depth 4; five largest)
 - [x] Large old archives in Downloads (> 200 MB, > 90 days); never `.safe` for `.gpg`, `.age` or backup-named files — report-only `OldDownloadArchivesRule` (explain-only for now; a Review/Trash path is a later decision; encrypted, backup-named and installer zips are not reported)
-- [ ] Stale home dot-folders (e.g. `~/.9router` 2.1 GB, untouched > 90 days)
+- [x] Stale home dot-folders (e.g. `~/.9router` 2.1 GB, untouched > 90 days) — explain-only `StaleDotFoldersRule` (≥ 500 MB, newest write to depth 2 older than 90 days, credentials/shared stores and never-clean holders excluded; five largest)
 - [x] VM disks: minikube (11 GB seen), lima, colima, Podman machines, Parallels/UTM/VMware Fusion bundles in their default folders — report-only `VMDiskImagesRule` (explain-only, delete via the owning tool); `~/.minikube/cache`, Podman's image store and VM bundles in custom locations not covered
 - [x] Android emulator devices (`<name>.avd` under the AVD homes) — report-only `AndroidEmulatorImagesRule` (explain-only, delete via Device Manager or `avdmanager`); SDK system images not covered
 - [ ] Partial downloads and updater payloads (`*.tmp-*`, `.partial`, stuck `com.docker.install/in_progress`)
