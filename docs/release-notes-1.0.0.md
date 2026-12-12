@@ -25,7 +25,10 @@ Universal build: Apple silicon and Intel.
 - **VM and emulator disks** (Lima, Colima, minikube, Podman, Android emulators, Parallels, UTM,
   VMware Fusion) and old archives in Downloads show up in Diagnostics with advice. Pare never
   deletes them.
-- **Docker** actions run only the docker you confirm in Settings → Developer tools, and ask first.
+- **Docker** actions run only the docker you confirm in Settings → Developer tools, only on a local
+  Docker context, and ask first with the context name.
+- The two **Docker Build Cache** actions from rc.4 are gone, because Docker's config can send
+  `docker builder prune` to any plugin.
 - **Keyboard:** ⌘1–⌘7 switch tabs, ⌘F searches. Return never confirms a destructive dialog.
 - History shows how much went to the Trash. The uninstall sheet no longer freezes on large apps.
 - Shorter text everywhere. Full list: [`CHANGELOG.md`](https://github.com/yudgnahk/pare/blob/master/CHANGELOG.md).

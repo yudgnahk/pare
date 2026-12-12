@@ -6,7 +6,7 @@ All notable changes to Pare are documented here.
 
 ## [1.0.0] — TODO(Kelvin): YYYY-MM-DD, fill in at tag time
 
-Changes since `v1.0.0-rc.2`: #99–#131 except #123 and #124. Ad-hoc signed, not notarized (`docs/distribution-adhoc.md`).
+Changes since `v1.0.0-rc.2`: #99–#132 and #141, except #123 and #124. Ad-hoc signed, not notarized (`docs/distribution-adhoc.md`).
 
 ### Added
 - **Processes tab.** Your processes as a tree with Memory, Resident and CPU. Cards for CPU, GPU, Memory, Swap, Free space, Network and Thermals, plus a one-line status. "Many copies" chips total repeated processes. Paseo agents show their project, idle time and "Open in Paseo". Tick a process and choose Quit…; anything still running after 5 s gets a Force Quit sheet. System processes and Pare itself can't be quit, and Paseo agents close in Paseo (#106–#109).
@@ -27,7 +27,8 @@ Changes since `v1.0.0-rc.2`: #99–#131 except #123 and #124. Ad-hoc signed, not
 - Flush DNS clears only the directory service cache. The system resolver needs admin rights, so Pare leaves it alone and says so; the old step always failed (#119).
 - Shorter text on every screen (#110–#115, #119).
 - Playwright, Cypress and Selenium browser downloads in `~/Library/Caches` are Review, not Safe; Quick Clean skips them (#122).
-- Docker prune actions ask first and show the exact command; Docker actions are hidden while Docker is not running (#129).
+- Docker System Prune asks first and shows the exact command; it is hidden while Docker is not running (#129).
+- The two "Docker Build Cache" actions from rc.4 are gone, because a `builder` alias in Docker's config.json can send `docker builder prune` to any CLI plugin (#141).
 - Processes stop sampling while their window is minimised or covered, and each window samples on its own (#129).
 - The Disk Analyzer sorts by size, largest first (#129).
 - The uninstall sheet opens at once and shows "Checking leftovers…"; Move to Trash waits until the check ends (#131).
@@ -46,10 +47,13 @@ Changes since `v1.0.0-rc.2`: #99–#131 except #123 and #124. Ad-hoc signed, not
 - Totals cut short by sizing limits are marked "at least" on categories and tools; a cleanup spanning volumes no longer records a reclaim it could not measure (#129).
 - History drops the "empty the Trash" hint once nothing from that cleanup is left in the Trash (#129).
 - Icon-only buttons have VoiceOver labels; Maintenance cards have equal height (#129).
+- A Podman disk is no longer matched by name to a machine whose config records a different disk, so its advice never names a live machine (#141).
 
 ### Safety
 - Cleanup re-checks match cache locations as whole path components: a project's `tmp/`, a `GPUCache` or `ShaderCache` outside a browser profile, or a lookalike such as `pnpm-old` or `opencode-backup` is no longer cleanable (#128).
 - Maintenance runs `docker` only from the copy confirmed in Settings → Developer tools; an unconfirmed or changed docker is never launched (#130).
+- Maintenance runs no Docker plugin or alias: it detects Docker with `docker context inspect` and `docker version` under a 3 s timeout, never `docker info` (#141).
+- Docker System Prune shows only when the current Docker context is a local `unix://` socket; the confirmation names the context, and the prune is refused if the context changed since (#141).
 - Uninstall lists leftovers that hold virtual machines (UTM, Docker, nested `.utm`/`.pvm`/`.vmwarevm`) as report-only, and so are containers too large or unreadable to check; cleanup refuses a folder that holds a VM bundle (#129).
 - VM homes (Lima, Colima, minikube, Podman, Android AVDs) and anything inside a VM bundle are never cleaned (#129).
 - Return cancels the Docker prune, Clear History and Homebrew Clean Up dialogs; the uninstall sheet and Leave Homebrew have no Return shortcut (#129).

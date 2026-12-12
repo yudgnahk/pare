@@ -10,7 +10,7 @@ finding and never deleted by path. `DockerStorageRule` reports only aged Docker 
 - `~/Library/Containers/com.docker.docker/Data/log/`
 - `~/Library/Group Containers/group.com.docker/log/`
 
-Reclaim goes through Maintenance (`docker system prune -f`, `docker builder prune` by age). Binding
+Reclaim goes through Maintenance (`docker system prune -f`, local Docker contexts only). Binding
 policy: [`docker-safety.md`](./docker-safety.md).
 
 ## iOS / iPadOS backups — `MobileSyncBackupsRule`
