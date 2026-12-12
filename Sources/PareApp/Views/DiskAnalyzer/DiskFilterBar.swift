@@ -7,6 +7,7 @@ struct DiskFilterBar: View {
     @Binding var kindFilter: DiskKind?
     @Binding var sizeFloor: DiskSizeFloor
     @Environment(\.pareDisplayScale) private var scale
+    @FocusState private var isSearchFocused: Bool
 
     var body: some View {
         HStack(spacing: 12) {
@@ -24,6 +25,7 @@ struct DiskFilterBar: View {
                 .font(scale.caption)
             TextField("Search this folder", text: $search)
                 .textFieldStyle(.plain)
+                .focused($isSearchFocused)
                 .font(scale.body)
                 .foregroundStyle(AppTheme.textPrimary)
             if !search.isEmpty {
@@ -32,12 +34,14 @@ struct DiskFilterBar: View {
                         .foregroundStyle(AppTheme.textSecondary)
                 }
                 .buttonStyle(.borderless)
+                .accessibilityLabel("Clear search")
             }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(AppTheme.Fill.subtle, in: RoundedRectangle(cornerRadius: AppTheme.Radius.row, style: .continuous))
         .frame(maxWidth: 280)
+        .background(FindShortcut(focus: $isSearchFocused))
     }
 
     private var kindPicker: some View {

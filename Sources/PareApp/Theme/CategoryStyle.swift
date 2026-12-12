@@ -42,7 +42,8 @@ enum CategoryStyle {
             return ThemeSwatch(light: RGBA(0x3F6F8F), dark: RGBA(0x5585A6))
         case .productivityCaches:
             return ThemeSwatch(light: RGBA(0x5E7F1E), dark: RGBA(0x6E9028))
-        case .launchAgents:
+        case .launchAgents, .diagnostics:
+            // Diagnostics reuses the slate tile; its stethoscope symbol keeps the pair unique.
             return ThemeSwatch(light: RGBA(0x5E6B78), dark: RGBA(0x6E7C8A))
         }
     }
@@ -84,6 +85,31 @@ enum CategoryStyle {
             return "briefcase.fill"
         case .launchAgents:
             return "gearshape.2.fill"
+        case .diagnostics:
+            return "stethoscope"
+        }
+    }
+
+    // MARK: - Kind
+
+    /// Short lowercase kind after an owner name, e.g. `Chrome · cache`.
+    static func kindLabel(for category: ScanCategory, risk: RiskLevel) -> String {
+        switch category {
+        case .userCaches, .productivityCaches: return "cache"
+        case .browserCaches: return risk == .safe ? "cache" : "site data"
+        case .logsAndCrashReports: return "logs"
+        case .temporaryFiles: return "temp files"
+        case .developerBuildArtifacts, .projectArtifacts: return "build output"
+        case .developerPackageCaches: return "package cache"
+        case .developerSimulatorCaches: return "simulator cache"
+        case .designerCaches: return "design cache"
+        case .videoBuilderCaches: return "render cache"
+        case .aiToolCaches: return "AI cache"
+        case .installerFiles: return "installer"
+        case .applications: return "old version"
+        case .deviceBackups: return "device backup"
+        case .launchAgents: return "launch agent"
+        case .diagnostics: return "diagnostics"
         }
     }
 

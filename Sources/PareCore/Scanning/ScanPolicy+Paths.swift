@@ -20,6 +20,31 @@ extension ScanPolicy {
         return URL(fileURLWithPath: path)
     }
 
+    /// One lookup key for every spelling of a path: canonical (`/var` → `/private/var`) and lowercased.
+    public static func canonicalPathKey(_ path: String) -> String {
+        canonicalPathURL(URL(fileURLWithPath: path)).path.lowercased()
+    }
+
+    /// String-only component containment for per-file hot paths: no URL allocation, no case folding,
+    /// trailing slashes ignored, so `…/com.spotify.client` covers `…/com.spotify.client/x` but not `….client.helper`.
+    public static func isEqualToOrDescendant(path: String, rootPath: String) -> Bool {
+        let candidate = withoutTrailingSlashes(path.utf8)
+        let root = withoutTrailingSlashes(rootPath.utf8)
+        guard candidate.starts(with: root) else { return false }
+        let rest = candidate.dropFirst(root.count)
+        return rest.isEmpty || rest.first == pathSeparatorByte
+    }
+
+    private static let pathSeparatorByte = UInt8(ascii: "/")
+
+    private static func withoutTrailingSlashes(_ bytes: String.UTF8View) -> Substring.UTF8View {
+        var end = bytes.endIndex
+        while end > bytes.startIndex, bytes[bytes.index(before: end)] == pathSeparatorByte {
+            end = bytes.index(before: end)
+        }
+        return bytes[bytes.startIndex..<end]
+    }
+
     /// Mount point of the writable Data volume that firmlinks point into.
     public static let dataVolumeRoot = "/System/Volumes/Data"
 
@@ -103,7 +128,7 @@ extension ScanPolicy {
         return false
     }
 
-    private static func isSymbolicLink(atPath path: String) -> Bool {
+    static func isSymbolicLink(atPath path: String) -> Bool {
         var metadata = stat()
         return lstat(path, &metadata) == 0 && (metadata.st_mode & S_IFMT) == S_IFLNK
     }

@@ -22,7 +22,7 @@ final class DiskAnalyzerViewModel: ObservableObject {
     @Published var search = ""
     @Published var kindFilter: DiskKind?
     @Published var sizeFloor: DiskSizeFloor = .any
-    @Published var sortOrder = DiskSortDescriptor.nameAscending
+    @Published var sortOrder = DiskSortDescriptor.sizeDescending
     @Published var selection: Set<DiskEntryID> = []
 
     /// Findings currently staged for cleanup, keyed by path so re-adding an
@@ -71,6 +71,14 @@ final class DiskAnalyzerViewModel: ObservableObject {
     var cleanupIsBusy: Bool { coordinator.isCleaning || coordinator.isUndoing }
     var cleanupSkippedReasons: [String] { coordinator.lastResult?.skipped.map(\.reason) ?? [] }
     var cleanupSymlinkSkipExplanation: String? { coordinator.symlinkSkipExplanation }
+    /// Reasons for skips the symlink explanation does not cover.
+    var cleanupNonSymlinkSkipReasons: [String] {
+        (coordinator.lastResult?.skipped ?? []).compactMap { item in
+            if case .symbolicLinkBlocked = item.error { return nil }
+            return item.reason
+        }
+    }
+    var cleanupReclaim: ReclaimSummary? { coordinator.lastReclaim }
     var transactionSaveError: String? { coordinator.transactionSaveError }
 
     /// Drives the tray's confirmation sheet (`.sheet(item:)`); only ever `.diskReview`.

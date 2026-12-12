@@ -30,10 +30,22 @@ public enum RuleCatalog {
             BrowserExtendedArtifactsRule(),
             BrowserReviewDataRule(),
             InstallerFileRule(),
+            OldDownloadArchivesRule(),
             StaleAppVersionRule(),
             MobileSyncBackupsRule(),
             ProductivityCachesRule(),
             OrphanedLaunchAgentsRule(),
+            DeletedOpenFilesRule(),
+            SwapUsageRule(),
+            MemoryPressureRule(),
+            LaunchdRestartLoopRule(),
+            ICloudStuckUploadsRule(),
+            TinyFileQueueRule(),
+            CrashLoopRule(),
+            RunawayLogsRule(),
+            StaleUpgradeBackupsRule(),
+            VersionSiblingsRule(),
+            CodexStagingRule(),
         ]
     }
 
@@ -51,6 +63,8 @@ public enum RuleCatalog {
             JetBrainsReviewRequiredRule(),
             WrongPlatformBinariesRule(),
             DockerStorageRule(),
+            VMDiskImagesRule(),
+            AndroidEmulatorImagesRule(),
             AIToolCachesRule(),
             HomebrewCacheRule(),
             PythonCachesRule(),
@@ -59,7 +73,9 @@ public enum RuleCatalog {
             JavaBuildCachesRule(),
             RustCachesRule(),
             GoCachesRule(),
+            PnpmOldStoreRule(),
             ProjectArtifactsRule(),
+            ProjectDependenciesRule(),
         ] + baseline
     }
 

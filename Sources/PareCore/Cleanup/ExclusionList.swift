@@ -2,8 +2,8 @@ import Foundation
 
 // MARK: - ExclusionEntry
 
-/// A single path exclusion entry.  `prefix` entries match any path that starts with
-/// the recorded path (directory exclusion); `exact` entries match only the exact path.
+/// A single path exclusion entry.  `prefix` entries match the recorded path and anything below it,
+/// on whole path components (directory exclusion); `exact` entries match only the exact path.
 public struct ExclusionEntry: Codable, Sendable, Identifiable {
     public enum MatchType: String, Codable, Sendable {
         case exact
@@ -37,7 +37,7 @@ public struct ExclusionEntry: Codable, Sendable, Identifiable {
     public func matches(_ candidatePath: String) -> Bool {
         let lhs = path.lowercased()
         let rhs = candidatePath.lowercased()
-        let direct = matchType == .exact ? lhs == rhs : rhs.hasPrefix(lhs)
+        let direct = matchType == .exact ? lhs == rhs : ScanPolicy.isEqualToOrDescendant(path: rhs, rootPath: lhs)
         // Canonicalising allocates URLs, so only pay for it when a Data-volume spelling is involved (per-file hot path).
         guard !direct, Self.usesDataVolumeSpelling(lhs) || Self.usesDataVolumeSpelling(rhs) else { return direct }
         let entryURL = URL(fileURLWithPath: path)
@@ -151,8 +151,13 @@ public final class ExclusionStore: Sendable {
 
     /// Loads, adds `entry`, and saves.
     public func addEntry(_ entry: ExclusionEntry) throws {
+        try addEntries([entry])
+    }
+
+    /// Loads, adds every entry, and saves once.
+    public func addEntries(_ entries: [ExclusionEntry]) throws {
         var list = try load()
-        list.add(entry)
+        for entry in entries { list.add(entry) }
         try save(list)
     }
 

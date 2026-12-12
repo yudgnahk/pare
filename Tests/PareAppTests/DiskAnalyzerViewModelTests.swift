@@ -7,22 +7,30 @@ import PareCore
 final class DiskAnalyzerViewModelTests: XCTestCase {
 
     private var tempRoot: URL!
+    private var hermetic: HermeticCleanupFixture!
 
     override func setUp() async throws {
         tempRoot = FileManager.default.temporaryDirectory
             .appending(path: "DiskAnalyzerViewModelTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
+        hermetic = try HermeticCleanupFixture(name: "DiskAnalyzerViewModelTests-engine")
     }
 
     override func tearDown() async throws {
         try? FileManager.default.removeItem(at: tempRoot)
+        hermetic?.remove()
+    }
+
+    /// Never the real engine: its undo store and Trash would be the user's.
+    private func makeCoordinator() -> CleanupCoordinator {
+        CleanupCoordinator(engine: hermetic.makeEngine())
     }
 
     private func makeViewModel(
         findings: [ScanFinding] = [],
-        coordinator: CleanupCoordinator = CleanupCoordinator()
+        coordinator: CleanupCoordinator? = nil
     ) -> DiskAnalyzerViewModel {
-        DiskAnalyzerViewModel(findingsProvider: { findings }, coordinator: coordinator)
+        DiskAnalyzerViewModel(findingsProvider: { findings }, coordinator: coordinator ?? makeCoordinator())
     }
 
     private func makeFinding(path: String, sizeBytes: Int64 = 1_024, riskLevel: RiskLevel = .safe) -> ScanFinding {
@@ -84,6 +92,7 @@ final class DiskAnalyzerViewModelTests: XCTestCase {
         let vm = makeViewModel()
         vm.open(root: tempRoot)
         await waitUntilLoaded(vm)
+        vm.sortOrder = .nameAscending
 
         XCTAssertEqual(vm.visibleEntries.map(\.name), ["alpha.txt", "beta.png", "delta", "gamma.zip"])
 
@@ -93,6 +102,19 @@ final class DiskAnalyzerViewModelTests: XCTestCase {
 
         vm.kindFilter = .image
         XCTAssertEqual(vm.visibleEntries.map(\.name), ["beta.png"])
+    }
+
+    func testDefaultSortIsSizeDescending() async throws {
+        try Data(repeating: 0, count: 10).write(to: tempRoot.appending(path: "small.bin"))
+        try Data(repeating: 0, count: 200_000).write(to: tempRoot.appending(path: "large.bin"))
+        try Data(repeating: 0, count: 20_000).write(to: tempRoot.appending(path: "medium.bin"))
+
+        let vm = makeViewModel()
+        XCTAssertEqual(vm.sortOrder, .sizeDescending)
+        vm.open(root: tempRoot)
+        await waitUntilLoaded(vm)
+
+        XCTAssertEqual(vm.visibleEntries.map(\.name), ["large.bin", "medium.bin", "small.bin"])
     }
 
     // MARK: - Add-to-review dedup
@@ -182,7 +204,7 @@ final class DiskAnalyzerViewModelTests: XCTestCase {
         let path = "/Users/k/Library/Caches/stale"
         let finding = makeFinding(path: path)
         var latestFindings = [finding]
-        let coordinator = CleanupCoordinator(engine: CleanupEngine())
+        let coordinator = makeCoordinator()
         let vm = DiskAnalyzerViewModel(findingsProvider: { latestFindings }, coordinator: coordinator)
         let entry = DiskEntry(
             id: path,
@@ -278,13 +300,43 @@ final class DiskAnalyzerViewModelTests: XCTestCase {
         XCTAssertTrue((try? fixture.store.loadAll())?.isEmpty == false)
     }
 
+    /// Items the engine skipped stay in the tray so the user can see and retry them; only trashed items leave.
+    func testCleanupCompletionKeepsSkippedItemsInTray() async throws {
+        let fixture = try HermeticCleanupFixture(name: "DiskAnalyzerViewModelTests-skip")
+        defer { fixture.remove() }
+        let trashable = try fixture.makeFile(named: "trashable.bin")
+        // A `.safe` label under a test-browser cache is always refused with `.reviewRequired`.
+        let heldFolder = fixture.root.appending(path: "Library/Caches/ms-playwright")
+        try FileManager.default.createDirectory(at: heldFolder, withIntermediateDirectories: true)
+        let held = heldFolder.appending(path: "held.bin")
+        try Data("test".utf8).write(to: held)
+        let coordinator = CleanupCoordinator(engine: fixture.makeEngine())
+        let findings = [trashable, held].map { makeFinding(path: $0.path, sizeBytes: 4) }
+        let vm = makeViewModel(findings: findings, coordinator: coordinator)
+        for file in [trashable, held] {
+            vm.addToReview(DiskEntry(
+                id: file.path, url: file, name: file.lastPathComponent, isDirectory: false,
+                isPackage: false, sizeBytes: 4, itemCount: 1, modified: nil, kind: .other
+            ))
+        }
+        XCTAssertEqual(vm.reviewTrayCount, 2)
+
+        vm.requestReviewCleanup()
+        vm.confirmReviewCleanup()
+        await waitForCleanupToFinish(coordinator)
+
+        XCTAssertEqual(coordinator.state, .done(bytesFreed: 4, skippedCount: 1))
+        XCTAssertEqual(vm.reviewTrayFindings.map(\.path), [held.path])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: held.path))
+    }
+
     // MARK: - Pending requests are screen-scoped
 
     /// A Smart Scan request must never be confirmed with the tray's findings.
     func testConfirmReviewCleanupIgnoresSmartScanSelectedRequest() {
         let path = "/Users/k/Library/Caches/tray"
         let finding = makeFinding(path: path)
-        let coordinator = CleanupCoordinator(engine: CleanupEngine())
+        let coordinator = makeCoordinator()
         let vm = makeViewModel(findings: [finding], coordinator: coordinator)
         vm.addToReview(DiskEntry(
             id: path, url: URL(fileURLWithPath: path), name: "tray", isDirectory: true,
@@ -306,7 +358,7 @@ final class DiskAnalyzerViewModelTests: XCTestCase {
     func testEscapeDismissResetsDiskReviewRequestToIdle() {
         let path = "/Users/k/Library/Caches/tray"
         let finding = makeFinding(path: path)
-        let coordinator = CleanupCoordinator(engine: CleanupEngine())
+        let coordinator = makeCoordinator()
         let vm = makeViewModel(findings: [finding], coordinator: coordinator)
         vm.addToReview(DiskEntry(
             id: path, url: URL(fileURLWithPath: path), name: "tray", isDirectory: true,
@@ -328,7 +380,7 @@ final class DiskAnalyzerViewModelTests: XCTestCase {
         let path = "/nonexistent/pare-test/Caches/tray"
         let finding = makeFinding(path: path)
         let scanRunning = CurrentValueSubject<Bool, Never>(true)
-        let coordinator = CleanupCoordinator(engine: CleanupEngine())
+        let coordinator = makeCoordinator()
         let vm = DiskAnalyzerViewModel(
             findingsProvider: { [finding] },
             smartScanRunning: scanRunning.eraseToAnyPublisher(),
@@ -355,7 +407,7 @@ final class DiskAnalyzerViewModelTests: XCTestCase {
         let path = "/nonexistent/pare-test/Caches/tray"
         let finding = makeFinding(path: path)
         let scanRunning = CurrentValueSubject<Bool, Never>(false)
-        let coordinator = CleanupCoordinator(engine: CleanupEngine())
+        let coordinator = makeCoordinator()
         let vm = DiskAnalyzerViewModel(
             findingsProvider: { [finding] },
             smartScanRunning: scanRunning.eraseToAnyPublisher(),

@@ -4,6 +4,7 @@ import PareCore
 struct HomebrewManagerView: View {
     @ObservedObject var viewModel: HomebrewManagerViewModel
     @Environment(\.pareDisplayScale) private var scale
+    @FocusState private var isSearchFocused: Bool
 
     /// Resets list scroll when search, tab, or dependency toggle changes.
     private var listResetToken: String {
@@ -46,6 +47,7 @@ struct HomebrewManagerView: View {
                                     .foregroundStyle(AppTheme.textSecondary)
                             }
                             .buttonStyle(.borderless)
+                            .accessibilityLabel("Dismiss")
                         }
                         .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
                         .padding(.vertical, 6)
@@ -75,6 +77,12 @@ struct HomebrewManagerView: View {
                 onConfirm: { viewModel.confirmLeaveHomebrew() }
             )
         }
+        .sheet(isPresented: $viewModel.showCleanupSheet) {
+            HomebrewCleanupSheet(model: HomebrewCleanupModel()) {
+                viewModel.showCleanupSheet = false
+                viewModel.load()
+            }
+        }
         .sheet(item: $viewModel.pendingConfirmation) { pending in
             HomebrewConfirmationSheet(
                 pending: pending,
@@ -93,7 +101,7 @@ struct HomebrewManagerView: View {
         PageHeader(
             destination: .homebrew,
             title: "Homebrew Manager",
-            subtitle: "Manage formulae, casks, updates, and migrate apps to Homebrew"
+            subtitle: "Formulae, casks and updates"
         ) {
             headerActions
         }
@@ -120,6 +128,12 @@ struct HomebrewManagerView: View {
                     systemImage: "arrow.up.circle",
                     style: .compact
                 ) { viewModel.requestUpgradeAll() }
+            }
+            if viewModel.loadState == .loaded {
+                SecondaryActionButton(title: "Old Versions & Downloads", systemImage: "archivebox") {
+                    viewModel.showCleanupSheet = true
+                }
+                .help("Preview what brew cleanup would remove")
             }
             IconActionButton(systemImage: "arrow.clockwise", help: "Refresh") { viewModel.load() }
         }
@@ -170,6 +184,7 @@ struct HomebrewManagerView: View {
                     .font(scale.caption)
                 TextField("Search…", text: $viewModel.searchText)
                     .textFieldStyle(.plain)
+                    .focused($isSearchFocused)
                     .font(scale.body)
                     .foregroundStyle(AppTheme.textPrimary)
                 if !viewModel.searchText.isEmpty {
@@ -178,12 +193,14 @@ struct HomebrewManagerView: View {
                             .foregroundStyle(AppTheme.textSecondary)
                     }
                     .buttonStyle(.borderless)
+                    .accessibilityLabel("Clear search")
                 }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .background(AppTheme.Fill.subtle, in: RoundedRectangle(cornerRadius: AppTheme.Radius.row, style: .continuous))
             .frame(maxWidth: 280)
+            .background(FindShortcut(focus: $isSearchFocused))
 
             Spacer(minLength: 8)
 
@@ -408,7 +425,7 @@ struct HomebrewManagerView: View {
         HStack(spacing: 10) {
             Image(systemName: "info.circle")
                 .foregroundStyle(AppTheme.accent)
-            Text("Self-updating casks (auto badge) update themselves. Upgrade All skips them. Prefer Leave Homebrew for browsers/IDEs if you run brew upgrade --greedy in Terminal.")
+            Text("Auto casks update themselves. Upgrade All skips them.")
                 .font(scale.caption)
                 .foregroundStyle(AppTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -448,7 +465,7 @@ struct HomebrewManagerView: View {
             } else if viewModel.migrationCandidates.isEmpty && viewModel.loadState == .loaded {
                 emptyPrompt(
                     icon: "checkmark.circle",
-                    text: "No migration candidates found — all detectable apps are already managed by Homebrew"
+                    text: "Nothing to adopt."
                 )
             } else if viewModel.filteredMigrationCandidates.isEmpty {
                 emptyPrompt(icon: "magnifyingglass", text: "No candidates match the current search")
@@ -531,7 +548,7 @@ struct HomebrewManagerView: View {
         HStack(spacing: 10) {
             Image(systemName: "info.circle")
                 .foregroundStyle(AppTheme.accent)
-            Text("These apps are installed outside Homebrew but have matching casks. Adopting them lets Homebrew manage their updates.")
+            Text("Installed outside Homebrew; a cask exists.")
                 .font(scale.caption)
                 .foregroundStyle(AppTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -555,13 +572,9 @@ struct HomebrewManagerView: View {
             Image(systemName: "shippingbox.fill")
                 .font(scale.font(64))
                 .foregroundStyle(AppTheme.textSecondary.opacity(0.4))
-            Text("Homebrew Not Installed")
+            Text("Homebrew isn't installed.")
                 .font(scale.font(22, weight: .bold, design: .rounded))
                 .foregroundStyle(AppTheme.textPrimary)
-            Text("Homebrew is a popular package manager for macOS.\nInstall it to manage formulae, casks, and more.")
-                .font(scale.body)
-                .foregroundStyle(AppTheme.textSecondary)
-                .multilineTextAlignment(.center)
             Button("Visit brew.sh") {
                 NSWorkspace.shared.open(URL(string: "https://brew.sh")!)
             }
@@ -668,15 +681,10 @@ private struct HomebrewConfirmationSheet: View {
                                     .textSelection(.enabled)
                             }
                         }
-                        if pending.commands.count > 1 {
-                            Text("Runs once per item, in the order shown.")
-                                .font(scale.font(11))
-                                .foregroundStyle(.secondary)
-                        }
                     }
 
                     if pending.warnsAboutAutoUpdates {
-                        Label("An affected cask updates itself. Save work: Homebrew may replace an open app.", systemImage: "exclamationmark.arrow.circlepath")
+                        Label("Self-updating cask: save your work first.", systemImage: "exclamationmark.arrow.circlepath")
                             .font(scale.font(12))
                             .foregroundStyle(AppTheme.warning)
                             .fixedSize(horizontal: false, vertical: true)
@@ -774,6 +782,7 @@ private struct FormulaRow: View {
             }
             .buttonStyle(.borderless)
             .help("Uninstall \(formula.name)")
+            .accessibilityLabel("Uninstall \(formula.name)")
             .frame(width: scale.scaled(50), alignment: .trailing)
             .opacity(isHovered ? 1 : 0.5)
         }
@@ -812,6 +821,7 @@ private struct CaskRow: View {
                     }
                     if cask.autoUpdates {
                         Badge(text: "auto", color: AppTheme.accent)
+                            .help("Updates itself. If you run brew upgrade --greedy, Leave Homebrew keeps it out of Brew upgrades.")
                     }
                 }
                 if cask.isOrphaned {
@@ -819,7 +829,8 @@ private struct CaskRow: View {
                         .font(scale.font(10, weight: .regular))
                         .foregroundStyle(AppTheme.warning.opacity(0.8))
                 } else if cask.autoUpdates {
-                    Text("Updates itself — Leave Homebrew if brew upgrade breaks sessions")
+                    Text("Updates itself")
+                        .help("Leave Homebrew if brew upgrade breaks sessions.")
                         .font(scale.font(10, weight: .regular))
                         .foregroundStyle(AppTheme.textSecondary.opacity(0.75))
                         .lineLimit(1)
@@ -860,6 +871,7 @@ private struct CaskRow: View {
                     }
                     .buttonStyle(.borderless)
                     .help("Leave Homebrew — keep \(cask.token) app, stop Brew upgrades")
+                    .accessibilityLabel("Leave Homebrew for \(cask.token)")
                 }
 
                 Button(action: onUninstall) {
@@ -876,6 +888,7 @@ private struct CaskRow: View {
                 .help(cask.isOrphaned
                       ? "Remove \(cask.token) from Homebrew records (app already deleted)"
                       : "Uninstall \(cask.token) (removes the app)")
+                .accessibilityLabel(cask.isOrphaned ? "Clean up \(cask.token)" : "Uninstall \(cask.token)")
             }
             .frame(width: cask.isOrphaned ? scale.scaled(90) : scale.scaled(100), alignment: .trailing)
             .opacity(isHovered ? 1 : (cask.isOrphaned ? 0.8 : 0.5))
@@ -915,12 +928,8 @@ private struct LeaveHomebrewConfirmSheet: View {
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                bullet("Keeps the app and its data — nothing is deleted.")
-                bullet("Stops Homebrew from managing future upgrades.")
-                if cask.autoUpdates {
-                    bullet("This app updates itself, which can avoid interrupted sessions.")
-                }
-                bullet("You can re-adopt it later from Migrate.")
+                bullet("Keeps the app and its data.")
+                bullet("Homebrew stops upgrading it.")
             }
 
             Toggle("Force quit the app if it is running", isOn: $forceQuit)
@@ -931,8 +940,8 @@ private struct LeaveHomebrewConfirmSheet: View {
                 Spacer()
                 Button("Cancel", action: onCancel)
                     .keyboardShortcut(.cancelAction)
+                // No default-key shortcut: with force quit ticked, Return must not quit an app.
                 Button("Leave Homebrew", action: onConfirm)
-                    .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
             }
         }
@@ -1015,7 +1024,7 @@ private struct OutdatedRow: View {
                     .buttonStyle(.borderless)
                     .help(
                         package.isAutoUpdate
-                            ? "Force Brew upgrade of self-updating \(package.name) — quit the app first; may break a running session"
+                            ? "Force upgrade \(package.name): quit the app first."
                             : "Upgrade \(package.name) to \(package.currentVersion)"
                     )
                 } else {

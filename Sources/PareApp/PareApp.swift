@@ -75,6 +75,7 @@ struct MainShellView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(DestinationShortcuts(selection: $selection))
         .ignoresSafeArea()
     }
 
@@ -92,7 +93,12 @@ struct MainShellView: View {
         case .homebrew:
             HomebrewManagerView(viewModel: models.homebrew)
         case .disk:
-            DiskAnalyzerView(viewModel: models.disk, onRunSmartScan: { models.scan.runScan() })
+            DiskAnalyzerView(viewModel: models.disk, onRunSmartScan: {
+                selection = .smartScan
+                models.scan.runScan()
+            })
+        case .processes:
+            ProcessesView(viewModel: models.processes, volume: models.volume)
         case .maintenance:
             MaintenanceView(viewModel: models.maintenance)
         case .history:

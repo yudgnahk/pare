@@ -143,7 +143,10 @@ struct DiskAnalyzerView: View {
     private func doneBanner(bytesFreed: Int64, skippedCount: Int) -> some View {
         let saveWarning = viewModel.transactionSaveError.map { "Undo record warning: \($0)" }
         let skipDetails = skipDetailsText(skippedCount: skippedCount)
-        let details = [skipDetails, saveWarning].compactMap { $0 }.joined(separator: "\n")
+        let reclaim = viewModel.cleanupReclaim.flatMap { summary in
+            summary.measuredBytes == nil ? nil : [summary.text, summary.trashHint].compactMap { $0 }.joined(separator: "\n")
+        }
+        let details = [reclaim, skipDetails, saveWarning].compactMap { $0 }.joined(separator: "\n")
         let isError = saveWarning != nil || (bytesFreed == 0 && skippedCount > 0)
         return StatusBanner(
             kind: isError ? .error : (skippedCount > 0 ? .warning : .success),
@@ -161,10 +164,13 @@ struct DiskAnalyzerView: View {
     }
 
     private func skipDetailsText(skippedCount: Int) -> String? {
-        if let explanation = viewModel.cleanupSymlinkSkipExplanation { return explanation }
-        let reasons = viewModel.cleanupSkippedReasons.prefix(3)
-        let omitted = max(0, skippedCount - reasons.count)
+        let explanation = viewModel.cleanupSymlinkSkipExplanation
+        let remaining = explanation == nil ? viewModel.cleanupSkippedReasons : viewModel.cleanupNonSymlinkSkipReasons
+        let remainingCount = explanation == nil ? skippedCount : remaining.count
+        let reasons = remaining.prefix(3)
+        let omitted = max(0, remainingCount - reasons.count)
         let lines = [
+            explanation,
             reasons.isEmpty ? nil : reasons.joined(separator: "\n"),
             omitted > 0 ? "and \(omitted) more skipped item\(omitted == 1 ? "" : "s")" : nil
         ].compactMap { $0 }
@@ -196,7 +202,7 @@ struct DiskAnalyzerView: View {
         EmptyStateView(
             icon: "externaldrive.fill",
             title: "Pick a folder to explore",
-            message: "Pare measures each folder one level at a time. Anything a Smart Scan found can be added to Review from here.",
+            message: "Measures one folder level at a time.",
             maxTextWidth: 400,
             tint: DestinationStyle.tint(for: .disk),
             actionTitle: "Choose Folder…",

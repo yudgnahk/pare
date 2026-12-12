@@ -100,14 +100,14 @@ struct FullDiskAccessCard: View {
     private var detail: String {
         switch style {
         case .fullDiskAccess:
-            return "Without Full Disk Access, Pare cannot see many caches and developer folders. Grant access in System Settings, then rescan."
+            return "Without it, Pare misses many caches and developer folders."
         case .emptyScan(let missing):
             if missing {
-                return "Reclaimable space is ~0. That often means Full Disk Access is missing, not that your disk is already clean. Open Privacy settings, enable Pare, then rescan."
+                return "Found ~0. Full Disk Access is probably off."
             }
-            return "No safe reclaimable items matched this scan. Try adding project paths in Settings, or Force Rescan after large installs finish."
+            return "No safe items found; project paths in Settings can find more."
         case .permissionsUpdatedNeedsRescan:
-            return "Full Disk Access looks granted, but this scan finished without it. Rescan to measure reclaimable space with full library access."
+            return "This scan ran before Full Disk Access was on."
         }
     }
 

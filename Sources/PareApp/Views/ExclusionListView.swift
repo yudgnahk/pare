@@ -17,7 +17,7 @@ struct ExclusionListView: View {
                         Text("Excluded Paths")
                             .font(scale.font(20, weight: .bold, design: .rounded))
                             .foregroundStyle(AppTheme.textPrimary)
-                        Text("Paths listed here are never flagged in scan results.")
+                        Text("Scans and cleanup skip these.")
                             .font(scale.font(12, weight: .medium))
                             .foregroundStyle(AppTheme.textSecondary)
                     }
@@ -53,7 +53,7 @@ struct ExclusionListView: View {
                     EmptyStateView(
                         icon: "eye.slash",
                         title: "No exclusions yet",
-                        message: "Right-click any finding and choose\n\"Exclude from Scans\" to add it here."
+                        message: "Right-click a finding → Exclude from Scans."
                     )
                 } else {
                     ScrollView {

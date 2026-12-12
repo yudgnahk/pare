@@ -5,6 +5,7 @@ import PareCore
 struct AppManagerView: View {
     @ObservedObject var viewModel: AppManagerViewModel
     @Environment(\.pareDisplayScale) private var scale
+    @FocusState private var isSearchFocused: Bool
 
     /// Token that changes when list membership / order inputs change so the
     /// scroll view can reset to a stable top origin instead of mid-list jumps.
@@ -58,7 +59,7 @@ struct AppManagerView: View {
         PageHeader(
             destination: .apps,
             title: "App Manager",
-            subtitle: "Browse, update, and cleanly uninstall installed applications"
+            subtitle: "Update and uninstall apps"
         ) {
             if viewModel.loadState == .loading {
                 ProgressView()
@@ -99,6 +100,7 @@ struct AppManagerView: View {
                     .font(scale.caption)
                 TextField("Search apps…", text: $viewModel.searchText)
                     .textFieldStyle(.plain)
+                    .focused($isSearchFocused)
                     .font(scale.body)
                     .foregroundStyle(AppTheme.textPrimary)
                 if !viewModel.searchText.isEmpty {
@@ -107,12 +109,14 @@ struct AppManagerView: View {
                             .foregroundStyle(AppTheme.textSecondary)
                     }
                     .buttonStyle(.borderless)
+                    .accessibilityLabel("Clear search")
                 }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .background(AppTheme.Fill.subtle, in: RoundedRectangle(cornerRadius: AppTheme.Radius.row, style: .continuous))
             .frame(maxWidth: 280)
+            .background(FindShortcut(focus: $isSearchFocused))
 
             Toggle("Hide system apps", isOn: $viewModel.hideSystemApps)
                 .toggleStyle(.checkbox)
@@ -194,11 +198,13 @@ struct AppManagerView: View {
                     color: AppTheme.warning
                 )
             }
-            if case .done(let trashed, let failed) = viewModel.uninstallState {
+            if case .done(let trashed, let failed, let undoSaved) = viewModel.uninstallState {
                 metricChip(
-                    label: "\(trashed) trashed\(failed > 0 ? ", \(failed) failed" : "")",
+                    label: undoSaved
+                        ? "\(trashed) trashed\(failed > 0 ? ", \(failed) failed" : "")"
+                        : "Moved to Trash, but Undo could not be saved",
                     sub: "last uninstall",
-                    color: failed > 0 ? AppTheme.review : AppTheme.success
+                    color: failed > 0 || !undoSaved ? AppTheme.review : AppTheme.success
                 )
             }
             Spacer(minLength: 0)
@@ -240,6 +246,7 @@ struct AppManagerView: View {
                             .foregroundStyle(AppTheme.textSecondary)
                     }
                     .buttonStyle(.borderless)
+                    .accessibilityLabel("Dismiss")
                 }
                 .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
                 .padding(.vertical, 8)
@@ -386,6 +393,8 @@ private struct AppRow: View {
                 .foregroundStyle(AppTheme.textSecondary)
                 .frame(width: scale.colVersion, alignment: .leading)
                 .lineLimit(1)
+                .truncationMode(.middle)
+                .help(app.version)
 
             // Size
             Text(ByteCountFormatter.string(fromByteCount: app.sizeBytes, countStyle: .file))
@@ -421,6 +430,7 @@ private struct AppRow: View {
                 }
                 .buttonStyle(.borderless)
                 .help("Reveal in Finder")
+                .accessibilityLabel("Reveal \(app.name) in Finder")
 
                 Button(action: onUninstall) {
                     Image(systemName: "trash")
@@ -428,7 +438,8 @@ private struct AppRow: View {
                 }
                 .buttonStyle(.borderless)
                 .disabled(app.isSystemApp)
-                .help(app.isSystemApp ? "System apps cannot be removed (SIP-protected)" : "Uninstall \(app.name)")
+                .help(app.isSystemApp ? "System app (protected)" : "Uninstall \(app.name)")
+                .accessibilityLabel(app.isSystemApp ? "Uninstall \(app.name), protected system app" : "Uninstall \(app.name)")
             }
             .frame(width: scale.scaled(120), alignment: .trailing)
             .opacity(isHovered || hasUpdate ? 1 : 0.6)
@@ -521,11 +532,25 @@ struct AppUninstallConfirmSheet: View {
     private var groupContainers: [AppLeftover] { leftovers.filter { $0.isGroupContainer } }
 
     private var totalBytes: Int64 {
-        let base = app.sizeBytes
-        let leftoverBytes = normalLeftovers.reduce(0) { $0 + $1.sizeBytes }
-        let groupBytes = viewModel.includeGroupContainers
-            ? groupContainers.reduce(0) { $0 + $1.sizeBytes } : 0
-        return base + leftoverBytes + groupBytes
+        app.sizeBytes + viewModel.selectedLeftovers.reduce(0) { $0 + $1.sizeBytes }
+    }
+
+    private var errorMessage: String? {
+        if case .error(let message) = viewModel.uninstallState { return message }
+        return nil
+    }
+
+    private func row(for leftover: AppLeftover) -> LeftoverRow {
+        LeftoverRow(
+            path: leftover.path,
+            size: leftover.sizeBytes,
+            isGroup: leftover.isGroupContainer,
+            note: leftover.reportOnlyReason,
+            isSelected: Binding(
+                get: { viewModel.isLeftoverSelected(leftover) },
+                set: { viewModel.setLeftover(leftover, selected: $0) }
+            )
+        )
     }
 
     var body: some View {
@@ -562,9 +587,20 @@ struct AppUninstallConfirmSheet: View {
                             path: app.path,
                             size: app.sizeBytes,
                             isGroup: false,
-                            isSelected: .constant(true)
+                            note: nil,
+                            isSelected: .constant(true),
+                            isLocked: true
                         )
                     ])
+
+                    if viewModel.checkingLeftovers {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text("Checking leftovers…")
+                                .font(scale.font(12))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
 
                     // Per-category leftovers
                     let grouped = Dictionary(grouping: normalLeftovers, by: { $0.category })
@@ -572,14 +608,7 @@ struct AppUninstallConfirmSheet: View {
                         if let items = grouped[cat], !items.isEmpty {
                             leftoverSection(
                                 title: cat.rawValue,
-                                items: items.map { leftover in
-                                    LeftoverRow(
-                                        path: leftover.path,
-                                        size: leftover.sizeBytes,
-                                        isGroup: false,
-                                        isSelected: .constant(true)
-                                    )
-                                }
+                                items: items.map(row(for:))
                             )
                         }
                     }
@@ -597,9 +626,16 @@ struct AppUninstallConfirmSheet: View {
 
             // Footer actions
             HStack(spacing: 12) {
+                if let errorMessage {
+                    Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
+                        .font(scale.font(12))
+                        .foregroundStyle(AppTheme.warning)
+                        .lineLimit(2)
+                }
                 Spacer()
                 Button("Cancel") { viewModel.cancelUninstall() }
-                    .keyboardShortcut(.escape)
+                    .keyboardShortcut(.cancelAction)
+                // No default-key shortcut: moving files must always be a deliberate click.
                 Button(role: .destructive) {
                     viewModel.confirmUninstall()
                 } label: {
@@ -611,8 +647,7 @@ struct AppUninstallConfirmSheet: View {
                         Text("Move to Trash")
                     }
                 }
-                .keyboardShortcut(.return)
-                .disabled(viewModel.uninstallState == .uninstalling)
+                .disabled(viewModel.uninstallState == .uninstalling || viewModel.checkingLeftovers)
             }
             .padding(20)
         }
@@ -648,28 +683,18 @@ struct AppUninstallConfirmSheet: View {
                     .textCase(.uppercase)
             }
 
-            Text("This data may be shared with other apps in the same suite. Remove only if you are uninstalling all related apps.")
+            Text("Shared with other apps in this suite.")
                 .font(scale.font(12))
                 .foregroundStyle(.secondary)
+                .help("Tick it only if you are uninstalling all related apps.")
 
-            Toggle("Also remove shared group containers", isOn: $viewModel.includeGroupContainers)
-                .font(scale.font(12, weight: .medium))
-                .toggleStyle(.checkbox)
-
-            if viewModel.includeGroupContainers {
-                VStack(spacing: 2) {
-                    ForEach(groupContainers) { leftover in
-                        LeftoverRow(
-                            path: leftover.path,
-                            size: leftover.sizeBytes,
-                            isGroup: true,
-                            isSelected: .constant(true)
-                        )
-                    }
+            VStack(spacing: 2) {
+                ForEach(groupContainers) { leftover in
+                    row(for: leftover)
                 }
-                .padding(10)
-                .background(AppTheme.warning.opacity(0.08), in: RoundedRectangle(cornerRadius: AppTheme.Radius.row, style: .continuous))
             }
+            .padding(10)
+            .background(AppTheme.warning.opacity(0.08), in: RoundedRectangle(cornerRadius: AppTheme.Radius.row, style: .continuous))
         }
         .padding(AppTheme.Spacing.cardCompact)
         .background(.quaternary, in: RoundedRectangle(cornerRadius: AppTheme.Radius.md, style: .continuous))
@@ -681,20 +706,37 @@ private struct LeftoverRow: View {
     let path: String
     let size: Int64
     let isGroup: Bool
+    /// Report-only reason; such rows can't be ticked.
+    let note: String?
     @Binding var isSelected: Bool
+    var isLocked = false
 
     var body: some View {
         HStack(spacing: 8) {
+            Toggle("", isOn: $isSelected)
+                .toggleStyle(.checkbox)
+                .labelsHidden()
+                .disabled(isLocked || note != nil)
+                .accessibilityLabel(Text(path))
+
             Image(systemName: isGroup ? "folder.badge.questionmark" : "doc")
                 .font(scale.font(11))
                 .foregroundStyle(isGroup ? AppTheme.warning : AppTheme.textSecondary)
                 .frame(width: 16)
 
-            Text(path)
-                .font(scale.font(11, design: .monospaced))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .truncationMode(.middle)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(path)
+                    .font(scale.font(11, design: .monospaced))
+                    .foregroundStyle(note == nil ? .primary : .secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                if let note {
+                    Text(note)
+                        .font(scale.font(10))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
 
             Spacer()
 

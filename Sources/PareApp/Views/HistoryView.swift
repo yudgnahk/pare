@@ -14,7 +14,7 @@ struct HistoryView: View {
         ModuleChrome(
             destination: .history,
             title: "Cleanup History",
-            subtitle: "Every clean is recorded here, and you can restore items from the Trash.",
+            subtitle: "Restore cleaned items from the Trash",
             actions: { headerActions }
         ) {
             VStack(spacing: 0) {
@@ -29,17 +29,26 @@ struct HistoryView: View {
                 if viewModel.transactions.isEmpty {
                     EmptyStateView(
                         icon: "clock.arrow.circlepath",
-                        title: "No cleanups yet",
-                        message: "Every clean you run lands here, so you can restore anything still in the Trash.",
+                        message: "No cleanups yet.",
                         tint: DestinationStyle.tint(for: .history)
                     )
                 } else {
+                    if let line = viewModel.ledger.text {
+                        Text(line)
+                            .font(scale.font(12, weight: .medium))
+                            .foregroundStyle(AppTheme.textSecondary)
+                            .help(CleanupLedger.helpText)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+                            .padding(.bottom, AppTheme.Spacing.sm)
+                    }
                     ScrollView {
                         LazyVStack(spacing: 12) {
                             ForEach(viewModel.transactions) { transaction in
                                 TransactionCard(
                                     transaction: transaction,
                                     isExpanded: expandedIDs.contains(transaction.id),
+                                    showsTrashHint: viewModel.showsTrashHint(for: transaction),
                                     restoringItemID: viewModel.restoringItemID,
                                     formatBytes: viewModel.formattedBytes,
                                     formatDate: viewModel.formattedDate,
@@ -104,11 +113,13 @@ struct HistoryView: View {
                 titleVisibility: .visible
             ) {
                 Button("Clear History", role: .destructive) { viewModel.clearAll() }
+                // Return cancels: cleared records can't be restored.
                 Button("Cancel", role: .cancel) {}
+                    .keyboardShortcut(.defaultAction)
             } message: {
-                Text("Restore records will be lost. Items already in the Trash stay there, but Pare can no longer put them back.")
+                Text("Pare can no longer restore these.")
             }
-            .help("Delete all history records. Items already in the Trash stay there but can no longer be restored from Pare.")
+            .help("Delete all history records.")
         }
     }
 
@@ -160,6 +171,7 @@ private struct TransactionCard: View {
     @Environment(\.pareDisplayScale) private var scale
     let transaction: CleanupTransaction
     let isExpanded: Bool
+    let showsTrashHint: Bool
     let restoringItemID: String?
     let formatBytes: (Int64) -> String
     let formatDate: (Date) -> String
@@ -192,6 +204,12 @@ private struct TransactionCard: View {
                             Text("\(transaction.items.count) item\(transaction.items.count == 1 ? "" : "s") · \(transaction.profileName) profile")
                                 .font(scale.font(12, weight: .medium))
                                 .foregroundStyle(AppTheme.textSecondary)
+                            if transaction.measuredBytesFreed != nil {
+                                ReclaimSummaryText(
+                                    summary: ReclaimSummary(transaction: transaction),
+                                    showsTrashHint: showsTrashHint
+                                )
+                            }
                         }
 
                         Spacer()

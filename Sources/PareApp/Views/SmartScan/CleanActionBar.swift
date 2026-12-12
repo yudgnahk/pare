@@ -17,13 +17,11 @@ struct CleanActionBar: View {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) {
                     selectionMenu
-                    deepCleanButton
-                    quickCleanButton
-                    cleanSelectedButton
+                    trashButton
                 }
                 HStack(spacing: 8) {
                     compactMenu
-                    cleanSelectedButton
+                    trashButton
                 }
             }
         }
@@ -31,6 +29,12 @@ struct CleanActionBar: View {
         .padding(.vertical, scale.space(AppTheme.Spacing.md))
         .background(barBackground)
         .shadow(color: AppTheme.Shadow.card.opacity(AppTheme.Elevation.floating.opacity), radius: AppTheme.Elevation.floating.radius, y: AppTheme.Elevation.floating.y)
+    }
+
+    private var subtitle: String {
+        if viewModel.isScanning { return "Scanning…" }
+        if viewModel.isLabelingCacheActivity { return "Checking recent cache activity…" }
+        return "Everything goes to the Trash first"
     }
 
     private var selectionSummary: some View {
@@ -47,7 +51,7 @@ struct CleanActionBar: View {
             .font(scale.font(14, weight: .semibold))
             .lineLimit(1)
 
-            Text(viewModel.isScanning ? "Scanning… clean actions return when it finishes" : "Everything goes to the Trash first")
+            Text(subtitle)
                 .font(scale.font(11, weight: .medium))
                 .foregroundStyle(AppTheme.textTertiary)
                 .lineLimit(1)
@@ -84,52 +88,66 @@ struct CleanActionBar: View {
     private var compactMenu: some View {
         Menu {
             selectionItems
-            Divider()
-            if viewModel.quickCleanCandidatesCount > 0 {
-                Button("Quick Clean All Safe Items…") { viewModel.requestQuickClean() }
-            }
-            if viewModel.reviewRiskCandidatesCount > 0 {
-                Button("Deep Clean Safe + Review…", role: .destructive) { viewModel.requestDeepClean() }
-            }
         } label: {
-            Label("More", systemImage: "ellipsis.circle")
+            Label("Select", systemImage: "checklist")
+                .labelStyle(.iconOnly)
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
         .disabled(!actionsEnabled)
+        .help("Change which items are selected")
     }
 
-    @ViewBuilder
-    private var deepCleanButton: some View {
-        if viewModel.reviewRiskCandidatesCount > 0 {
-            SecondaryActionButton(title: "Deep Clean All…", systemImage: "bolt", role: .destructive, isEnabled: actionsEnabled) {
-                viewModel.requestDeepClean()
+    private var hasBulkClean: Bool {
+        viewModel.quickCleanCandidatesCount > 0 || viewModel.reviewRiskCandidatesCount > 0
+    }
+
+    private var trashTitle: String {
+        hasSelection ? "Move \(viewModel.formattedBytes(viewModel.selectedCandidatesBytes)) to Trash" : "Move to Trash"
+    }
+
+    /// The selection's clean, with the Quick and Deep bulk cleans one click away; each opens its sheet.
+    private var trashButton: some View {
+        HStack(spacing: 4) {
+            PrimaryActionButton(
+                title: trashTitle,
+                systemImage: "trash",
+                isLoading: viewModel.isCleaning,
+                style: .compact,
+                tint: .success,
+                isEnabled: hasSelection && actionsEnabled
+            ) {
+                viewModel.requestCleanSelected()
             }
-            .help("All Safe + Review items, regardless of selection. Opens a confirmation first.")
-        }
-    }
-
-    @ViewBuilder
-    private var quickCleanButton: some View {
-        if viewModel.quickCleanCandidatesCount > 0 {
-            SecondaryActionButton(title: "Quick Clean All", systemImage: "checkmark.shield", role: .accent, isEnabled: actionsEnabled) {
-                viewModel.requestQuickClean()
+            .help("Selected items only")
+            if hasBulkClean {
+                bulkCleanMenu
             }
-            .help("All Safe items, regardless of selection. Opens a confirmation first.")
         }
     }
 
-    private var cleanSelectedButton: some View {
-        PrimaryActionButton(
-            title: "Clean Selected",
-            systemImage: "trash",
-            isLoading: viewModel.isCleaning,
-            style: .compact,
-            tint: .success,
-            isEnabled: hasSelection && actionsEnabled
-        ) {
-            viewModel.requestCleanSelected()
+    private var bulkCleanMenu: some View {
+        Menu {
+            if viewModel.quickCleanCandidatesCount > 0 {
+                Button("Quick Clean: All Safe Items…") { viewModel.requestQuickClean() }
+            }
+            if viewModel.reviewRiskCandidatesCount > 0 {
+                Button("Deep Clean: Safe + Review…", role: .destructive) { viewModel.requestDeepClean() }
+            }
+        } label: {
+            Image(systemName: "chevron.down")
+                .font(scale.font(11, weight: .bold))
         }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .padding(.horizontal, scale.space(8))
+        .frame(minHeight: scale.space(AppTheme.Control.secondaryHeight))
+        .background(Capsule(style: .continuous).fill(AppTheme.Fill.control))
+        .overlay(Capsule(style: .continuous).strokeBorder(AppTheme.Hairline.strong, lineWidth: 1))
+        .disabled(!actionsEnabled)
+        .help("Quick Clean or Deep Clean, even unticked items")
+        .accessibilityLabel("More clean options")
     }
 
     @ViewBuilder

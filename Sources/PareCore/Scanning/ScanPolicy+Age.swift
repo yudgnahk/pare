@@ -30,12 +30,14 @@ extension ScanPolicy {
     /// Age gate for cleanup re-checks. Reconstructible package caches use a short
     /// floor; other categories keep their default.
     public static func minimumAgeSeconds(forCleanupPath url: URL, category: ScanCategory) -> TimeInterval? {
-        let path = url.path.lowercased()
-        if reconstructibleCachePathMarkers.contains(where: { $0 != "/library/caches/" && path.contains($0) }) {
+        if containsAnyMarker(url.path.lowercased(), reconstructibleToolCacheMarkers, wholeComponents: true) {
             return reconstructibleCacheMinAgeSeconds
         }
         return defaultMinimumAgeSeconds(for: category)
     }
+
+    /// Reconstructible markers minus the catch-all `/library/caches/`, which keeps its category gate.
+    private static let reconstructibleToolCacheMarkers = reconstructibleCachePathMarkers.filter { $0 != "/library/caches/" }
 
     /// `true` when the URL's last activity is at least `minimumAgeSeconds` ago.
     /// Prefers **mtime** (updates when the cache is used); falls back to creation date.
@@ -69,6 +71,8 @@ extension ScanPolicy {
             return defaultCacheMinAgeSeconds  // 3 days
         case .launchAgents:
             return launchAgentOrphanMinAgeSeconds
+        case .diagnostics:
+            return nil
         }
     }
 
@@ -84,6 +88,24 @@ extension ScanPolicy {
         guard values.isDirectory == true else { return values.contentModificationDate }
         let candidates = [values.creationDate, values.contentModificationDate].compactMap { $0 }
         return candidates.min()
+    }
+
+    /// Age reference for project artifacts. Hidden caches with a sibling manifest use the newest of their own
+    /// date and their direct children's mtimes, because builds rewrite files inside (e.g. `.build/build.db`).
+    /// Nil when that listing or any child date is unreadable, so age gates fail closed.
+    public static func projectArtifactAgeDate(for url: URL, values: URLResourceValues) -> Date? {
+        guard let own = effectiveAgeDate(from: values) else { return nil }
+        guard projectArtifactRequiredSiblingMarkers[url.lastPathComponent.lowercased()] != nil else { return own }
+        let key: URLResourceKey = .contentModificationDateKey
+        guard let children = try? FileManager.default.contentsOfDirectory(
+            at: url, includingPropertiesForKeys: [key]
+        ) else { return nil }
+        var newest = own
+        for child in children {
+            guard let date = try? child.resourceValues(forKeys: [key]).contentModificationDate else { return nil }
+            newest = max(newest, date)
+        }
+        return newest
     }
 
     /// Fail-closed: when an age gate applies (`minimumAgeSeconds != nil`) and no date is

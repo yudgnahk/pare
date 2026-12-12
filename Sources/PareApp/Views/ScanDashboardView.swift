@@ -84,15 +84,13 @@ struct ScanDashboardView: View {
                     onManageProjectPaths: { showProjectPaths = true }
                 )
                 .modifier(RevealOnAppear(appeared: resultsAppeared, index: 0))
+                DiagnosticsBlock(lines: DiagnosticLine.lines(from: viewModel.latestFindingsSnapshot))
                 permissionCoachingSection
                 scanWarningsSection
-                decisionTiles
-                    .modifier(RevealOnAppear(appeared: resultsAppeared, index: 1))
                 deviceBackupsSection
                 categoryBrowser
-                    .modifier(RevealOnAppear(appeared: resultsAppeared, index: 2))
+                    .modifier(RevealOnAppear(appeared: resultsAppeared, index: 1))
                 toolShareSection
-                largestItemsSection
             }
             .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
             .padding(.top, AppTheme.Spacing.pageVertical)
@@ -118,37 +116,6 @@ struct ScanDashboardView: View {
     private func openExclusions() {
         exclusionListViewModel.load()
         showSettings = true
-    }
-
-    private var decisionTiles: some View {
-        LazyVGrid(
-            columns: Array(repeating: GridItem(.flexible(), spacing: AppTheme.Spacing.md), count: 3),
-            spacing: AppTheme.Spacing.md
-        ) {
-            MetricTile(
-                label: "Safe to clean",
-                icon: "checkmark.shield.fill",
-                bytes: viewModel.quickCleanCandidatesBytes,
-                detail: "\(viewModel.quickCleanCandidatesCount) items marked Safe",
-                tint: AppTheme.success
-            )
-            MetricTile(
-                label: "Needs review",
-                icon: "eye.fill",
-                bytes: viewModel.candidateStats.reviewBytes,
-                detail: viewModel.reviewRiskCandidatesCount == 0
-                    ? "Nothing needs a second opinion"
-                    : "\(viewModel.reviewRiskCandidatesCount) Review items — may sign you out of sites or apps",
-                tint: AppTheme.warning
-            )
-            MetricTile(
-                label: "Selected",
-                icon: "checkmark.circle.fill",
-                bytes: viewModel.selectedCandidatesBytes,
-                detail: "\(viewModel.selectedCandidatesCount) items will go to the Trash when you clean",
-                tint: AppTheme.accentText
-            )
-        }
     }
 
     /// Scan warnings — rule failures and unreadable locations (R1.2/R1.3).
@@ -225,7 +192,8 @@ struct ScanDashboardView: View {
                 skippedCount: skippedCount,
                 canUndo: viewModel.canUndo,
                 onUndo: { viewModel.undoLastCleanup() },
-                skipExplanation: viewModel.cleanup.symlinkSkipExplanation,
+                skipExplanation: viewModel.cleanup.resultExplanation,
+                reclaim: viewModel.cleanup.lastReclaim,
                 onDismiss: { viewModel.dismissCleanupResult() }
             )
             .transition(.scale(scale: 0.96).combined(with: .opacity))
@@ -255,331 +223,43 @@ struct ScanDashboardView: View {
     // MARK: - Browse by category (folder-only, no per-file children)
 
     private var categoryBrowser: some View {
-        GlassCard {
+        let ownerView = viewModel.isOwnerViewEnabled
+        return GlassCard {
             VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Browse by category")
-                        .font(scale.sectionTitle)
-                        .foregroundStyle(AppTheme.textPrimary)
-                    Text("Open a category to see each tool and folder. Tick what you want gone.")
-                        .font(scale.caption)
-                        .foregroundStyle(AppTheme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                Text(ownerView ? "What to clean" : "Browse by category")
+                    .font(scale.sectionTitle)
+                    .foregroundStyle(AppTheme.textPrimary)
+
+                if let feedback = viewModel.revealFeedback {
+                    StatusBanner(kind: .warning, title: feedback, style: .inline)
                 }
 
                 if viewModel.summaries.isEmpty {
                     EmptyStateView(
                         icon: "tray",
                         title: "No scan results yet",
-                        message: "Start a scan to browse reclaimable storage by category.",
+                        message: CleanListView.emptyMessage(grouped: ownerView),
                         layout: .inline
                     )
+                } else if ownerView {
+                    CleanListView(viewModel: viewModel)
                 } else {
-                    // Keep collapsed by default — only expanded categories show folder rows.
-                    VStack(spacing: 8) {
-                        ForEach(viewModel.summaries) { summary in
-                            categoryFolderSection(summary)
-                        }
-                    }
+                    CategoryBrowserList(viewModel: viewModel)
                 }
             }
         }
     }
-
-    private func categoryFolderSection(_ summary: SummaryItem) -> some View {
-        let isExpanded = viewModel.isCategoryExpanded(summary.category)
-        let selectionState = viewModel.categorySelectionState(summary.category)
-
-        return VStack(alignment: .leading, spacing: 6) {
-            DisclosureSelectRow(
-                style: .category,
-                title: summary.category.rawValue,
-                badgeText: categoryBadge(summary),
-                sizeText: viewModel.formattedBytes(summary.reclaimableBytes),
-                isExpanded: isExpanded,
-                selection: triState(selectionState),
-                selectHelp: "Toggle all SAFE folders in this category",
-                onToggleSelect: { viewModel.toggleCategory(summary.category) },
-                onToggleExpand: { viewModel.toggleCategoryExpanded(summary.category) }
-            ) {
-                IconTile(category: summary.category, size: 28)
-            }
-
-            if isExpanded {
-                if viewModel.usesToolGrouping(for: summary.category) {
-                    let groups = viewModel.toolGroups(for: summary.category)
-                    if groups.isEmpty {
-                        Text("No reclaimable folders in this category")
-                            .font(scale.caption)
-                            .foregroundStyle(AppTheme.textSecondary)
-                            .padding(.leading, 30)
-                            .padding(.bottom, 4)
-                    } else {
-                        VStack(spacing: 6) {
-                            ForEach(groups) { group in
-                                toolGroupSection(group)
-                            }
-                        }
-                        .padding(.leading, 8)
-                        .padding(.bottom, 4)
-                    }
-                } else {
-                    flatFolderList(for: summary)
-                }
-            }
-        }
-        .padding(8)
-        .background(
-            RoundedRectangle(cornerRadius: AppTheme.Radius.md, style: .continuous)
-                .fill(isExpanded ? AppTheme.Hairline.faint : AppTheme.Hairline.faint.opacity(0.5))
-        )
-    }
-
-    private func flatFolderList(for summary: SummaryItem) -> some View {
-        let rows = viewModel.folderRows(for: summary.category)
-        return Group {
-            if rows.isEmpty {
-                Text("No reclaimable folders in this category")
-                    .font(scale.caption)
-                    .foregroundStyle(AppTheme.textSecondary)
-                    .padding(.leading, 30)
-                    .padding(.bottom, 4)
-            } else {
-                VStack(spacing: 5) {
-                    ForEach(rows) { row in
-                        CategoryFolderRowView(
-                            row: row,
-                            category: summary.category,
-                            sizeText: viewModel.formattedBytes(row.totalBytes),
-                            selectionState: viewModel.folderSelectionState(row),
-                            canReveal: viewModel.canReveal(path: row.folderPath),
-                            onToggle: { viewModel.toggleFolder(row) },
-                            onReveal: { viewModel.revealInFinder(path: row.folderPath) }
-                        )
-                    }
-                    let rolled = rows.reduce(0) { $0 + $1.itemCount }
-                    if summary.fileCount > rolled {
-                        Text("Showing largest \(rows.count) folders · \(summary.fileCount) files rolled up")
-                            .font(scale.micro)
-                            .foregroundStyle(AppTheme.textTertiary)
-                            .padding(.leading, 30)
-                            .padding(.top, 2)
-                    }
-                }
-                .padding(.leading, 8)
-                .padding(.bottom, 4)
-            }
-        }
-    }
-
-    private func toolGroupSection(_ group: CategoryToolGroup) -> some View {
-        let isExpanded = viewModel.isToolGroupExpanded(group)
-        let selectionState = viewModel.toolGroupSelectionState(group)
-
-        return VStack(alignment: .leading, spacing: 4) {
-            DisclosureSelectRow(
-                style: .tool,
-                title: group.toolName,
-                badgeText: "\(group.folderCount) folder\(group.folderCount == 1 ? "" : "s")",
-                sizeText: viewModel.formattedBytes(group.totalBytes),
-                isExpanded: isExpanded,
-                selection: triState(selectionState),
-                isSelectable: group.isSelectable,
-                selectHelp: "Select all folders under \(group.toolName)",
-                onToggleSelect: { viewModel.toggleToolGroup(group) },
-                onToggleExpand: { viewModel.toggleToolGroupExpanded(group) }
-            ) {
-                Image(systemName: toolIcon(for: group.toolName))
-                    .font(scale.font(12, weight: .semibold))
-                    .foregroundStyle(AppTheme.accent)
-                    .frame(width: 18)
-            }
-
-            if isExpanded {
-                let rows = viewModel.folderRows(for: group)
-                VStack(spacing: 4) {
-                    ForEach(rows) { row in
-                        CategoryFolderRowView(
-                            row: row,
-                            category: group.category,
-                            sizeText: viewModel.formattedBytes(row.totalBytes),
-                            selectionState: viewModel.folderSelectionState(row),
-                            canReveal: viewModel.canReveal(path: row.folderPath),
-                            onToggle: { viewModel.toggleFolder(row) },
-                            onReveal: { viewModel.revealInFinder(path: row.folderPath) }
-                        )
-                    }
-                    if rows.isEmpty {
-                        Text("No folder rows for this tool")
-                            .font(scale.micro)
-                            .foregroundStyle(AppTheme.textTertiary)
-                            .padding(.leading, 28)
-                    }
-                }
-                .padding(.leading, 18)
-            }
-        }
-    }
-
-    private func toolIcon(for name: String) -> String {
-        switch name {
-        case "Xcode": return "hammer.fill"
-        case "VS Code", "Cursor": return "chevron.left.forwardslash.chevron.right"
-        case "JetBrains": return "j.circle.fill"
-        case "Docker": return "shippingbox.fill"
-        case "Safari": return "safari.fill"
-        case "Chrome", "Brave", "Edge", "Opera", "Arc": return "globe"
-        case "Firefox": return "flame.fill"
-        case "Package Managers": return "shippingbox"
-        case "System Logs": return "doc.text.fill"
-        case "Temp Files": return "clock.arrow.circlepath"
-        case "Slack": return "message.fill"
-        case "Zoom": return "video.fill"
-        case "Spotify": return "music.note"
-        case "OpenCode": return "terminal"
-        default: return "app.fill"
-        }
-    }
-
-    private func categoryBadge(_ summary: SummaryItem) -> String {
-        if viewModel.usesToolGrouping(for: summary.category) {
-            let tools = viewModel.toolGroups(for: summary.category).count
-            if tools > 0 {
-                return "\(tools) tool\(tools == 1 ? "" : "s")"
-            }
-        }
-        if summary.folderCount > 0 {
-            return "\(summary.folderCount) folder\(summary.folderCount == 1 ? "" : "s")"
-        }
-        return "\(summary.fileCount) item\(summary.fileCount == 1 ? "" : "s")"
-    }
-
 
     // MARK: - Tool share (donut)
 
     @ViewBuilder
     private var toolShareSection: some View {
         if !viewModel.perToolRollups.isEmpty {
-            ToolShareChart(
-                rollups: viewModel.perToolRollups,
-                formatBytes: viewModel.formattedBytes
-            )
-        }
-    }
-
-    // MARK: - Largest items (merged Top Files + Large Files)
-
-    private var largestItemsSection: some View {
-        GlassCard {
-            VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Largest items")
-                        .font(scale.sectionTitle)
-                        .foregroundStyle(AppTheme.textPrimary)
-                    Text("The biggest reclaimable paths across every category.")
-                        .font(scale.caption)
-                        .foregroundStyle(AppTheme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                if let feedback = viewModel.revealFeedback {
-                    StatusBanner(kind: .warning, title: feedback, style: .inline)
-                }
-
-                let safeItems = viewModel.largestSafeItems
-                let reviewItems = viewModel.largestReviewItems
-                if safeItems.isEmpty && reviewItems.isEmpty {
-                    EmptyStateView(
-                        icon: "doc.text.magnifyingglass",
-                        title: "Nothing to review yet",
-                        message: "Largest candidates appear after a completed scan.",
-                        layout: .inline
-                    )
-                } else {
-                    LazyVStack(alignment: .leading, spacing: 10) {
-                        if !safeItems.isEmpty {
-                            largestRiskGroupHeader(
-                                title: "SAFE",
-                                detail: "\(safeItems.count) items · \(viewModel.formattedBytes(safeItems.reduce(0) { $0 + $1.sizeBytes }))",
-                                color: AppTheme.success
-                            )
-                            ForEach(safeItems) { finding in
-                                largestItemRow(finding)
-                            }
-                        }
-                        if !reviewItems.isEmpty {
-                            largestRiskGroupHeader(
-                                title: "REVIEW",
-                                detail: "\(reviewItems.count) items · \(viewModel.formattedBytes(reviewItems.reduce(0) { $0 + $1.sizeBytes }))",
-                                color: AppTheme.warning
-                            )
-                            ForEach(reviewItems) { finding in
-                                largestItemRow(finding)
-                            }
-                        }
-                    }
-                }
+            if viewModel.isOwnerViewEnabled {
+                ToolShareChart(rollups: viewModel.perToolRollups, formatBytes: viewModel.formattedBytes, countLabel: "groups")
+            } else {
+                ToolShareChart(rollups: viewModel.perToolRollups, formatBytes: viewModel.formattedBytes)
             }
-        }
-    }
-
-    private func largestRiskGroupHeader(title: String, detail: String, color: Color) -> some View {
-        HStack(spacing: 8) {
-            Text(title)
-                .font(scale.badge)
-                .tracking(0.4)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .background(color.opacity(0.2), in: Capsule(style: .continuous))
-                .foregroundStyle(color)
-            Text(detail)
-                .font(scale.caption)
-                .foregroundStyle(AppTheme.textSecondary)
-            Spacer(minLength: 0)
-        }
-        .padding(.top, 4)
-    }
-
-    private func largestItemRow(_ finding: FindingItem) -> some View {
-        SelectableCandidateRow(
-            path: finding.path,
-            displayName: largestItemDisplayName(finding),
-            subtitle: largestItemSubtitle(finding),
-            sizeText: viewModel.formattedBytes(finding.sizeBytes),
-            riskLevel: finding.riskLevel,
-            isSelected: viewModel.isSelected(path: finding.path),
-            isSelectable: finding.riskLevel != .advanced,
-            canReveal: viewModel.canReveal(path: finding.path),
-            indent: 0,
-            onToggle: { viewModel.toggleSelection(path: finding.path) },
-            onReveal: { viewModel.revealInFinder(path: finding.path) },
-            onExclude: { viewModel.exclude(path: finding.path) },
-            isFolder: isLikelyFolderFinding(finding)
-        )
-    }
-
-    private func largestItemDisplayName(_ finding: FindingItem) -> String {
-        let name = URL(fileURLWithPath: finding.path).lastPathComponent
-        if finding.category == .userCaches {
-            return "\(name) · app cache"
-        }
-        return name
-    }
-
-    private func largestItemSubtitle(_ finding: FindingItem) -> String {
-        "\(finding.category.rawValue) · \(viewModel.abbreviatedPath(finding.path))"
-    }
-
-    private func isLikelyFolderFinding(_ finding: FindingItem) -> Bool {
-        // Precomputed at scan finish — no FileManager calls during body evaluation.
-        viewModel.isFolderFinding(path: finding.path)
-    }
-
-    private func triState(_ state: CategorySelectState) -> TriSelectionState {
-        switch state {
-        case .all: return .all
-        case .partial: return .partial
-        case .none: return .none
         }
     }
 }

@@ -33,6 +33,29 @@ final class ExclusionListTests: XCTestCase {
         XCTAssertFalse(entry.matches("/Users/other/dir/file.bin"))
     }
 
+    func testPrefixMatchUsesWholePathComponents() {
+        let spotify = "/Users/test/Library/Caches/com.spotify.client"
+        let cases: [(name: String, entry: String, candidate: String, expected: Bool)] = [
+            ("exact", spotify, spotify, true),
+            ("exact, other case", spotify, "/Users/test/Library/Caches/COM.Spotify.Client", true),
+            ("descendant", spotify, spotify + "/Data/index", true),
+            ("sibling sharing the name prefix", spotify, spotify + ".helper", false),
+            ("sibling descendant sharing the name prefix", spotify, spotify + ".helper/Cache", false),
+            ("entry with trailing slash, exact", spotify + "/", spotify, true),
+            ("entry with trailing slash, descendant", spotify + "/", spotify + "/Data", true),
+            ("entry with trailing slash, sibling", spotify + "/", spotify + ".helper", false),
+            ("candidate with trailing slash", spotify, spotify + "/", true),
+            ("parent is not covered", spotify, "/Users/test/Library/Caches", false),
+        ]
+        for testCase in cases {
+            let entry = ExclusionEntry(path: testCase.entry, matchType: .prefix)
+            XCTAssertEqual(entry.matches(testCase.candidate), testCase.expected, testCase.name)
+            XCTAssertEqual(
+                ExclusionList(entries: [entry]).isExcluded(testCase.candidate), testCase.expected, testCase.name
+            )
+        }
+    }
+
     // MARK: - ExclusionList.isExcluded
 
     func testIsExcludedReturnsFalseWhenEmpty() {
@@ -261,7 +284,7 @@ final class DeepCleanTests: XCTestCase {
         let (_, safeFile) = try makeTempFile(name: "dc-safe.bin", riskLevel: .safe)
         let (_, reviewFile) = try makeTempFile(name: "dc-review.bin", riskLevel: .review)
         let (_, advancedFile) = try makeTempFile(name: "dc-advanced.bin", riskLevel: .advanced)
-        let engine = CleanupEngine(store: makeStore())
+        let engine = CleanupEngineFixture.make(store: makeStore())
 
         let result = try await engine.deepClean(
             findings: [safeFile, reviewFile, advancedFile],
@@ -280,7 +303,7 @@ final class DeepCleanTests: XCTestCase {
 
     func testDeepCleanWithoutConfirmationReturnsEmpty() async throws {
         let (_, safeFile) = try makeTempFile(name: "dc-unconfirmed.bin", riskLevel: .safe)
-        let engine = CleanupEngine(store: makeStore())
+        let engine = CleanupEngineFixture.make(store: makeStore())
 
         let result = try await engine.deepClean(
             findings: [safeFile],
@@ -296,7 +319,7 @@ final class DeepCleanTests: XCTestCase {
 
     func testDeepCleanMovesReviewFileToTrash() async throws {
         let (_, reviewFile) = try makeTempFile(name: "dc-real-review.bin", riskLevel: .review)
-        let engine = CleanupEngine(store: makeStore())
+        let engine = CleanupEngineFixture.make(store: makeStore())
 
         let result = try await engine.deepClean(
             findings: [reviewFile],
@@ -596,11 +619,12 @@ final class PathSafetyTests: XCTestCase {
     func testReconstructibleCachePathMarkers() {
         XCTAssertTrue(ScanPolicy.isReconstructibleCachePath(
             URL(fileURLWithPath: "/Users/t/.npm/_npx/abc")))
-        XCTAssertTrue(ScanPolicy.isReconstructibleCachePath(
+        // Go caches are a never-clean working set, not reconstructible caches.
+        XCTAssertFalse(ScanPolicy.isReconstructibleCachePath(
             URL(fileURLWithPath: "/Users/t/Library/Caches/go-build")))
         XCTAssertTrue(ScanPolicy.isReconstructibleCachePath(
             URL(fileURLWithPath: "/Users/t/.cargo/registry/cache")))
-        XCTAssertTrue(ScanPolicy.isReconstructibleCachePath(
+        XCTAssertFalse(ScanPolicy.isReconstructibleCachePath(
             URL(fileURLWithPath: "/Users/t/go/pkg/mod/cache")))
         XCTAssertTrue(ScanPolicy.isReconstructibleCachePath(
             URL(fileURLWithPath: "/Users/t/Library/Caches/Yarn")))

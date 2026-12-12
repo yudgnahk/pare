@@ -4,9 +4,128 @@ All notable changes to Pare are documented here.
 
 ---
 
-## [1.0.0] — 2026-06-29
+## [1.0.0] — TODO(Kelvin): YYYY-MM-DD, fill in at tag time
 
-Initial public release.
+Changes since `v1.0.0-rc.2`: #99–#132 and #141, except #123 and #124. Ad-hoc signed, not notarized (`docs/distribution-adhoc.md`).
+
+### Added
+- **Processes tab.** Your processes as a tree with Memory, Resident and CPU. Cards for CPU, GPU, Memory, Swap, Free space, Network and Thermals, plus a one-line status. "Many copies" chips total repeated processes. Paseo agents show their project, idle time and "Open in Paseo". Tick a process and choose Quit…; anything still running after 5 s gets a Force Quit sheet. System processes and Pare itself can't be quit, and Paseo agents close in Paseo (#106–#109).
+- Smart Scan lists results in familiar categories (App caches, Communication, Developer tools, Projects, AI tools, Site data, Old versions, System) with owner chips under a one-line hero. Diagnostics sit under the hero (#100).
+- Diagnostic: warns when iCloud uploads have been stuck on a full quota for 3+ days (#105).
+- Install docs: the `brew trust yudgnahk/tap` step Homebrew 7 needs (#99).
+- **VM and emulator disks in Diagnostics.** Lima, Colima, minikube and Podman machine disks, Android emulator devices, and Parallels, UTM and VMware Fusion VM bundles show their size and the owning tool's own delete command (or a Finder action for unregistered emulators). Pare never trashes them (#129).
+- Diagnostics lists the five largest archives over 200 MB unchanged for 90+ days at the top of Downloads, with advice only (#129).
+- History shows space moved to Trash this month and in total (#129).
+- Keyboard: ⌘1–⌘7 switch sidebar tabs; ⌘F focuses search in Apps, Homebrew and Disk (#129).
+- Releases can be signed with a stable self-signed certificate, so Full Disk Access survives updates (`docs/distribution-selfsigned.md`). Off until a certificate is installed (#129).
+
+### Changed
+- Cleanup fails closed when the open-file check (`lsof`) is unavailable: folders, App Support and risky cache items are held back instead of trashed. A folder holding sign-in or app-state files is skipped whole (#101).
+- Chromium `Service Worker` data (Chrome, Edge, Brave, Arc, Opera) is Review with a 3-day age gate; no clean path trashes it while it is labelled Safe, and the skip says why (#104, #118).
+- iCloud Drive (`~/Library/Mobile Documents`, `CloudDocs`) is never cleaned and no longer searched for installers (#105).
+- Smart Scan: categories start collapsed; the Largest items card is gone (activity labels, Exclude from Scans and reveal feedback moved to the rows); one "Move X to Trash" button, with Quick Clean and Deep Clean in its menu (#120).
+- Flush DNS clears only the directory service cache. The system resolver needs admin rights, so Pare leaves it alone and says so; the old step always failed (#119).
+- Shorter text on every screen (#110–#115, #119).
+- Playwright, Cypress and Selenium browser downloads in `~/Library/Caches` are Review, not Safe; Quick Clean skips them (#122).
+- Docker System Prune asks first and shows the exact command; it is hidden while Docker is not running (#129).
+- The two "Docker Build Cache" actions from rc.4 are gone, because a `builder` alias in Docker's config.json can send `docker builder prune` to any CLI plugin (#141).
+- Processes stop sampling while their window is minimised or covered, and each window samples on its own (#129).
+- The Disk Analyzer sorts by size, largest first (#129).
+- The uninstall sheet opens at once and shows "Checking leftovers…"; Move to Trash waits until the check ends (#131).
+
+### Fixed
+- A build folder inside a Go module cache under any name (`GOMODCACHE=$PWD/tmp/pkg/mod`) is no longer offered or trashed, and a folder holding a Go cache two levels down (`.cache/go/build`) is no longer offered as Safe (#125).
+- A second scan in the same session no longer misses new files or lists deleted ones (#116).
+- Recently written cache rows are unticked wherever they rank, not only in the top 40 (#103).
+- A background `git fetch` no longer keeps an idle project "active" (#102).
+- A `.cache/go-build` is never trashed, even inside a folder that holds it (#104, #118).
+- A Go build or module cache under any name (e.g. a project's `tmp/.cache`) is recognised by its contents and never trashed (#122).
+- App Manager refuses uninstall leftovers reached through a symlink (#101), and lists only installed apps; the Homebrew badge follows the install, not the name (#100).
+- Dry runs are no longer recorded in History (#119).
+- Exclusions match whole path components (excluding `com.spotify.client` no longer hides `com.spotify.client.helper`), and Exclude from Scans on a row excludes only that row's items, not its parent folder (#120).
+- Processes: vitals no longer truncate; the quit bar no longer covers the last row and ignores repeat quits; near-equal processes keep a stable order; VoiceOver reaches row controls (#129).
+- Totals cut short by sizing limits are marked "at least" on categories and tools; a cleanup spanning volumes no longer records a reclaim it could not measure (#129).
+- History drops the "empty the Trash" hint once nothing from that cleanup is left in the Trash (#129).
+- Icon-only buttons have VoiceOver labels; Maintenance cards have equal height (#129).
+- A Podman disk is no longer matched by name to a machine whose config records a different disk, so its advice never names a live machine (#141).
+
+### Safety
+- Cleanup re-checks match cache locations as whole path components: a project's `tmp/`, a `GPUCache` or `ShaderCache` outside a browser profile, or a lookalike such as `pnpm-old` or `opencode-backup` is no longer cleanable (#128).
+- Maintenance runs `docker` only from the copy confirmed in Settings → Developer tools; an unconfirmed or changed docker is never launched (#130).
+- Maintenance runs no Docker plugin or alias: it detects Docker with `docker context inspect` and `docker version` under a 3 s timeout, never `docker info` (#141).
+- Docker System Prune shows only when the current Docker context is a local `unix://` socket; the confirmation names the context, and the prune is refused if the context changed since (#141).
+- Uninstall lists leftovers that hold virtual machines (UTM, Docker, nested `.utm`/`.pvm`/`.vmwarevm`) as report-only, and so are containers too large or unreadable to check; cleanup refuses a folder that holds a VM bundle (#129).
+- VM homes (Lima, Colima, minikube, Podman, Android AVDs) and anything inside a VM bundle are never cleaned (#129).
+- Return cancels the Docker prune, Clear History and Homebrew Clean Up dialogs; the uninstall sheet and Leave Homebrew have no Return shortcut (#129).
+
+---
+
+## [1.0.0-rc.2] — 2026-11-10
+
+Release candidate `release/2026-10`: pull requests #37–#80 (#38–#69 via `integration/2026-10-07`, merged in #73).
+
+### Release candidate fixes (2026-10-13)
+- App Manager uninstall skips a leftover that another process has open and names the holder; with no open-file listing it removes nothing (#80).
+- Opened from Finder, Pare still finds uv, pnpm, Go and git in Homebrew, `~/.local/bin`, `~/.cargo/bin` and the pnpm/Volta/mise/asdf folders (#80).
+- Old-version cleanup never touches never-clean paths and says why a version was kept; diagnostics no longer change cleanable findings during deduplication; a cut-short Go cache keeps its "at least" (#80).
+- Project discovery keeps only the outermost project folder at any depth, and tidies roots already saved; excluding a root no longer hides the projects inside it (#77).
+- Smart Scan: warm full scan ~35 s → about 5–7 s on an idle Mac (release build) and peak memory ~700 MB → ~130 MB. Listing-only walks read directories with `readdir`, the Go build- and module-cache sizes are remembered, and project discovery skips `$HOME`, app bundles, SDKs and toolchain trees (#71, #76). Results appear without the post-scan stall (#37).
+- App Manager uninstall matches leftovers on bundle-ID boundaries (uninstalling Chrome no longer touches Chrome Canary), only reports system launchd jobs, unloads user launch agents before trashing them, and records the uninstall in History so it can be undone (#75).
+- A folder holding a report-only finding or a never-clean location is never trashed as a whole (#72).
+- The git ignore check has a 20 s total deadline and fails closed (#72); tiny-file queues have a 20 s deadline (#74).
+- Homebrew commands run with `HOMEBREW_NO_AUTOREMOVE=1`, so cleanup, uninstall and upgrade never remove formulae the preview did not show; brew runs time out and can be stopped (#74).
+- Version managers (fnm, proto, rye, juliaup, swiftly…) and pinned/aliased versions are never offered as old versions (#74).
+- The in-use check decodes lsof's `\xNN` escapes, so non-ASCII paths are recognised as open (#74).
+- `make release-adhoc` builds an ad-hoc signed `Pare.app`, zip, DMG and SHA256SUMS without an Apple Developer account (#70); see `docs/distribution-adhoc.md`.
+
+### Safety
+- Build, `dist` and `target` folders are reclaimed only when git ignores them and tracks nothing inside, checked again at cleanup time (#41).
+- Go build and module caches are reported as a working set and never cleaned; Go trims them itself (#46).
+- The Launch Services rebuild is gone, and orphaned launch agents are report-only (#47).
+- Database maintenance vacuums SQLite safely: integrity check first, WAL truncated, enough free space required, apps that own the database must be quit (#48).
+- OpenCode sessions, database and credentials, and Google identity caches, are never cleaned (#49).
+- Cleanup skips anything another process has open, and says so when the open-file check is unavailable (#50).
+- Caches that grow straight back after cleaning are no longer proposed for Quick Clean (#63).
+- PareCore resources load without crashing when the bundle is misplaced; one locked database no longer stops the rest of maintenance; dev builds keep Full Disk Access across rebuilds (#42).
+
+### Scan coverage
+- Package-manager and toolchain trees (Go modules, Cargo, pub cache, Flutter SDKs, runner toolchains) no longer count as projects (#38).
+- Totals count each path once when rules overlap; the CLI no longer lists Chrome IndexedDB twice (#39).
+- A scan that hits its time limit says which part is incomplete instead of reporting nothing (#40).
+- SwiftPM `.build` and other hidden build caches are reclaimed when their project manifest sits beside them (#44).
+- Project discovery refreshes daily or on Rescan, and finds Node, Flutter and PHP projects (#45).
+- Old upgrade backups are offered for review once the app has moved on (#56).
+- Old app versions kept side by side are offered for review; the newest two and any running version are kept (#57).
+- Folder sizing has a deadline; slow folders show "at least" instead of a guess (#58).
+- Abandoned Codex marketplace staging folders can be cleaned while Codex is not running (#59).
+- pnpm store versions the current pnpm no longer uses are offered for review (#61).
+- Dependency folders (`node_modules`, `venv`, `.venv`, `.bundle`) of idle projects: offered for review in the developer profile (#69, #78), never pre-selected. Needs a lockfile, git-ignore evidence, an idle project and an in-use check; a `venv` without a lockfile is not reported, and Pare never writes into a project.
+
+### Diagnostics
+- Deleted-but-open files and swap usage are explained, with how to get the space back (#51).
+- Crash loops and runaway logs are reported, explain-only (#52).
+- Pare says when the Mac recently ran out of memory and which process was largest (#53).
+- Launch agents stuck in a restart loop are flagged (#55).
+- Folders full of tiny files that waste disk blocks are explained (#62).
+
+### App
+- After a cleanup, the estimate is shown next to how much space the disk actually gained, with an empty-the-Trash hint (#54).
+- The sidebar disk meter shows purgeable space, swap and APFS local snapshots (#60).
+- The Homebrew tab previews `brew cleanup` and runs it after confirmation (#64).
+- Smart Scan says what grew since the last complete scan (#66).
+- The largest cache items show how recently they were written; display only (#67).
+
+### Docs
+- The reference cleanup tool is described neutrally (#43); changelog (#65); product decisions recorded in `docs/architecture` and `docs/features` (#68).
+
+### Notes
+- `FileSystemUtils.directorySize` counts hidden files on purpose (it no longer skips them), so project and cache sizes include dot-files such as `node_modules/.pnpm`.
+
+---
+
+## Pre-release baseline — 2026-06-29
+
+Feature set before the release candidates; never tagged. Entries above supersede it where they differ.
 
 ### Scan Rules (36 unique rules in `RuleCatalog.all`)
 
@@ -65,5 +184,5 @@ Initial public release.
 
 - Requires macOS 13 Ventura or later
 - Universal binary (Apple Silicon + Intel)
-- Distributed as a signed and notarized `.dmg`; direct download (no Mac App Store — sandboxing is incompatible with full-disk scanning)
+- Distributed as a direct-download `.dmg` (ad-hoc signed until a Developer ID is in place; not yet notarized) (no Mac App Store — sandboxing is incompatible with full-disk scanning)
 - Full Disk Access recommended: grant in System Settings → Privacy & Security → Full Disk Access

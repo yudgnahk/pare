@@ -32,6 +32,7 @@ struct CleanConfirmationSheet: View {
         var warningText: String? = nil
         var infoLines: [InfoLine]
         var confirmTitle: String = "Move to Trash"
+        var confirmIcon: String = "trash"
         var confirmTint: Color = AppTheme.success
         var confirmForeground: Color = AppTheme.onAccent
         var size = Size()
@@ -163,7 +164,7 @@ struct CleanConfirmationSheet: View {
 
             // No default-key shortcut: moving files must always be a deliberate click.
             Button(action: onConfirm) {
-                Label(config.confirmTitle, systemImage: "trash")
+                Label(config.confirmTitle, systemImage: config.confirmIcon)
                     .font(scale.font(14, weight: .bold))
                     .foregroundStyle(config.confirmForeground)
                     .frame(maxWidth: .infinity)
@@ -192,24 +193,14 @@ struct CleanConfirmationSheet_Previews: PreviewProvider {
             CleanConfirmationSheet(
                 config: .init(
                     title: "Quick Clean",
-                    subtitle: "Safe-risk findings only",
+                    subtitle: "Safe items only",
                     headerIcon: "trash.fill",
                     headerTint: AppTheme.success,
                     infoLines: [
                         .init(
                             icon: "checkmark.shield.fill",
                             color: AppTheme.success,
-                            text: "128 safe-risk files will be moved to Trash."
-                        ),
-                        .init(
-                            icon: "exclamationmark.triangle",
-                            color: AppTheme.warning,
-                            text: "Review and Advanced findings are never touched."
-                        ),
-                        .init(
-                            icon: "arrow.uturn.backward",
-                            color: AppTheme.accent,
-                            text: "You can undo immediately after cleanup via the Undo button."
+                            text: "128 files → Trash · Undo available"
                         )
                     ]
                 ),
@@ -221,16 +212,16 @@ struct CleanConfirmationSheet_Previews: PreviewProvider {
             CleanConfirmationSheet(
                 config: .init(
                     title: "Deep Clean",
-                    subtitle: "Safe + Review-risk findings",
+                    subtitle: "Safe + Review items",
                     subtitleColor: AppTheme.review,
                     headerIcon: "bolt.fill",
                     headerTint: AppTheme.review,
-                    warningText: "Deep Clean includes REVIEW-risk items. Proceed only if you have reviewed them.",
+                    warningText: "Includes Review items. Check them first.",
                     infoLines: [
                         .init(
                             icon: "bolt.fill",
                             color: AppTheme.review,
-                            text: "212 files will be moved to Trash (34 review-risk)."
+                            text: "212 files (34 Review) → Trash · Undo available"
                         )
                     ],
                     confirmTint: AppTheme.review,
