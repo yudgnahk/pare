@@ -31,6 +31,7 @@ public enum RuleCatalog {
             BrowserReviewDataRule(),
             InstallerFileRule(),
             OldDownloadArchivesRule(),
+            PartialDownloadsRule(),
             StaleAppVersionRule(),
             MobileSyncBackupsRule(),
             ProductivityCachesRule(),
