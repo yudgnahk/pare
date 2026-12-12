@@ -834,7 +834,9 @@ final class ScanDashboardViewModel: ObservableObject {
         // `.advanced` findings were never counted as reclaimable, so they don't reduce totals (R0.6).
         let reclaimed = excluded.filter { $0.riskLevel != .advanced }
         totalReclaimableBytes = max(0, totalReclaimableBytes - reclaimed.reduce(0) { $0 + $1.sizeBytes })
-        summaries = Self.summaries(summaries, removing: excluded, folderRows: categoryFolderRows)
+        summaries = Self.summaries(
+            summaries, removing: excluded, remaining: latestFindings, folderRows: categoryFolderRows
+        )
         for removed in excludedPaths { selection.removePath(removed) }
         selection.updateContext(
             aggregate: aggregate,
@@ -859,9 +861,13 @@ final class ScanDashboardViewModel: ObservableObject {
 
     /// Category totals after `excluded` leave; a category with no findings left drops out.
     nonisolated static func summaries(
-        _ current: [SummaryItem], removing excluded: [ScanFinding], folderRows: [ScanCategory: [CategoryFolderRow]]
+        _ current: [SummaryItem],
+        removing excluded: [ScanFinding],
+        remaining: [ScanFinding],
+        folderRows: [ScanCategory: [CategoryFolderRow]]
     ) -> [SummaryItem] {
         let byCategory = Dictionary(grouping: excluded, by: \.category)
+        let partialCategories = ScanReport.categoriesWithPartialSizes(in: remaining)
         return current.compactMap { item in
             var reclaimable = item.reclaimableBytes
             var fileCount = item.fileCount
@@ -873,7 +879,8 @@ final class ScanDashboardViewModel: ObservableObject {
             }
             return SummaryItem(
                 summary: ScanCategorySummary(category: item.category, reclaimableBytes: reclaimable, fileCount: fileCount),
-                folderCount: folderRows[item.category]?.count ?? 0
+                folderCount: folderRows[item.category]?.count ?? 0,
+                hasPartialSize: partialCategories.contains(item.category)
             )
         }
     }

@@ -343,6 +343,15 @@ final class CleanupEngineTests: XCTestCase {
         XCTAssertEqual(ScanPolicy.directorySensitiveContent(under: root), .found)
     }
 
+    func testDirectorySensitiveContentFindsNestedVMBundle() throws {
+        let folder = tempDir.appendingPathComponent("build")
+        let bundle = folder.appendingPathComponent("x.utm")
+        try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: bundle.appendingPathComponent("config.plist"))
+
+        XCTAssertEqual(ScanPolicy.directorySensitiveContent(under: folder), .found)
+    }
+
     func testDirectorySensitiveContentClearWhenNoMarkers() throws {
         let folder = tempDir.appendingPathComponent("app-cache-clean")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

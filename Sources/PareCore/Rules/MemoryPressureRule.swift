@@ -108,14 +108,14 @@ public struct MemoryPressureRule: ScanRule {
     private func lowDiskWithHighSwapWarning() async -> String? {
         guard let swap = await swapUsedBytes(), swap > SwapUsageRule.minimumReportedSwapBytes,
               let free = freeDiskBytes(), free < Self.lowDiskWarningBytes else { return nil }
-        return "Low disk space coincides with high swap use — free up disk so macOS can grow swap."
+        return "Low disk space coincides with high swap use; free disk so swap can grow."
     }
 
     private func finding(for event: JetsamEvent, at url: URL, shortageCount: Int, isCountFloor: Bool, warning: String?) -> ScanFinding {
         let largest = event.largestProcess ?? "an unknown process"
         let largestSize = event.topProcesses.first { $0.name == largest }.map { " (\(Self.memory($0.residentBytes)))" } ?? ""
         let when = event.date.map { DateFormatter.localizedString(from: $0, dateStyle: .medium, timeStyle: .short) } ?? "a recent day"
-        var sentences = ["The Mac ran out of memory on \(when); largest process was \(largest)\(largestSize)."]
+        var sentences = ["Ran out of memory on \(when); largest process was \(largest)\(largestSize)."]
         let others = event.topProcesses.filter { $0.name != largest }
         if !others.isEmpty {
             sentences.append("Other large processes: \(others.map { "\($0.name) (\(Self.memory($0.residentBytes)))" }.joined(separator: ", ")).")
@@ -134,7 +134,7 @@ public struct MemoryPressureRule: ScanRule {
             sizeBytes: 0,
             lastUsed: event.date,
             confidence: confidence,
-            annotations: [.explainOnly(action: "Quit memory-heavy apps such as \(largest) before memory runs out")]
+            annotations: [.explainOnly(action: "Quit memory-heavy apps such as \(largest)")]
         )
     }
 

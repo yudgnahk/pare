@@ -197,7 +197,7 @@ public struct TinyFileQueueRule: ScanRule {
         return ScanFinding(
             category: category,
             riskLevel: riskLevel,
-            reason: "\(count) tiny files (avg \(average)) use \(onDisk) on disk — \(app) queue; clear it from the app or contact its support",
+            reason: "\(count) tiny files (avg \(average)) use \(onDisk) on disk — \(app) queue",
             path: url.path,
             sizeBytes: stats.allocated,
             lastUsed: newest,

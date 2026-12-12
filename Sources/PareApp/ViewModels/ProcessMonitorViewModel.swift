@@ -1,7 +1,7 @@
 import Foundation
 import PareCore
 
-/// Drives the Processes tab; samples only while the tab is on screen.
+/// Drives the Processes tab; samples only while some window shows the tab and is visible.
 @MainActor
 final class ProcessMonitorViewModel: ObservableObject {
     static let refreshIntervalNanos: UInt64 = 2_500_000_000
@@ -27,6 +27,8 @@ final class ProcessMonitorViewModel: ObservableObject {
     let quitter: ProcessQuitter
     let makeQuitContext: () -> ProcessQuitContext
     private var refreshTask: Task<Void, Never>?
+    /// One entry per window showing the tab, keyed by host: whether that window is visible.
+    private var hosts: [UUID: Bool] = [:]
 
     init(
         monitor: ProcessMonitor = ProcessMonitor(),
@@ -47,6 +49,32 @@ final class ProcessMonitorViewModel: ObservableObject {
     }
 
     var isRefreshing: Bool { refreshTask != nil }
+
+    var showsQuitBar: Bool { !selection.isEmpty || isQuitting || quitMessage != nil }
+
+    /// True while at least one window shows the tab and is not minimised, hidden or fully covered.
+    var hasVisibleHost: Bool { hosts.values.contains(true) }
+
+    func activate(host: UUID, visible: Bool) {
+        updateHosts { $0[host] = visible }
+    }
+
+    func deactivate(host: UUID) {
+        updateHosts { $0[host] = nil }
+    }
+
+    /// Ignored for hosts not showing the tab, so a late occlusion report cannot revive one.
+    func setWindowVisible(_ visible: Bool, host: UUID) {
+        guard hosts[host] != nil else { return }
+        updateHosts { $0[host] = visible }
+    }
+
+    private func updateHosts(_ change: (inout [UUID: Bool]) -> Void) {
+        let wasVisible = hasVisibleHost
+        change(&hosts)
+        guard hasVisibleHost != wasVisible else { return }
+        if hasVisibleHost { start() } else { stop() }
+    }
 
     func start() {
         #if DEBUG
@@ -91,6 +119,12 @@ final class ProcessMonitorViewModel: ObservableObject {
         eligibility = ProcessQuitPolicy.eligibility(in: tree, context: makeQuitContext())
         let allowed = selection.filter { eligibility[$0] == .allowed }
         if allowed != selection { selection = allowed }
+        let live = expanded.intersection(Self.ids(in: tree.roots))
+        if live != expanded { expanded = live }
+    }
+
+    private static func ids(in nodes: [ProcessNode]) -> Set<ProcessID> {
+        nodes.reduce(into: []) { $0.insert($1.id); $0.formUnion(ids(in: $1.children)) }
     }
 
     func openInPaseo(_ agent: PaseoAgentInfo) {

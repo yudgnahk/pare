@@ -5,6 +5,20 @@ import PareCore
 @MainActor
 final class ScanDashboardViewModelTests: XCTestCase {
 
+    private var hermetic: HermeticCleanupFixture!
+
+    override func setUp() async throws {
+        hermetic = try HermeticCleanupFixture(name: "ScanDashboardViewModelTests")
+    }
+
+    override func tearDown() async throws {
+        hermetic?.remove()
+    }
+
+    private func makeCoordinator() -> CleanupCoordinator {
+        CleanupCoordinator(engine: hermetic.makeEngine())
+    }
+
     /// Other view models (Disk Analyzer) read scan findings through this snapshot;
     /// it must start empty rather than crash before any scan has run.
     func testLatestFindingsSnapshotStartsEmpty() {
@@ -13,7 +27,7 @@ final class ScanDashboardViewModelTests: XCTestCase {
     }
 
     func testInjectedCleanupCoordinatorIsUsed() {
-        let coordinator = CleanupCoordinator()
+        let coordinator = makeCoordinator()
         let vm = ScanDashboardViewModel(cleanup: coordinator)
         XCTAssertTrue(vm.cleanup === coordinator)
     }
@@ -27,7 +41,7 @@ final class ScanDashboardViewModelTests: XCTestCase {
 
     /// A Disk Analyzer request must never be confirmed (or cancelled) through Smart Scan's selection path.
     func testDashboardCannotConfirmDiskReviewRequest() {
-        let coordinator = CleanupCoordinator()
+        let coordinator = makeCoordinator()
         let vm = ScanDashboardViewModel(cleanup: coordinator)
         coordinator.request(.diskReview)
 
@@ -133,7 +147,7 @@ final class ScanDashboardViewModelTests: XCTestCase {
     /// Escape nils the sheet binding before `onDismiss` runs; the state must still return to idle.
     func testEscapeDismissResetsSmartScanRequestToIdle() {
         for kind in [PendingCleanup.quick, .deep, .selected] {
-            let coordinator = CleanupCoordinator()
+            let coordinator = makeCoordinator()
             let vm = ScanDashboardViewModel(cleanup: coordinator)
             coordinator.request(kind)
             XCTAssertEqual(vm.pendingCleanup, kind)
@@ -162,5 +176,27 @@ final class ScanDashboardViewModelTests: XCTestCase {
         XCTAssertEqual(warnings, [
             "Project Local Build Caches: scan incomplete, results are partial. Stopped after 60 s, 3 of 9 project folders fully scanned."
         ])
+    }
+
+    func testExcludingTheOnlyPartialFindingClearsTheCategoryFlag() {
+        let partial = ScanFinding(
+            category: .userCaches, riskLevel: .safe, reason: "test", path: "/a",
+            sizeBytes: 1000, lastUsed: nil, confidence: 1, isSizeComplete: false
+        )
+        let complete = ScanFinding(
+            category: .userCaches, riskLevel: .safe, reason: "test", path: "/b",
+            sizeBytes: 1000, lastUsed: nil, confidence: 1
+        )
+        let current = [SummaryItem(
+            summary: ScanCategorySummary(category: .userCaches, reclaimableBytes: 2000, fileCount: 2),
+            hasPartialSize: true
+        )]
+
+        let kept = ScanDashboardViewModel.summaries(current, removing: [complete], remaining: [partial], folderRows: [:])
+        let cleared = ScanDashboardViewModel.summaries(current, removing: [partial], remaining: [complete], folderRows: [:])
+
+        XCTAssertEqual(kept.map(\.hasPartialSize), [true])
+        XCTAssertEqual(cleared.map(\.hasPartialSize), [false])
+        XCTAssertEqual(cleared.map(\.reclaimableBytes), [1000])
     }
 }

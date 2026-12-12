@@ -42,6 +42,18 @@ final class DiagnosticLinesTests: XCTestCase {
         XCTAssertEqual(lines[0].headline, "Memory ran short twice")
     }
 
+    func testMemoryPressureHeadlineKeepsShortageCountAndSwapWarning() {
+        let reason = "Ran out of memory on Dec 1, 2026 at 9:00; largest process was Xcode (2 GB)."
+            + " Other large processes: Safari (1 GB). 3 memory shortages in the last 7 days."
+            + " Low disk space coincides with high swap use; free disk so swap can grow."
+        let headline = DiagnosticLine.lines(from: [finding(reason: reason)])[0].headline
+
+        XCTAssertTrue(headline.contains("largest process was Xcode (2 GB)"), headline)
+        XCTAssertTrue(headline.contains("Other large processes: Safari (1 GB)"), headline)
+        XCTAssertTrue(headline.contains("3 memory shortages in the last 7 days"), headline)
+        XCTAssertTrue(headline.hasSuffix("free disk so swap can grow"), headline)
+    }
+
     func testLargestFirstThenPathForTies() {
         let lines = DiagnosticLine.lines(from: [
             finding(path: "/b", bytes: 5), finding(path: "/big", bytes: 50), finding(path: "/a", bytes: 5),

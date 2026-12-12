@@ -27,6 +27,7 @@ Processes list to this file (`20851f5`); merge that into this section when rebas
 - [x] **Select and quit.** Paseo agents close through Paseo, never by signal; MCP servers under an agent are not quittable alone.
 - [x] **Rename or drop "Repeated processes".**
 - [x] **Status-style layout, tree kept.** Cards: CPU · GPU · Memory · Swap · Free space · Network · Thermals (read-only), plus a status line instead of a health score.
+- [x] Polish (2026-12-11): quit bar, 0 KB, % format, stable row order, VoiceOver, pause sampling while hidden.
 
 ### 3. UI text cut
 
@@ -108,7 +109,7 @@ Also wordy: Maintenance (descriptions in PareCore), History, Settings, and the P
 Decided 2026-12-08: 1.0 ships ad-hoc signed, like Mole; no Apple Developer account. Gatekeeper blocks the
 first launch ("Open Anyway" in System Settings → Privacy & Security); Homebrew tap users need `brew trust` (#99).
 
-Post-1.0 idea: a stable self-signed code-signing certificate so Full Disk Access survives updates; verify on macOS 27 first.
+Post-1.0 idea: a stable self-signed code-signing certificate so Full Disk Access survives updates (`docs/distribution-selfsigned.md`). Status: script and release wiring ready (`scripts/create-signing-cert.sh`, `SIGN_IDENTITY=… make release-adhoc`), untested live; needs Kelvin to create and install the certificate, then verify on macOS 27.
 
 ### Open decisions
 
@@ -179,26 +180,28 @@ slice 1 (#69, registered in the developer profile) are done. Duplicate Chrome `I
 - [x] `isReclaimableVersionSibling` should also check `isNeverCleanPath`, and give a clearer skip reason ("kept: fewer than 2 newer versions").
 - [ ] `CrashLoopRule` and `RegrowthDetector` keep their facts only in `reason`; move them to `FindingAnnotation` (e.g. `.regrew(days:)`).
 - [ ] `RegrowthDetector`: a restored (undone) item looks 100 % regrown. Restores are not recorded.
-- [ ] `Tests/PareAppTests/DiskAnalyzerViewModelTests.swift` still builds a real `CleanupEngine()` (5 sites); switch to the hermetic fixture.
-- [ ] The discovery-timeout notice shows only on the scan that ran discovery.
-- [ ] Verified reclaim measures only the first finding's volume; History keeps a stale empty-the-Trash hint.
-- [ ] Category and tool totals don't say "at least" when a size was cut short.
-- [ ] A symlinked home directory makes every cleanup item skip with no clear message.
+- [x] `Tests/PareAppTests/DiskAnalyzerViewModelTests.swift` still builds a real `CleanupEngine()` (5 sites); switch to the hermetic fixture. Done 2026-12-11, plus the 3 `CleanupCoordinator()` sites in `ScanDashboardViewModelTests`.
+- [x] The discovery-timeout notice shows only on the scan that ran discovery. Already correct: notice only when discovery ran (971dd7f).
+- [x] Verified reclaim measures only the first finding's volume. Fixed 2026-12-11: a batch spanning volumes records no measurement and shows only the estimate.
+- [x] History keeps a stale empty-the-Trash hint. Fixed 2026-12-11: shown only while a trashed item still exists.
+- [x] Category and tool totals don't say "at least" when a size was cut short. Fixed 2026-12-11.
+- [x] A symlinked home directory makes every cleanup item skip with no clear message. (SymlinkSkipSummary; mixed skips now summarised as N of M)
 
 ## Product backlog
 
 - [x] Cache activity drives selection: hot rows start unchecked but selectable, the confirmation sheet says they will be re-downloaded, no "include all hot" (settled 2026-10-13, `docs/features/cache-activity.md`)
 - [ ] "Safe Care": scan, select `.safe` only, confirm, clean, optional light maintenance, in at most 3 clicks; never `.review` or `.advanced`
 - [ ] App Manager: hide system apps by default, multi-select with bulk uninstall and update, confirm every update (a single cask update runs `brew upgrade --cask --greedy` without asking today)
-- [ ] Maintenance: confirm Docker prune actions before running (they delete permanently), and fix the card layout. Needs a screenshot of the actual layout defect first.
+- [x] Maintenance: confirm Docker prune actions before running (they delete permanently), and fix the card layout. Needs a screenshot of the actual layout defect first.
 - [ ] uv reclaim: a native `uv cache prune` / `uv cache clean` Maintenance action, never `--force`, no Undo (uv findings are `.advanced` until then). Later: adapters for pip, Poetry and pyenv (descriptors exist in `ToolCacheDescriptor`), user-added cache roots, and generic discovery by `CACHEDIR.TAG` (a hint only: tagged folders stay `.review`; check the tag's first 43 bytes)
-- [ ] A "space freed over time" ledger from cleanup history
+- [x] A "space freed over time" ledger from cleanup history. Done 2026-12-11 (`CleanupLedger`, History header); an estimate from item sizes at cleanup time, not measured free space.
 - [ ] Runaway system daemons: disk-write `.diag` reports, sustained CPU, known loop signatures (first: Photos syndication sync); explain-only. Doc: `docs/features/runaway-system-daemons.md`
 - [ ] Category-level exclusions (today exclusions are paths only)
 - [ ] Login items browser; large Mail attachments
-- [ ] First-launch onboarding, ⌘1–⌘7 sidebar shortcuts, VoiceOver labels across modules
+- [x] ⌘1–⌘7 sidebar shortcuts (2026-12-11)
+- [ ] First-launch onboarding, VoiceOver labels across modules (Processes rows done; icon-only buttons in Apps, Homebrew, Disk and Smart Scan labelled)
 - [ ] Results: a per-tool filter chip; suggest the 1-day Docker build-cache action when disk is low
-- [ ] Disk Analyzer: "Run Smart Scan" should switch to the Smart Scan tab; skip reasons all read "policy check", and the review tray clears even when items were skipped
+- [x] Disk Analyzer: "Run Smart Scan" should switch to the Smart Scan tab; skip reasons all read "policy check", and the review tray clears even when items were skipped. Done: it switches tabs, skips show the engine's reason, the tray keeps skipped items.
 - [ ] Cap very large project-root sets (the store once held 495 roots)
 
 ## Scan coverage backlog
@@ -207,9 +210,10 @@ Not built yet, from field scans of a 228 GB Mac mini (2026-09-28 to 2026-10-03):
 
 - [ ] `~/.cache/<tool>` caches no rule reports: `codex-runtimes` 1.5 GB, `kilo` 424 MB, `github-copilot` 274 MB, `hyperframes` 198 MB
 - [ ] ML model weights (`*.safetensors`, `*.gguf`, `*.pth`), e.g. `Application Support/tts` 1.7 GB, Hugging Face
-- [ ] Large old archives in Downloads (> 200 MB, > 90 days); never `.safe` for `.gpg`, `.age` or backup-named files
+- [x] Large old archives in Downloads (> 200 MB, > 90 days); never `.safe` for `.gpg`, `.age` or backup-named files — report-only `OldDownloadArchivesRule` (explain-only for now; a Review/Trash path is a later decision; encrypted, backup-named and installer zips are not reported)
 - [ ] Stale home dot-folders (e.g. `~/.9router` 2.1 GB, untouched > 90 days)
-- [ ] VM disks: minikube (11 GB seen), lima, colima
+- [x] VM disks: minikube (11 GB seen), lima, colima, Podman machines, Parallels/UTM/VMware Fusion bundles in their default folders — report-only `VMDiskImagesRule` (explain-only, delete via the owning tool); `~/.minikube/cache`, Podman's image store and VM bundles in custom locations not covered
+- [x] Android emulator devices (`<name>.avd` under the AVD homes) — report-only `AndroidEmulatorImagesRule` (explain-only, delete via Device Manager or `avdmanager`); SDK system images not covered
 - [ ] Partial downloads and updater payloads (`*.tmp-*`, `.partial`, stuck `com.docker.install/in_progress`)
 - [ ] `.app` bundles outside `/Applications`, old Chrome `Versions`, extra Go toolchains, version managers, Homebrew `Library/Taps`, database dumps (`*.rdb`, `*.aof`, `*.sql`), duplicate clones
 - [ ] A large-file rule (`largeFileThresholdBytes` only filters the detail list today)
