@@ -200,9 +200,8 @@ final class VersionSiblingTests: XCTestCase {
                 try FileManager.default.createSymbolicLink(at: manager.appending(path: "aliases/default"),
                                                            withDestinationURL: oldest.appending(path: "bin"))
             }),
-            ("current symlink beside the members", true, { manager, oldest in
-                try FileManager.default.createSymbolicLink(at: manager.appending(path: "node-versions/current"),
-                                                           withDestinationURL: oldest)
+            ("current symlink above the members", true, { manager, oldest in
+                try FileManager.default.createSymbolicLink(at: manager.appending(path: "current"), withDestinationURL: oldest)
             }),
             ("default file naming a partial version", true, { manager, _ in
                 try "v1.0\n".write(to: manager.appending(path: "default"), atomically: true, encoding: .utf8)
@@ -308,6 +307,110 @@ final class VersionSiblingTests: XCTestCase {
             XCTAssertEqual(refusal, testCase.refusal, testCase.name)
         }
         XCTAssertEqual(VersionSiblingRefusal.fewerNewerVersions.reason, "fewer than 2 newer versions")
+    }
+
+    // MARK: - Staged (dot-prefixed) copies
+
+    func testStagedNameJoinsItsVersionFamily() {
+        let live = VersionedName("2026.09.18-9a7762b")
+        let staged = VersionedName(".2026.10.05-bbbb")
+        XCTAssertEqual(staged?.isStaged, true)
+        XCTAssertEqual(live?.isStaged, false)
+        XCTAssertEqual(staged?.groupKey, live?.groupKey)
+        XCTAssertEqual(staged?.token, "2026.10.05-bbbb")
+    }
+
+    func testStagedCopiesAreOfferedButNeverKept() async throws {
+        let cases: [(name: String, folders: [(String, Bool)], running: [String], offered: Set<String>)] = [
+            ("live and newest kept, staged offered",
+             [("2026.09.18-9a7762b", true), ("2026.10.01-aaaa", true), (".2026.10.05-bbbb", true), (".2026.08.01-cccc", true)],
+             [], [".2026.10.05-bbbb", ".2026.08.01-cccc"]),
+            ("single live version, staged offered",
+             [("2026.09.18-9a7762b", true), (".2026.10.05-bbbb", true), (".2026.08.01-cccc", true)],
+             [], [".2026.10.05-bbbb", ".2026.08.01-cccc"]),
+            ("dot-only set offers nothing",
+             [(".1.0.0", true), (".1.1.0", true), (".1.2.0", true)], [], []),
+            ("staged copy with no program is not offered",
+             [("2026.09.18-9a7762b", true), (".2026.10.05-bbbb", false), (".2026.08.01-cccc", true)],
+             [], [".2026.08.01-cccc"]),
+            ("running staged copy is kept",
+             [("2026.09.18-9a7762b", true), (".2026.10.05-bbbb", true), (".2026.08.01-cccc", true)],
+             [".2026.08.01-cccc/bin/tool"], [".2026.10.05-bbbb"]),
+            ("staged copies do not count as newer kept versions",
+             [("1.0.0", true), ("1.1.0", true), (".1.2.0", true), (".1.3.0", true)],
+             [], [".1.2.0", ".1.3.0"]),
+        ]
+        for testCase in cases {
+            try? FileManager.default.removeItem(at: home.appending(path: ".local"))
+            let versions = home.appending(path: ".local/share/cursor-agent/versions")
+            for (name, machO) in testCase.folders {
+                try makeVersion(versions, name, machO: machO)
+            }
+            let running = testCase.running.map { versions.appending(path: $0).path }
+
+            let findings = await rule(StubExecutables(running)).customScan(environment: environment()) ?? []
+
+            XCTAssertEqual(Set(findings.map(\.path)), Set(testCase.offered.map { versions.appending(path: $0).path }), testCase.name)
+            XCTAssertTrue(findings.allSatisfy { $0.riskLevel == .review }, testCase.name)
+        }
+    }
+
+    func testCurrentSymlinkTargetIsKeptBesideTheNewestTwo() async throws {
+        let cases: [(name: String, link: String?, linkTarget: String?, offered: Set<String>)] = [
+            ("current target kept even if old", "current", "3000.10.0", ["3000.11.0"]),
+            ("latest target kept", "latest", "3000.11.0", ["3000.10.0"]),
+            ("no link keeps the newest two", nil, nil, ["3000.10.0", "3000.11.0"]),
+            ("broken current offers nothing", "current", "3000.99.0", []),
+            ("current outside the group offers nothing", "current", "_download", []),
+        ]
+        for testCase in cases {
+            try? FileManager.default.removeItem(at: home.appending(path: ".local"))
+            let versions = home.appending(path: ".local/share/devin/cli/_versions")
+            for version in ["3000.10.0", "3000.11.0", "3000.15.0", "3000.16.16"] {
+                try makeVersion(versions, version)
+            }
+            try makeVersion(versions, "_download")
+            if let link = testCase.link, let target = testCase.linkTarget {
+                try FileManager.default.createSymbolicLink(atPath: versions.appending(path: link).path, withDestinationPath: target)
+            }
+
+            let findings = await rule(StubExecutables([])).customScan(environment: environment()) ?? []
+
+            let expected = Set(testCase.offered.map { versions.appending(path: $0).path })
+            XCTAssertEqual(Set(findings.map(\.path)), expected, testCase.name)
+            for version in ["3000.10.0", "3000.11.0", "3000.15.0", "3000.16.16"] {
+                let url = versions.appending(path: version)
+                XCTAssertEqual(ScanPolicy.isReclaimableVersionSibling(url, runningExecutables: [], customRoots: []),
+                               expected.contains(url.path), "\(testCase.name): \(version)")
+            }
+        }
+    }
+
+    func testStagedCopyRefusalAtCleanupTime() throws {
+        let versions = home.appending(path: ".local/share/cursor-agent/versions")
+        let live = try makeVersion(versions, "2026.09.18-9a7762b")
+        let staged = try makeVersion(versions, ".2026.10.05-bbbb")
+        try makeVersion(versions, ".2026.08.01-cccc")
+        let dotOnly = home.appending(path: ".other/versions")
+        let dotOnlyOldest = try makeVersion(dotOnly, ".1.0.0")
+        try makeVersion(dotOnly, ".1.1.0")
+        try makeVersion(dotOnly, ".1.2.0")
+        let mixed = home.appending(path: ".mixed/versions")
+        let mixedOldest = try makeVersion(mixed, "1.0.0")
+        try makeVersion(mixed, "1.1.0")
+        try makeVersion(mixed, ".1.2.0")
+        let cases: [(name: String, url: URL, executables: [String]?, refusal: VersionSiblingRefusal?)] = [
+            ("staged beside a live version", staged, [], nil),
+            ("live version is kept", live, [], .fewerNewerVersions),
+            ("running staged copy", staged, [staged.appending(path: "bin/tool").path], .runningFrom),
+            ("no snapshot", staged, nil, .processListUnavailable),
+            ("dot-only set", dotOnlyOldest, [], .fewerNewerVersions),
+            ("staged copy is not a newer kept version", mixedOldest, [], .fewerNewerVersions),
+        ]
+        for testCase in cases {
+            let refusal = ScanPolicy.versionSiblingRefusal(testCase.url, runningExecutables: testCase.executables, customRoots: [])
+            XCTAssertEqual(refusal, testCase.refusal, testCase.name)
+        }
     }
 
     func testShrunkGroupIsRecognisedOnlyBelowTheMinimum() throws {
