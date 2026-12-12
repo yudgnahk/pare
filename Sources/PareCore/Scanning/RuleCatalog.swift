@@ -76,6 +76,7 @@ public enum RuleCatalog {
             PnpmOldStoreRule(),
             ProjectArtifactsRule(),
             ProjectDependenciesRule(),
+            NpmDuplicateDependenciesRule(),
         ] + baseline
     }
 
