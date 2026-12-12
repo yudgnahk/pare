@@ -52,6 +52,11 @@ public struct AppUninstaller: Sendable {
     static let logger = Logger(subsystem: "Pare", category: "uninstall")
     static let systemLaunchItemReason = "System launch item — remove it with the app's own uninstaller"
     static let excludedReason = "In your exclusion list"
+    static let vmDataReason = "Holds VM disks; delete them yourself once you no longer need them"
+    static let neverCleanReason = "Holds data Pare never removes"
+    static let vmUncheckedReason = "Too large or unreadable to check for VM disks"
+    /// Only these leftover kinds are walked for nested VM bundles; caches and the like never hold one.
+    static let vmBundleWalkCategories: Set<AppLeftoverCategory> = [.containers, .groupContainers, .support]
 
     private let home: URL
     private let systemLibrary: URL
@@ -62,6 +67,7 @@ public struct AppUninstaller: Sendable {
     private let exclusions: @Sendable () -> ExclusionList?
     private let trashItem: @Sendable (URL) throws -> URL?
     private let transactionStore: CleanupTransactionStore
+    private let vmWalkMaxEntries: Int
 
     public init(
         home: URL = FileManager.default.homeDirectoryForCurrentUser,
@@ -72,7 +78,8 @@ public struct AppUninstaller: Sendable {
         appCopies: any AppCopyLocating = LaunchServicesAppCopyLocator(),
         exclusions: (@Sendable () -> ExclusionList?)? = nil,
         trashItem: (@Sendable (URL) throws -> URL?)? = nil,
-        transactionStore: CleanupTransactionStore = .shared
+        transactionStore: CleanupTransactionStore = .shared,
+        vmWalkMaxEntries: Int = ScanPolicy.vmBundleWalkMaxEntries
     ) {
         self.home = home
         self.systemLibrary = systemLibrary
@@ -83,6 +90,7 @@ public struct AppUninstaller: Sendable {
         self.exclusions = exclusions ?? { try? ExclusionStore.shared.load() }
         self.trashItem = trashItem ?? Self.moveToSystemTrash
         self.transactionStore = transactionStore
+        self.vmWalkMaxEntries = vmWalkMaxEntries
     }
 
     private static let moveToSystemTrash: @Sendable (URL) throws -> URL? = { url in
@@ -236,7 +244,7 @@ public struct AppUninstaller: Sendable {
               attributes[.type] as? FileAttributeType != .typeSymbolicLink else { return nil }
         let isDirectory = attributes[.type] as? FileAttributeType == .typeDirectory
         let size = isDirectory ? FileSystemUtils.directorySize(url: url) : ((attributes[.size] as? NSNumber)?.int64Value ?? 0)
-        let reason = reportOnly ?? (excluded.blocksRemoval(of: url.path) ? Self.excludedReason : nil)
+        let reason = vmDataReason(for: url, category: category) ?? reportOnly ?? (excluded.blocksRemoval(of: url.path) ? Self.excludedReason : nil)
         return AppLeftover(
             path: url.path,
             sizeBytes: size,
@@ -245,6 +253,25 @@ public struct AppUninstaller: Sendable {
             isSelectedByDefault: selected,
             reportOnlyReason: reason
         )
+    }
+
+    /// Set when trashing `url` would take VM disks or other never-clean data with it.
+    private func vmDataReason(for url: URL, category: AppLeftoverCategory) -> String? {
+        if ScanPolicy.isOrHoldsVMDisk(url, home: home) { return Self.vmDataReason }
+        if Self.vmBundleWalkCategories.contains(category), isRealDirectory(url) {
+            switch ScanPolicy.scanForVMBundle(at: url, maxEntries: vmWalkMaxEntries) {
+            case .found: return Self.vmDataReason
+            case .unknown: return Self.vmUncheckedReason
+            case .clear: break
+            }
+        }
+        let protected = ScanPolicy.isNeverCleanPath(url) || ScanPolicy.holdsNeverCleanLocation(url, home: home)
+        return protected ? Self.neverCleanReason : nil
+    }
+
+    private func isRealDirectory(_ url: URL) -> Bool {
+        let type = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.type] as? FileAttributeType
+        return type == .typeDirectory
     }
 
     /// Checks if the app is managed by Homebrew by inspecting the caskroom receipt.
@@ -372,7 +399,7 @@ public struct AppUninstaller: Sendable {
         guard !ScanPolicy.hasSymbolicLinkComponent(atPath: leftover.path) else { return "Symbolic link" }
         guard FileManager.default.fileExists(atPath: leftover.path) else { return "Already gone" }
         guard !excluded.blocksRemoval(of: leftover.path) else { return Self.excludedReason }
-        return nil
+        return vmDataReason(for: URL(fileURLWithPath: leftover.path), category: leftover.category)
     }
 
     private func trash(path: String, size: Int64, reason: String) throws -> CleanupItem {

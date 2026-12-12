@@ -59,6 +59,8 @@ public struct CategoryToolGroup: Identifiable, Equatable, Sendable {
     public let folderIds: Set<String>
     /// Selectable SAFE rows: what the group checkbox ticks, as the category checkbox does.
     public let safeFolderIds: Set<String>
+    /// True when a member row's size is a lower bound, so `totalBytes` is too.
+    public let hasPartialSize: Bool
 
     /// The group checkbox is live only when it has a safe row to tick.
     public var isSelectable: Bool { !safeFolderIds.isEmpty }
@@ -74,7 +76,8 @@ public struct CategoryToolGroup: Identifiable, Equatable, Sendable {
         itemCount: Int,
         riskLevel: RiskLevel,
         folderIds: Set<String>,
-        safeFolderIds: Set<String>
+        safeFolderIds: Set<String>,
+        hasPartialSize: Bool = false
     ) {
         self.id = id
         self.category = category
@@ -85,6 +88,7 @@ public struct CategoryToolGroup: Identifiable, Equatable, Sendable {
         self.riskLevel = riskLevel
         self.folderIds = folderIds
         self.safeFolderIds = safeFolderIds
+        self.hasPartialSize = hasPartialSize
     }
 }
 
@@ -180,7 +184,7 @@ public enum FolderRollup {
     /// Collapse only **known deep caches** into one row (npm, browser, Library/Caches).
     ///
     /// Project trees are different: a monorepo root like
-    /// `/Users/…/Projects/…/akzonobel` is **not** reclaimable as a whole just because
+    /// `/Users/…/Projects/…/<monorepo>` is **not** reclaimable as a whole just because
     /// a few child apps have `.next` / `target` / `.cache`. Those claimable folders
     /// must stay separate rows with their full paths — never merge into the monorepo root.
     public static func rollupFolderPath(for path: String) -> String {
@@ -242,7 +246,7 @@ public enum FolderRollup {
 
         // Project-local reclaimable folders (.next, target, .cache, dist, …):
         // stop at the artifact segment so each project under a monorepo is its own row.
-        // Example: …/akzonobel/app-a/.next  →  that path, NOT …/akzonobel
+        // Example: …/<monorepo>/app-a/.next  →  that path, NOT …/<monorepo>
         let artifactNames = ScanPolicy.projectLocalArtifactDirectoryNames
         if let i = parts.lastIndex(where: { artifactNames.contains($0.lowercased()) }) {
             return "/" + parts[0...i].joined(separator: "/")
@@ -404,7 +408,8 @@ public enum FolderRollup {
                 itemCount: toolRows.reduce(0) { $0 + $1.itemCount },
                 riskLevel: hasReview ? .review : .safe,
                 folderIds: Set(toolRows.map(\.id)),
-                safeFolderIds: Set(toolRows.filter { $0.isSafeFolder && $0.isSelectable }.map(\.id))
+                safeFolderIds: Set(toolRows.filter { $0.isSafeFolder && $0.isSelectable }.map(\.id)),
+                hasPartialSize: toolRows.contains { $0.hasPartialSize }
             )
         }
         .sorted { $0.totalBytes != $1.totalBytes ? $0.totalBytes > $1.totalBytes : $0.id < $1.id }

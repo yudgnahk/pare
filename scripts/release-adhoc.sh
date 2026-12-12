@@ -10,8 +10,9 @@
 #   bash scripts/release-adhoc.sh                  # universal arm64 + x86_64
 #   ARCHS=arm64 bash scripts/release-adhoc.sh      # single arch (less disk/RAM)
 #   VERSION=1.0.1 BUILD_NUMBER=7 bash scripts/release-adhoc.sh
+#   SIGN_IDENTITY=<sha1 or name> bash scripts/release-adhoc.sh   # stable identity, see docs/distribution-selfsigned.md
 #
-# Env: VERSION, BUILD_NUMBER, ARCHS, DIST_DIR, SWIFT_BIN, SKIP_DISK_CHECK, FORCE_BUILD
+# Env: VERSION, BUILD_NUMBER, ARCHS, DIST_DIR, SWIFT_BIN, SKIP_DISK_CHECK, FORCE_BUILD, SIGN_IDENTITY
 
 set -euo pipefail
 
@@ -28,13 +29,18 @@ MIN_FREE_GB=6
 
 SWIFT_BIN="${SWIFT_BIN:-swift}"
 ARCHS="${ARCHS:-arm64 x86_64}"
+BUNDLE_ID="com.yudgnahk.pare"
+ENTITLEMENTS="$SCRIPTS_DIR/PareApp.entitlements"
+SIGN_IDENTITY="${SIGN_IDENTITY:-}"
+FLAVOR="adhoc"
+[[ -n "$SIGN_IDENTITY" ]] && FLAVOR="signed"
 
 VERSION="${VERSION:-$(defaults read "$INFO_PLIST" CFBundleShortVersionString 2>/dev/null || echo "1.0")}"
 BUILD_NUMBER="${BUILD_NUMBER:-$(defaults read "$INFO_PLIST" CFBundleVersion 2>/dev/null || echo "1")}"
 
 APP_BUNDLE="$DIST_DIR/$APP_NAME.app"
-ZIP_PATH="$DIST_DIR/$APP_NAME-$VERSION-adhoc.zip"
-DMG_PATH="$DIST_DIR/$APP_NAME-$VERSION-adhoc.dmg"
+ZIP_PATH="$DIST_DIR/$APP_NAME-$VERSION-$FLAVOR.zip"
+DMG_PATH="$DIST_DIR/$APP_NAME-$VERSION-$FLAVOR.dmg"
 
 die() { echo "❌  $*" >&2; exit 1; }
 
@@ -137,15 +143,40 @@ normalize_resource_bundle() {
 }
 
 sign_bundle() {
-    codesign --force --sign - "$APP_BUNDLE/Contents/Resources/$RESOURCE_BUNDLE"
-    codesign --force --sign - --identifier com.yudgnahk.pare "$APP_BUNDLE"
+    if [[ -z "$SIGN_IDENTITY" ]]; then
+        codesign --force --sign - "$APP_BUNDLE/Contents/Resources/$RESOURCE_BUNDLE"
+        codesign --force --sign - --identifier "$BUNDLE_ID" "$APP_BUNDLE"
+        return
+    fi
+    # Same flags as sign-app.sh, so a release and a `make run-app` build with this identity share one DR.
+    codesign --force --sign "$SIGN_IDENTITY" "$APP_BUNDLE/Contents/Resources/$RESOURCE_BUNDLE"
+    codesign --force --sign "$SIGN_IDENTITY" --identifier "$BUNDLE_ID" \
+        --options runtime --entitlements "$ENTITLEMENTS" "$APP_BUNDLE"
+}
+
+# A stable identity must yield a certificate-based DR; a cdhash DR would drop Full Disk Access on every update.
+verify_signature() {
+    local sig req
+    sig=$(codesign -dv "$APP_BUNDLE" 2>&1)
+    if [[ -z "$SIGN_IDENTITY" ]]; then
+        grep -q "Signature=adhoc" <<<"$sig" || die "Expected an ad-hoc signature, got: $sig"
+        SIGNATURE_DESC="adhoc"
+        return
+    fi
+    grep -q "Signature=adhoc" <<<"$sig" && die "Expected a signature by $SIGN_IDENTITY, got ad-hoc."
+    grep -q "flags=.*runtime" <<<"$sig" || die "Hardened runtime flag missing: $sig"
+    req=$(codesign -d -r- "$APP_BUNDLE" 2>&1 | grep '^designated' || true)
+    grep -q "cdhash" <<<"$req" && die "Designated requirement pins a cdhash: $req"
+    grep -qF "identifier \"$BUNDLE_ID\"" <<<"$req" || die "Designated requirement lacks the bundle identifier: $req"
+    grep -q "certificate" <<<"$req" || die "Designated requirement is not certificate-based: $req"
+    SIGNATURE_DESC="$(grep -m1 '^Authority=' <<<"$sig" | sed 's/^Authority=//')"
+    echo "   ✓ $req"
 }
 
 verify_bundle() {
-    local contents="$APP_BUNDLE/Contents" archs sig
+    local contents="$APP_BUNDLE/Contents" archs
     codesign --verify --deep --strict "$APP_BUNDLE" || die "codesign verification failed."
-    sig=$(codesign -dv "$APP_BUNDLE" 2>&1)
-    grep -q "Signature=adhoc" <<<"$sig" || die "Expected an ad-hoc signature, got: $sig"
+    verify_signature
 
     archs=$(lipo -archs "$contents/MacOS/$EXECUTABLE")
     for arch in $ARCHS; do
@@ -160,7 +191,7 @@ verify_bundle() {
     [[ "$(defaults read "$contents/Info" CFBundleExecutable)" == "$EXECUTABLE" ]] \
         || die "CFBundleExecutable does not match the binary name."
 
-    echo "   ✓ codesign: adhoc, archs: $archs"
+    echo "   ✓ codesign: $SIGNATURE_DESC, archs: $archs"
     echo "   ✓ version $VERSION (build $BUILD_NUMBER), resources + icon present"
 }
 
@@ -179,18 +210,18 @@ package() {
 }
 
 main() {
-    echo "▶  Pare $VERSION (build $BUILD_NUMBER) — ad-hoc build [$ARCHS]"
+    echo "▶  Pare $VERSION (build $BUILD_NUMBER) — $FLAVOR build [$ARCHS]"
     preflight
     rm -rf "$DIST_DIR"
     mkdir -p "$DIST_DIR"
 
     echo "▶  [1/4] Building…";   build_binaries
     echo "▶  [2/4] Assembling…"; assemble_bundle
-    echo "▶  [3/4] Signing (ad-hoc) + verifying…"; sign_bundle; verify_bundle
+    echo "▶  [3/4] Signing ($FLAVOR) + verifying…"; sign_bundle; verify_bundle
     echo "▶  [4/4] Packaging…";  package
 
     echo ""
-    echo "✅  Ad-hoc build ready in $DIST_DIR (NOT notarized):"
+    echo "✅  $FLAVOR build ready in $DIST_DIR (NOT notarized):"
     (cd "$DIST_DIR" && cat SHA256SUMS && du -sh "$(basename "$ZIP_PATH")" "$(basename "$DMG_PATH")")
 }
 

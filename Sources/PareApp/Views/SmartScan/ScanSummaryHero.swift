@@ -143,6 +143,7 @@ struct ScanSummaryHero: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .help("More scan options")
+        .accessibilityLabel("More scan options")
     }
 
     private var heroGlow: some View {

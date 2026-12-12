@@ -18,6 +18,12 @@ public struct VolumeFreeSpace: Sendable, Equatable {
 /// Reads a volume's free space; injectable so cleanup tests use canned readings.
 public protocol VolumeFreeSpaceProviding: Sendable {
     func freeSpace(forVolumeContaining url: URL) -> VolumeFreeSpace?
+    /// Identifies the volume holding `url`; nil when unknown.
+    func volumeIdentifier(for url: URL) -> String?
+}
+
+extension VolumeFreeSpaceProviding {
+    public func volumeIdentifier(for url: URL) -> String? { nil }
 }
 
 public struct SystemVolumeFreeSpace: VolumeFreeSpaceProviding {
@@ -35,5 +41,12 @@ public struct SystemVolumeFreeSpace: VolumeFreeSpaceProviding {
             totalBytes: values.volumeTotalCapacity.map(Int64.init)
         )
         return reading.importantUsageBytes == nil && reading.availableBytes == nil ? nil : reading
+    }
+
+    /// The device number (`st_dev`): unique per mounted volume, unlike UUIDs some file systems lack.
+    public func volumeIdentifier(for url: URL) -> String? {
+        var info = stat()
+        guard stat(url.path, &info) == 0 else { return nil }
+        return String(info.st_dev)
     }
 }

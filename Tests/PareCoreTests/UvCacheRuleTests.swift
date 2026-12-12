@@ -177,7 +177,7 @@ final class UvCacheRuleTests: XCTestCase {
         XCTAssertTrue(result.succeeded.isEmpty, "uv cache must never be moved to Trash")
         XCTAssertEqual(result.skipped.count, 1)
         XCTAssertTrue(result.skipped[0].reason.contains("ADVANCED"),
-                      "Skip reason should point to the app-native cleanup flow")
+                      "Skip reason should name the ADVANCED risk")
         XCTAssertTrue(FileManager.default.fileExists(atPath: uvDir.path),
                       "uv cache directory must remain untouched on disk")
 

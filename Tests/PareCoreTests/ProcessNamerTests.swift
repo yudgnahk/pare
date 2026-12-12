@@ -33,7 +33,7 @@ final class ProcessNamerTests: XCTestCase {
             ("rewritten process title", "/Applications/Paseo.app/Contents/Frameworks/Paseo Helper.app/Contents/MacOS/Paseo Helper",
              "Paseo Helper", ["Paseo Daemon"], "Paseo Daemon"),
             ("title with data falls back to the executable", "/usr/local/bin/postgres", "postgres",
-             ["postgres: kelvin app 127.0.0.1(5432) idle"], "postgres"),
+             ["postgres: alice app 127.0.0.1(5432) idle"], "postgres"),
             ("bundle-id title falls back to the app", "/Applications/Bar.app/Contents/MacOS/Bar", "Bar",
              ["com.example.bar.agent"], "Bar"),
             ("plain executable", "/usr/sbin/cfprefsd", "cfprefsd", ["/usr/sbin/cfprefsd", "agent"], "cfprefsd"),

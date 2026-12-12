@@ -24,6 +24,7 @@ Changes since `v1.0.0-rc.2`: #99–#117 and #118–#120. Ad-hoc signed, not nota
 - Playwright, Cypress and Selenium browser downloads in `~/Library/Caches` are Review, not Safe; Quick Clean skips them.
 
 ### Fixed
+- A build folder inside a Go module cache under any name (`GOMODCACHE=$PWD/tmp/pkg/mod`) is no longer offered or trashed, and a folder holding a Go cache two levels down (`.cache/go/build`) is no longer offered as Safe.
 - A second scan in the same session no longer misses new files or lists deleted ones (#116).
 - Recently written cache rows are unticked wherever they rank, not only in the top 40 (#103).
 - A background `git fetch` no longer keeps an idle project "active" (#102).

@@ -59,6 +59,103 @@ final class ProcessMonitorViewModelTests: XCTestCase {
         XCTAssertFalse(model.isRefreshing)
     }
 
+    private func samplingModel() -> ProcessMonitorViewModel {
+        ProcessMonitorViewModel(monitor: ProcessMonitor(provider: EmptyProvider(), paseo: nil), vitals: nil)
+    }
+
+    func testHiddenWindowStopsSampling() {
+        let model = samplingModel()
+        let host = UUID()
+        model.activate(host: host, visible: true)
+        XCTAssertTrue(model.isRefreshing)
+
+        model.setWindowVisible(false, host: host)
+        XCTAssertFalse(model.isRefreshing)
+        model.deactivate(host: host)
+    }
+
+    func testHostThatAppearsHiddenDoesNotSample() {
+        let model = samplingModel()
+        let host = UUID()
+
+        model.activate(host: host, visible: false)
+        XCTAssertFalse(model.isRefreshing)
+
+        model.setWindowVisible(true, host: host)
+        XCTAssertTrue(model.isRefreshing)
+        model.deactivate(host: host)
+    }
+
+    func testVisibilityOfAHostThatLeftTheTabIsIgnored() {
+        let model = samplingModel()
+        let host = UUID()
+        model.activate(host: host, visible: false)
+
+        model.deactivate(host: host)
+        model.setWindowVisible(true, host: host)
+        XCTAssertFalse(model.isRefreshing, "a host off the tab stays stopped")
+    }
+
+    func testOneHiddenWindowDoesNotFreezeAnotherVisibleOne() {
+        let model = samplingModel()
+        let a = UUID(), b = UUID()
+        model.activate(host: a, visible: true)
+        model.activate(host: b, visible: true)
+
+        model.setWindowVisible(false, host: a)
+        XCTAssertTrue(model.isRefreshing)
+        model.deactivate(host: a)
+        model.deactivate(host: b)
+    }
+
+    func testOneWindowLeavingTheTabKeepsAnotherSampling() {
+        let model = samplingModel()
+        let a = UUID(), b = UUID()
+        model.activate(host: a, visible: true)
+        model.activate(host: b, visible: true)
+
+        model.deactivate(host: b)
+        XCTAssertTrue(model.isRefreshing)
+        model.deactivate(host: a)
+    }
+
+    func testAllWindowsHiddenStopsSampling() {
+        let model = samplingModel()
+        let a = UUID(), b = UUID()
+        model.activate(host: a, visible: true)
+        model.activate(host: b, visible: true)
+
+        model.setWindowVisible(false, host: a)
+        model.setWindowVisible(false, host: b)
+        XCTAssertFalse(model.isRefreshing)
+        XCTAssertFalse(model.hasVisibleHost)
+    }
+
+    func testLastWindowLeavingStopsSampling() {
+        let model = samplingModel()
+        let a = UUID(), b = UUID()
+        model.activate(host: a, visible: true)
+        model.activate(host: b, visible: false)
+
+        model.deactivate(host: a)
+        XCTAssertFalse(model.isRefreshing)
+        model.deactivate(host: b)
+        XCTAssertFalse(model.isRefreshing)
+    }
+
+    func testHiddenWindowResumesAfterTheOtherLeft() {
+        let model = samplingModel()
+        let a = UUID(), b = UUID()
+        model.activate(host: a, visible: true)
+        model.activate(host: b, visible: false)
+        model.deactivate(host: a)
+        XCTAssertFalse(model.isRefreshing)
+
+        model.setWindowVisible(true, host: b)
+        XCTAssertTrue(model.isRefreshing)
+        model.deactivate(host: b)
+    }
+
     func testSnapshotFixtureIsAPopulatedTreeUnderTheFakeRoot() {
         let tree = SnapshotFixtures.processTree
 
@@ -127,7 +224,30 @@ final class ProcessMonitorViewModelTests: XCTestCase {
         XCTAssertEqual(ProcessFormat.duration(2 * 86400), "2 d")
         XCTAssertNil(ProcessFormat.quiet(nil))
         XCTAssertNil(ProcessFormat.quiet(119))
-        XCTAssertEqual(ProcessFormat.quiet(7 * 60), "0 % CPU · 7 min")
+        XCTAssertEqual(ProcessFormat.quiet(7 * 60), "0% CPU · 7 min")
+    }
+
+    func testMemoryAndCPUFormatting() {
+        XCTAssertEqual(ProcessFormat.memory(0), "0 KB")
+        XCTAssertEqual(ProcessFormat.cpu(nil), "—")
+        XCTAssertEqual(ProcessFormat.cpu(0.05), "0%")
+        XCTAssertEqual(ProcessFormat.cpu(3.24), "3.2%")
+        XCTAssertEqual(ProcessFormat.cpu(45.6), "46%")
+    }
+
+    func testAccessibilityValueReadsTheBranchNumbers() {
+        let measured = ProcessNode(
+            id: ProcessID(pid: 9, startMicros: 1), name: "p9", executableName: "p9",
+            footprintBytes: 1, residentBytes: 1, cpuPercent: 3.24,
+            branchFootprintBytes: 2_000_000, branchResidentBytes: 1_000_000, branchCPUPercent: 3.24,
+            descendantCount: 0, paseoAgent: nil, children: []
+        )
+
+        XCTAssertEqual(
+            ProcessFormat.accessibilityValue(measured),
+            "Memory \(ProcessFormat.memory(2_000_000)), resident \(ProcessFormat.memory(1_000_000)), CPU 3.2%"
+        )
+        XCTAssertTrue(ProcessFormat.accessibilityValue(node(1)).hasSuffix("CPU not measured yet"))
     }
 
     func testChipExpandsEveryBranchHoldingACopy() {
@@ -231,6 +351,68 @@ final class ProcessMonitorViewModelTests: XCTestCase {
         model.confirmForceQuit()
         await waitForQuit(model)
         XCTAssertEqual(signals.calls, [false, true])
+    }
+
+    func testQuitBarShowsForSelectionQuittingOrResult() {
+        let model = quitModel(alive: false, signals: QuitRecorder())
+        XCTAssertFalse(model.showsQuitBar)
+
+        model.toggleSelection(QuitInspector.slack)
+        XCTAssertTrue(model.showsQuitBar)
+
+        model.clearSelection()
+        model.quitMessage = "Quit 1."
+        XCTAssertTrue(model.showsQuitBar, "the result stays on screen after the selection empties")
+
+        model.quitMessage = nil
+        model.isQuitting = true
+        XCTAssertTrue(model.showsQuitBar)
+    }
+
+    func testQuitRequestsAreIgnoredWhileQuitting() {
+        let model = quitModel(alive: false, signals: QuitRecorder())
+        model.toggleSelection(QuitInspector.slack)
+        model.isQuitting = true
+
+        model.requestQuit()
+        model.requestQuit(only: QuitInspector.slack)
+
+        XCTAssertNil(model.quitRequest)
+    }
+
+    func testExpandedRowsArePrunedWhenTheProcessLeaves() async {
+        let model = quitModel(alive: false, signals: QuitRecorder())
+        model.toggle(QuitInspector.slack)
+
+        await model.refreshOnce()
+
+        XCTAssertTrue(model.expanded.isEmpty)
+    }
+
+    func testQuitBarTitle() {
+        XCTAssertEqual(ProcessQuitBar.title(count: 0, memoryBytes: 0, isQuitting: true, message: "Quit 1."), "Quitting…")
+        XCTAssertEqual(ProcessQuitBar.title(count: 2, memoryBytes: 0, isQuitting: false, message: nil), "2 selected · 0 KB")
+        XCTAssertEqual(ProcessQuitBar.title(count: 0, memoryBytes: 0, isQuitting: false, message: "Quit 1."), "Quit 1.")
+        XCTAssertEqual(ProcessQuitBar.title(count: 0, memoryBytes: 0, isQuitting: false, message: nil), "Nothing selected")
+        XCTAssertNil(ProcessQuitBar.subtitle(count: 0, isQuitting: false, message: "Quit 1."), "the title already shows it")
+        XCTAssertEqual(ProcessQuitBar.subtitle(count: 1, isQuitting: false, message: "Quit 1."), "Quit 1.")
+    }
+
+    func testSummaryCountsRefusedProcesses() {
+        let outcomes: [ProcessID: ProcessQuitOutcome] = [
+            ProcessID(pid: 1, startMicros: 1): .signalled,
+            ProcessID(pid: 2, startMicros: 1): .blocked(.systemProcess),
+            ProcessID(pid: 3, startMicros: 1): .changed,
+            ProcessID(pid: 4, startMicros: 1): .signalled
+        ]
+        XCTAssertEqual(ProcessMonitorViewModel.summary(outcomes, survivors: 1), "Quit 1. 1 still running. 2 refused.")
+        XCTAssertEqual(ProcessMonitorViewModel.summary([:], survivors: 0), "Nothing to quit.")
+    }
+
+    func testSheetListsFiveNamesThenACount() {
+        let targets = (1...7).map { ProcessQuitRequest.Target(id: ProcessID(pid: Int32($0), startMicros: 1), name: "p\($0)") }
+        let lines = ProcessQuitSheets.lines(ProcessQuitRequest(targets: targets, memoryBytes: 0))
+        XCTAssertEqual(lines.map(\.text), ["p1, p2, p3, p4, p5, and 2 more"])
     }
 
     func testRowMenuQuitIgnoresBlockedProcesses() {

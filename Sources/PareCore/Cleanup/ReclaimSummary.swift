@@ -31,7 +31,7 @@ public struct ReclaimSummary: Sendable, Equatable {
     public var trashHint: String? {
         guard let measured = significantMeasuredBytes, estimatedBytes > 0,
               Double(measured) < Double(estimatedBytes) * Self.trashHintRatio else { return nil }
-        return "Items are in the Trash on the same disk — empty the Trash to free the space."
+        return "Empty the Trash to free the space."
     }
 
     /// Nil when the reading is inside the drift noise and the estimate is too small to tell it apart from it.
