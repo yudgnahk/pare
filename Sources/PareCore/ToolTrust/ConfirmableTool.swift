@@ -1,11 +1,12 @@
 import Darwin
 import Foundation
 
-/// Third-party tools a scan or cleanup runs on its own, and only from a path the user confirmed.
+/// Third-party tools a scan, cleanup or Maintenance runs, and only from a path the user confirmed.
 public enum ConfirmableTool: String, CaseIterable, Codable, Sendable {
     case go
     case uv
     case pnpm
+    case docker
 
     public var executableName: String { rawValue }
 }
