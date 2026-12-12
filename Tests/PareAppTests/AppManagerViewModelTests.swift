@@ -175,6 +175,69 @@ final class AppManagerViewModelTests: XCTestCase {
         XCTAssertTrue(vm.pendingLeftovers.isEmpty)
     }
 
+    // MARK: - Leftovers off the main actor
+
+    /// Returns one leftover named after the app; `Slow` waits until `gate` is signalled.
+    private func makeFinder(gate: DispatchSemaphore) -> AppManagerViewModel.LeftoverFinder {
+        { app, _, _ in
+            if app.name == "Slow" { gate.wait() }
+            return [AppLeftover(path: "/tmp/pare-test/\(app.name)", sizeBytes: 1, category: .caches)]
+        }
+    }
+
+    private func waitUntilLeftoversChecked(_ vm: AppManagerViewModel) async throws {
+        for _ in 0..<100 where vm.checkingLeftovers {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertFalse(vm.checkingLeftovers)
+    }
+
+    func testUninstallWaitsForLeftoverCheck() async throws {
+        let gate = DispatchSemaphore(value: 0)
+        let vm = AppManagerViewModel(leftoverFinder: makeFinder(gate: gate))
+
+        vm.requestUninstall(for: makeApp(name: "Slow"))
+        XCTAssertTrue(vm.showUninstallSheet)
+        XCTAssertTrue(vm.checkingLeftovers)
+        XCTAssertTrue(vm.pendingLeftovers.isEmpty)
+        vm.confirmUninstall()
+        XCTAssertEqual(vm.uninstallState, .confirming, "Uninstall must not start before leftovers are known")
+
+        gate.signal()
+        try await waitUntilLeftoversChecked(vm)
+        XCTAssertEqual(vm.pendingLeftovers.map(\.path), ["/tmp/pare-test/Slow"])
+        XCTAssertEqual(vm.selectedLeftovers.count, 1)
+    }
+
+    func testSwitchingAppsNeverShowsThePreviousAppsLeftovers() async throws {
+        let gate = DispatchSemaphore(value: 0)
+        let vm = AppManagerViewModel(leftoverFinder: makeFinder(gate: gate))
+
+        vm.requestUninstall(for: makeApp(name: "Slow"))
+        vm.requestUninstall(for: makeApp(name: "Fast"))
+        try await waitUntilLeftoversChecked(vm)
+        gate.signal()
+        try await Task.sleep(nanoseconds: 200_000_000)
+
+        XCTAssertEqual(vm.selectedApp?.name, "Fast")
+        XCTAssertEqual(vm.pendingLeftovers.map(\.path), ["/tmp/pare-test/Fast"])
+    }
+
+    func testCancelDropsAPendingLeftoverCheck() async throws {
+        let gate = DispatchSemaphore(value: 0)
+        let vm = AppManagerViewModel(leftoverFinder: makeFinder(gate: gate))
+
+        vm.requestUninstall(for: makeApp(name: "Slow"))
+        vm.cancelUninstall()
+        XCTAssertFalse(vm.checkingLeftovers)
+        gate.signal()
+        try await Task.sleep(nanoseconds: 200_000_000)
+
+        XCTAssertNil(vm.selectedApp)
+        XCTAssertTrue(vm.pendingLeftovers.isEmpty)
+        XCTAssertFalse(vm.checkingLeftovers)
+    }
+
     // MARK: - Feedback
 
     func testDismissUpdateFeedbackClearsMessage() {
