@@ -66,6 +66,8 @@ To clear a stale entry from the terminal instead: `tccutil reset SystemPolicyAll
 
 Without a fresh grant, scans of protected folders silently return less data and Pare shows its Full Disk Access coaching banner.
 
+To stop this, sign releases with a stable self-signed certificate: see [distribution-selfsigned.md](distribution-selfsigned.md).
+
 ## Upgrading to a proper release later
 
 With a Developer ID certificate, use `scripts/release.sh` (see its header for `CERT_NAME`, `APPLE_ID`, `NOTARY_PASSWORD`, `TEAM_ID`). A Developer ID signature keeps a stable identity, so Full Disk Access and the Gatekeeper approval survive updates.

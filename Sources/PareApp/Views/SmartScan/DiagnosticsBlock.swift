@@ -43,7 +43,7 @@ struct DiagnosticsBlock_Previews: PreviewProvider {
     static var previews: some View {
         DiagnosticsBlock(lines: [
             DiagnosticLine(id: "/swap", headline: "4.1 GB of swap in use", action: "Restart Chrome", sizeBytes: 4_100_000_000),
-            DiagnosticLine(id: "/del", headline: "1.2 GB held by deleted files", action: "Restart node to reclaim the space", sizeBytes: 1_200_000_000),
+            DiagnosticLine(id: "/del", headline: "1.2 GB held by deleted files", action: "Restart node", sizeBytes: 1_200_000_000),
             DiagnosticLine(id: "/icloud", headline: "Desktop and Documents aren't backed up to iCloud for 56+ days", action: "Free up iCloud storage", sizeBytes: 0),
         ])
         .padding(24)

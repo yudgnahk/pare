@@ -129,6 +129,33 @@ final class DirectorySizeDeadlineTests: XCTestCase {
         XCTAssertEqual(rows.first { $0.folderPath.hasSuffix("com.example.b") }?.hasPartialSize, true)
     }
 
+    func testPartialCategoriesIgnoreAdvancedFindings() {
+        let partialAdvanced = finding(path: "/c", complete: false, risk: .advanced)
+        let partialReview = ScanFinding(
+            category: .logsAndCrashReports, riskLevel: .review, reason: "test", path: "/d",
+            sizeBytes: 1000, lastUsed: nil, confidence: 1, isSizeComplete: false
+        )
+
+        XCTAssertEqual(ScanReport.categoriesWithPartialSizes(in: [partialAdvanced]), [])
+        XCTAssertEqual(ScanReport.categoriesWithPartialSizes(in: [partialAdvanced, partialReview]), [.logsAndCrashReports])
+    }
+
+    func testToolGroupCarriesThePartialFlagOfItsRows() {
+        let row = { (id: String, tool: String, partial: Bool) in
+            CategoryFolderRow(
+                id: id, folderPath: "/x/" + id, displayPath: "~/x/" + id, totalBytes: 1000, itemCount: 1,
+                riskLevel: .safe, isSelectable: true, toolName: tool, hasPartialSize: partial
+            )
+        }
+        let groups = FolderRollup.makeToolGroups(
+            category: .userCaches,
+            rows: [row("a", "Alpha", false), row("b", "Alpha", true), row("c", "Beta", false)]
+        )
+
+        XCTAssertEqual(groups.first { $0.toolName == "Alpha" }?.hasPartialSize, true)
+        XCTAssertEqual(groups.first { $0.toolName == "Beta" }?.hasPartialSize, false)
+    }
+
     // MARK: - Helpers
 
     private func finding(path: String, complete: Bool, risk: RiskLevel) -> ScanFinding {

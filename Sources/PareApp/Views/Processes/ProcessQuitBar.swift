@@ -13,12 +13,13 @@ struct ProcessQuitBar: View {
     var body: some View {
         HStack(spacing: AppTheme.Spacing.md) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(count > 0 ? "\(count) selected · \(ProcessFormat.memory(viewModel.memory(of: viewModel.selection)))" : "Nothing selected")
+                Text(Self.title(count: count, memoryBytes: viewModel.memory(of: viewModel.selection),
+                                isQuitting: viewModel.isQuitting, message: viewModel.quitMessage))
                     .font(scale.font(14, weight: .semibold))
                     .foregroundStyle(AppTheme.textPrimary)
                     .monospacedDigit()
                     .lineLimit(1)
-                if let message = viewModel.quitMessage {
+                if let message = Self.subtitle(count: count, isQuitting: viewModel.isQuitting, message: viewModel.quitMessage) {
                     Text(message)
                         .font(scale.font(11, weight: .medium))
                         .foregroundStyle(AppTheme.textTertiary)
@@ -28,24 +29,37 @@ struct ProcessQuitBar: View {
             Spacer(minLength: AppTheme.Spacing.sm)
             if count > 0 {
                 SecondaryActionButton(title: "Clear", isEnabled: !viewModel.isQuitting) { viewModel.clearSelection() }
-            } else if viewModel.quitMessage != nil {
+            } else if viewModel.quitMessage != nil, !viewModel.isQuitting {
                 SecondaryActionButton(title: "Done") { viewModel.quitMessage = nil }
             }
-            PrimaryActionButton(
-                title: "Quit…",
-                systemImage: "xmark.circle",
-                isLoading: viewModel.isQuitting,
-                style: .compact,
-                tint: .warning,
-                isEnabled: count > 0 && !viewModel.isQuitting
-            ) {
-                viewModel.requestQuit()
+            if count > 0 || viewModel.isQuitting {
+                PrimaryActionButton(
+                    title: "Quit…",
+                    systemImage: "xmark.circle",
+                    isLoading: viewModel.isQuitting,
+                    style: .compact,
+                    tint: .warning,
+                    isEnabled: count > 0 && !viewModel.isQuitting
+                ) {
+                    viewModel.requestQuit()
+                }
             }
         }
         .padding(.horizontal, scale.space(AppTheme.Spacing.lg))
         .padding(.vertical, scale.space(AppTheme.Spacing.md))
         .background(background)
         .shadow(color: AppTheme.Shadow.card.opacity(AppTheme.Elevation.floating.opacity), radius: AppTheme.Elevation.floating.radius, y: AppTheme.Elevation.floating.y)
+    }
+
+    /// With nothing ticked, the last result is the headline.
+    static func title(count: Int, memoryBytes: UInt64, isQuitting: Bool, message: String?) -> String {
+        if isQuitting { return "Quitting…" }
+        if count > 0 { return "\(count) selected · \(ProcessFormat.memory(memoryBytes))" }
+        return message ?? "Nothing selected"
+    }
+
+    static func subtitle(count: Int, isQuitting: Bool, message: String?) -> String? {
+        count > 0 || isQuitting ? message : nil
     }
 
     @ViewBuilder
@@ -97,7 +111,7 @@ enum ProcessQuitSheets {
         )
     }
 
-    private static func lines(_ request: ProcessQuitRequest) -> [CleanConfirmationSheet.InfoLine] {
+    static func lines(_ request: ProcessQuitRequest) -> [CleanConfirmationSheet.InfoLine] {
         var names = request.targets.prefix(maxListedNames).map(\.name)
         if request.targets.count > maxListedNames { names.append("and \(request.targets.count - maxListedNames) more") }
         return [.init(icon: "list.bullet", color: AppTheme.textSecondary, text: names.joined(separator: ", "))]

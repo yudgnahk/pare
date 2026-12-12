@@ -8,6 +8,7 @@ struct ProcessTreeRowView: View {
     var canOpenPaseo = false
     var eligibility: ProcessQuitEligibility? = nil
     var isSelected = false
+    var isQuitting = false
     let onToggle: () -> Void
     var onOpenInPaseo: (PaseoAgentInfo) -> Void = { _ in }
     var onSelect: () -> Void = {}
@@ -24,11 +25,22 @@ struct ProcessTreeRowView: View {
             checkbox
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 disclosure
-                nameBlock
+                summary
             }
             .padding(.leading, CGFloat(row.depth) * scale.space(18))
-            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { if row.hasChildren { onToggle() } }
+        .hoverableRow(isHovered: $isHovered, verticalPadding: scale.space(6))
+        .help(helpText)
+        .contextMenu { menu }
+    }
 
+    /// One VoiceOver element for name and numbers, so the checkbox and disclosure stay reachable on their own.
+    private var summary: some View {
+        HStack(alignment: .firstTextBaseline, spacing: AppTheme.Spacing.md) {
+            nameBlock
+                .frame(maxWidth: .infinity, alignment: .leading)
             Text(ProcessFormat.memory(node.branchFootprintBytes))
                 .font(scale.font(13, weight: .semibold, design: .rounded))
                 .monospacedDigit()
@@ -45,13 +57,15 @@ struct ProcessTreeRowView: View {
                 .foregroundStyle(AppTheme.textSecondary)
                 .frame(width: ProcessColumns.cpu(scale), alignment: .trailing)
         }
-        .contentShape(Rectangle())
-        .onTapGesture { if row.hasChildren { onToggle() } }
-        .hoverableRow(isHovered: $isHovered, verticalPadding: scale.space(6))
-        .help(helpText)
-        .contextMenu { menu }
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(row.hasChildren ? .isButton : [])
+        .accessibilityLabel(node.name)
+        .accessibilityValue(ProcessFormat.accessibilityValue(node))
+        .accessibilityActions {
+            // The combined element swallows the inline "Open in Paseo" link.
+            if canOpenPaseo, let agent = node.paseoAgent {
+                Button("Open in Paseo") { onOpenInPaseo(agent) }
+            }
+        }
     }
 
     private var canQuit: Bool { eligibility == .allowed }
@@ -59,7 +73,7 @@ struct ProcessTreeRowView: View {
     /// Only processes the policy allows get a live checkbox; the reason is in the tooltip otherwise.
     @ViewBuilder
     private var checkbox: some View {
-        let box = Toggle("", isOn: Binding(get: { isSelected }, set: { _ in onSelect() }))
+        let box = Toggle("Select \(node.name)", isOn: Binding(get: { isSelected }, set: { _ in onSelect() }))
             .toggleStyle(.checkbox)
             .labelsHidden()
             .frame(width: ProcessColumns.checkbox(scale))
@@ -79,6 +93,7 @@ struct ProcessTreeRowView: View {
     private var menu: some View {
         if canQuit {
             Button("Quit…", action: onQuit)
+                .disabled(isQuitting)
         }
         if let path = node.executablePath {
             Button("Show in Finder") {

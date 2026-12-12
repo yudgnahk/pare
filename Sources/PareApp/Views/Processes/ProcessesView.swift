@@ -6,6 +6,9 @@ struct ProcessesView: View {
     @ObservedObject var viewModel: ProcessMonitorViewModel
     @ObservedObject var volume: VolumeUsageModel
     @Environment(\.pareDisplayScale) private var scale
+    /// Each window's copy of the tab is its own sampling host; all windows share one view model.
+    @State private var hostID = UUID()
+    @State private var isWindowVisible = true
 
     var body: some View {
         ModuleChrome(
@@ -18,13 +21,14 @@ struct ProcessesView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .bottom) {
-            if !viewModel.selection.isEmpty || viewModel.isQuitting || viewModel.quitMessage != nil {
+            if viewModel.showsQuitBar {
                 ProcessQuitBar(viewModel: viewModel)
                     .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
                     .padding(.bottom, AppTheme.Spacing.lg)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        .motionAwareAnimation(AppTheme.Motion.standard, value: viewModel.showsQuitBar)
         .sheet(item: $viewModel.quitRequest) { request in
             CleanConfirmationSheet(
                 config: ProcessQuitSheets.quit(request),
@@ -39,11 +43,15 @@ struct ProcessesView: View {
                 onConfirm: { viewModel.confirmForceQuit() }
             )
         }
+        .background(WindowOcclusionReader { visible in
+            isWindowVisible = visible
+            viewModel.setWindowVisible(visible, host: hostID)
+        })
         .onAppear {
             volume.refresh()
-            viewModel.start()
+            viewModel.activate(host: hostID, visible: isWindowVisible)
         }
-        .onDisappear { viewModel.stop() }
+        .onDisappear { viewModel.deactivate(host: hostID) }
     }
 
     @ViewBuilder
@@ -99,6 +107,7 @@ struct ProcessesView: View {
                                 canOpenPaseo: viewModel.canOpenPaseo,
                                 eligibility: viewModel.eligibility[row.id],
                                 isSelected: viewModel.selection.contains(row.id),
+                                isQuitting: viewModel.isQuitting,
                                 onToggle: { viewModel.toggle(row.id) },
                                 onOpenInPaseo: { viewModel.openInPaseo($0) },
                                 onSelect: { viewModel.toggleSelection(row.id) },
@@ -108,7 +117,7 @@ struct ProcessesView: View {
                     }
                     .padding(.vertical, AppTheme.Spacing.xs)
                     // Room for the floating quit bar so the last row never hides under it.
-                    .padding(.bottom, viewModel.selection.isEmpty ? 0 : scale.space(88))
+                    .padding(.bottom, viewModel.showsQuitBar ? scale.space(88) : 0)
                 }
             }
         }
@@ -128,17 +137,18 @@ enum ProcessFormat {
     static let memoryHelp = "Memory as Activity Monitor shows it, including compressed and swapped pages."
     static let residentHelp = "In RAM right now; shared pages count in every process using them."
 
+    /// ByteCountFormatter spells zero as "Zero KB".
     static func memory(_ bytes: UInt64) -> String {
-        ScanReportPresenter.formatBytes(Int64(clamping: bytes))
+        bytes == 0 ? "0 KB" : ScanReportPresenter.formatBytes(Int64(clamping: bytes))
     }
 
     /// Quiet time is shown only once it says something: two minutes without CPU.
     static let minQuietSeconds: Double = 120
 
-    /// "0 % CPU · 7 min" for a branch quiet at least `minQuietSeconds`.
+    /// "0% CPU · 7 min" for a branch quiet at least `minQuietSeconds`.
     static func quiet(_ seconds: Double?) -> String? {
         guard let seconds, seconds >= minQuietSeconds else { return nil }
-        return "0 % CPU · " + duration(seconds)
+        return "0% CPU · " + duration(seconds)
     }
 
     /// "<1 min", "52 min", "3 h", "2 d".
@@ -148,6 +158,12 @@ enum ProcessFormat {
         if minutes < 60 { return "\(minutes) min" }
         if minutes < 24 * 60 { return "\(minutes / 60) h" }
         return "\(minutes / (24 * 60)) d"
+    }
+
+    /// VoiceOver value for a row's numbers: "Memory 1.2 GB, resident 800 MB, CPU 3.2%".
+    static func accessibilityValue(_ node: ProcessNode) -> String {
+        let cpuText = node.branchCPUPercent == nil ? "not measured yet" : cpu(node.branchCPUPercent)
+        return "Memory \(memory(node.branchFootprintBytes)), resident \(memory(node.branchResidentBytes)), CPU \(cpuText)"
     }
 
     /// "—" until a second sample makes CPU measurable.

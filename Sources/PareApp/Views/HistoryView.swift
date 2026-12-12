@@ -33,12 +33,22 @@ struct HistoryView: View {
                         tint: DestinationStyle.tint(for: .history)
                     )
                 } else {
+                    if let line = viewModel.ledger.text {
+                        Text(line)
+                            .font(scale.font(12, weight: .medium))
+                            .foregroundStyle(AppTheme.textSecondary)
+                            .help(CleanupLedger.helpText)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+                            .padding(.bottom, AppTheme.Spacing.sm)
+                    }
                     ScrollView {
                         LazyVStack(spacing: 12) {
                             ForEach(viewModel.transactions) { transaction in
                                 TransactionCard(
                                     transaction: transaction,
                                     isExpanded: expandedIDs.contains(transaction.id),
+                                    showsTrashHint: viewModel.showsTrashHint(for: transaction),
                                     restoringItemID: viewModel.restoringItemID,
                                     formatBytes: viewModel.formattedBytes,
                                     formatDate: viewModel.formattedDate,
@@ -103,7 +113,9 @@ struct HistoryView: View {
                 titleVisibility: .visible
             ) {
                 Button("Clear History", role: .destructive) { viewModel.clearAll() }
+                // Return cancels: cleared records can't be restored.
                 Button("Cancel", role: .cancel) {}
+                    .keyboardShortcut(.defaultAction)
             } message: {
                 Text("Pare can no longer restore these.")
             }
@@ -159,6 +171,7 @@ private struct TransactionCard: View {
     @Environment(\.pareDisplayScale) private var scale
     let transaction: CleanupTransaction
     let isExpanded: Bool
+    let showsTrashHint: Bool
     let restoringItemID: String?
     let formatBytes: (Int64) -> String
     let formatDate: (Date) -> String
@@ -192,7 +205,10 @@ private struct TransactionCard: View {
                                 .font(scale.font(12, weight: .medium))
                                 .foregroundStyle(AppTheme.textSecondary)
                             if transaction.measuredBytesFreed != nil {
-                                ReclaimSummaryText(summary: ReclaimSummary(transaction: transaction))
+                                ReclaimSummaryText(
+                                    summary: ReclaimSummary(transaction: transaction),
+                                    showsTrashHint: showsTrashHint
+                                )
                             }
                         }
 

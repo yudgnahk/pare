@@ -168,8 +168,6 @@ public struct ScanReport: Sendable {
         self.incompleteRules = incompleteRules
     }
 
-    /// Sum of category reclaimable totals. Excludes `.advanced` findings (detect-only);
-    /// those remain in `findings` but are not counted as reclaimable by `ScanRunner`.
     /// True when a reclaimable finding's size is a lower bound, so the total is "at least".
     public var hasPartialSizes: Bool {
         Self.hasPartialSizes(in: findings)
@@ -179,6 +177,13 @@ public struct ScanReport: Sendable {
         findings.contains { !$0.isSizeComplete && $0.riskLevel != .advanced }
     }
 
+    /// Categories whose reclaimable total is a lower bound; `.advanced` is ignored as in `hasPartialSizes(in:)`.
+    public static func categoriesWithPartialSizes(in findings: [ScanFinding]) -> Set<ScanCategory> {
+        Set(findings.lazy.filter { !$0.isSizeComplete && $0.riskLevel != .advanced }.map(\.category))
+    }
+
+    /// Sum of category reclaimable totals. Excludes `.advanced` findings (detect-only);
+    /// those remain in `findings` but are not counted as reclaimable by `ScanRunner`.
     public var totalReclaimableBytes: Int64 {
         summaries.reduce(0) { $0 + $1.reclaimableBytes }
     }

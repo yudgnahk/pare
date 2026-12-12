@@ -99,7 +99,7 @@ final class Phase7RuleTests: XCTestCase {
         let olderBackup = backupRoot.appending(path: "old-backup-uuid")
         try FileManager.default.createDirectory(at: olderBackup, withIntermediateDirectories: true)
         let olderPlist: [String: Any] = [
-            "Display Name": "Kelvin's iPhone 15",
+            "Display Name": "Alice's iPhone 15",
             "Product Name": "iPhone 15",
             "Product Version": "17.0",
             "Serial Number": serial,
@@ -111,7 +111,7 @@ final class Phase7RuleTests: XCTestCase {
         let newerBackup = backupRoot.appending(path: "new-backup-uuid")
         try FileManager.default.createDirectory(at: newerBackup, withIntermediateDirectories: true)
         let newerPlist: [String: Any] = [
-            "Display Name": "Kelvin's iPhone 15",
+            "Display Name": "Alice's iPhone 15",
             "Product Name": "iPhone 15",
             "Product Version": "17.1",
             "Serial Number": serial,
@@ -142,7 +142,7 @@ final class Phase7RuleTests: XCTestCase {
             let backup = backupRoot.appending(path: "backup-\(i)")
             try FileManager.default.createDirectory(at: backup, withIntermediateDirectories: true)
             let plist: [String: Any] = [
-                "Display Name": "Kelvin's iPad",
+                "Display Name": "Alice's iPad",
                 "Product Name": "iPad Pro",
                 "Product Version": "17.0",
                 "Serial Number": serial,

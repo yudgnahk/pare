@@ -69,7 +69,7 @@ enum SnapshotFixtures {
             category: .diagnostics, riskLevel: .advanced,
             reason: "1.2 GB held by deleted files — restart node to reclaim it",
             path: root + "/private/var/folders/deleted-open-files/node", sizeBytes: 1 * gb + 200 * mb, lastUsed: nil, confidence: 1,
-            annotations: [.explainOnly(action: "Restart node to reclaim the space")]
+            annotations: [.explainOnly(action: "Restart node")]
         ),
     ]
 

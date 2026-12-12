@@ -5,6 +5,7 @@ import PareCore
 struct AppManagerView: View {
     @ObservedObject var viewModel: AppManagerViewModel
     @Environment(\.pareDisplayScale) private var scale
+    @FocusState private var isSearchFocused: Bool
 
     /// Token that changes when list membership / order inputs change so the
     /// scroll view can reset to a stable top origin instead of mid-list jumps.
@@ -99,6 +100,7 @@ struct AppManagerView: View {
                     .font(scale.caption)
                 TextField("Search apps…", text: $viewModel.searchText)
                     .textFieldStyle(.plain)
+                    .focused($isSearchFocused)
                     .font(scale.body)
                     .foregroundStyle(AppTheme.textPrimary)
                 if !viewModel.searchText.isEmpty {
@@ -107,12 +109,14 @@ struct AppManagerView: View {
                             .foregroundStyle(AppTheme.textSecondary)
                     }
                     .buttonStyle(.borderless)
+                    .accessibilityLabel("Clear search")
                 }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .background(AppTheme.Fill.subtle, in: RoundedRectangle(cornerRadius: AppTheme.Radius.row, style: .continuous))
             .frame(maxWidth: 280)
+            .background(FindShortcut(focus: $isSearchFocused))
 
             Toggle("Hide system apps", isOn: $viewModel.hideSystemApps)
                 .toggleStyle(.checkbox)
@@ -242,6 +246,7 @@ struct AppManagerView: View {
                             .foregroundStyle(AppTheme.textSecondary)
                     }
                     .buttonStyle(.borderless)
+                    .accessibilityLabel("Dismiss")
                 }
                 .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
                 .padding(.vertical, 8)
@@ -388,6 +393,8 @@ private struct AppRow: View {
                 .foregroundStyle(AppTheme.textSecondary)
                 .frame(width: scale.colVersion, alignment: .leading)
                 .lineLimit(1)
+                .truncationMode(.middle)
+                .help(app.version)
 
             // Size
             Text(ByteCountFormatter.string(fromByteCount: app.sizeBytes, countStyle: .file))
@@ -423,6 +430,7 @@ private struct AppRow: View {
                 }
                 .buttonStyle(.borderless)
                 .help("Reveal in Finder")
+                .accessibilityLabel("Reveal \(app.name) in Finder")
 
                 Button(action: onUninstall) {
                     Image(systemName: "trash")
@@ -431,6 +439,7 @@ private struct AppRow: View {
                 .buttonStyle(.borderless)
                 .disabled(app.isSystemApp)
                 .help(app.isSystemApp ? "System app (protected)" : "Uninstall \(app.name)")
+                .accessibilityLabel(app.isSystemApp ? "Uninstall \(app.name), protected system app" : "Uninstall \(app.name)")
             }
             .frame(width: scale.scaled(120), alignment: .trailing)
             .opacity(isHovered || hasUpdate ? 1 : 0.6)
@@ -616,7 +625,8 @@ struct AppUninstallConfirmSheet: View {
                 }
                 Spacer()
                 Button("Cancel") { viewModel.cancelUninstall() }
-                    .keyboardShortcut(.escape)
+                    .keyboardShortcut(.cancelAction)
+                // No default-key shortcut: moving files must always be a deliberate click.
                 Button(role: .destructive) {
                     viewModel.confirmUninstall()
                 } label: {
@@ -628,7 +638,6 @@ struct AppUninstallConfirmSheet: View {
                         Text("Move to Trash")
                     }
                 }
-                .keyboardShortcut(.return)
                 .disabled(viewModel.uninstallState == .uninstalling)
             }
             .padding(20)

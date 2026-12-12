@@ -29,6 +29,7 @@ struct DiskSortDescriptor: Sendable, Hashable {
     var ascending: Bool
 
     static let nameAscending = DiskSortDescriptor(field: .name, ascending: true)
+    static let sizeDescending = DiskSortDescriptor(field: .size, ascending: false)
 }
 
 /// Pure filter/sort pipeline for one Disk Analyzer level's rows.

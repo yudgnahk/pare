@@ -36,7 +36,7 @@ final class CleanupCoordinator: ObservableObject {
     @Published private(set) var state: CleanupState = .idle
     @Published private(set) var transactionSaveError: String?
     @Published private(set) var lastResult: CleanupResult?
-    /// One line replacing N skip rows when a shared symlinked ancestor (e.g. home) blocked every item.
+    /// One line replacing the skip rows a shared symlinked ancestor (e.g. home) blocked.
     @Published private(set) var symlinkSkipExplanation: String?
 
     /// Notes for the result card: shared-symlink skips and an unavailable open-file check.

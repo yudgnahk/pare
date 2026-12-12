@@ -83,7 +83,9 @@ struct HomebrewCleanupSheet: View {
         .task { await model.loadPreview() }
         .confirmationDialog("Clean up with Homebrew?", isPresented: $confirming) {
             Button("Clean Up", role: .destructive) { model.startCleanUp() }
+            // Return cancels: deleting outside the Trash must always be a deliberate click.
             Button("Cancel", role: .cancel) {}
+                .keyboardShortcut(.defaultAction)
         } message: {
             if case .ready(let preview) = model.phase {
                 Text("Deletes \(preview.items.count) item(s) (~\(ScanReportPresenter.formatBytes(preview.totalBytes))). Not via the Trash.")

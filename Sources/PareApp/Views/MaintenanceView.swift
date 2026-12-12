@@ -21,6 +21,26 @@ struct MaintenanceView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear { viewModel.onAppear() }
+        .confirmationDialog(
+            "Run \(viewModel.pendingConfirmation?.title ?? "action")?",
+            isPresented: confirmationPresented,
+            titleVisibility: .visible,
+            presenting: viewModel.pendingConfirmation
+        ) { action in
+            Button("Run", role: .destructive) { viewModel.confirm(action) }
+            // Return cancels: an irreversible prune must always be a deliberate click.
+            Button("Cancel", role: .cancel) { viewModel.cancelPending() }
+                .keyboardShortcut(.defaultAction)
+        } message: { action in
+            Text("Runs `\(action.confirmationCommand ?? "")`. Deleted items skip the Trash and can't be restored.")
+        }
+    }
+
+    private var confirmationPresented: Binding<Bool> {
+        Binding(
+            get: { viewModel.pendingConfirmation != nil },
+            set: { if !$0 { viewModel.cancelPending() } }
+        )
     }
 
     // MARK: - Action cards
@@ -85,7 +105,7 @@ private struct ActionCard: View {
                 Text(action.title)
                     .font(scale.font(14, weight: .semibold))
                     .foregroundStyle(AppTheme.textPrimary)
-                    .lineLimit(2)
+                    .lineLimit(2, reservesSpace: true)
                     .fixedSize(horizontal: false, vertical: true)
                 statusBadge
             }
@@ -101,6 +121,7 @@ private struct ActionCard: View {
             .help(action.detail ?? "")
             .font(scale.caption)
             .foregroundStyle(AppTheme.textSecondary)
+            .lineLimit(3, reservesSpace: true)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.top, 10)
     }
@@ -155,7 +176,7 @@ private struct ActionCard: View {
             isLoading: state == .running,
             role: .accent
         ) {
-            viewModel.runAction(action)
+            viewModel.requestRun(action)
         }
         .help(action.title)
     }

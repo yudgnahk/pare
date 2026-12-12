@@ -92,7 +92,8 @@ final class AppUninstallerSafetyTests: XCTestCase {
         exclusions: ExclusionList? = .empty,
         openFiles: any OpenFileSnapshotProviding = CountingSnapshotProvider(snapshot: .nothingOpen),
         appCopies: [URL] = [],
-        beforeMove: (@Sendable (URL) -> Void)? = nil
+        beforeMove: (@Sendable (URL) -> Void)? = nil,
+        vmWalkMaxEntries: Int = ScanPolicy.vmBundleWalkMaxEntries
     ) -> AppUninstaller {
         let trashDir = self.trashDir
         return AppUninstaller(
@@ -109,7 +110,8 @@ final class AppUninstallerSafetyTests: XCTestCase {
                 try FileManager.default.moveItem(at: url, to: destination)
                 return destination
             },
-            transactionStore: CleanupTransactionStore(directory: transactionsDir)
+            transactionStore: CleanupTransactionStore(directory: transactionsDir),
+            vmWalkMaxEntries: vmWalkMaxEntries
         )
     }
 
@@ -258,6 +260,142 @@ final class AppUninstallerSafetyTests: XCTestCase {
         let cache = try XCTUnwrap(leftovers.first)
         XCTAssertTrue(cache.isReportOnly)
         XCTAssertFalse(cache.isSelectedByDefault)
+    }
+
+    func testVMHoldingContainersAreReportOnly() throws {
+        let cases: [(id: String, name: String, payload: String)] = [
+            ("com.utmapp.UTM", "UTM", "Data/Documents/Linux.utm/config.plist"),
+            ("com.docker.docker", "Docker", "Data/vms/0/data/Docker.raw"),
+        ]
+        for entry in cases {
+            let container = library.appendingPathComponent("Containers/\(entry.id)")
+            try makeFile(container.appendingPathComponent(entry.payload))
+
+            let leftovers = makeUninstaller().findLeftovers(for: try makeApp(bundleID: entry.id, name: entry.name))
+
+            let offered = try XCTUnwrap(leftovers.first { $0.path == container.path }, entry.id)
+            XCTAssertTrue(offered.isReportOnly, entry.id)
+            XCTAssertFalse(offered.isSelectedByDefault, entry.id)
+            XCTAssertEqual(offered.reportOnlyReason, AppUninstaller.vmDataReason, entry.id)
+        }
+    }
+
+    func testContainerHoldingNestedVMBundleIsReportOnly() throws {
+        let container = library.appendingPathComponent("Containers/\(chromeID)")
+        try makeFile(container.appendingPathComponent("Data/Library/vm/Win.pvm/config.pvs"))
+
+        let leftovers = makeUninstaller().findLeftovers(for: try makeApp())
+
+        let offered = try XCTUnwrap(leftovers.first { $0.path == container.path })
+        XCTAssertTrue(offered.isReportOnly)
+        XCTAssertFalse(offered.isSelectedByDefault)
+        XCTAssertEqual(offered.reportOnlyReason, AppUninstaller.vmDataReason)
+    }
+
+    func testOrdinaryContainerWithFilesStaysSelectable() throws {
+        let container = library.appendingPathComponent("Containers/\(chromeID)")
+        try makeFile(container.appendingPathComponent("Data/Library/Preferences/settings.plist"))
+
+        let leftovers = makeUninstaller().findLeftovers(for: try makeApp())
+
+        let offered = try XCTUnwrap(leftovers.first { $0.path == container.path })
+        XCTAssertFalse(offered.isReportOnly)
+        XCTAssertTrue(offered.isSelectedByDefault)
+    }
+
+    func testScanForVMBundleIsUnknownOnlyPastTheBudget() throws {
+        let folder = library.appendingPathComponent("Containers/\(chromeID)")
+        try makeFile(folder.appendingPathComponent("a.txt"))
+        try makeFile(folder.appendingPathComponent("b.txt"))
+
+        XCTAssertEqual(ScanPolicy.scanForVMBundle(at: folder, maxEntries: 1), .unknown)
+        XCTAssertEqual(ScanPolicy.scanForVMBundle(at: folder, maxEntries: 2), .clear)
+        XCTAssertEqual(ScanPolicy.scanForVMBundle(at: folder), .clear)
+    }
+
+    func testScanForVMBundleFindsNestedBundle() throws {
+        let folder = library.appendingPathComponent("Containers/\(chromeID)")
+        try makeFile(folder.appendingPathComponent("Data/vm/Win.pvm/config.pvs"))
+
+        XCTAssertEqual(ScanPolicy.scanForVMBundle(at: folder), .found)
+    }
+
+    func testOversizedContainerGetsUncheckedReason() throws {
+        let container = library.appendingPathComponent("Containers/\(chromeID)")
+        try makeFile(container.appendingPathComponent("a.txt"))
+        try makeFile(container.appendingPathComponent("b.txt"))
+
+        let leftovers = makeUninstaller(vmWalkMaxEntries: 1).findLeftovers(for: try makeApp())
+
+        let offered = try XCTUnwrap(leftovers.first { $0.path == container.path })
+        XCTAssertTrue(offered.isReportOnly)
+        XCTAssertEqual(offered.reportOnlyReason, AppUninstaller.vmUncheckedReason)
+    }
+
+    func testOversizedCacheIsNotWalkedForVMBundles() throws {
+        let cache = library.appendingPathComponent("Caches/\(chromeID)")
+        try makeFile(cache.appendingPathComponent("a.txt"))
+        try makeFile(cache.appendingPathComponent("b.txt"))
+
+        let leftovers = makeUninstaller(vmWalkMaxEntries: 1).findLeftovers(for: try makeApp())
+
+        let offered = try XCTUnwrap(leftovers.first { $0.path == cache.path })
+        XCTAssertFalse(offered.isReportOnly)
+        XCTAssertNil(offered.reportOnlyReason)
+    }
+
+    func testUninstallRefusesOversizedContainerWithUncheckedReason() async throws {
+        let app = try makeApp()
+        let container = library.appendingPathComponent("Containers/\(chromeID)")
+        try makeFile(container.appendingPathComponent("a.txt"))
+        try makeFile(container.appendingPathComponent("b.txt"))
+
+        let result = try await makeUninstaller(vmWalkMaxEntries: 1).uninstall(app: app, leftovers: [
+            AppLeftover(path: container.path, sizeBytes: 1, category: .containers),
+        ])
+
+        XCTAssertEqual(result.skipped.map(\.path), [container.path])
+        XCTAssertEqual(result.skipped.first?.reason, AppUninstaller.vmUncheckedReason)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: container.path))
+    }
+
+    func testUninstallRefusesContainerHoldingNestedVMBundle() async throws {
+        let app = try makeApp()
+        let container = library.appendingPathComponent("Containers/\(chromeID)")
+        try makeFile(container.appendingPathComponent("Data/Library/vm/Win.pvm/config.pvs"))
+
+        let result = try await makeUninstaller().uninstall(app: app, leftovers: [
+            AppLeftover(path: container.path, sizeBytes: 1, category: .containers),
+        ])
+
+        XCTAssertEqual(result.trashed, [app.path])
+        XCTAssertEqual(result.skipped.map(\.path), [container.path])
+        XCTAssertEqual(result.skipped.first?.reason, AppUninstaller.vmDataReason)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: container.path))
+    }
+
+    func testOrdinaryContainerStaysSelectable() throws {
+        let container = try makeDirectory(library.appendingPathComponent("Containers/\(chromeID)"))
+
+        let leftovers = makeUninstaller().findLeftovers(for: try makeApp())
+
+        let offered = try XCTUnwrap(leftovers.first { $0.path == container.path })
+        XCTAssertFalse(offered.isReportOnly)
+        XCTAssertTrue(offered.isSelectedByDefault)
+    }
+
+    func testUninstallRefusesVMContainerEvenWithoutReportOnlyFlag() async throws {
+        let app = try makeApp(bundleID: "com.utmapp.UTM", name: "UTM")
+        let container = library.appendingPathComponent("Containers/com.utmapp.UTM")
+        try makeFile(container.appendingPathComponent("Data/Documents/Linux.utm/config.plist"))
+
+        let result = try await makeUninstaller().uninstall(app: app, leftovers: [
+            AppLeftover(path: container.path, sizeBytes: 1, category: .containers),
+        ])
+
+        XCTAssertEqual(result.trashed, [app.path])
+        XCTAssertEqual(result.skipped.map(\.path), [container.path])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: container.path))
     }
 
     // MARK: - Uninstall

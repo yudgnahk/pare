@@ -68,7 +68,7 @@ final class DiagnosticsFindingsTests: XCTestCase {
 
         XCTAssertEqual(finding.category, .diagnostics)
         XCTAssertEqual(finding.riskLevel, .advanced)
-        XCTAssertEqual(finding.annotations, [.explainOnly(action: "Restart node to reclaim the space")])
+        XCTAssertEqual(finding.annotations, [.explainOnly(action: "Restart node")])
     }
 
     func testLsofEscapedNamesAreDecoded() {
@@ -143,7 +143,7 @@ final class DiagnosticsFindingsTests: XCTestCase {
         XCTAssertEqual(finding.category, .diagnostics)
         XCTAssertEqual(finding.riskLevel, .advanced)
         XCTAssertTrue(finding.reason.contains("close memory-heavy apps or restart"), finding.reason)
-        XCTAssertEqual(finding.annotations, [.explainOnly(action: "Close memory-heavy apps or restart to release swap")])
+        XCTAssertEqual(finding.annotations, [.explainOnly(action: "Quit memory-heavy apps or restart")])
     }
 
     // MARK: - Never reclaimable, never cleanable
