@@ -1,7 +1,7 @@
 import PareCore
 import SwiftUI
 
-/// Lets the user confirm which go/uv/pnpm scans may run; nothing unconfirmed is ever launched.
+/// Lets the user confirm which go/uv/pnpm/docker Pare may run; nothing unconfirmed is ever launched.
 struct DeveloperToolsCard: View {
     @Environment(\.pareDisplayScale) private var scale
     @ObservedObject var model: DeveloperToolsViewModel
