@@ -36,8 +36,8 @@ This document defines how Pare treats Docker Desktop storage. Implementation mus
 
 5. **Pare runs no Docker plugin or alias, and prunes only a local daemon.**
    - No `docker builder prune`: a `"aliases": {"builder": "<plugin>"}` entry in config.json reroutes it to any plugin, even with `DOCKER_BUILDKIT=0` (checked against Docker CLI 29.10).
-   - Detection runs `docker context inspect` (reads the context store, never dials) and then `docker version` (no plugin lookup), never `docker info` (it runs every plugin to list them). Both go through `ToolCommandRunner`'s timeout.
-   - Docker actions show only when the current context is a `unix://` socket and its daemon answers. ssh, tcp and other contexts hide them, so ssh is never spawned.
+   - Detection runs `docker context inspect` (reads the context store; on Docker CLI 23 and newer it never dials) and then `docker version` (no plugin lookup), never `docker info` (it runs every plugin to list them). Both go through `ToolCommandRunner`'s timeout.
+   - Docker actions show only when the current context is a `unix://` socket and its daemon answers. ssh, tcp and other contexts hide them, so on Docker CLI 23 and newer ssh is never spawned (older CLIs dial the daemon on every command, `context inspect` included).
    - The version check and the prune pin `DOCKER_HOST` to that socket and drop `DOCKER_CONTEXT`; the prune re-reads the context first and refuses if it changed. The confirmation names the context.
    - Every docker spawn drops `DOCKER_CONFIG`, `DOCKER_CLI_PLUGIN_EXTRA_DIRS` and `DYLD_*`, and sets `DOCKER_BUILDKIT=0`.
 
@@ -103,8 +103,9 @@ early was declined on 2026-10-03.
 
 - `Phase7RuleTests.testIsDockerNeverDeletePathCoversVMDiskOnly`  
 - `Phase7RuleTests.testDockerSystemPruneArgumentsNeverIncludeVolumes`  
-- `Phase7RuleTests.testDockerBuilderPruneArgumentsAgeFilters`  
-- `Phase7RuleTests.testDockerBuilderPruneActionsAreCatalogued`  
+- `MaintenanceCatalogSafetyTests.testBuilderPruneIsNeverOfferedOrRun`  
+- `MaintenanceCatalogSafetyTests.testNonLocalContextIsHiddenWithoutDialing`  
+- `MaintenanceCatalogSafetyTests.testDockerSpawnsDropPluginConfigAndLoaderVariables`  
 - `Phase7RuleTests.testDockerReviewMarkersDoNotIncludeVMsTree`  
 - `Phase7RuleTests.testDockerStorageRuleDoesNotReportVMDisk`  
 - `Phase7RuleTests.testFileSystemUtilsUsesAllocatedSizeForSparseFiles`  

@@ -33,11 +33,13 @@ One-shot repair actions (`MaintenanceCatalog`), streamed into a per-card log. No
 | Flush DNS cache | `dscacheutil -flushcache; killall -HUP mDNSResponder` |
 | Restart Finder | `killall Finder` |
 | Vacuum SQLite databases | Mail `Envelope Index` (every `V*`) and Safari `History.db` |
-| Docker system prune | `docker system prune -f`, never `--volumes`; shown only while Docker runs |
-| Docker build cache > 7 days / > 1 day | `docker builder prune -f --filter until=168h` / `until=24h` |
+| Docker system prune | `docker system prune -f`, never `--volumes`; shown only while Docker runs on a local `unix://` context |
 
 **Removed: Rebuild Launch Services.** `lsregister -kill -r …` dropped active VPN tunnels and forced a
 Spotlight reindex.
+
+**Removed: Docker build cache (> 7 days / > 1 day).** A `builder` alias in Docker's config.json can
+send `docker builder prune` to any CLI plugin (#141).
 
 ### Vacuum safety
 

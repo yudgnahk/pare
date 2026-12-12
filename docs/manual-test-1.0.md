@@ -110,6 +110,21 @@ Applications and Scan. Switch appearance and visit every tab.
 adds items a Smart Scan finding covers, and every delete goes through a confirmation and the Trash.
 No screen crashes or shows clipped text in either appearance.
 
+**14. Maintenance → Docker (#130, #141).** Needs Docker Desktop. Before you start, quit Docker
+Desktop and Forget docker in Settings → Developer tools if it is confirmed.
+- Open Maintenance. *Expected:* no Docker System Prune card.
+- Start Docker Desktop and wait until it says it is running. Settings → Developer tools: docker reads
+  "Not confirmed"; click **Confirm**, and it reads "Confirmed". Open another tab, then Maintenance
+  again. *Expected:* the Docker System Prune card appears.
+- Click **Run** on it. *Expected:* the dialog says "Runs `docker system prune -f` on Docker context
+  `desktop-linux`. …" (your current context, as `docker context show` prints it). Return cancels;
+  click **Cancel**. Nothing is pruned.
+- Quit Docker Desktop, open another tab, then Maintenance again. *Expected:* the Docker card is gone,
+  with no error and no delay for the other cards.
+- Start Docker Desktop and open Maintenance at once, while Docker is still starting. *Expected:* no
+  Docker card, and the other actions still work. Once Docker says it is running, open another tab
+  and then Maintenance: the card is back.
+
 ## Cleanup
 
 Delete `~/pare-test`, `~/Library/Caches/com.example.pare-test`, `/tmp/qtest-sleep` and the test user,
