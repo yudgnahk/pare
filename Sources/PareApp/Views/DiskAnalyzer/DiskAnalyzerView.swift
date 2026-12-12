@@ -83,7 +83,8 @@ struct DiskAnalyzerView: View {
             return "See what's taking up space, folder by folder."
         }
         guard let level = viewModel.level else { return url.path }
-        return "\(url.path) \u{00B7} \(levelSummary(level))"
+        let unaccounted = viewModel.volumeAccounting.map { " \u{00B7} Unaccounted \(viewModel.formattedBytes($0.unaccountedBytes))" } ?? ""
+        return "\(url.path) \u{00B7} \(levelSummary(level))\(unaccounted)"
     }
 
     private func levelSummary(_ level: DiskLevelLoader.Level) -> String {
@@ -241,6 +242,10 @@ struct DiskAnalyzerView: View {
                     )
                     .frame(width: Self.inspectorWidth)
                 }
+            }
+
+            if let accounting = viewModel.volumeAccounting {
+                DiskVolumeAccountingFooter(accounting: accounting, formatBytes: viewModel.formattedBytes)
             }
 
             if viewModel.reviewTrayCount > 0 {
