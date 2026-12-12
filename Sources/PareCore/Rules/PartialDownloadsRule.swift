@@ -49,8 +49,7 @@ public struct PartialDownloadsRule: ScanRule {
             guard let lastWrite = Self.lastWrite(of: url) else { return }
             let days = Int(reference.timeIntervalSince(lastWrite) / 86_400)
             guard days >= Self.minimumIdleDays else { return }
-            let sized = environment.sizeIndex.directorySizeResult(url: url)
-            guard sized.bytes >= minimumBytes else { return }
+            guard let sized = Self.size(of: url, environment: environment), sized.bytes >= minimumBytes else { return }
             candidates.append(Candidate(url: url, bytes: sized.bytes, isComplete: sized.isComplete,
                                         lastWrite: lastWrite, headline: headline(days), action: action))
         }
@@ -87,6 +86,17 @@ public struct PartialDownloadsRule: ScanRule {
                 isSizeComplete: entry.isComplete
             )
         }
+    }
+
+    /// Allocated size of a file, or the indexed size of a bundle or folder.
+    static func size(of url: URL, environment: ScanEnvironment) -> (bytes: Int64, isComplete: Bool)? {
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey]
+        guard let values = try? url.resourceValues(forKeys: keys) else { return nil }
+        if values.isDirectory == true {
+            let sized = environment.sizeIndex.directorySizeResult(url: url)
+            return (sized.bytes, sized.isComplete)
+        }
+        return (values.totalFileAllocatedSize ?? values.fileAllocatedSize).map { (Int64($0), true) }
     }
 
     /// A browser partial extension, or a `.tmp-` marker left by an interrupted copy or download.
