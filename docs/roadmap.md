@@ -214,7 +214,7 @@ Not built yet, from field scans of a 228 GB Mac mini (2026-09-28 to 2026-10-03):
 - [x] Stale home dot-folders (e.g. `~/.9router` 2.1 GB, untouched > 90 days) — explain-only `StaleDotFoldersRule` (≥ 500 MB, newest write to depth 2 older than 90 days, credentials/shared stores and never-clean holders excluded; five largest)
 - [x] VM disks: minikube (11 GB seen), lima, colima, Podman machines, Parallels/UTM/VMware Fusion bundles in their default folders — report-only `VMDiskImagesRule` (explain-only, delete via the owning tool); `~/.minikube/cache`, Podman's image store and VM bundles in custom locations not covered
 - [x] Android emulator devices (`<name>.avd` under the AVD homes) — report-only `AndroidEmulatorImagesRule` (explain-only, delete via Device Manager or `avdmanager`); SDK system images not covered
-- [ ] Partial downloads and updater payloads (`*.tmp-*`, `.partial`, stuck `com.docker.install/in_progress`)
+- [x] Partial downloads and updater payloads (`*.tmp-*`, `.partial`, stuck `com.docker.install/in_progress`) — explain-only `PartialDownloadsRule` (browser partials and `.tmp-` names at the top of Downloads, Docker Desktop `in_progress`; ≥ 50 MB, idle ≥ 2 days, five largest)
 - [ ] `.app` bundles outside `/Applications`, old Chrome `Versions`, extra Go toolchains, version managers, Homebrew `Library/Taps`, database dumps (`*.rdb`, `*.aof`, `*.sql`), duplicate clones
 - [ ] A large-file rule (`largeFileThresholdBytes` only filters the detail list today)
 - [ ] Discovery: skip folders named in MCP configs (`uv run --directory`), `actions-runner/externals` and a custom `GOMODCACHE`; collapse empty `.turbo` / `node_modules` rows
