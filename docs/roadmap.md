@@ -209,7 +209,7 @@ slice 1 (#69, registered in the developer profile) are done. Duplicate Chrome `I
 Not built yet, from field scans of a 228 GB Mac mini (2026-09-28 to 2026-10-03):
 
 - [ ] `~/.cache/<tool>` caches no rule reports: `codex-runtimes` 1.5 GB, `kilo` 424 MB, `github-copilot` 274 MB, `hyperframes` 198 MB
-- [ ] ML model weights (`*.safetensors`, `*.gguf`, `*.pth`), e.g. `Application Support/tts` 1.7 GB, Hugging Face
+- [x] ML model weights (`*.safetensors`, `*.gguf`, `*.pth`), e.g. `Application Support/tts` 1.7 GB, Hugging Face — explain-only `AIModelWeightsRule` (Hugging Face models, Ollama store, weight files in Application Support to depth 4; five largest)
 - [x] Large old archives in Downloads (> 200 MB, > 90 days); never `.safe` for `.gpg`, `.age` or backup-named files — report-only `OldDownloadArchivesRule` (explain-only for now; a Review/Trash path is a later decision; encrypted, backup-named and installer zips are not reported)
 - [x] Stale home dot-folders (e.g. `~/.9router` 2.1 GB, untouched > 90 days) — explain-only `StaleDotFoldersRule` (≥ 500 MB, newest write to depth 2 older than 90 days, credentials/shared stores and never-clean holders excluded; five largest)
 - [x] VM disks: minikube (11 GB seen), lima, colima, Podman machines, Parallels/UTM/VMware Fusion bundles in their default folders — report-only `VMDiskImagesRule` (explain-only, delete via the owning tool); `~/.minikube/cache`, Podman's image store and VM bundles in custom locations not covered
@@ -224,7 +224,7 @@ Not built yet, from field scans of a 228 GB Mac mini (2026-09-28 to 2026-10-03):
 From the 2026-12-10 field scan (`docs/features/missed-disk-hogs-20261210.md`, triage of what Pare missed):
 
 - [ ] Staged and current-symlink versions: `VersionSiblingsRule` ignores dot-prefixed siblings (`~/.local/share/cursor-agent/versions/.2026.*`, 0.9 GB) and `_versions/<n>` beside a `current` symlink (devin, 0.6 GB); group them with the live version, keep its target, offer the rest as `.review`
-- [ ] Explain-only: "npm project, `node_modules` > 200 MB, no pnpm lockfile; pnpm would share one store" (never offer deleting `node_modules`)
+- [x] Explain-only: "npm project, `node_modules` > 200 MB, no pnpm lockfile; pnpm would share one store" (never offer deleting `node_modules`) — `NpmDuplicateDependenciesRule` (developer profile, project roots and their direct children, five largest)
 - [ ] Show "System, not measurable" rows (`/private/var/db`, Spotlight, Preboot, AssetsV2) so scan totals reconcile with used space; no actions
 - [ ] Clone-aware sizes: label pnpm >= 12 `node_modules` and uv venvs "shared with the store", show an estimated gain, keep them out of reclaimable totals; verify with `df`
 - [ ] Orchestrator backups in `~` (`.<orchestrator>.bak-<ts>`, 6 GB in 2 h): extend `StaleUpgradeBackupsRule`, keep the newest, `.review`
