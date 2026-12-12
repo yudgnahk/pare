@@ -26,3 +26,40 @@ final class ConfirmedDockerFixture {
         try? FileManager.default.removeItem(at: root)
     }
 }
+
+/// Answers bounded commands by their first argument and records every call; an unscripted command times out (nil).
+final class StubBoundedRunner: BoundedCommandRunning, @unchecked Sendable {
+    struct Call: Equatable {
+        let executable: String
+        let arguments: [String]
+        let environment: [String: String]
+    }
+
+    private let lock = NSLock()
+    private var recorded: [Call] = []
+    private let replies: [String: (exitCode: Int32, stdout: String)]
+
+    init(replies: [String: (exitCode: Int32, stdout: String)]) {
+        self.replies = replies
+    }
+
+    /// A current context `context` at `host` whose daemon answers `docker version` when `daemonUp`.
+    static func context(
+        _ context: String = "desktop-linux",
+        host: String = "unix:///Users/u/.docker/run/docker.sock",
+        daemonUp: Bool = true
+    ) -> StubBoundedRunner {
+        StubBoundedRunner(replies: [
+            "context": (0, "\(context) \(host)\n"),
+            "version": (daemonUp ? 0 : 1, daemonUp ? "29.1.0\n" : ""),
+        ])
+    }
+
+    var calls: [Call] { lock.withLock { recorded } }
+
+    func run(executable: URL, arguments: [String], exactEnvironment: [String: String]) async -> (exitCode: Int32, stdout: Data)? {
+        lock.withLock { recorded.append(Call(executable: executable.path, arguments: arguments, environment: exactEnvironment)) }
+        guard let reply = replies[arguments.first ?? ""] else { return nil }
+        return (reply.exitCode, Data(reply.stdout.utf8))
+    }
+}
