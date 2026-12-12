@@ -2,7 +2,7 @@ import Foundation
 
 /// The environment a confirmed tool runs with: nothing that makes it load code the confirmation did not cover.
 public enum ToolSpawnEnvironment {
-    static let removedKeys: Set<String> = ["NODE_OPTIONS", "NODE_PATH"]
+    static let removedKeys: Set<String> = ["NODE_OPTIONS", "NODE_PATH", "DOCKER_CLI_PLUGIN_EXTRA_DIRS"]
     /// `GIT_*` would steer any git a tool shells out to (`GIT_CONFIG_*`, `GIT_EXEC_PATH`, `GIT_DIR`).
     static let removedPrefixes = ["DYLD_", "GIT_"]
     /// A `GOTOOLCHAIN` in `go env -w` or the environment makes go download and exec another toolchain;

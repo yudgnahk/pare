@@ -3,6 +3,7 @@ import Foundation
 public enum MaintenanceError: Error, LocalizedError {
     case unknownAction(String)
     case executableNotFound(String)
+    case toolNotConfirmed(String)
     case nonZeroExit(Int32, String)
 
     public var errorDescription: String? {
@@ -11,6 +12,8 @@ public enum MaintenanceError: Error, LocalizedError {
             return "Unknown maintenance action: \(id)"
         case .executableNotFound(let path):
             return "Executable not found: \(path)"
+        case .toolNotConfirmed(let name):
+            return "Confirm \(name) in Settings first."
         case .nonZeroExit(let code, let stderr):
             return stderr.isEmpty
                 ? "Process exited with code \(code)"
@@ -29,33 +32,40 @@ public struct MaintenanceRunner: Sendable {
     private let homeDirectory: URL
     private let freeSpace: any FreeSpaceProviding
     private let runningApps: any RunningAppChecking
+    private let toolRegistry: ConfirmedToolRegistry
 
     public init(
         processRunner: any ProcessRunning = SystemProcessRunner(),
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         freeSpace: any FreeSpaceProviding = StatfsFreeSpace(),
-        runningApps: any RunningAppChecking = WorkspaceRunningApps()
+        runningApps: any RunningAppChecking = WorkspaceRunningApps(),
+        toolRegistry: ConfirmedToolRegistry = .shared
     ) {
         self.processRunner = processRunner
         self.homeDirectory = homeDirectory
         self.freeSpace = freeSpace
         self.runningApps = runningApps
+        self.toolRegistry = toolRegistry
     }
 
     // MARK: - Docker availability
 
-    public var dockerExecutable: String? {
-        ["/usr/local/bin/docker", "/opt/homebrew/bin/docker", "/usr/bin/docker"]
-            .first { FileManager.default.fileExists(atPath: $0) }
+    /// The user-confirmed docker, or nil: `/usr/local/bin` and Homebrew are user-writable and Pare has Full Disk Access.
+    public func dockerExecutable() async -> String? {
+        await toolRegistry.launchURL(for: .docker)?.path
+    }
+
+    static var dockerEnvironment: [String: String] {
+        ToolSpawnEnvironment.sanitized(ProcessInfo.processInfo.environment)
     }
 
     /// Returns `true` when the Docker daemon is reachable (`docker info` exit 0).
     public func isDockerRunning() async -> Bool {
-        guard let docker = dockerExecutable else { return false }
+        guard let docker = await dockerExecutable() else { return false }
         let result = try? await processRunner.run(
             executablePath: docker,
             arguments: ["info"],
-            environment: nil
+            environment: Self.dockerEnvironment
         )
         return result?.exitCode == 0
     }
@@ -163,9 +173,6 @@ public struct MaintenanceRunner: Sendable {
     }
 
     private func runDockerPrune() -> AsyncThrowingStream<String, Error> {
-        guard let docker = dockerExecutable else {
-            return AsyncThrowingStream { $0.finish(throwing: MaintenanceError.executableNotFound("docker")) }
-        }
         // Belt-and-suspenders: refuse if args ever gain a volumes flag.
         let args = Self.dockerSystemPruneArguments
         precondition(
@@ -174,9 +181,13 @@ public struct MaintenanceRunner: Sendable {
         )
         return AsyncThrowingStream { continuation in
             Task {
+                guard let docker = await dockerExecutable() else {
+                    continuation.finish(throwing: MaintenanceError.toolNotConfirmed("docker"))
+                    return
+                }
                 continuation.yield("→ Running docker system prune -f (volumes NOT removed)…")
                 continuation.yield("  Note: only unused Docker objects; named volumes are preserved.")
-                let stream = shellStream(docker, args)
+                let stream = shellStream(docker, args, environment: Self.dockerEnvironment)
                 do {
                     for try await line in stream {
                         continuation.yield(line)
@@ -193,9 +204,6 @@ public struct MaintenanceRunner: Sendable {
     /// Age-filtered build-cache prune. Prefer 168h (7d); use 24h when disk is low.
     /// Never touches named volumes or the Docker.raw VM disk.
     private func runDockerBuilderPrune(untilHours: Int, label: String) -> AsyncThrowingStream<String, Error> {
-        guard let docker = dockerExecutable else {
-            return AsyncThrowingStream { $0.finish(throwing: MaintenanceError.executableNotFound("docker")) }
-        }
         let args = Self.dockerBuilderPruneArguments(untilHours: untilHours)
         let filter = "until=\(untilHours)h"
         precondition(
@@ -204,9 +212,13 @@ public struct MaintenanceRunner: Sendable {
         )
         return AsyncThrowingStream { continuation in
             Task {
+                guard let docker = await dockerExecutable() else {
+                    continuation.finish(throwing: MaintenanceError.toolNotConfirmed("docker"))
+                    return
+                }
                 continuation.yield("→ Running docker builder prune -f --filter \(filter)…")
                 continuation.yield("  Removes image build cache older than \(label). Volumes and Docker.raw are not touched.")
-                let stream = shellStream(docker, args)
+                let stream = shellStream(docker, args, environment: Self.dockerEnvironment)
                 do {
                     for try await line in stream {
                         continuation.yield(line)
@@ -256,14 +268,18 @@ public struct MaintenanceRunner: Sendable {
 
     /// Runs an executable and streams stdout lines through the injected runner.
     /// stderr is collected by the runner and surfaced on a non-zero exit.
-    private func shellStream(_ executable: String, _ args: [String]) -> AsyncThrowingStream<String, Error> {
+    private func shellStream(
+        _ executable: String,
+        _ args: [String],
+        environment: [String: String]? = nil
+    ) -> AsyncThrowingStream<String, Error> {
         AsyncThrowingStream { continuation in
             Task {
                 do {
                     let lines = processRunner.streamLines(
                         executablePath: executable,
                         arguments: args,
-                        environment: nil
+                        environment: environment
                     )
                     for try await line in lines {
                         if case .stdout(let text) = line {

@@ -67,10 +67,9 @@ final class MaintenanceCatalogSafetyTests: XCTestCase {
     /// The confirmation must show exactly the command the runner executes.
     func testDockerConfirmationMatchesExecutedCommand() async throws {
         let stub = StubProcessRunner(lines: [.stdout("ok")])
-        let runner = MaintenanceRunner(processRunner: stub)
-        guard let docker = runner.dockerExecutable else {
-            throw XCTSkip("docker is not installed, so the runner never reaches the stub")
-        }
+        let fixture = try ConfirmedDockerFixture()
+        let runner = MaintenanceRunner(processRunner: stub, toolRegistry: fixture.registry)
+        let docker = fixture.docker
 
         for action in MaintenanceCatalog.all where action.isDocker {
             let before = stub.invocations.count
@@ -83,5 +82,48 @@ final class MaintenanceCatalogSafetyTests: XCTestCase {
                 action.id
             )
         }
+    }
+
+    /// docker on PATH is user-writable while Pare holds Full Disk Access, so only a confirmed copy may run.
+    func testUnconfirmedDockerIsNeverLaunched() async throws {
+        let stub = StubProcessRunner(lines: [.stdout("ok")])
+        let runner = MaintenanceRunner(
+            processRunner: stub,
+            toolRegistry: ConfirmedToolRegistry(store: InMemoryConfirmedToolStore())
+        )
+
+        let running = await runner.isDockerRunning()
+        XCTAssertFalse(running)
+        for action in MaintenanceCatalog.all where action.isDocker {
+            do {
+                for try await _ in runner.run(action: action) {}
+                XCTFail("Expected toolNotConfirmed for \(action.id)")
+            } catch MaintenanceError.toolNotConfirmed(let name) {
+                XCTAssertEqual(name, "docker")
+            }
+        }
+        XCTAssertEqual(stub.invocations, [])
+    }
+
+    func testChangedDockerIsRefused() async throws {
+        let stub = StubProcessRunner(lines: [.stdout("ok")])
+        let fixture = try ConfirmedDockerFixture()
+        try Data("#!/bin/sh\n".utf8).write(to: URL(fileURLWithPath: fixture.docker))
+        let runner = MaintenanceRunner(processRunner: stub, toolRegistry: fixture.registry)
+
+        let running = await runner.isDockerRunning()
+        XCTAssertFalse(running)
+        XCTAssertEqual(stub.invocations, [])
+    }
+
+    func testConfirmedDockerRunsWithSanitizedEnvironment() async throws {
+        let stub = StubProcessRunner(lines: [.stdout("ok")])
+        let fixture = try ConfirmedDockerFixture()
+        let runner = MaintenanceRunner(processRunner: stub, toolRegistry: fixture.registry)
+
+        for try await _ in runner.run(action: MaintenanceCatalog.dockerPrune) {}
+        XCTAssertEqual(stub.invocations.map(\.executablePath), [fixture.docker])
+        let environment = try XCTUnwrap(stub.environments.first ?? nil)
+        XCTAssertFalse(environment.keys.contains { $0.hasPrefix("DYLD_") || $0 == "DOCKER_CLI_PLUGIN_EXTRA_DIRS" })
     }
 }
