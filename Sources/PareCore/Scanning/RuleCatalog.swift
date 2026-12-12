@@ -46,6 +46,7 @@ public enum RuleCatalog {
             StaleUpgradeBackupsRule(),
             VersionSiblingsRule(),
             CodexStagingRule(),
+            AIModelWeightsRule(),
         ]
     }
 
@@ -76,6 +77,7 @@ public enum RuleCatalog {
             PnpmOldStoreRule(),
             ProjectArtifactsRule(),
             ProjectDependenciesRule(),
+            NpmDuplicateDependenciesRule(),
         ] + baseline
     }
 
