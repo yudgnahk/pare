@@ -32,6 +32,8 @@ public enum RuleCatalog {
             InstallerFileRule(),
             OldDownloadArchivesRule(),
             PartialDownloadsRule(),
+            LargeFilesRule(),
+            BrowserOldVersionsRule(),
             StaleAppVersionRule(),
             MobileSyncBackupsRule(),
             ProductivityCachesRule(),
@@ -80,6 +82,7 @@ public enum RuleCatalog {
             ProjectArtifactsRule(),
             ProjectDependenciesRule(),
             NpmDuplicateDependenciesRule(),
+            GoToolchainsRule(),
         ] + baseline
     }
 
