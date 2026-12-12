@@ -4,6 +4,7 @@ public enum MaintenanceError: Error, LocalizedError {
     case unknownAction(String)
     case executableNotFound(String)
     case toolNotConfirmed(String)
+    case dockerContextNotLocal
     case nonZeroExit(Int32, String)
 
     public var errorDescription: String? {
@@ -14,11 +15,24 @@ public enum MaintenanceError: Error, LocalizedError {
             return "Executable not found: \(path)"
         case .toolNotConfirmed(let name):
             return "Confirm \(name) in Settings first."
+        case .dockerContextNotLocal:
+            return "The Docker context changed or is not local; reopen Maintenance."
         case .nonZeroExit(let code, let stderr):
             return stderr.isEmpty
                 ? "Process exited with code \(code)"
                 : "Process exited with code \(code): \(stderr)"
         }
+    }
+}
+
+/// The only Docker target Pare prunes: the current context, on a local `unix://` socket.
+public struct LocalDockerEndpoint: Sendable, Equatable {
+    public let context: String
+    public let host: String
+
+    public init(context: String, host: String) {
+        self.context = context
+        self.host = host
     }
 }
 
@@ -33,46 +47,81 @@ public struct MaintenanceRunner: Sendable {
     private let freeSpace: any FreeSpaceProviding
     private let runningApps: any RunningAppChecking
     private let toolRegistry: ConfirmedToolRegistry
+    private let boundedRunner: any BoundedCommandRunning
+    private let baseEnvironment: [String: String]
 
     public init(
         processRunner: any ProcessRunning = SystemProcessRunner(),
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         freeSpace: any FreeSpaceProviding = StatfsFreeSpace(),
         runningApps: any RunningAppChecking = WorkspaceRunningApps(),
-        toolRegistry: ConfirmedToolRegistry = .shared
+        toolRegistry: ConfirmedToolRegistry = .shared,
+        boundedRunner: any BoundedCommandRunning = ToolCommandRunner(),
+        baseEnvironment: [String: String] = ProcessInfo.processInfo.environment
     ) {
         self.processRunner = processRunner
         self.homeDirectory = homeDirectory
         self.freeSpace = freeSpace
         self.runningApps = runningApps
         self.toolRegistry = toolRegistry
+        self.boundedRunner = boundedRunner
+        self.baseEnvironment = baseEnvironment
     }
 
     // MARK: - Docker availability
 
-    /// The user-confirmed docker, or nil: `/usr/local/bin` and Homebrew are user-writable and Pare has Full Disk Access.
-    public func dockerExecutable() async -> String? {
-        await toolRegistry.launchURL(for: .docker)?.path
+    /// Reads the context store only: no daemon dial, so neither ssh nor a plugin runs.
+    static let dockerContextArguments = ["context", "inspect", "--format", "{{.Name}} {{.Endpoints.docker.Host}}"]
+    /// `docker info` would list, and so execute, every installed plugin; `version` runs none.
+    static let dockerVersionArguments = ["version", "--format", "{{.Server.Version}}"]
+
+    /// `DOCKER_BUILDKIT=0` keeps the CLI from forwarding to the buildx plugin; a pin overrides any other context.
+    func dockerEnvironment(pinnedTo endpoint: LocalDockerEndpoint? = nil) -> [String: String] {
+        var environment = ToolSpawnEnvironment.sanitized(baseEnvironment)
+        environment["DOCKER_BUILDKIT"] = "0"
+        if let endpoint {
+            environment["DOCKER_HOST"] = endpoint.host
+            environment["DOCKER_CONTEXT"] = nil
+        }
+        return environment
     }
 
-    static var dockerEnvironment: [String: String] {
-        ToolSpawnEnvironment.sanitized(ProcessInfo.processInfo.environment)
+    /// The current context if it is a local socket; nil for ssh, tcp, a failed lookup or a timeout.
+    private func currentLocalEndpoint(docker: URL) async -> LocalDockerEndpoint? {
+        guard let result = await boundedRunner.run(
+            executable: docker,
+            arguments: Self.dockerContextArguments,
+            exactEnvironment: dockerEnvironment()
+        ), result.exitCode == 0, let output = String(data: result.stdout, encoding: .utf8) else { return nil }
+        return Self.localEndpoint(fromContextInspect: output)
     }
 
-    /// Returns `true` when the Docker daemon is reachable (`docker info` exit 0).
-    public func isDockerRunning() async -> Bool {
-        guard let docker = await dockerExecutable() else { return false }
-        let result = try? await processRunner.run(
-            executablePath: docker,
-            arguments: ["info"],
-            environment: Self.dockerEnvironment
-        )
-        return result?.exitCode == 0
+    /// Context names cannot contain spaces, so the first space ends the name.
+    static func localEndpoint(fromContextInspect output: String) -> LocalDockerEndpoint? {
+        let line = output.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !line.contains("\n"), let space = line.firstIndex(of: " ") else { return nil }
+        let context = String(line[..<space])
+        let host = String(line[line.index(after: space)...])
+        guard !context.isEmpty, host.hasPrefix("unix:///") else { return nil }
+        return LocalDockerEndpoint(context: context, host: host)
+    }
+
+    /// The local context whose daemon answers, or nil; Docker actions are offered only then.
+    public func localDockerEndpoint() async -> LocalDockerEndpoint? {
+        guard let docker = await toolRegistry.launchURL(for: .docker),
+              let endpoint = await currentLocalEndpoint(docker: docker),
+              let version = await boundedRunner.run(
+                  executable: docker,
+                  arguments: Self.dockerVersionArguments,
+                  exactEnvironment: dockerEnvironment(pinnedTo: endpoint)
+              ), version.exitCode == 0 else { return nil }
+        return endpoint
     }
 
     // MARK: - Dispatch
 
-    public func run(action: MaintenanceAction) -> AsyncThrowingStream<String, Error> {
+    /// Docker actions need the endpoint the user confirmed and run only while it is still the current context.
+    public func run(action: MaintenanceAction, docker endpoint: LocalDockerEndpoint? = nil) -> AsyncThrowingStream<String, Error> {
         switch action.id {
         case MaintenanceCatalog.flushDNS.id:
             return runFlushDNS()
@@ -81,11 +130,7 @@ public struct MaintenanceRunner: Sendable {
         case MaintenanceCatalog.vacuumDatabases.id:
             return runVacuumDatabases()
         case MaintenanceCatalog.dockerPrune.id:
-            return runDockerPrune()
-        case MaintenanceCatalog.dockerBuilderPrune7d.id:
-            return runDockerBuilderPrune(untilHours: 168, label: "7 days")
-        case MaintenanceCatalog.dockerBuilderPrune1d.id:
-            return runDockerBuilderPrune(untilHours: 24, label: "1 day")
+            return runDockerPrune(expected: endpoint)
         default:
             return AsyncThrowingStream { $0.finish(throwing: MaintenanceError.unknownAction(action.id)) }
         }
@@ -167,12 +212,7 @@ public struct MaintenanceRunner: Sendable {
     /// databases and app data. Do not add volume flags here.
     static let dockerSystemPruneArguments: [String] = ["system", "prune", "-f"]
 
-    /// Age-filtered build-cache prune args. `untilHours`: 168 (7d default) or 24 (low disk).
-    static func dockerBuilderPruneArguments(untilHours: Int) -> [String] {
-        ["builder", "prune", "-f", "--filter", "until=\(untilHours)h"]
-    }
-
-    private func runDockerPrune() -> AsyncThrowingStream<String, Error> {
+    private func runDockerPrune(expected: LocalDockerEndpoint?) -> AsyncThrowingStream<String, Error> {
         // Belt-and-suspenders: refuse if args ever gain a volumes flag.
         let args = Self.dockerSystemPruneArguments
         precondition(
@@ -181,49 +221,22 @@ public struct MaintenanceRunner: Sendable {
         )
         return AsyncThrowingStream { continuation in
             Task {
-                guard let docker = await dockerExecutable() else {
+                guard let docker = await toolRegistry.launchURL(for: .docker) else {
                     continuation.finish(throwing: MaintenanceError.toolNotConfirmed("docker"))
                     return
                 }
-                continuation.yield("→ Running docker system prune -f (volumes NOT removed)…")
+                guard let expected, await currentLocalEndpoint(docker: docker) == expected else {
+                    continuation.finish(throwing: MaintenanceError.dockerContextNotLocal)
+                    return
+                }
+                continuation.yield("→ Running docker system prune -f on context \(expected.context) (volumes NOT removed)…")
                 continuation.yield("  Note: only unused Docker objects; named volumes are preserved.")
-                let stream = shellStream(docker, args, environment: Self.dockerEnvironment)
+                let stream = shellStream(docker.path, args, environment: dockerEnvironment(pinnedTo: expected))
                 do {
                     for try await line in stream {
                         continuation.yield(line)
                     }
                     continuation.yield("Docker prune complete (volumes preserved).")
-                    continuation.finish()
-                } catch {
-                    continuation.finish(throwing: error)
-                }
-            }
-        }
-    }
-
-    /// Age-filtered build-cache prune. Prefer 168h (7d); use 24h when disk is low.
-    /// Never touches named volumes or the Docker.raw VM disk.
-    private func runDockerBuilderPrune(untilHours: Int, label: String) -> AsyncThrowingStream<String, Error> {
-        let args = Self.dockerBuilderPruneArguments(untilHours: untilHours)
-        let filter = "until=\(untilHours)h"
-        precondition(
-            !args.contains(where: { $0 == "--volumes" || $0 == "-v" }),
-            "Docker builder prune must never pass --volumes"
-        )
-        return AsyncThrowingStream { continuation in
-            Task {
-                guard let docker = await dockerExecutable() else {
-                    continuation.finish(throwing: MaintenanceError.toolNotConfirmed("docker"))
-                    return
-                }
-                continuation.yield("→ Running docker builder prune -f --filter \(filter)…")
-                continuation.yield("  Removes image build cache older than \(label). Volumes and Docker.raw are not touched.")
-                let stream = shellStream(docker, args, environment: Self.dockerEnvironment)
-                do {
-                    for try await line in stream {
-                        continuation.yield(line)
-                    }
-                    continuation.yield("Docker build-cache prune complete (>\(label) removed).")
                     continuation.finish()
                 } catch {
                     continuation.finish(throwing: error)

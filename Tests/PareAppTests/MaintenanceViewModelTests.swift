@@ -21,12 +21,12 @@ final class MaintenanceViewModelTests: XCTestCase {
         let stub = RecordingProcessRunner()
         let viewModel = MaintenanceViewModel(runner: MaintenanceRunner(processRunner: stub))
 
-        viewModel.requestRun(MaintenanceCatalog.dockerBuilderPrune7d)
+        viewModel.requestRun(MaintenanceCatalog.dockerPrune)
         viewModel.cancelPending()
         try await Task.sleep(nanoseconds: 100_000_000)
 
         XCTAssertNil(viewModel.pendingConfirmation)
-        XCTAssertEqual(viewModel.state(for: MaintenanceCatalog.dockerBuilderPrune7d), .idle)
+        XCTAssertEqual(viewModel.state(for: MaintenanceCatalog.dockerPrune), .idle)
         XCTAssertTrue(stub.executables.isEmpty)
     }
 
@@ -54,36 +54,89 @@ final class MaintenanceViewModelTests: XCTestCase {
     }
 
     func testDockerActionsHiddenWhileDockerIsNotRunning() async throws {
-        let stub = RecordingProcessRunner(exitCode: 1)
+        let stub = RecordingProcessRunner()
+        let probe = ContextProbe(host: "unix:///Users/u/.docker/run/docker.sock", daemonUp: false)
         let docker = try ConfirmedDocker()
-        let runner = MaintenanceRunner(processRunner: stub, toolRegistry: docker.registry)
-        let viewModel = MaintenanceViewModel(runner: runner)
+        let viewModel = MaintenanceViewModel(
+            runner: MaintenanceRunner(processRunner: stub, toolRegistry: docker.registry, boundedRunner: probe)
+        )
 
         viewModel.onAppear()
-        for _ in 0..<40 where stub.executables.isEmpty {
+        for _ in 0..<40 where probe.commands.count < 2 {
             try await Task.sleep(nanoseconds: 50_000_000)
         }
-        XCTAssertEqual(stub.executables, [docker.path])
+        XCTAssertEqual(probe.commands, ["context", "version"])
         // Let onAppear's detection task publish its answer.
         try await Task.sleep(nanoseconds: 200_000_000)
 
+        XCTAssertTrue(stub.executables.isEmpty)
         XCTAssertFalse(viewModel.visibleActions.contains(where: \.isDocker))
         XCTAssertEqual(viewModel.visibleActions.count, MaintenanceCatalog.all.filter { !$0.isDocker }.count)
     }
 
-    func testDockerActionsShownWhileDockerIsRunning() async throws {
-        let stub = RecordingProcessRunner(exitCode: 0)
+    func testDockerActionsHiddenOnRemoteContext() async throws {
+        let probe = ContextProbe(host: "ssh://me@prod", daemonUp: true)
         let docker = try ConfirmedDocker()
-        let runner = MaintenanceRunner(processRunner: stub, toolRegistry: docker.registry)
-        let viewModel = MaintenanceViewModel(runner: runner)
+        let viewModel = MaintenanceViewModel(
+            runner: MaintenanceRunner(processRunner: RecordingProcessRunner(), toolRegistry: docker.registry, boundedRunner: probe)
+        )
+
+        viewModel.onAppear()
+        for _ in 0..<40 where probe.commands.isEmpty {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        try await Task.sleep(nanoseconds: 200_000_000)
+
+        XCTAssertEqual(probe.commands, ["context"])
+        XCTAssertFalse(viewModel.visibleActions.contains(where: \.isDocker))
+    }
+
+    func testDockerActionsShownOnLocalContextAndConfirmationNamesIt() async throws {
+        let stub = RecordingProcessRunner()
+        let probe = ContextProbe(host: "unix:///Users/u/.docker/run/docker.sock", daemonUp: true)
+        let docker = try ConfirmedDocker()
+        let viewModel = MaintenanceViewModel(
+            runner: MaintenanceRunner(processRunner: stub, toolRegistry: docker.registry, boundedRunner: probe)
+        )
 
         viewModel.onAppear()
         for _ in 0..<40 where !viewModel.visibleActions.contains(where: \.isDocker) {
             try await Task.sleep(nanoseconds: 50_000_000)
         }
 
-        XCTAssertEqual(viewModel.visibleActions.filter(\.isDocker).count, 3)
+        XCTAssertEqual(viewModel.visibleActions.filter(\.isDocker).count, 1)
         XCTAssertEqual(viewModel.visibleActions.count, MaintenanceCatalog.all.count)
+        XCTAssertTrue(viewModel.confirmationMessage(for: MaintenanceCatalog.dockerPrune).contains("desktop-linux"))
+        XCTAssertFalse(viewModel.confirmationMessage(for: MaintenanceCatalog.flushDNS).contains("desktop-linux"))
+
+        viewModel.requestRun(MaintenanceCatalog.dockerPrune)
+        viewModel.confirmPending()
+        for _ in 0..<40 where stub.executables.isEmpty {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertEqual(stub.executables, [docker.path])
+    }
+}
+
+/// Answers `docker context inspect` with `desktop-linux <host>` and `docker version` per `daemonUp`.
+private final class ContextProbe: BoundedCommandRunning, @unchecked Sendable {
+    private let lock = NSLock()
+    private var recorded: [String] = []
+    private let host: String
+    private let daemonUp: Bool
+
+    init(host: String, daemonUp: Bool) {
+        self.host = host
+        self.daemonUp = daemonUp
+    }
+
+    var commands: [String] { lock.withLock { recorded } }
+
+    func run(executable: URL, arguments: [String], exactEnvironment: [String: String]) async -> (exitCode: Int32, stdout: Data)? {
+        let command = arguments.first ?? ""
+        lock.withLock { recorded.append(command) }
+        if command == "context" { return (0, Data("desktop-linux \(host)\n".utf8)) }
+        return (daemonUp ? 0 : 1, Data((daemonUp ? "29.1.0\n" : "").utf8))
     }
 }
 

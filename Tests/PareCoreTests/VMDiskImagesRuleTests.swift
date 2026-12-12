@@ -309,6 +309,20 @@ final class VMDiskImagesRuleTests: XCTestCase {
         XCTAssertEqual(findings.first.flatMap(action), "Run `podman machine rm dev-arm64` if you no longer need it")
     }
 
+    /// A config that records another disk owns only that disk, so `rm foo` here would delete a live machine.
+    func testPodmanConfigRecordingAnotherDiskIsNotMatchedByName() async throws {
+        try makeDisk("\(podmanData)/applehv/foo-arm64.raw")
+        try makeDisk("\(podmanData)/applehv/foo-new.raw")
+        let live = home.appending(path: "\(podmanData)/applehv/foo-new.raw").path
+        try writePodmanConfig("\(podmanConfig)/applehv/foo.json", imagePath: live)
+
+        let findings = try await scan()
+        let actions = Dictionary(uniqueKeysWithValues: findings.map { (URL(fileURLWithPath: $0.path).lastPathComponent, action($0)) })
+
+        XCTAssertEqual(actions["foo-new.raw"], "Run `podman machine rm foo` if you no longer need it")
+        XCTAssertEqual(actions["foo-arm64.raw"], "No Podman machine config found for this disk; check `podman machine ls`")
+    }
+
     func testPodmanVersion4ImageSuffixMatches() async throws {
         try makeDisk("\(podmanData)/qemu/dev_fedora-coreos-39-qemu.aarch64.qcow2")
         try makeDisk("\(podmanConfig)/qemu/dev.json")

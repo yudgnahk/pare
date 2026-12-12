@@ -1,5 +1,12 @@
 import Foundation
 
+/// Runs a short command with exactly the given environment and a hard timeout; nil on failure or timeout.
+public protocol BoundedCommandRunning: Sendable {
+    func run(executable: URL, arguments: [String], exactEnvironment: [String: String]) async -> (exitCode: Int32, stdout: Data)?
+}
+
+extension ToolCommandRunner: BoundedCommandRunning {}
+
 /// Short-timeout, null-stdin, bounded-output capture of a tool discovery command
 /// (e.g. `uv cache dir`). Non-fatal by design: a missing executable, non-zero
 /// exit, timeout, or garbage output all yield `nil` — never an error, never a

@@ -45,5 +45,5 @@ gate that refuses wins. Order matters: an early refusal must never be undone by 
   accepts only paths a Smart Scan finding covers; a user-chosen file outside every finding would need
   its own `ScanPolicy` gate and a security review. There is no permanent delete.
 - **Native commands delete directly.** `CleanupEngine` always uses the Trash. Maintenance and Homebrew
-  actions (`docker system prune -f`, `docker builder prune`, `brew cleanup`) run the tool's own
+  actions (`docker system prune -f`, `brew cleanup`) run the tool's own
   command behind a fresh preview and a confirmation, with no Undo.

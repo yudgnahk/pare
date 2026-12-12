@@ -62,14 +62,14 @@ extension VMDiskImagesRule {
     }
 
     /// The machine owning a disk: the config recording its path, else `<name>-<arch>`, `<name>`, then 4.x `<name>_<image>`.
-    /// Any other `<name>-…` stem belongs to a different machine, so it never matches.
+    /// Name fallbacks consider only configs that record no path; any other `<name>-…` stem never matches.
     static func podmanMachineName(disk: URL, configs: [PodmanMachineConfig]) -> String? {
         let diskKey = ScanPolicy.canonicalPathKey(disk.path)
         if let recorded = configs.first(where: { $0.imagePath.map(ScanPolicy.canonicalPathKey) == diskKey }) {
             return recorded.name
         }
         let stem = disk.deletingPathExtension().lastPathComponent
-        let names = configs.map(\.name)
+        let names = configs.filter { $0.imagePath == nil }.map(\.name)
         if let archMatch = names.first(where: { name in podmanArchSuffixes.contains { stem == name + $0 } }) {
             return archMatch
         }
