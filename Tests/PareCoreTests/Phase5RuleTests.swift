@@ -129,12 +129,12 @@ final class Phase5RuleTests: XCTestCase {
             ".build", ".dart_tool", ".angular", ".svelte-kit", ".vite", ".expo", ".serverless",
         ]
         for name in reclaimable {
-            let url = URL(fileURLWithPath: "/Users/kelvin/Projects/myapp/\(name)")
+            let url = URL(fileURLWithPath: "/Users/alice/Projects/myapp/\(name)")
             XCTAssertTrue(ScanPolicy.isProjectArtifact(url), "\(name) should be recognised as a local project artifact")
         }
         let deps = ["node_modules", "venv", ".venv", ".bundle"]
         for name in deps {
-            let url = URL(fileURLWithPath: "/Users/kelvin/Projects/myapp/\(name)")
+            let url = URL(fileURLWithPath: "/Users/alice/Projects/myapp/\(name)")
             XCTAssertFalse(ScanPolicy.isProjectArtifact(url), "\(name) is a dependency tree — not reclaimable")
             XCTAssertTrue(ScanPolicy.isProjectDependencyDirectory(name))
         }
@@ -143,7 +143,7 @@ final class Phase5RuleTests: XCTestCase {
     func testIsProjectArtifactRejectsNormalDirs() {
         let names = ["src", "lib", "tests", "docs", "myapp"]
         for name in names {
-            let url = URL(fileURLWithPath: "/Users/kelvin/Projects/\(name)")
+            let url = URL(fileURLWithPath: "/Users/alice/Projects/\(name)")
             XCTAssertFalse(ScanPolicy.isProjectArtifact(url), "\(name) should NOT be a project artifact")
         }
     }

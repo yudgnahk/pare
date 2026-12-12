@@ -184,7 +184,7 @@ public enum FolderRollup {
     /// Collapse only **known deep caches** into one row (npm, browser, Library/Caches).
     ///
     /// Project trees are different: a monorepo root like
-    /// `/Users/…/Projects/…/akzonobel` is **not** reclaimable as a whole just because
+    /// `/Users/…/Projects/…/<monorepo>` is **not** reclaimable as a whole just because
     /// a few child apps have `.next` / `target` / `.cache`. Those claimable folders
     /// must stay separate rows with their full paths — never merge into the monorepo root.
     public static func rollupFolderPath(for path: String) -> String {
@@ -246,7 +246,7 @@ public enum FolderRollup {
 
         // Project-local reclaimable folders (.next, target, .cache, dist, …):
         // stop at the artifact segment so each project under a monorepo is its own row.
-        // Example: …/akzonobel/app-a/.next  →  that path, NOT …/akzonobel
+        // Example: …/<monorepo>/app-a/.next  →  that path, NOT …/<monorepo>
         let artifactNames = ScanPolicy.projectLocalArtifactDirectoryNames
         if let i = parts.lastIndex(where: { artifactNames.contains($0.lowercased()) }) {
             return "/" + parts[0...i].joined(separator: "/")
