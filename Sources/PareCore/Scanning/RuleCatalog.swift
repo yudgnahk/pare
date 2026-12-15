@@ -68,6 +68,7 @@ public enum RuleCatalog {
             JetBrainsReviewRequiredRule(),
             WrongPlatformBinariesRule(),
             DockerStorageRule(),
+            DockerMemoryRule(),
             VMDiskImagesRule(),
             AndroidEmulatorImagesRule(),
             AIToolCachesRule(),
