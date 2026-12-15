@@ -60,7 +60,7 @@ final class DockerStorageInventoryTests: XCTestCase {
 
     private var readyDocker: FakeDocker {
         FakeDocker(outputs: [
-            DockerStorageInventory.commands[0]: "\"29.1.0\"",
+            DockerStorageInventory.commands[0]: "29.1.0",
             DockerStorageInventory.commands[1]: Self.summary,
             DockerStorageInventory.commands[2]: Self.verbose,
             DockerStorageInventory.commands[3]: Self.containers,
@@ -95,7 +95,7 @@ final class DockerStorageInventoryTests: XCTestCase {
         XCTAssertEqual(docker.recorded, [])
     }
 
-    func testStoppedDaemonStopsAfterInfo() async {
+    func testStoppedDaemonStopsAfterVersion() async {
         let docker = FakeDocker()
 
         let report = await DockerStorageInventory(runner: docker, homeDirectory: home).report()
@@ -107,7 +107,7 @@ final class DockerStorageInventoryTests: XCTestCase {
 
     func testTimedOutSectionsLeaveTheRestReadable() async {
         let docker = FakeDocker(outputs: [
-            DockerStorageInventory.commands[0]: "\"29.1.0\"",
+            DockerStorageInventory.commands[0]: "29.1.0",
             DockerStorageInventory.commands[1]: Self.summary,
         ])
 
@@ -133,6 +133,35 @@ final class DockerStorageInventoryTests: XCTestCase {
         for command in DockerStorageInventory.commands {
             XCTAssertFalse(command.contains { forbidden.contains($0) }, command.joined(separator: " "))
         }
+    }
+
+    func testNoCommandListsPlugins() {
+        XCTAssertFalse(DockerStorageInventory.commands.contains { $0.first == "info" }, "docker info executes every plugin")
+    }
+
+    func testRemoteContextIsNeverQueried() async throws {
+        let fixture = try ConfirmedDockerFixture()
+        let bounded = StubBoundedRunner.context("prod", host: "ssh://root@example.com")
+        let runner = ConfirmedDockerCommandRunner(registry: fixture.registry, boundedRunner: bounded)
+
+        let report = await DockerStorageInventory(runner: runner, homeDirectory: home).report()
+
+        XCTAssertEqual(report.state, .daemonStopped)
+        XCTAssertEqual(bounded.calls.map(\.arguments), [MaintenanceRunner.dockerContextArguments])
+    }
+
+    func testCommandsArePinnedToTheLocalSocket() async throws {
+        let fixture = try ConfirmedDockerFixture()
+        let bounded = StubBoundedRunner.context()
+        let runner = ConfirmedDockerCommandRunner(registry: fixture.registry, boundedRunner: bounded)
+
+        let version = await runner.output(MaintenanceRunner.dockerVersionArguments)
+
+        XCTAssertEqual(version, "29.1.0")
+        let call = try XCTUnwrap(bounded.calls.last)
+        XCTAssertEqual(call.executable, fixture.docker)
+        XCTAssertEqual(call.environment["DOCKER_HOST"], "unix:///Users/u/.docker/run/docker.sock")
+        XCTAssertEqual(call.environment["DOCKER_BUILDKIT"], "0")
     }
 
     func testSizeParser() {

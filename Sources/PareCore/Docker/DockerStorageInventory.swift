@@ -6,13 +6,18 @@ public protocol DockerCommandRunning: Sendable {
     func output(_ arguments: [String]) async -> String?
 }
 
-/// Production runner: only the docker the user confirmed in Settings (`ConfirmedToolRegistry`), sanitized environment.
+/// Production runner: the docker confirmed in Settings, pinned to the local context like Maintenance's Docker actions.
 public struct ConfirmedDockerCommandRunner: DockerCommandRunning {
     public static let timeoutSeconds: TimeInterval = 15
     private let registry: ConfirmedToolRegistry
+    private let maintenance: MaintenanceRunner
 
-    public init(registry: ConfirmedToolRegistry = .shared) {
+    public init(
+        registry: ConfirmedToolRegistry = .shared,
+        boundedRunner: any BoundedCommandRunning = ToolCommandRunner(timeoutSeconds: Self.timeoutSeconds)
+    ) {
         self.registry = registry
+        maintenance = MaintenanceRunner(toolRegistry: registry, boundedRunner: boundedRunner)
     }
 
     public func isConfirmed() async -> Bool {
@@ -20,8 +25,7 @@ public struct ConfirmedDockerCommandRunner: DockerCommandRunning {
     }
 
     public func output(_ arguments: [String]) async -> String? {
-        await ToolCommandRunner(timeoutSeconds: Self.timeoutSeconds)
-            .captureConfirmed(.docker, arguments: arguments, registry: registry)
+        await maintenance.localDockerOutput(arguments)
     }
 }
 
@@ -30,7 +34,7 @@ public struct DockerStorageReport: Sendable, Equatable {
     public enum State: Sendable, Equatable {
         /// No confirmed docker: not installed, or not confirmed in Settings.
         case unavailable
-        /// docker answered nothing to `info`: daemon stopped, starting, or too slow.
+        /// docker answered nothing to `version`: daemon stopped, starting or too slow, or the context is not local.
         case daemonStopped
         case ready
     }
@@ -72,7 +76,7 @@ public struct DockerStorageReport: Sendable, Equatable {
     }
 }
 
-/// Reads Docker's storage with `info`, `system df`, `system df -v` and `ps -a`; never prunes, removes or starts anything.
+/// Reads Docker's storage with `version`, `system df`, `system df -v` and `ps -a`; never prunes, removes or starts anything.
 public actor DockerStorageInventory {
     public static let rawDiskRelativePath = "Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw"
 
@@ -89,7 +93,7 @@ public actor DockerStorageInventory {
 
     /// Every command this inventory may run; tests assert none of them changes Docker state.
     public static let commands: [[String]] = [
-        ["info", "--format", "{{json .ServerVersion}}"],
+        MaintenanceRunner.dockerVersionArguments,
         ["system", "df", "--format", "{{json .}}"],
         ["system", "df", "-v", "--format", "{{json .}}"],
         ["ps", "-a", "--no-trunc", "--format", "{{json .}}"],
@@ -100,7 +104,7 @@ public actor DockerStorageInventory {
         guard await runner.isConfirmed() else {
             return DockerStorageReport(state: .unavailable, rawAllocatedBytes: raw, categories: [], volumes: [])
         }
-        guard let version = await runner.output(Self.commands[0]), !version.isEmpty, version != "\"\"" else {
+        guard let version = await runner.output(Self.commands[0]), !version.isEmpty else {
             return DockerStorageReport(state: .daemonStopped, rawAllocatedBytes: raw, categories: [], volumes: [])
         }
         let categories = Self.parseCategories(await runner.output(Self.commands[1]) ?? "")
