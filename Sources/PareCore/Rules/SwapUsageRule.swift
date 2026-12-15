@@ -54,7 +54,7 @@ public struct SwapUsageRule: ScanRule {
             sizeBytes: used,
             lastUsed: nil,
             confidence: confidence,
-            annotations: [.explainOnly(action: "Quit memory-heavy apps or restart")]
+            annotations: [.explainOnly(action: "Quit memory-heavy apps or restart"), .noteAction(.showProcesses(pids: []))]
         )]
     }
 
