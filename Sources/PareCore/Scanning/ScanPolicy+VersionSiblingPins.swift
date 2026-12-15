@@ -13,19 +13,45 @@ extension ScanPolicy {
     /// An alias file holds a version or a path; only this much is read.
     static let versionSiblingAliasMaxBytes = 1024
 
+    /// Symlinks beside the members naming the live one (devin's `_versions/current`): the target is kept, the group not pinned.
+    static let versionSiblingLiveLinkNames: Set<String> = ["current", "latest"]
+
     /// True when a symlink or alias file in the group's parent or grandparent selects one of its members.
     /// Unreadable or unparseable aliases count as pins, so a manager's group is never offered.
     public static func isPinnedVersionSiblingGroup(_ members: [URL]) -> Bool {
         guard let first = members.first else { return false }
         let parent = first.deletingLastPathComponent()
         let memberPaths = Set(members.map(\.standardizedFileURL.path))
-        return [parent, parent.deletingLastPathComponent()].contains { directory in
+        return [(parent, true), (parent.deletingLastPathComponent(), false)].contains { directory, isParent in
             let entries = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
             return entries.contains { entry in
                 !memberPaths.contains(entry.standardizedFileURL.path)
+                    && !(isParent && isLiveLink(entry))
                     && aliasPinsMember(entry, members: members, insideAliasDirectory: false)
             }
         }
+    }
+
+    /// Names of the members a `current`/`latest` symlink beside them resolves to exactly, or nil when one resolves
+    /// to anything else (broken, outside the group, inside a member): fail closed, nothing in the group is offered.
+    public static func versionSiblingLiveLinkTargets(_ members: [URL]) -> Set<String>? {
+        guard let first = members.first else { return [] }
+        let parent = first.deletingLastPathComponent()
+        let entries = (try? FileManager.default.contentsOfDirectory(at: parent, includingPropertiesForKeys: nil)) ?? []
+        var targets: Set<String> = []
+        for link in entries where isLiveLink(link) {
+            let target = canonicalPathURL(link.resolvingSymlinksInPath()).path
+            guard let member = members.first(where: { canonicalPathURL($0.resolvingSymlinksInPath()).path == target }) else {
+                return nil
+            }
+            targets.insert(member.lastPathComponent)
+        }
+        return targets
+    }
+
+    private static func isLiveLink(_ entry: URL) -> Bool {
+        guard versionSiblingLiveLinkNames.contains(entry.lastPathComponent.lowercased()) else { return false }
+        return (try? entry.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true
     }
 
     private static func aliasPinsMember(_ entry: URL, members: [URL], insideAliasDirectory: Bool) -> Bool {

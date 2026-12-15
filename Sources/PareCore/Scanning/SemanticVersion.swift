@@ -42,6 +42,7 @@ public struct SemanticVersion: Comparable, Hashable, Sendable {
 }
 
 /// A directory name split around its first semver token, e.g. `v18.2.0` → `v` + `18.2.0` + ``.
+/// A leading `.` marks a staged copy (`.2026.10.05-…`) of the same family as `2026.10.05-…`.
 public struct VersionedName: Hashable, Sendable {
     static let tokenPattern = #"\d+\.\d+\.\d+(-[\w.]+)?"#
 
@@ -49,12 +50,16 @@ public struct VersionedName: Hashable, Sendable {
     public let token: String
     public let suffix: String
     public let version: SemanticVersion
+    public let isStaged: Bool
 
-    public init?(_ name: String) {
+    public init?(_ fullName: String) {
+        let isStaged = fullName.hasPrefix(".")
+        let name = isStaged ? String(fullName.dropFirst()) : fullName
         // The token needs two literal dots; most directory names have fewer and skip the regex engine.
         guard Self.hasTwoDots(name),
               let range = name.range(of: Self.tokenPattern, options: .regularExpression),
               let version = SemanticVersion(String(name[range])) else { return nil }
+        self.isStaged = isStaged
         self.prefix = String(name[..<range.lowerBound])
         self.token = String(name[range])
         self.suffix = String(name[range.upperBound...])
