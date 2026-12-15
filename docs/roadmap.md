@@ -153,7 +153,7 @@ still forbidding `docker volume prune`, `--volumes`, force removal and touching 
 
 Removing the Maintenance `docker system prune -f` action ahead of Phase 10 was declined on 2026-10-03.
 
-- [ ] **10.1 Read-only inventory.** `DockerStorageInventory` actor parsing `docker system df`, `docker buildx du`, lists and inspect output. Report three numbers: `Docker.raw` allocation, Docker-managed usage, Docker-reported reclaimable. Per volume: size, kind, labels, Compose project, attached containers, inferred purpose or "Unknown". Survive Docker absent, daemon stopped, timeouts and odd output.
+- [x] **10.1 Read-only inventory.** `DockerStorageInventory` actor parsing `docker system df`, `docker buildx du`, lists and inspect output. Report three numbers: `Docker.raw` allocation, Docker-managed usage, Docker-reported reclaimable. Per volume: size, kind, labels, Compose project, attached containers, inferred purpose or "Unknown". Survive Docker absent, daemon stopped, timeouts and odd output. Done in PareCore (`DockerStorageInventory`): confirmed docker only (#130), `info`/`system df`/`system df -v`/`ps -a`; `buildx du` left out because buildx is a CLI plugin outside the confirmation; no UI yet (10.2/10.4).
 - [ ] **10.2 Selection model.** A Docker card, never a scan finding. Sections for build cache, images, containers, volumes; every checkbox off by default; no cross-type select-all. Build cache `.safe`, stopped containers and unused images `.review`, volumes `.advanced`. Volumes attached to any container cannot be selected; named or > 1 GB volumes need the name typed.
 - [ ] **10.3 Scoped actions.** Remove by exact ID or name only (Buildx ID filters, container ID, image ID, `docker volume rm <name>` without `--force`). Re-validate before each command, continue past single failures, re-measure, record to History, support cancel.
 - [ ] **10.4 UX.** Stacked usage view, "Why is Docker.raw larger?" help, ownership evidence per volume, filters, offline and partial-failure states.
@@ -209,23 +209,25 @@ slice 1 (#69, registered in the developer profile) are done. Duplicate Chrome `I
 Not built yet, from field scans of a 228 GB Mac mini (2026-09-28 to 2026-10-03):
 
 - [ ] `~/.cache/<tool>` caches no rule reports: `codex-runtimes` 1.5 GB, `kilo` 424 MB, `github-copilot` 274 MB, `hyperframes` 198 MB
-- [ ] ML model weights (`*.safetensors`, `*.gguf`, `*.pth`), e.g. `Application Support/tts` 1.7 GB, Hugging Face
+- [x] ML model weights (`*.safetensors`, `*.gguf`, `*.pth`), e.g. `Application Support/tts` 1.7 GB, Hugging Face — explain-only `AIModelWeightsRule` (Hugging Face models, Ollama store, weight files in Application Support to depth 4; five largest)
 - [x] Large old archives in Downloads (> 200 MB, > 90 days); never `.safe` for `.gpg`, `.age` or backup-named files — report-only `OldDownloadArchivesRule` (explain-only for now; a Review/Trash path is a later decision; encrypted, backup-named and installer zips are not reported)
-- [ ] Stale home dot-folders (e.g. `~/.9router` 2.1 GB, untouched > 90 days)
+- [x] Stale home dot-folders (e.g. `~/.9router` 2.1 GB, untouched > 90 days) — explain-only `StaleDotFoldersRule` (≥ 500 MB, newest write to depth 2 older than 90 days, credentials/shared stores and never-clean holders excluded; five largest)
 - [x] VM disks: minikube (11 GB seen), lima, colima, Podman machines, Parallels/UTM/VMware Fusion bundles in their default folders — report-only `VMDiskImagesRule` (explain-only, delete via the owning tool); `~/.minikube/cache`, Podman's image store and VM bundles in custom locations not covered
 - [x] Android emulator devices (`<name>.avd` under the AVD homes) — report-only `AndroidEmulatorImagesRule` (explain-only, delete via Device Manager or `avdmanager`); SDK system images not covered
-- [ ] Partial downloads and updater payloads (`*.tmp-*`, `.partial`, stuck `com.docker.install/in_progress`)
-- [ ] `.app` bundles outside `/Applications`, old Chrome `Versions`, extra Go toolchains, version managers, Homebrew `Library/Taps`, database dumps (`*.rdb`, `*.aof`, `*.sql`), duplicate clones
-- [ ] A large-file rule (`largeFileThresholdBytes` only filters the detail list today)
+- [x] Partial downloads and updater payloads (`*.tmp-*`, `.partial`, stuck `com.docker.install/in_progress`) — explain-only `PartialDownloadsRule` (browser partials and `.tmp-` names at the top of Downloads, Docker Desktop `in_progress`; ≥ 50 MB, idle ≥ 2 days, five largest)
+- [x] Old Chrome `Versions`, extra Go toolchains, database dumps (`*.rdb`, `*.aof`, `*.sql`) — explain-only `BrowserOldVersionsRule` (Chrome, Chrome Beta, Edge, Brave: versions other than `Current`'s target, ≥ 100 MB), `GoToolchainsRule` (developer: all but the newest `golang.org/toolchain@…` in the module cache and `~/sdk/go*`), dumps ≥ 200 MB via `LargeFilesRule`
+- [ ] `.app` bundles outside `/Applications`, version managers, Homebrew `Library/Taps`, duplicate clones
+- [x] A large-file rule (`largeFileThresholdBytes` only filters the detail list today) — explain-only `LargeFilesRule` (files ≥ 1 GB untouched 30 days in Desktop, Documents, Downloads, Movies; depth 6, 100k entries, 10 s; five largest)
 - [ ] Discovery: skip folders named in MCP configs (`uv run --directory`), `actions-runner/externals` and a custom `GOMODCACHE`; collapse empty `.turbo` / `node_modules` rows
 - [ ] Suggest `.metadata_never_index` for dependency trees (95 % of indexed `.js` files sat in `node_modules`)
-- [ ] An "unaccounted space" line in the disk header; `--json` output for the CLI
+- [x] An "unaccounted space" line in the disk header — Disk Analyzer header at a volume root
+- [ ] `--json` output for the CLI
 
 From the 2026-12-10 field scan (`docs/features/missed-disk-hogs-20261210.md`, triage of what Pare missed):
 
 - [ ] Staged and current-symlink versions: `VersionSiblingsRule` ignores dot-prefixed siblings (`~/.local/share/cursor-agent/versions/.2026.*`, 0.9 GB) and `_versions/<n>` beside a `current` symlink (devin, 0.6 GB); group them with the live version, keep its target, offer the rest as `.review`
-- [ ] Explain-only: "npm project, `node_modules` > 200 MB, no pnpm lockfile; pnpm would share one store" (never offer deleting `node_modules`)
-- [ ] Show "System, not measurable" rows (`/private/var/db`, Spotlight, Preboot, AssetsV2) so scan totals reconcile with used space; no actions
+- [x] Explain-only: "npm project, `node_modules` > 200 MB, no pnpm lockfile; pnpm would share one store" (never offer deleting `node_modules`) — `NpmDuplicateDependenciesRule` (developer profile, project roots and their direct children, five largest)
+- [x] Show "System, not measurable" rows (`/private/var/db`, Spotlight, Preboot, AssetsV2) so scan totals reconcile with used space; no actions — Disk Analyzer at `/` or `/System/Volumes/Data` lists the other APFS volumes (`diskutil apfs list -plist`) and "Unaccounted" (root-only folders, Spotlight, snapshots), adding up to used space (`VolumeAccounting`)
 - [ ] Clone-aware sizes: label pnpm >= 12 `node_modules` and uv venvs "shared with the store", show an estimated gain, keep them out of reclaimable totals; verify with `df`
 - [ ] Orchestrator backups in `~` (`.<orchestrator>.bak-<ts>`, 6 GB in 2 h): extend `StaleUpgradeBackupsRule`, keep the newest, `.review`
 - [ ] Merged agent worktrees (`~/.<orchestrator>/worktrees/<project>/<n>`, 2 GB): `.review` finding that runs `git worktree remove` via `GitLocator` only; needs a `CleanupEngine` arm and safety review
