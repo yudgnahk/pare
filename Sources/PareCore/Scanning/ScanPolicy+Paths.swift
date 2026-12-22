@@ -90,10 +90,11 @@ extension ScanPolicy {
         root: URL,
         caseSensitive: Bool = false
     ) -> Bool {
-        isEqualToOrDescendant(
-            candidate: canonicalPathURL(candidate),
-            root: canonicalPathURL(root),
-            caseSensitive: caseSensitive
+        // Never standardized again: Foundation drops `/private` only from paths that exist, so the two could differ.
+        let fold: (String) -> String = caseSensitive ? { $0 } : { $0.lowercased() }
+        return isEqualToOrDescendant(
+            candidateComponents: canonicalPathURL(candidate).pathComponents.map(fold),
+            rootComponents: canonicalPathURL(root).pathComponents.map(fold)
         )
     }
 

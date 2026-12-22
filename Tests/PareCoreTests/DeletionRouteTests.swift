@@ -180,6 +180,19 @@ final class DeletionRouteTests: XCTestCase {
         XCTAssertFalse(ScanPolicy.holdsMountPoint(cache, mountPoints: ["/", "/Users/u", cache.path + "-old"]))
     }
 
+    /// Foundation spells an existing `/private/tmp` path differently from a missing one.
+    func testMountPointIsFoundWhetherOrNotEitherPathExists() throws {
+        let folder = URL(fileURLWithPath: "/private/tmp/DeletionRoute-\(UUID().uuidString)")
+        let missing = folder.path + "/disk"
+        XCTAssertTrue(ScanPolicy.holdsMountPoint(folder, mountPoints: [missing]))
+
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        XCTAssertTrue(ScanPolicy.holdsMountPoint(folder, mountPoints: [missing]))
+        XCTAssertTrue(ScanPolicy.holdsMountPoint(folder, mountPoints: ["/tmp/" + folder.lastPathComponent + "/disk"]))
+        XCTAssertFalse(ScanPolicy.holdsMountPoint(folder, mountPoints: [folder.path + "-old"]))
+    }
+
     func testSystemMountPointsIncludeTheRootVolume() throws {
         let mounts = try XCTUnwrap(PermanentCacheDeletion.systemMountPoints())
         XCTAssertTrue(mounts.contains("/"), "\(mounts)")
