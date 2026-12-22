@@ -508,7 +508,7 @@ final class ScanDashboardViewModel: ObservableObject {
             let installedApps = SmartScanFeatures.ownerView ? Self.startInstalledAppsLoad() : nil
             defer { if Task.isCancelled { installedApps?.cancel() } }
             let rules = RuleCatalog.all
-            let exclusionList = (try? exclusionStore.load()) ?? .empty
+            let exclusionList = try? exclusionStore.load()
             let runner = ScanRunner(exclusionList: exclusionList, cache: cache, regrowth: RegrowthDetector())
             let totalRules = rules.count
             await MainActor.run { self.scanRulesTotal = totalRules }

@@ -8,7 +8,7 @@ enum CleanupEngineFixture {
     static func make(
         store: CleanupTransactionStore,
         projectRootsProvider: (@Sendable () async -> [String])? = nil,
-        exclusionsProvider: (@Sendable () -> ExclusionList)? = nil,
+        exclusionsProvider: (@Sendable () -> ExclusionList?)? = nil,
         now: @escaping @Sendable () -> Date = { Date() },
         trashItem: (@Sendable (URL) throws -> URL?)? = nil,
         gitInspector: any GitArtifactInspecting = StubGitInspector(status: .notInRepository),

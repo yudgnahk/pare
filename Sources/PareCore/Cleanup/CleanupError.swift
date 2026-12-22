@@ -17,6 +17,8 @@ public enum CleanupError: Error, LocalizedError, Sendable {
     case workingSetProtected(String)
     /// The path is excluded by the user's exclusion list.
     case excludedByUser(String)
+    /// The exclusion list exists but cannot be read, so nothing the user excluded can be recognised.
+    case exclusionsUnreadable
     /// Search-index-sensitive path — cleaning would force Spotlight/media reindexing.
     case searchIndexProtected(String)
     /// File attributes could not be read — age gates fail closed.
@@ -69,6 +71,8 @@ public enum CleanupError: Error, LocalizedError, Sendable {
             return "Skipped: Go cache, managed by Go: \(path)"
         case .excludedByUser(let path):
             return "Excluded by user: \(path)"
+        case .exclusionsUnreadable:
+            return "Pare couldn't read your exclusion list, so nothing was cleaned."
         case .searchIndexProtected(let path):
             return "Skipped: would force Spotlight reindexing: \(path)"
         case .attributesUnreadable(let path):

@@ -59,8 +59,8 @@ public actor CleanupEngine {
     /// the fail-closed project-artifact re-verification gate. Injectable for tests.
     private let projectRootsProvider: @Sendable () async -> [String]
     /// Supplies the user's exclusion list at cleanup time (scan-time filtering alone is
-    /// not enough — exclusions added after a scan must still block cleanup). Injectable.
-    private let exclusionsProvider: @Sendable () -> ExclusionList
+    /// not enough — exclusions added after a scan must still block cleanup). Nil = unreadable, which stops the run.
+    private let exclusionsProvider: @Sendable () -> ExclusionList?
     /// Injectable clock for age re-checks — tests shift this instead of
     /// back-dating real files. Defaults to the wall clock.
     private let now: @Sendable () -> Date
@@ -93,7 +93,7 @@ public actor CleanupEngine {
     public init(
         store: CleanupTransactionStore = .shared,
         projectRootsProvider: (@Sendable () async -> [String])? = nil,
-        exclusionsProvider: (@Sendable () -> ExclusionList)? = nil,
+        exclusionsProvider: (@Sendable () -> ExclusionList?)? = nil,
         now: @escaping @Sendable () -> Date = { Date() },
         trashItem: (@Sendable (URL) throws -> URL?)? = nil,
         gitInspector: any GitArtifactInspecting = SystemGitArtifactInspector(),
@@ -112,9 +112,7 @@ public actor CleanupEngine {
             let discovered = await ProjectRootDiscovery.shared.confirmedRoots().map(\.path)
             return discovered + ProjectScanPathStore.shared.paths
         }
-        self.exclusionsProvider = exclusionsProvider ?? {
-            (try? ExclusionStore.shared.load()) ?? .empty
-        }
+        self.exclusionsProvider = exclusionsProvider ?? { try? ExclusionStore.shared.load() }
         self.now = now
         self.trashItem = trashItem ?? Self.moveToSystemTrash
         self.permanentDeletion = permanentDeletion
@@ -266,8 +264,8 @@ public actor CleanupEngine {
 
         // Resolved once per run — project-artifact re-verification needs the registered roots,
         // and exclusions must be honored at cleanup time (not only at scan time).
+        guard let exclusions = exclusionsProvider() else { throw CleanupError.exclusionsUnreadable }
         let projectRootPaths = await projectRootsProvider()
-        let exclusions = exclusionsProvider()
         // The .gitignore can change, or files be force-added, between scan and clean.
         let gitStatuses = await gitInspector.statuses(
             for: findings.map { URL(fileURLWithPath: $0.path) }.filter {
