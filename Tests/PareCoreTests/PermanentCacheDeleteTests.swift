@@ -353,6 +353,23 @@ final class PermanentCacheDeleteTests: XCTestCase {
         XCTAssertEqual(result.map(\.riskLevel), [.review])
     }
 
+    func testRegrownCacheIsDeletedPermanentlyOnlyWhenTheUserPicksIt() async throws {
+        let cache = try makeFolder(".npm/_cacache")
+        let regrown = finding(cache).copy(riskLevel: .review, annotations: [.regrew(days: 2, originalRisk: .safe)])
+
+        let quick = try await makeEngine().quickClean(
+            findings: [regrown], profileName: "test", deletesCachesPermanently: true
+        )
+        XCTAssertEqual(quick.succeeded.count, 0)
+        XCTAssertEqual(removed.paths, [])
+
+        let picked = try await makeEngine().clean(
+            findings: [regrown], profileName: "test", deletesCachesPermanently: true
+        )
+        XCTAssertEqual(picked.succeeded.map(\.route), [.permanent], "\(picked.skipped.map(\.reason))")
+        XCTAssertEqual(trashed.paths, [])
+    }
+
     // MARK: - Helpers
 
     private var storeDirectory: URL { root.appending(path: "transactions") }

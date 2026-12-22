@@ -60,6 +60,39 @@ final class DeletionRouteTests: XCTestCase {
         }
     }
 
+    func testRegrownFindingKeepsTheRouteOfItsOriginalLabel() {
+        let cases: [(path: String, category: ScanCategory, risk: RiskLevel, expected: DeletionRoute)] = [
+            (".npm/_cacache", .developerPackageCaches, .safe, .permanent),
+            (".npm/_cacache", .developerPackageCaches, .review, .trash),
+            (".npm/_cacache", .developerPackageCaches, .advanced, .trash),
+            ("Library/Caches/com.example.unknown", .userCaches, .safe, .trash),
+            ("Library/Application Support/Google/Chrome/Default/Service Worker", .browserCaches, .safe, .trash),
+        ]
+        let now = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        for testCase in cases {
+            let path = home.path + "/" + testCase.path
+            let original = ScanFinding(category: testCase.category, riskLevel: testCase.risk, reason: "test", path: path,
+                                       sizeBytes: 4096, lastUsed: nil, confidence: 1)
+            let item = CleanupItem(originalPath: path, trashedPath: nil, sizeBytes: 4096, reason: "", riskLevel: .safe)
+            let record = CleanupTransaction(timestamp: now.addingTimeInterval(-86_400), profileName: "all",
+                                            isDryRun: false, items: [item])
+
+            let regrown = RegrowthDetector(history: { [record] }, now: { now }).apply(to: [original])
+
+            XCTAssertEqual(regrown.map(\.riskLevel), [testCase.risk == .advanced ? .advanced : .review], testCase.path)
+            XCTAssertEqual(regrown.map { ScanPolicy.deletionRoute(for: $0, home: home) }, [testCase.expected],
+                           "\(testCase.path) \(testCase.risk)")
+        }
+    }
+
+    func testAdvancedNeverRoutesPermanentWhateverItsAnnotation() {
+        let finding = ScanFinding(category: .developerPackageCaches, riskLevel: .advanced, reason: "test",
+                                  path: home.path + "/.npm/_cacache", sizeBytes: 1, lastUsed: nil, confidence: 1,
+                                  annotations: [.regrew(days: 1, originalRisk: .safe)])
+
+        XCTAssertEqual(ScanPolicy.deletionRoute(for: finding, home: home), .trash)
+    }
+
     func testSafeItemsThatAreNotCachesGoToTheTrash() {
         let cases: [(path: String, category: ScanCategory)] = [
             // Old IDE versions; Caches/JetBrains also holds LocalHistory

@@ -86,7 +86,7 @@ public struct ScanRunner: Sendable {
             }
             .sorted { $0.reclaimableBytes > $1.reclaimableBytes }
 
-        // Post-pass on the deduped findings: only risk and reason change, so the summaries above stay valid.
+        // Post-pass on the deduped findings: only risk, reason and annotations change, so the summaries above stay valid.
         let finalFindings = regrowth?.apply(to: findings) ?? findings
 
         return ScanReport(

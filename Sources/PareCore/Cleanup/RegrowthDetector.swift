@@ -54,7 +54,8 @@ public struct RegrowthDetector: Sendable {
         return finding.copy(
             riskLevel: .review,
             reason: finding.reason + " — came back to \(size) within \(days) day\(days == 1 ? "" : "s") "
-                + "of the last clean; likely an active working set"
+                + "of the last clean; likely an active working set",
+            annotations: finding.annotations + [.regrew(days: days, originalRisk: finding.riskLevel)]
         )
     }
 }

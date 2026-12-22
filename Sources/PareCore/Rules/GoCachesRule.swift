@@ -41,10 +41,8 @@ public struct GoCachesRule: ScanRule {
             guard let root = target.url,
                   seen.insert(ScanPolicy.canonicalPathURL(root).path.lowercased()).inserted else { continue }
             // Go never trims the module cache on its own.
-            let annotation = FindingAnnotation.workingSet(
-                selfTrimDays: target.isModuleCache ? nil : Self.buildCacheSelfTrimDays
-            )
-            if let remembered = rememberedFinding(at: root, annotation: annotation) {
+            let selfTrimDays = target.isModuleCache ? nil : Self.buildCacheSelfTrimDays
+            if let remembered = rememberedFinding(at: root, selfTrimDays: selfTrimDays) {
                 findings.append(remembered)
                 continue
             }
@@ -52,42 +50,38 @@ public struct GoCachesRule: ScanRule {
                 at: root,
                 category: category,
                 riskLevel: riskLevel,
-                reason: Self.reason(for: annotation),
+                reason: Self.reason(selfTrimDays: selfTrimDays),
                 confidence: confidence,
                 sizeIndex: environment.sizeIndex
             )
             if let finding = measured.first, finding.isSizeComplete {
                 moduleSizes.remember(finding.sizeBytes, for: root)
             }
-            findings += measured.map { $0.copy(annotations: $0.annotations + [annotation]) }
+            findings += measured.map { $0.copy(annotations: $0.annotations + [.workingSet(selfTrimDays: selfTrimDays)]) }
         }
         return findings
     }
 
     /// The cache's last complete size, when `GoModuleCacheSizeStore` still trusts it.
-    private func rememberedFinding(at root: URL, annotation: FindingAnnotation) -> ScanFinding? {
+    private func rememberedFinding(at root: URL, selfTrimDays: Int?) -> ScanFinding? {
         guard FileManager.default.fileExists(atPath: root.path),
               let bytes = moduleSizes.size(for: root), bytes > 0 else { return nil }
         return ScanFinding(
             category: category,
             riskLevel: riskLevel,
-            reason: Self.reason(for: annotation),
+            reason: Self.reason(selfTrimDays: selfTrimDays),
             path: root.path,
             sizeBytes: bytes,
             lastUsed: try? root.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
             confidence: confidence,
-            annotations: [annotation]
+            annotations: [.workingSet(selfTrimDays: selfTrimDays)]
         )
     }
 
-    private static func reason(for annotation: FindingAnnotation) -> String {
-        switch annotation {
-        case .workingSet(let days?):
-            return "Go build cache in active use — Go evicts entries unused for \(days) days itself (report-only)"
-        case .workingSet(nil):
+    private static func reason(selfTrimDays: Int?) -> String {
+        guard let days = selfTrimDays else {
             return "Go module cache shared by every Go project — clear with `go clean -modcache` if needed (report-only)"
-        case .explainOnly(let action):
-            return action
         }
+        return "Go build cache in active use — Go evicts entries unused for \(days) days itself (report-only)"
     }
 }

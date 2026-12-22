@@ -42,13 +42,13 @@ extension ScanPolicy {
         $0.lowercased().split(separator: "/").map(String.init)
     }
 
-    /// `.permanent` only for a `.safe` finding inside a known rebuildable cache under `home`; everything else,
+    /// `.permanent` only for a `.safe` finding, or one only regrowth moved out of `.safe`, inside a known rebuildable cache under `home`; everything else,
     /// temporary files included, is `.trash`.
     public static func deletionRoute(
         for finding: ScanFinding,
         home: URL = FileManager.default.homeDirectoryForCurrentUser
     ) -> DeletionRoute {
-        guard finding.riskLevel == .safe, permanentlyDeletableCategories.contains(finding.category) else { return .trash }
+        guard isSafeOrRegrownSafe(finding), permanentlyDeletableCategories.contains(finding.category) else { return .trash }
         let url = URL(fileURLWithPath: finding.path)
         guard let relative = lowercasedComponents(of: url, below: home),
               isPermanentlyDeletableCache(url, relativeComponents: relative),
@@ -60,6 +60,18 @@ extension ScanPolicy {
     /// True when any of `mountPoints` is at or inside `url`: a recursive delete must never reach another volume.
     public static func holdsMountPoint(_ url: URL, mountPoints: [String]) -> Bool {
         mountPoints.contains { isCanonicallyEqualToOrDescendant(candidate: URL(fileURLWithPath: $0), root: url) }
+    }
+
+    private static func isSafeOrRegrownSafe(_ finding: ScanFinding) -> Bool {
+        switch finding.riskLevel {
+        case .safe: return true
+        case .advanced: return false
+        case .review:
+            return finding.annotations.contains { annotation in
+                if case .regrew(_, originalRisk: .safe) = annotation { return true }
+                return false
+            }
+        }
     }
 
     private static func isPermanentlyDeletableCache(_ url: URL, relativeComponents: [String]) -> Bool {

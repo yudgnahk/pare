@@ -28,6 +28,7 @@ final class RegrowthDetectorTests: XCTestCase {
             XCTAssertEqual(result.count, 1, testCase.name)
             XCTAssertEqual(result.first?.riskLevel, testCase.demoted ? .review : .safe, testCase.name)
             XCTAssertEqual(result.first?.reason.contains("likely an active working set"), testCase.demoted, testCase.name)
+            XCTAssertEqual(result.first?.annotations.isEmpty, !testCase.demoted, testCase.name)
         }
     }
 
@@ -38,6 +39,7 @@ final class RegrowthDetectorTests: XCTestCase {
         let reason = try XCTUnwrap(result.first?.reason)
         XCTAssertEqual(reason, "Go cache — came back to \(format(1_300_000_000)) within 3 days of the last clean; "
             + "likely an active working set")
+        XCTAssertEqual(result.first?.annotations, [.regrew(days: 3, originalRisk: .safe)])
     }
 
     func testRegrowthWithinHoursSaysOneDay() throws {
@@ -64,6 +66,7 @@ final class RegrowthDetectorTests: XCTestCase {
 
         XCTAssertEqual(result.first?.riskLevel, .review)
         XCTAssertTrue(result.first?.reason.contains("likely an active working set") ?? false)
+        XCTAssertEqual(result.first?.annotations, [.regrew(days: 1, originalRisk: .review)])
     }
 
     // MARK: - History from the transaction store
