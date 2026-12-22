@@ -15,7 +15,6 @@ final class DeletionRouteTests: XCTestCase {
 
     func testRebuildableCachesArePermanent() {
         let cases: [(path: String, category: ScanCategory)] = [
-            (".npm/_npx/0a1b2c", .developerPackageCaches),
             (".npm/_cacache", .developerPackageCaches),
             (".bun/install/cache", .developerPackageCaches),
             (".cargo/registry/cache", .developerPackageCaches),
@@ -28,20 +27,15 @@ final class DeletionRouteTests: XCTestCase {
             (".gradle/wrapper/dists", .developerBuildArtifacts),
             (".ivy2/cache", .developerBuildArtifacts),
             ("Library/Caches/Yarn", .developerPackageCaches),
-            ("Library/Caches/pnpm", .developerPackageCaches),
             ("Library/Caches/CocoaPods", .developerPackageCaches),
             ("Library/Caches/org.swift.swiftpm", .developerPackageCaches),
             ("Library/Caches/Homebrew", .developerPackageCaches),
             ("Library/Caches/pip", .developerPackageCaches),
-            ("Library/Developer/Xcode/DerivedData/App-abc/Build/a.o", .developerBuildArtifacts),
             ("Library/Caches/com.microsoft.VSCode.ShipIt/update.zip", .developerPackageCaches),
             ("Library/Application Support/Code/CachedExtensionVSIXs/ms-python.python-1.0.0", .developerPackageCaches),
             ("Library/Application Support/Cursor/Cache", .aiToolCaches),
             ("Library/Application Support/Claude/Code Cache", .aiToolCaches),
             ("Library/Application Support/Windsurf/CachedData", .aiToolCaches),
-            ("Library/Caches/com.github.copilot-for-xcode", .aiToolCaches),
-            (".continue/cache", .aiToolCaches),
-            (".cache/opencode", .aiToolCaches),
             ("Library/Application Support/Google/Chrome/GrShaderCache", .browserCaches),
             ("Library/Application Support/Google/Chrome/Profile 1/Code Cache", .browserCaches),
             ("Library/Application Support/Microsoft Edge/Default/GPUCache", .browserCaches),
@@ -118,6 +112,17 @@ final class DeletionRouteTests: XCTestCase {
             (".tabnine", .aiToolCaches),
             (".continue/.index", .aiToolCaches),
             ("Library/Caches/pypoetry", .developerPackageCaches),
+            // Installed tools that can keep user data beside their code
+            (".npm/_npx/0a1b2c", .developerPackageCaches),
+            ("Library/Caches/pnpm", .developerPackageCaches),
+            ("Library/Caches/pnpm/dlx/abc", .developerPackageCaches),
+            // Files written by programs run from Xcode
+            ("Library/Developer/Xcode/DerivedData/App-abc/Build/a.o", .developerBuildArtifacts),
+            ("Library/Developer/Xcode/DerivedData", .developerBuildArtifacts),
+            // Contents nobody has confirmed
+            ("Library/Caches/com.github.copilot-for-xcode", .aiToolCaches),
+            (".continue/cache", .aiToolCaches),
+            (".cache/opencode", .aiToolCaches),
             // User folders
             ("Downloads/setup.exe", .developerPackageCaches),
             ("Downloads/.npm/_cacache", .developerPackageCaches),

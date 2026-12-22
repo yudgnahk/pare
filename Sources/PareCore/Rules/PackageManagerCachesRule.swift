@@ -2,6 +2,7 @@ import Foundation
 
 /// Reconstructible package-manager download/extract caches reported as **whole
 /// folders** (one finding per cache root or npx extract), not per-file noise.
+/// Folders holding installed tools (npx, pnpm dlx) are `.review`: a tool can keep the user's data beside its code.
 public struct PackageManagerCachesRule: ScanRule {
     public let id = "package-manager-caches"
     public let title = "Package Manager Caches"
@@ -9,6 +10,8 @@ public struct PackageManagerCachesRule: ScanRule {
     public let category: ScanCategory = .developerPackageCaches
     public let riskLevel: RiskLevel = .safe
     public let confidence: Double = 0.95
+
+    static let installedToolsReason = "Tools installed by npx or pnpm dlx — some keep your data here, so check first"
 
     public init() {}
 
@@ -29,11 +32,13 @@ public struct PackageManagerCachesRule: ScanRule {
         ]
 
         for entry in wholeRoots {
+            let url = home.appending(path: entry.path)
+            let holdsTools = ScanPolicy.holdsInstalledTools(url)
             findings += ScanFindingBuilder.directoryFindings(
-                at: home.appending(path: entry.path),
+                at: url,
                 category: category,
-                riskLevel: riskLevel,
-                reason: entry.reason,
+                riskLevel: holdsTools ? .review : riskLevel,
+                reason: holdsTools ? Self.installedToolsReason : entry.reason,
                 confidence: confidence,
                 sizeIndex: environment.sizeIndex
             )
@@ -52,8 +57,8 @@ public struct PackageManagerCachesRule: ScanRule {
                 findings += ScanFindingBuilder.directoryFindings(
                     at: child,
                     category: category,
-                    riskLevel: riskLevel,
-                    reason: "npx package extract cache — reconstructible on next npx run",
+                    riskLevel: .review,
+                    reason: Self.installedToolsReason,
                     confidence: confidence,
                     sizeIndex: environment.sizeIndex
                 )

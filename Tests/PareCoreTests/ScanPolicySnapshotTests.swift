@@ -154,9 +154,9 @@ final class ScanPolicySnapshotTests: XCTestCase {
         "chromiumProfileFolderNames": "022e0541adcad9cd:5",
         "systemTemporaryRootPaths": "e2245346054efb07:2",
         "temporaryFolderNames": "594a1e83df8de7f1:3",
-        "permanentlyDeletableCachePaths": "44d04568db99642a:33",
+        "permanentlyDeletableCachePaths": "d410e809f4ffbd52:27",
         "permanentlyDeletableCategories": "86215cedbd0313e3:4",
-        "sourceNamedCachePaths": "22b8e3f78b8326aa:19",
+        "sourceNamedCachePaths": "50d2a1b6b58d4008:17",
         "userStoreFileNames": "4ca3c95cac0e8202:28",
         "keychainFileExtensions": "f964baa4975c898a:2",
     ]

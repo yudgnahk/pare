@@ -159,7 +159,7 @@ extension ScanPolicy {
             }
     }
 
-    private static func containsRun(_ run: [String], in components: [String]) -> Bool {
+    static func containsRun(_ run: [String], in components: [String]) -> Bool {
         guard !run.isEmpty, components.count >= run.count else { return false }
         return (0...(components.count - run.count)).contains { start in
             components[start..<(start + run.count)].elementsEqual(run)

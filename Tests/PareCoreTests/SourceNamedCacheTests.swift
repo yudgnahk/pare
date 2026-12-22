@@ -32,6 +32,7 @@ final class SourceNamedCacheTests: XCTestCase {
             "/Users/u/.cargo/registry/src-old", "/Users/u/.cargo/registry/src/../../credentials", "/Users/u/.npm",
             "/Users/u/Library/Caches", "/Users/u/Library/Caches/pnpm-old", "/Users/u/Library/Developer/Xcode",
             "/Users/u/Library/Application Support/Claude/Cache", "/Users/u/.cache/opencode", "/Users/u/.m2/repository",
+            "/Users/u/.npm/_npx/0a1b", "/Users/u/Library/Caches/pnpm", "/Users/u/.continue/cache",
             "/Users/u/Documents/.cargo/registry/src", "/Users/other/.cargo/registry/src", "/Users/u2/.npm/_cacache",
         ]
         for path in others {
@@ -42,13 +43,18 @@ final class SourceNamedCacheTests: XCTestCase {
     // MARK: - Cleaning
 
     func testLargeCacheWithSourceNamesIsCleanedOnBothRoutes() async throws {
-        for permanently in [true, false] {
-            let cache = try makeLargeTree(".cargo/registry/src")
+        let cases: [(path: String, category: ScanCategory, permanently: Bool, route: DeletionRoute)] = [
+            (".cargo/registry/src", .developerPackageCaches, true, .permanent),
+            (".cargo/registry/src", .developerPackageCaches, false, .trash),
+            ("Library/Developer/Xcode/DerivedData", .developerBuildArtifacts, true, .trash),
+        ]
+        for testCase in cases {
+            let cache = try makeLargeTree(testCase.path)
 
-            let result = try await clean(cache, permanently: permanently)
+            let result = try await clean(cache, category: testCase.category, permanently: testCase.permanently)
 
-            XCTAssertEqual(result.succeeded.map(\.route), [permanently ? .permanent : .trash],
-                           "\(result.skipped.map(\.reason))")
+            XCTAssertEqual(result.succeeded.map(\.route), [testCase.route],
+                           "\(testCase.path): \(result.skipped.map(\.reason))")
             XCTAssertFalse(FileManager.default.fileExists(atPath: cache.path))
         }
     }
@@ -99,7 +105,7 @@ final class SourceNamedCacheTests: XCTestCase {
     }
 
     func testPackageFoldersNamedLikeStoresAreNotStores() throws {
-        let cache = try makeFolder(".npm/_npx/0a1b", files: [
+        let cache = try makeFolder(".bun/install/cache", files: [
             "node_modules/history/index.js", "node_modules/cookies/index.js", "node_modules/x/login.keychain/a.js",
         ])
 

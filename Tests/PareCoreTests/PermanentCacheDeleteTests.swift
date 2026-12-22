@@ -170,18 +170,18 @@ final class PermanentCacheDeleteTests: XCTestCase {
 
     /// A lone file passes the heuristics without a snapshot, which is enough for the Trash but not for a permanent delete.
     func testNoOpenFileSnapshotRefusesAPermanentDelete() async throws {
-        let object = try makeFolder("Library/Developer/Xcode/DerivedData/App-abc").appending(path: "payload.bin")
+        let object = try makeFolder("Library/Caches/Yarn/v6").appending(path: "payload.bin")
         let engine = makeEngine(snapshot: nil)
 
         let permanent = try await engine.clean(
-            findings: [finding(object, .developerBuildArtifacts)], profileName: "test", deletesCachesPermanently: true
+            findings: [finding(object)], profileName: "test", deletesCachesPermanently: true
         )
 
         XCTAssertEqual(permanent.succeeded.count, 0)
         XCTAssertTrue(permanent.inUseCheckUnavailable)
         XCTAssertEqual(removed.paths + trashed.paths, [], "refused, not sent to the Trash instead")
 
-        let trash = try await engine.clean(findings: [finding(object, .developerBuildArtifacts)], profileName: "test")
+        let trash = try await engine.clean(findings: [finding(object)], profileName: "test")
         XCTAssertEqual(trash.succeeded.map(\.route), [.trash])
     }
 
@@ -234,13 +234,13 @@ final class PermanentCacheDeleteTests: XCTestCase {
     }
 
     func testFailedFileDeleteSaysNothingWasRemoved() async throws {
-        let object = try makeFolder("Library/Developer/Xcode/DerivedData/App-abc").appending(path: "payload.bin")
+        let object = try makeFolder("Library/Caches/Yarn/v6").appending(path: "payload.bin")
         let deletion = PermanentCacheDeletion(
             removeItem: { _ in throw CocoaError(.fileWriteNoPermission) }, mountPoints: { [] }
         )
 
         let result = try await makeEngine(deletion: deletion).clean(
-            findings: [finding(object, .developerBuildArtifacts)], profileName: "test", deletesCachesPermanently: true
+            findings: [finding(object)], profileName: "test", deletesCachesPermanently: true
         )
 
         let skipped = try XCTUnwrap(result.skipped.first)

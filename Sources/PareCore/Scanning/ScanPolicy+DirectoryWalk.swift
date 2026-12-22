@@ -12,10 +12,9 @@ extension ScanPolicy {
     public static let sourceNamedCacheWalkEntryBudget = 250_000
     public static let sourceNamedCacheWalkTimeBudget: TimeInterval = 30.0
 
-    /// Home-relative download and build caches full of other people's source, where a name like `keychain.rs` or
-    /// `session.o` says nothing about user data.
-    public static let sourceNamedCachePaths: [String] = [
-        ".npm/_npx",
+    /// Home-relative package and toolchain downloads. `~/.npm/_npx` and pnpm's cache stay out: both hold installed
+    /// tools that can save the user's data beside their own code.
+    public static let packageDownloadCachePaths: [String] = [
         ".npm/_cacache",
         ".bun/install/cache",
         ".cargo/registry/cache",
@@ -28,13 +27,14 @@ extension ScanPolicy {
         ".ivy2/cache",
         ".bundle/cache",
         "Library/Caches/Yarn",
-        "Library/Caches/pnpm",
         "Library/Caches/CocoaPods",
         "Library/Caches/org.swift.swiftpm",
         "Library/Caches/Homebrew",
         "Library/Caches/pip",
-        "Library/Developer/Xcode/DerivedData",
     ]
+
+    /// Caches full of other people's source, where a name like `keychain.rs` or `session.o` says nothing about user data.
+    public static let sourceNamedCachePaths: [String] = packageDownloadCachePaths + ["Library/Developer/Xcode/DerivedData"]
 
     /// Lowercased names of real browser and shell stores, refused even inside a source-named cache.
     static let userStoreFileNames: Set<String> = [

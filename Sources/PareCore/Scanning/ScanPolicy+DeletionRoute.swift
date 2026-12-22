@@ -13,8 +13,9 @@ public enum DeletionRoute: String, Codable, Sendable {
 extension ScanPolicy {
 
     /// Home-relative caches whose owner rebuilds or downloads them again. Listed one by one, never derived from the
-    /// broader allow-lists: those also admit unknown apps' caches, logs, snapshots and settings folders.
-    public static let permanentlyDeletableCachePaths: [String] = sourceNamedCachePaths + [
+    /// broader allow-lists: those also admit unknown apps' caches, logs, snapshots and settings folders. DerivedData is
+    /// absent because programs run from Xcode write their own files there.
+    public static let permanentlyDeletableCachePaths: [String] = packageDownloadCachePaths + [
         // VS Code
         "Library/Caches/com.microsoft.VSCode.ShipIt",
         "Library/Application Support/Code/CachedExtensionVSIXs",
@@ -28,9 +29,6 @@ extension ScanPolicy {
         "Library/Application Support/Windsurf/Cache",
         "Library/Application Support/Windsurf/CachedData",
         "Library/Application Support/Windsurf/Code Cache",
-        "Library/Caches/com.github.copilot-for-xcode",
-        ".continue/cache",
-        ".cache/opencode",
     ]
 
     /// Categories of the rules that report those caches; a path match under any other category is Trash.

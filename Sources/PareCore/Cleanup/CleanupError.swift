@@ -9,7 +9,7 @@ public enum CleanupError: Error, LocalizedError, Sendable {
     case tooNew(String)
     /// The file is an ADVANCED-risk finding and must not be deleted directly.
     case advancedRiskBlocked(String)
-    /// Site data or test browsers (`ScanPolicy.requiresReview`) labelled `.safe` — only a `.review` finding may take it.
+    /// Site data, test browsers or installed tools (`ScanPolicy.requiresReview`) labelled `.safe` — only a `.review` finding may take it.
     case reviewRequired(String)
     /// Docker VM disk / volume data — never delete as a filesystem path.
     case dockerNeverDelete(String)
@@ -55,6 +55,9 @@ public enum CleanupError: Error, LocalizedError, Sendable {
         case .reviewRequired(let path):
             if ScanPolicy.isReviewRequiredUserCacheFolder(URL(fileURLWithPath: path)) {
                 return "Skipped: test browsers that need review, not a safe cache: \(path)"
+            }
+            if ScanPolicy.holdsInstalledTools(URL(fileURLWithPath: path)) {
+                return "Skipped: installed tools that may keep your data need review, not a safe cache: \(path)"
             }
             return "Skipped: website data that needs review, not a safe cache: \(path)"
         case .dockerNeverDelete(let path):
