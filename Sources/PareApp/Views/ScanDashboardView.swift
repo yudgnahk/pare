@@ -84,7 +84,9 @@ struct ScanDashboardView: View {
                     onManageProjectPaths: { showProjectPaths = true }
                 )
                 .modifier(RevealOnAppear(appeared: resultsAppeared, index: 0))
-                DiagnosticsBlock(lines: DiagnosticLine.lines(from: viewModel.latestFindingsSnapshot))
+                DiagnosticsBlock(lines: DiagnosticLine.lines(from: viewModel.latestFindingsSnapshot)) { action in
+                    DiagnosticActionPerformer(reveal: { viewModel.revealInFinder(path: $0) }).perform(action)
+                }
                 permissionCoachingSection
                 scanWarningsSection
                 deviceBackupsSection

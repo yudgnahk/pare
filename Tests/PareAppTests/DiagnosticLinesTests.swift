@@ -54,6 +54,28 @@ final class DiagnosticLinesTests: XCTestCase {
         XCTAssertTrue(headline.hasSuffix("free disk so swap can grow"), headline)
     }
 
+    func testLineCarriesTheRulesButton() {
+        let lines = DiagnosticLine.lines(from: [
+            finding(path: "/icloud", bytes: 2, annotations: [.explainOnly(action: "Free up iCloud storage"), .noteAction(.openICloudStorage)]),
+            finding(path: "/plain", bytes: 1),
+        ])
+        XCTAssertEqual(lines.map(\.button), [.openICloudStorage, nil])
+    }
+
+    func testDeletedFilesHoldersFoldIntoOneLineSizedAsTheirSum() {
+        func holder(_ name: String, bytes: Int64, pid: Int32, system: Bool) -> ScanFinding {
+            let identity = DeletedFilesHolder(command: name, displayName: name, pids: [pid], isSystem: system)
+            return finding(path: "/\(name)", bytes: bytes, annotations: [.explainOnly(action: "Restart \(name)"), .deletedFilesHolder(identity)])
+        }
+        let lines = DiagnosticLine.lines(from: [
+            holder("node", bytes: 30_000_000, pid: 10, system: false),
+            finding(path: "/swap", bytes: 40_000_000),
+            holder("linkd", bytes: 20_000_000, pid: 20, system: true),
+        ])
+        XCTAssertEqual(lines.map(\.sizeBytes), [50_000_000, 40_000_000])
+        XCTAssertEqual(lines[0].button, .showProcesses(pids: [10]))
+    }
+
     func testLargestFirstThenPathForTies() {
         let lines = DiagnosticLine.lines(from: [
             finding(path: "/b", bytes: 5), finding(path: "/big", bytes: 50), finding(path: "/a", bytes: 5),

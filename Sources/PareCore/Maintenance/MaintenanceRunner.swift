@@ -118,6 +118,18 @@ public struct MaintenanceRunner: Sendable {
         return endpoint
     }
 
+    /// Output of a read-only docker command on the current local context; nil unless docker is confirmed and the context local.
+    func localDockerOutput(_ arguments: [String]) async -> String? {
+        guard let docker = await toolRegistry.launchURL(for: .docker),
+              let endpoint = await currentLocalEndpoint(docker: docker),
+              let result = await boundedRunner.run(
+                  executable: docker,
+                  arguments: arguments,
+                  exactEnvironment: dockerEnvironment(pinnedTo: endpoint)
+              ), result.exitCode == 0 else { return nil }
+        return String(data: result.stdout, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     // MARK: - Dispatch
 
     /// Docker actions need the endpoint the user confirmed and run only while it is still the current context.

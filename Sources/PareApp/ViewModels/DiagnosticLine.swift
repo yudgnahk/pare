@@ -9,30 +9,21 @@ struct DiagnosticLine: Identifiable, Equatable {
     let sizeBytes: Int64
     /// The rule's full reason, for the tooltip.
     var detail = ""
+    /// The one place the line's button opens; nil = no button.
+    var button: DiagnosticAction?
 
-    /// Diagnostics with an explain-only action, largest first.
+    /// Diagnostics with an explain-only action, largest first; deleted-files holders fold into one line.
     static func lines(from findings: [ScanFinding]) -> [DiagnosticLine] {
-        findings
+        DiagnosticNote.notes(from: findings)
             .compactMap(line(from:))
             .sorted { $0.sizeBytes != $1.sizeBytes ? $0.sizeBytes > $1.sizeBytes : $0.id < $1.id }
     }
 
-    private static func line(from finding: ScanFinding) -> DiagnosticLine? {
-        guard finding.category == .diagnostics else { return nil }
-        let action = finding.annotations.lazy.compactMap { annotation -> String? in
-            if case .explainOnly(let action) = annotation { return action }
-            return nil
-        }.first
-        guard let action else { return nil }
+    private static func line(from note: DiagnosticNote) -> DiagnosticLine? {
+        guard let action = note.action else { return nil }
+        let headline = note.headline.hasSuffix(".") ? String(note.headline.dropLast()) : note.headline
         return DiagnosticLine(
-            id: finding.path, headline: headline(from: finding.reason), action: action, sizeBytes: finding.sizeBytes,
-            detail: finding.reason
+            id: note.id, headline: headline, action: action, sizeBytes: note.sizeBytes, detail: note.detail, button: note.button
         )
-    }
-
-    /// Rule reasons read "what is wrong — what to do"; the action is shown separately.
-    private static func headline(from reason: String) -> String {
-        let head = reason.components(separatedBy: " — ").first ?? reason
-        return head.hasSuffix(".") ? String(head.dropLast()) : head
     }
 }
