@@ -1,6 +1,6 @@
 import Foundation
 
-/// Old app versions kept side by side (e.g. `releases/0.9.0-…`, `0.10.0-…`, `0.10.1-…`): offered for review,
+/// Old app versions kept side by side (e.g. `releases/0.9.0-…`, `0.10.0-…`, `0.10.1-…`): offered as `.safe`,
 /// keeping the newest two and any version a running process executes from. Only app installs are offered,
 /// never versioned user data (launcher instances, saves); no process snapshot, no findings.
 public struct VersionSiblingsRule: ScanRule {
@@ -8,7 +8,7 @@ public struct VersionSiblingsRule: ScanRule {
     public let title = "Old App Versions"
     public let reason = "Older version kept beside newer ones"
     public let category: ScanCategory = .applications
-    public let riskLevel: RiskLevel = .review
+    public let riskLevel: RiskLevel = .safe
     public let confidence: Double = 0.8
 
     /// Levels below each root whose children are inspected.

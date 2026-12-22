@@ -1,7 +1,7 @@
 import XCTest
 @testable import PareCore
 
-/// Old app versions kept side by side: offered for review, newest two and running ones always kept.
+/// Old app versions kept side by side: offered as `.safe`, newest two and running ones always kept.
 final class VersionSiblingTests: XCTestCase {
 
     private var root: URL!
@@ -91,7 +91,7 @@ final class VersionSiblingTests: XCTestCase {
         ])
         let older = try XCTUnwrap(findings.first { $0.path.hasSuffix("0.9.0-aarch64-apple-darwin") })
         XCTAssertEqual(older.reason, "Older app-server-daemon version 0.9.0; newest 0.10.1 and 0.10.0 are kept")
-        XCTAssertEqual(older.riskLevel, .review)
+        XCTAssertEqual(older.riskLevel, .safe)
         XCTAssertEqual(older.category, .applications)
         XCTAssertGreaterThan(older.sizeBytes, 0)
         XCTAssertEqual(executables.calls, 1)
@@ -351,7 +351,7 @@ final class VersionSiblingTests: XCTestCase {
             let findings = await rule(StubExecutables(running)).customScan(environment: environment()) ?? []
 
             XCTAssertEqual(Set(findings.map(\.path)), Set(testCase.offered.map { versions.appending(path: $0).path }), testCase.name)
-            XCTAssertTrue(findings.allSatisfy { $0.riskLevel == .review }, testCase.name)
+            XCTAssertTrue(findings.allSatisfy { $0.riskLevel == .safe }, testCase.name)
         }
     }
 
@@ -756,7 +756,7 @@ final class VersionSiblingTests: XCTestCase {
     }
 
     private func finding(_ url: URL) -> ScanFinding {
-        ScanFinding(category: .applications, riskLevel: .review, reason: "old version", path: url.path,
+        ScanFinding(category: .applications, riskLevel: .safe, reason: "old version", path: url.path,
                     sizeBytes: 4096, lastUsed: nil, confidence: 1.0)
     }
 
