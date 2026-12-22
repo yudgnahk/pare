@@ -75,16 +75,19 @@ extension ScanPolicy {
         case found
         /// Entry or time budget ran out before the tree was fully checked — treat as unsafe.
         case budgetExhausted
+        /// The folder, or with `refusesReadErrors` anything inside it, could not be read — treat as unsafe.
+        case unreadable
     }
 
     /// Walks `root` (no symlink following) looking for sensitive/app-state markers, a Go cache or a VM bundle.
-    /// Fail-closed: an unreadable enumerator or an exhausted budget returns `.budgetExhausted`.
     /// In a source-named cache under `home`, only exact user-store names count and the budgets are larger.
+    /// `refusesReadErrors` is for permanent deletes, which would stop half-way at a subfolder they cannot read.
     public static func directorySensitiveContent(
         under root: URL,
         home: URL = FileManager.default.homeDirectoryForCurrentUser,
         entryBudget: Int? = nil,
         timeBudget: TimeInterval? = nil,
+        refusesReadErrors: Bool = false,
         now: () -> Date = Date.init
     ) -> DirectorySensitiveContent {
         let isSourceNamed = isSourceNamedCache(root, home: home)
@@ -93,18 +96,18 @@ extension ScanPolicy {
         let maxTime = timeBudget
             ?? (isSourceNamed ? sourceNamedCacheWalkTimeBudget : directorySensitiveWalkTimeBudget)
         let keys: [URLResourceKey] = [.isSymbolicLinkKey, .isDirectoryKey]
-        var hasUnreadableFolder = false
+        var hasReadError = false
         guard let enumerator = FileManager.default.enumerator(
             at: root,
             includingPropertiesForKeys: keys,
-            // The relaxed name check must see everything, so it also looks inside app and other packages.
-            options: isSourceNamed ? [] : [.skipsPackageDescendants],
+            // The relaxed name check and a permanent delete must see everything, app and other packages included.
+            options: isSourceNamed || refusesReadErrors ? [] : [.skipsPackageDescendants],
             errorHandler: { _, _ in
-                hasUnreadableFolder = true
-                return !isSourceNamed
+                hasReadError = true
+                return !refusesReadErrors
             }
         ) else {
-            return .budgetExhausted
+            return .unreadable
         }
 
         var visited = 0
@@ -127,7 +130,7 @@ extension ScanPolicy {
                 enumerator.skipDescendants()
             }
         }
-        return isSourceNamed && hasUnreadableFolder ? .budgetExhausted : .clear
+        return refusesReadErrors && hasReadError ? .unreadable : .clear
     }
 
     /// Files only: `history` and `cookies` are also ordinary package folder names.

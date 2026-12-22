@@ -17,6 +17,9 @@ public struct PermanentCacheDeletion: Sendable {
 
     /// Nil when the item is gone. Never retries and never falls back to the Trash.
     func delete(_ url: URL) -> CleanupError? {
+        guard ScanPolicy.hasNoRelativeComponent(url.path) else { return .unsafePath(url.path) }
+        let kind = Self.kind(of: url)
+        guard kind != .missing else { return .fileNotFound(url.path) }
         guard let mounts = mountPoints(), !ScanPolicy.holdsMountPoint(url, mountPoints: mounts) else {
             return .mountPointBlocked(url.path)
         }
@@ -26,14 +29,18 @@ public struct PermanentCacheDeletion: Sendable {
             try removeItem(url)
             return nil
         } catch {
-            return .permanentDeleteFailed(url.path, error, mayBePartial: !Self.isIntactFile(url))
+            // A single file is either gone or untouched; a folder may have lost some of its contents.
+            if kind == .file, Self.kind(of: url) == .missing { return .fileNotFound(url.path) }
+            return .permanentDeleteFailed(url.path, error, mayBePartial: kind != .file)
         }
     }
 
-    /// A single file is either deleted or untouched; a folder may have lost some of its contents.
-    private static func isIntactFile(_ url: URL) -> Bool {
+    private enum Kind { case file, folder, missing, unknown }
+
+    private static func kind(of url: URL) -> Kind {
         var info = stat()
-        return lstat(url.path, &info) == 0 && (info.st_mode & S_IFMT) != S_IFDIR
+        guard lstat(url.path, &info) == 0 else { return errno == ENOENT ? .missing : .unknown }
+        return (info.st_mode & S_IFMT) == S_IFDIR ? .folder : .file
     }
 
     /// `MNT_NOWAIT` so an unreachable network volume cannot stall a cleanup.

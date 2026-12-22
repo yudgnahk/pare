@@ -252,7 +252,122 @@ final class PermanentCacheDeleteTests: XCTestCase {
         XCTAssertEqual(try store.loadAll().count, 0)
     }
 
+    /// Something else can remove an item between the gates and the delete; Pare must not claim a half-finished delete.
+    func testItemThatIsAlreadyGoneIsNotFound() throws {
+        let file = try makeFolder(".npm/_cacache").appending(path: "payload.bin")
+        let vanishing = PermanentCacheDeletion(removeItem: { url in
+            try FileManager.default.removeItem(at: url)
+            throw CocoaError(.fileNoSuchFile)
+        }, mountPoints: { [] })
+
+        let results = [vanishing.delete(file), makeDeletion().delete(file)]
+
+        for result in results {
+            guard case .some(.fileNotFound(_)) = result else {
+                XCTFail("expected .fileNotFound, got \(String(describing: result))")
+                continue
+            }
+        }
+        XCTAssertEqual(removed.paths, [])
+    }
+
+    /// `cache/link/../keep` is `cache/keep` on paper but a file beside the link's target on disk.
+    func testPathWithRelativeComponentsIsRefused() async throws {
+        let cache = try makeFolder(".npm/_cacache")
+        let victim = try makeFolder("victim")
+        let inner = try makeFolder("victim/sub")
+        try FileManager.default.createSymbolicLink(at: cache.appending(path: "link"), withDestinationURL: inner)
+        let path = cache.path + "/link/../payload.bin"
+        let raw = ScanFinding(category: .developerPackageCaches, riskLevel: .safe, reason: "Test", path: path,
+                              sizeBytes: 4096, lastUsed: nil, confidence: 1)
+
+        for permanently in [true, false] {
+            let result = try await makeEngine().clean(
+                findings: [raw], profileName: "test", deletesCachesPermanently: permanently
+            )
+            guard case .some(.unsafePath(_)) = result.skipped.first?.error else {
+                XCTFail("expected .unsafePath, got \(result.skipped)")
+                continue
+            }
+        }
+        XCTAssertEqual(removed.paths + trashed.paths, [])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: victim.appending(path: "payload.bin").path))
+        XCTAssertTrue(ScanPolicy.hasNoRelativeComponent("/Users/u/..cache/a.b/..."))
+        XCTAssertFalse(ScanPolicy.hasNoRelativeComponent("/Users/u/./a"))
+    }
+
+    func testUnreadableFolderStopsAPermanentDeleteOnly() async throws {
+        let cache = try makeFolder(".npm/_cacache")
+        let locked = try makeFolder(".npm/_cacache/locked").path
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked) }
+
+        let result = try await makeEngine().clean(
+            findings: [finding(cache)], profileName: "test", deletesCachesPermanently: true
+        )
+
+        guard case .some(.contentsUnreadable(_)) = result.skipped.first?.error else {
+            return XCTFail("expected .contentsUnreadable, got \(result.skipped)")
+        }
+        XCTAssertEqual(removed.paths, [])
+        XCTAssertEqual(ScanPolicy.directorySensitiveContent(under: cache, home: home), .clear, "the Trash moves it whole")
+    }
+
+    func testEachPermanentFolderDeleteTakesAFreshOpenFileList() async throws {
+        let folders = try [".npm/_cacache", ".cargo/git/db", ".cargo/registry/src"].map { try makeFolder($0) }
+        let provider = CountingSnapshotProvider(snapshot: .nothingOpen)
+
+        let result = try await makeEngine(openFiles: provider).clean(
+            findings: folders.map { finding($0) }, profileName: "test", deletesCachesPermanently: true
+        )
+
+        XCTAssertEqual(result.succeeded.count, 3, "\(result.skipped.map(\.reason))")
+        XCTAssertEqual(provider.calls, 3)
+    }
+
+    /// A file waiting for its group is checked again, on the same clock that ages the open-file list.
+    func testFileOpenedWhileItsGroupWaitsIsKept() async throws {
+        let file = try makeFolder("Library/Caches/Yarn/v6").appending(path: "payload.bin")
+        let opened = OpenFileSnapshot(lsofFieldOutput: "p42\ncnode\nn\(file.path)\n")
+        let check = InUseBatchCheck(openFiles: SequencedSnapshots([.nothingOpen, opened]),
+                                    runningApps: FixedRunningAppsList(apps: []), refreshInterval: 0)
+
+        let first = await check.holdersFailingClosed(for: [file.path])
+        let second = await check.holdersFailingClosed(for: [file.path])
+
+        XCTAssertEqual(first, [:])
+        XCTAssertEqual(second, [file.path: "node (pid 42)"])
+    }
+
     // MARK: - Record
+
+    /// A crash at any point must find every deleted file on record, as finished or as started.
+    func testEveryFileIsOnRecordBeforeItIsDeleted() async throws {
+        let folder = try makeFolder("Library/Caches/Yarn/v6")
+        let files = try (0..<45).map { index in
+            let file = folder.appending(path: "file\(index).tgz")
+            try Data("x".utf8).write(to: file)
+            return file
+        }
+        let records = try XCTUnwrap(store)
+        let log = try XCTUnwrap(removed)
+        let deletion = PermanentCacheDeletion(removeItem: { url in
+            let saved = try records.loadAll().first
+            let known = (saved?.items ?? []) + (saved?.unfinishedDeletions ?? [])
+            if known.contains(where: { $0.originalPath == url.path }) { log.append(url.path) }
+            try FileManager.default.removeItem(at: url)
+        }, mountPoints: { [] })
+
+        let result = try await makeEngine(deletion: deletion).clean(
+            findings: files.map { finding($0) }, profileName: "test", deletesCachesPermanently: true
+        )
+
+        XCTAssertEqual(removed.paths, files.map(\.path), "every file was on record first")
+        XCTAssertEqual(result.succeeded.count, 45, "\(result.skipped.map(\.reason))")
+        let saved = try XCTUnwrap(try store.loadAll().first)
+        XCTAssertEqual(saved.items.count, 45)
+        XCTAssertTrue(saved.unfinishedDeletions.isEmpty)
+    }
 
     /// A crash inside the delete must find the item already on record.
     func testRecordNamesTheItemBeforeItIsDeleted() async throws {
@@ -399,7 +514,8 @@ final class PermanentCacheDeleteTests: XCTestCase {
     private func makeEngine(
         snapshot: OpenFileSnapshot? = .nothingOpen,
         exclusions: ExclusionList = .empty,
-        deletion: PermanentCacheDeletion? = nil
+        deletion: PermanentCacheDeletion? = nil,
+        openFiles: CountingSnapshotProvider? = nil
     ) -> CleanupEngine {
         let trash = root.appending(path: "Trash")
         let log = trashed!
@@ -414,7 +530,7 @@ final class PermanentCacheDeleteTests: XCTestCase {
                 try FileManager.default.moveItem(at: url, to: destination)
                 return destination
             },
-            openFiles: CountingSnapshotProvider(snapshot: snapshot),
+            openFiles: openFiles ?? CountingSnapshotProvider(snapshot: snapshot),
             permanentDeletion: deletion ?? makeDeletion(),
             homeDirectory: home
         )
@@ -428,4 +544,16 @@ private final class PathLog: @unchecked Sendable {
     var paths: [String] { lock.withLock { entries } }
 
     func append(_ path: String) { lock.withLock { entries.append(path) } }
+}
+
+/// Hands out one listing per call, in order; the last one repeats.
+private final class SequencedSnapshots: OpenFileSnapshotProviding, @unchecked Sendable {
+    private let lock = NSLock()
+    private var remaining: [OpenFileSnapshot?]
+
+    init(_ snapshots: [OpenFileSnapshot?]) { remaining = snapshots }
+
+    func snapshot() async -> OpenFileSnapshot? {
+        lock.withLock { remaining.count > 1 ? remaining.removeFirst() : remaining.first ?? nil }
+    }
 }

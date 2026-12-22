@@ -100,9 +100,20 @@ actor InUseBatchCheck {
         self.log = log
     }
 
-    func holder(forPath path: String, failClosedWithoutSnapshot: Bool = false) async -> String? {
+    /// The holder of each blocked path, keyed by path; without a snapshot every path is blocked.
+    func holdersFailingClosed(for paths: [String]) async -> [String: String] {
+        var holders: [String: String] = [:]
+        for path in paths {
+            holders[path] = await holder(forPath: path, failClosedWithoutSnapshot: true)
+        }
+        return holders
+    }
+
+    func holder(
+        forPath path: String, failClosedWithoutSnapshot: Bool = false, takesFreshSnapshot: Bool = false
+    ) async -> String? {
         let isStale = snapshotTakenAt.map { now().timeIntervalSince($0) >= refreshInterval } ?? true
-        if snapshot == nil || isStale {
+        if snapshot == nil || isStale || takesFreshSnapshot {
             let taken = await openFiles.snapshot()
             if taken == nil {
                 snapshotWasUnavailable = true

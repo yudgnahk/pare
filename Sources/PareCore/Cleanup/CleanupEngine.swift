@@ -89,6 +89,8 @@ public actor CleanupEngine {
     /// Persist the undo record every N successful trash moves so a crash mid-cleanup
     /// loses at most this many items from the record.
     private static let incrementalSaveInterval = 20
+    /// Files deleted for good per record write; each group is on record before its first file goes.
+    private static let permanentFileGroupSize = 20
 
     public init(
         store: CleanupTransactionStore = .shared,
@@ -296,11 +298,12 @@ public actor CleanupEngine {
         var executablesSnapshot: [String]??
         // Started at the first dependency folder; activity walks past it fail closed.
         var dependencyActivityDeadline: Date?
-        // Permanent deletes that failed part-way; `starting` adds the one about to run.
+        // Permanent deletes that failed part-way; `starting` adds the ones about to run.
         var unfinishedDeletions: [CleanupItem] = []
-        var hasSavedPermanentDelete = false
+        // Single files that passed every gate and wait for a full group.
+        var pendingFiles: [CleanupItem] = []
 
-        func makeTransaction(_ items: [CleanupItem], starting: CleanupItem? = nil) -> CleanupTransaction {
+        func makeTransaction(_ items: [CleanupItem], starting: [CleanupItem] = []) -> CleanupTransaction {
             let bytes = Self.comparableFreeBytes(before: readingBefore, after: readingAfter)
             return CleanupTransaction(
                 id: transactionID,
@@ -310,8 +313,44 @@ public actor CleanupEngine {
                 items: items,
                 freeBytesBefore: bytes.before,
                 freeBytesAfter: bytes.after,
-                unfinishedDeletions: unfinishedDeletions + [starting].compactMap { $0 }
+                unfinishedDeletions: unfinishedDeletions + starting
             )
+        }
+
+        /// Records all of `items` before the first one is deleted; without a record nothing is deleted.
+        func deletePermanently(_ items: [CleanupItem]) {
+            guard !items.isEmpty else { return }
+            do {
+                try store.save(makeTransaction(succeeded, starting: items))
+                transactionSaveError = nil
+            } catch {
+                let detail = error.localizedDescription
+                transactionSaveError = detail
+                skipped += items.map { CleanupSkippedItem(path: $0.originalPath, error: .undoRecordUnavailable(detail)) }
+                return
+            }
+            for item in items {
+                guard let failure = permanentDeletion.delete(URL(fileURLWithPath: item.originalPath)) else {
+                    succeeded.append(item)
+                    continue
+                }
+                if case .permanentDeleteFailed(_, _, mayBePartial: true) = failure {
+                    unfinishedDeletions.append(item)
+                }
+                skipped.append(CleanupSkippedItem(path: item.originalPath, error: failure))
+            }
+        }
+
+        /// `holders` is a second open-file check, because a file can wait here for the rest of its group.
+        func deletePendingFiles(holders: [String: String]) {
+            let group = pendingFiles
+            pendingFiles = []
+            skipped += group.compactMap { item in
+                holders[item.originalPath].map {
+                    CleanupSkippedItem(path: item.originalPath, error: .inUse(item.originalPath, holder: $0))
+                }
+            }
+            deletePermanently(group.filter { holders[$0.originalPath] == nil })
         }
 
         if !dryRun, !findings.isEmpty {
@@ -332,6 +371,12 @@ public actor CleanupEngine {
 
         for finding in findings {
             let url = URL(fileURLWithPath: finding.path)
+
+            // Every gate below resolves `..` on paper, but the disk resolves it through symlinks.
+            guard ScanPolicy.hasNoRelativeComponent(finding.path) else {
+                skipped.append(CleanupSkippedItem(path: finding.path, error: .unsafePath(finding.path)))
+                continue
+            }
 
             // User exclusions always win — even if the finding predates the exclusion.
             if exclusions.blocksRemoval(of: finding.path) {
@@ -481,21 +526,29 @@ public actor CleanupEngine {
                 }
             }
 
+            let route = deletesCachesPermanently
+                ? ScanPolicy.deletionRoute(for: finding, home: homeDirectory) : .trash
+
             // Whole-folder trash takes every descendant. Policy only saw the finding path, so walk
             // for nested sensitive content (bounded; budget exhausted = refuse).
             let isDirectoryFinding = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
             if isDirectoryFinding {
-                switch ScanPolicy.directorySensitiveContent(under: url, home: homeDirectory) {
+                switch ScanPolicy.directorySensitiveContent(
+                    under: url, home: homeDirectory, refusesReadErrors: route == .permanent
+                ) {
                 case .clear:
                     break
-                case .found, .budgetExhausted:
+                case .found:
                     skipped.append(CleanupSkippedItem(path: finding.path, error: .holdsProtectedContent(finding.path)))
+                    continue
+                case .budgetExhausted:
+                    skipped.append(CleanupSkippedItem(path: finding.path, error: .tooLargeToCheck(finding.path)))
+                    continue
+                case .unreadable:
+                    skipped.append(CleanupSkippedItem(path: finding.path, error: .contentsUnreadable(finding.path)))
                     continue
                 }
             }
-
-            let route = deletesCachesPermanently
-                ? ScanPolicy.deletionRoute(for: finding, home: homeDirectory) : .trash
 
             // Last gate before trashing, so the batch's single snapshot is only taken when needed.
             // A dependency folder is in use when anything inside its project is, e.g. a dev server's cwd.
@@ -504,8 +557,10 @@ public actor CleanupEngine {
             let inUsePath = isProjectDependency ? url.deletingLastPathComponent().path : finding.path
             let failClosedWithoutSnapshot = isProjectDependency || isVersionSibling
                 || isDirectoryFinding || route == .permanent || isPersonaPath(url)
+            // A folder deleted for good gets its own listing: a build started since the last one would lose its cache.
             if let holder = await inUse.holder(
-                forPath: inUsePath, failClosedWithoutSnapshot: failClosedWithoutSnapshot) {
+                forPath: inUsePath, failClosedWithoutSnapshot: failClosedWithoutSnapshot,
+                takesFreshSnapshot: route == .permanent && isDirectoryFinding && !dryRun) {
                 skipped.append(CleanupSkippedItem(path: finding.path, error: .inUse(finding.path, holder: holder)))
                 continue
             }
@@ -518,27 +573,15 @@ public actor CleanupEngine {
             switch route {
             case .permanent:
                 let item = CleanupItem(finding: finding, trashedPath: nil, route: .permanent)
-                // Written ahead for folders (slow to delete) and the first file; the interval below covers the rest.
-                if isDirectoryFinding || !hasSavedPermanentDelete || transactionSaveError != nil {
-                    do {
-                        try store.save(makeTransaction(succeeded, starting: item))
-                        hasSavedPermanentDelete = true
-                        transactionSaveError = nil
-                    } catch {
-                        let detail = error.localizedDescription
-                        transactionSaveError = detail
-                        skipped.append(CleanupSkippedItem(path: finding.path, error: .undoRecordUnavailable(detail)))
-                        continue
+                if isDirectoryFinding {
+                    deletePermanently([item])
+                } else {
+                    pendingFiles.append(item)
+                    if pendingFiles.count == Self.permanentFileGroupSize {
+                        deletePendingFiles(holders: await inUse.holdersFailingClosed(for: pendingFiles.map(\.originalPath)))
                     }
                 }
-                if let failure = permanentDeletion.delete(url) {
-                    if case .permanentDeleteFailed(_, _, mayBePartial: true) = failure {
-                        unfinishedDeletions.append(item)
-                    }
-                    skipped.append(CleanupSkippedItem(path: finding.path, error: failure))
-                    continue
-                }
-                succeeded.append(item)
+                continue
             case .trash:
                 guard !ScanPolicy.hasSymbolicLinkComponent(atPath: finding.path) else {
                     skipped.append(CleanupSkippedItem(path: finding.path, error: .symbolicLinkBlocked(finding.path)))
@@ -553,7 +596,7 @@ public actor CleanupEngine {
                 }
             }
 
-            // Incremental persistence: bound how many removed items a crash can drop from the record.
+            // Incremental persistence: bound how many trashed items a crash can drop from the record.
             if succeeded.count % Self.incrementalSaveInterval == 0 {
                 do {
                     try store.save(makeTransaction(succeeded))
@@ -562,6 +605,8 @@ public actor CleanupEngine {
                 }
             }
         }
+
+        deletePendingFiles(holders: await inUse.holdersFailingClosed(for: pendingFiles.map(\.originalPath)))
 
         readingAfter = volumeURL.flatMap { freeSpace.freeSpace(forVolumeContaining: $0) }
         let transaction = makeTransaction(succeeded)

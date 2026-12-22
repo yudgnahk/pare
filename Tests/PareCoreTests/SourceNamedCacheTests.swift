@@ -59,9 +59,17 @@ final class SourceNamedCacheTests: XCTestCase {
         }
     }
 
-    func testTheSameTreeOutsideTheListIsKept() async throws {
+    /// The source names are removed first so that only the size can refuse it; the names have their own test below.
+    func testTheSameTreeOutsideTheListIsTooLargeToCheck() async throws {
         let cache = try makeLargeTree("Library/Caches/com.example.unknown")
-        try await assertKept(cache, category: .userCaches)
+        try FileManager.default.removeItem(at: cache.appending(path: "index"))
+
+        let result = try await clean(cache, category: .userCaches, permanently: true)
+
+        guard case .some(.tooLargeToCheck(_)) = result.skipped.first?.error else {
+            return XCTFail("expected .tooLargeToCheck, got \(result.skipped)")
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: cache.path))
     }
 
     func testEachOldLimitStillAppliesOutsideTheList() throws {
@@ -117,15 +125,6 @@ final class SourceNamedCacheTests: XCTestCase {
 
         XCTAssertEqual(ScanPolicy.directorySensitiveContent(under: cache, home: home, entryBudget: 2), .budgetExhausted)
         XCTAssertEqual(ScanPolicy.directorySensitiveContent(under: cache, home: home, timeBudget: 0), .budgetExhausted)
-    }
-
-    func testUnreadableFolderInsideAListedCacheIsRefused() throws {
-        let cache = try makeFolder(".cargo/registry/src", files: ["locked/a"])
-        let locked = cache.appending(path: "locked").path
-        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked)
-        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked) }
-
-        XCTAssertEqual(ScanPolicy.directorySensitiveContent(under: cache, home: home), .budgetExhausted)
     }
 
     // MARK: - Helpers

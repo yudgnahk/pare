@@ -31,6 +31,10 @@ public enum CleanupError: Error, LocalizedError, Sendable {
     case symbolicLinkBlocked(String)
     /// A folder that holds a report-only finding or a never-clean location, which would go to the Trash with it.
     case holdsProtectedContent(String)
+    /// The walk hit its entry or time limit, so nobody knows whether the folder holds protected content.
+    case tooLargeToCheck(String)
+    /// Something inside a folder could not be read, so it cannot be checked or fully deleted.
+    case contentsUnreadable(String)
     /// A `build`/`dist`/`target` folder git does not report as ignored and untracked.
     case notGitIgnored(String)
     /// The Trash move failed with an underlying system error.
@@ -85,6 +89,10 @@ public enum CleanupError: Error, LocalizedError, Sendable {
             return "Skipped: path goes through a symbolic link: \(path)"
         case .holdsProtectedContent(let path):
             return "Skipped: this folder holds items Pare only reports or never deletes: \(path)"
+        case .tooLargeToCheck(let path):
+            return "Skipped: this folder is too large to check safely: \(path)"
+        case .contentsUnreadable(let path):
+            return "Skipped: Pare can't read everything in this folder: \(path)"
         case .notGitIgnored(let path):
             return "Skipped: git does not ignore this folder, or tracks files inside it: \(path)"
         case .trashFailed(let path, let error):

@@ -112,6 +112,11 @@ extension ScanPolicy {
         }
     }
 
+    /// False when `path` holds a `.` or `..` component, which a gate and the file system can resolve differently.
+    public static func hasNoRelativeComponent(_ path: String) -> Bool {
+        !path.split(separator: "/").contains { $0 == "." || $0 == ".." }
+    }
+
     /// macOS-owned `/private` alias roots — exempt so every temp or `/var/folders` path is not blocked.
     private static let symlinkExemptSystemPaths: Set<String> = Set(["/private", "/private/tmp"] + privateAliasRoots)
 

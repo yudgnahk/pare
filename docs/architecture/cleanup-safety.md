@@ -3,7 +3,13 @@
 `CleanupEngine.clean` re-checks every finding at cleanup time, whatever the scan said. The first
 gate that refuses wins. Order matters: an early refusal must never be undone by a later allow-list.
 
+Before any item, an exclusion list that exists but cannot be read stops the whole run with an error
+(`CleanupError.exclusionsUnreadable`); a missing list means no exclusions. A scan with an unreadable list leaves nothing
+`.safe`.
+
 ## Gate order (per item)
+
+A path with a `.` or `..` component is refused first: the gates resolve it on paper, the disk through symlinks.
 
 1. **User exclusions** (`ExclusionList.blocksRemoval`). Exclusions added after the scan still apply.
 2. **Docker VM data** (`isDockerNeverDeletePath`): `Docker.raw` and `…/data/vms/…`. See `docs/features/docker-safety.md`.
@@ -27,17 +33,23 @@ gate that refuses wins. Order matters: an early refusal must never be undone by 
 7. **Still exists, no symlink component.**
 8. **Minimum age** for the category. Unreadable dates refuse. Dependency folders skip it (project
    activity already decided) and so do wrong-platform paths (inert on macOS).
-9. **Folder contents** (`directorySensitiveContent`). A folder is refused when anything inside has a sign-in, history
-   or app-state name, or is a Go cache or VM bundle, and when the walk passes 10,000 entries or 2 s. Exception, on both
-   routes: at or under `ScanPolicy.sourceNamedCachePaths` (package and toolchain download caches, Xcode DerivedData)
-   only exact store names count (`Cookies`, `Login Data`, `*.keychain-db`, …), because library source is full of names
-   like `keychain.rs`. The limits there are 250,000 entries and 30 s, the walk looks inside packages, and an unreadable
-   subfolder refuses.
-10. **In use** (one `lsof` snapshot per batch, re-taken after 30 s). Any open file at or under the path
-   blocks it. Dependency folders check the whole project and refuse when no snapshot exists. Without a
-   snapshot, other items fail closed only for `*.incomplete`, SQLite files under `Library/Caches` and
-   caches of a running app; the result card then says the check was unavailable.
-11. Symlink re-check, then Trash. The undo record is saved incrementally.
+9. **Route** (`ScanPolicy.deletionRoute`, only when the caller opted in): permanent for listed caches, else Trash.
+10. **Folder contents** (`directorySensitiveContent`). A folder is refused when anything inside has a sign-in, history
+    or app-state name, or is a Go cache or VM bundle, and, as "too large to check", past 10,000 entries or 2 s.
+    Exception, on both routes: at or under `ScanPolicy.sourceNamedCachePaths` (package and toolchain downloads, Xcode
+    DerivedData) only exact store names count (`Cookies`, `Login Data`, `*.keychain-db`, …), because library source is
+    full of names like `keychain.rs`; the limits there are 250,000 entries and 30 s. On the permanent route any read
+    error refuses too.
+11. **In use** (one `lsof` snapshot per batch, re-taken after 30 s, and before every folder deleted for good). Any open
+    file at or under the path blocks it. Dependency folders check the whole project. Without a snapshot, folders,
+    dependency folders, version siblings, persona paths, Application Support and permanent deletes are refused; other
+    files fail closed only for `*.incomplete`, SQLite files under `Library/Caches` and caches of a running app. The
+    result card then says the check was unavailable.
+12. **Trash route:** symlink re-check, then Trash. The undo record is saved every 20 items.
+13. **Permanent route:** the record names a folder, or a group of up to 20 files, before the first one is deleted; no
+    record, no delete. A waiting file is checked for open files again. Then mount points and symlinks are checked, and
+    the item is deleted once, with no retry and no fallback to the Trash. An item already gone is "not found"; a folder
+    that failed part-way stays in the record as unfinished.
 
 ## Decisions behind the gates
 
@@ -50,6 +62,10 @@ gate that refuses wins. Order matters: an early refusal must never be undone by 
 - **Disk Analyzer stays inside the findings, and Trash-only** (maintainer, 2026-10-13). "Add to Review"
   accepts only paths a Smart Scan finding covers; a user-chosen file outside every finding would need
   its own `ScanPolicy` gate and a security review. There is no direct delete from the analyzer.
+- **Installed tools are never deleted for good.** npx and `pnpm dlx` run tools in place, and an MCP server can keep the
+  user's only copy of its data there, with nothing open while it runs. `ScanPolicy.holdsInstalledTools` makes them
+  `.review`, refuses a `.safe` label and leaves them on the Trash route. Xcode DerivedData (programs run from Xcode
+  write there) and the OpenCode, Continue and Copilot for Xcode caches (contents unconfirmed) are Trash-only too.
 - **Native commands delete directly.** `CleanupEngine` uses the Trash unless a caller opts into
   permanent cache deletion (`ScanPolicy.deletionRoute`; no caller does yet). `.review` items always go to the Trash,
   except a `.safe` cache that only `RegrowthDetector` demoted (`.regrew(days:originalRisk: .safe)`): once the user
