@@ -47,10 +47,11 @@ Homebrew-managed apps are detected from the caskroom receipt (`HomebrewCaskroom`
 
 ## Stale app versions — `StaleAppVersionRule`
 
-Groups bundles by `CFBundleIdentifier` (falling back to a normalised name), sorts by
-`FileSystemUtils.compareVersionStrings` with `effectiveAgeDate` as tiebreaker, and flags all but the
-newest as `.review`. Never `.safe`: keeping an older Xcode next to a new one is often intentional.
-Identical versions are not flagged, and `/System/Applications` is skipped.
+Groups bundles in `/Applications` and `~/Applications` by `CFBundleIdentifier` and reports every copy whose build number is
+below the newest. A copy is `.safe` when `ScanPolicy.oldAppCopyRefusal` finds a complete copy that is newer by both version
+numbers and nothing runs from the old one. Otherwise it is `.review` with the reason, and cleanup refuses it. Apple's apps
+always stay `.review`: keeping an older Xcode next to a new one is often intentional. Bundles without an ID, equal or missing
+build numbers, symlinks and `/System/Applications` are skipped. See `docs/architecture/cleanup-safety.md`.
 
 ## Update checks — `OutdatedChecker`
 

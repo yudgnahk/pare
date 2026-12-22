@@ -32,164 +32,119 @@ final class CompareVersionStringsTests: XCTestCase {
 // MARK: - StaleAppVersionRule
 
 final class StaleAppVersionRuleTests: XCTestCase {
-    var tempDir: URL!
-    var env: ScanEnvironment!
-    let rule = StaleAppVersionRule()
+    private var root: URL!
+    private var home: URL { root.appending(path: "home") }
+    private var systemApps: URL { root.appending(path: "Applications") }
+    private var homeApps: URL { home.appending(path: "Applications") }
+    // Never the real `/Applications`: it would make the result depend on the host.
+    private var environment: ScanEnvironment {
+        ScanEnvironment(homeDirectory: home, systemApplicationDirectories: [systemApps])
+    }
 
     override func setUpWithError() throws {
-        tempDir = FileManager.default.temporaryDirectory
-            .appending(path: "StaleAppVersionRuleTests-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        // Empty system app dirs so customScan tests never traverse the real /Applications
-        // (which on CI shares a bundle ID across multiple Xcode installs and is many GB).
-        env = ScanEnvironment(homeDirectory: tempDir, systemApplicationDirectories: [])
+        root = ScanPolicy.canonicalPathURL(FileManager.default.temporaryDirectory)
+            .appending(path: "pare_stale_apps_\(UUID().uuidString)")
+        for folder in [systemApps, homeApps] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
     }
 
     override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: tempDir)
+        try? FileManager.default.removeItem(at: root)
     }
 
-    private var appsDir: URL { tempDir.appending(path: "Applications").resolvingSymlinksInPath() }
-
-    @discardableResult
-    private func makeApp(
-        name: String,
-        bundleID: String?,
-        version: String,
-        inDir: URL? = nil
-    ) throws -> URL {
-        let dir = inDir ?? appsDir
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let appURL = dir.appending(path: "\(name).app")
-        let contentsURL = appURL.appending(path: "Contents")
-        try FileManager.default.createDirectory(at: contentsURL, withIntermediateDirectories: true)
-        var plist: [String: Any] = ["CFBundleVersion": version]
-        if let bid = bundleID { plist["CFBundleIdentifier"] = bid }
-        let data = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
-        try data.write(to: contentsURL.appending(path: "Info.plist"))
-        return appURL
+    private func scan(running: [String]? = []) async -> [ScanFinding] {
+        await StaleAppVersionRule(runningExecutables: FixedRunningExecutables(paths: running))
+            .customScan(environment: environment) ?? []
     }
 
-    // MARK: Category and risk
+    // MARK: Folders
 
-    func testCategoryAndRisk() {
-        XCTAssertEqual(rule.category, .applications)
-        XCTAssertEqual(rule.riskLevel, .review)
+    func testScansSystemAndHomeApplicationsOnly() {
+        let rule = StaleAppVersionRule()
+        XCTAssertEqual(rule.scanDirectories(environment: ScanEnvironment(homeDirectory: home)).map(\.path),
+                       ["/Applications", homeApps.path])
+        let isolated = ScanEnvironment(homeDirectory: home, systemApplicationDirectories: [])
+        XCTAssertEqual(rule.scanDirectories(environment: isolated).map(\.path), [homeApps.path],
+                       "an injected environment must not reach the real /Applications")
     }
 
-    // MARK: SIP path excluded
+    // MARK: Safe
 
-    func testSIPPathNotScanned() {
-        let dirs = rule.scanDirectories(environment: env)
-        XCTAssertFalse(dirs.contains { $0.path.hasPrefix("/System/Applications") })
+    func testOlderCopiesOfTheSameAppAreSafe() async throws {
+        let oldest = try AppBundleFixture.make(in: systemApps, name: "My App 1.0", version: "1.0.0")
+        let middle = try AppBundleFixture.make(in: homeApps, name: "My App", version: "1.9.0")
+        try AppBundleFixture.make(in: systemApps, name: "My App", version: "1.10.0")
+
+        let findings = await scan()
+
+        XCTAssertEqual(Set(findings.map(\.path)), [oldest.path, middle.path])
+        XCTAssertTrue(findings.allSatisfy { $0.riskLevel == .safe && $0.category == .applications })
+        XCTAssertEqual(
+            findings.first { $0.path == oldest.path }?.reason,
+            "Older version of an app already installed in a newer version (My App 1.0 1.0.0, superseded by 1.10.0)"
+        )
     }
 
-    /// scanDirectories does no I/O, so exercising the real default here is safe — unlike
-    /// customScan, which would traverse whatever the default path actually contains.
-    func testScansHomeApplicationsAndSystemApplications() {
-        let defaultEnv = ScanEnvironment(homeDirectory: tempDir)
-        let dirs = rule.scanDirectories(environment: defaultEnv)
-        XCTAssertTrue(dirs.contains { $0.path == "/Applications" })
-        XCTAssertTrue(dirs.contains { $0.path == tempDir.appending(path: "Applications").path })
+    // MARK: Review
+
+    func testCopiesThatFailTheProofStayReviewAndSayWhy() async throws {
+        let cases: [(name: String, old: AppBundleFixture.Info, new: AppBundleFixture.Info, running: [String]?, refusal: OldAppCopyRefusal)] = [
+            ("Apple app", .init(id: "com.apple.dt.Xcode", build: "1"), .init(id: "com.apple.dt.Xcode", build: "2"), [], .appleApp),
+            ("versions disagree", .init(short: "3.0", build: "1"), .init(short: "2.0", build: "2"), [], .noNewerCopy),
+            ("same short version", .init(short: "2.0", build: "1"), .init(short: "2.0", build: "2"), [], .noNewerCopy),
+            ("no short version", .init(short: nil, build: "1"), .init(short: "2.0", build: "2"), [], .versionUnreadable),
+            ("prerelease", .init(short: "1.0-beta", build: "1"), .init(short: "2.0", build: "2"), [], .versionUnreadable),
+            ("newer copy has no program", .init(build: "1"), .init(build: "2", hasExecutable: false), [], .noNewerCopy),
+            ("no process list", .init(build: "1"), .init(build: "2"), nil, .processListUnavailable),
+            ("running", .init(build: "1"), .init(build: "2"), [systemApps.path + "/Old.app/Contents/MacOS/tool"], .running),
+        ]
+        for testCase in cases {
+            let old = try AppBundleFixture.make(in: systemApps, name: "Old", info: testCase.old)
+            let new = try AppBundleFixture.make(in: homeApps, name: "New", info: testCase.new)
+
+            let findings = await scan(running: testCase.running)
+
+            XCTAssertEqual(findings.map(\.path), [old.path], testCase.name)
+            XCTAssertEqual(findings.first?.riskLevel, .review, testCase.name)
+            XCTAssertTrue(findings.first?.reason.hasSuffix("kept: \(testCase.refusal.reason)") == true, testCase.name)
+            try FileManager.default.removeItem(at: old)
+            try FileManager.default.removeItem(at: new)
+        }
     }
 
-    /// System roots must come from the environment, so an injected environment is
-    /// never bypassed by a hardcoded absolute path.
-    func testSystemApplicationRootsComeFromEnvironment() {
-        let isolated = ScanEnvironment(homeDirectory: tempDir, systemApplicationDirectories: [])
-        let dirs = rule.scanDirectories(environment: isolated)
-        XCTAssertFalse(dirs.contains { $0.path == "/Applications" },
-                       "an injected environment must not be able to reach the real /Applications")
-        XCTAssertEqual(dirs.map(\.path), [tempDir.appending(path: "Applications").path])
+    // MARK: Not offered
+
+    func testEqualOrMissingVersionsAreNotOffered() async throws {
+        for build in ["2.0", "2.0.0", nil] {
+            let copy = try AppBundleFixture.make(in: systemApps, name: "Copy", info: .init(short: "2.0", build: build))
+            let other = try AppBundleFixture.make(in: homeApps, name: "Other", info: .init(short: "2.0", build: "2.0"))
+            let findings = await scan()
+            XCTAssertTrue(findings.isEmpty, "\(build ?? "nil"): \(findings.map(\.path))")
+            try FileManager.default.removeItem(at: copy)
+            try FileManager.default.removeItem(at: other)
+        }
     }
 
-    // MARK: Same bundle ID — older flagged
-
-    func testFlagsOlderVersionForSameBundleID() async throws {
-        try makeApp(name: "MyApp 1.0", bundleID: "com.example.myapp", version: "1.0")
-        try makeApp(name: "MyApp 2.0", bundleID: "com.example.myapp", version: "2.0")
-
-        let findings = await rule.customScan(environment: env) ?? []
-        let local = findings.filter { $0.path.hasPrefix(appsDir.path) }
-
-        XCTAssertEqual(local.count, 1)
-        let finding = try XCTUnwrap(local.first)
-        XCTAssertTrue(finding.path.contains("MyApp 1.0.app"))
+    func testASimilarNameWithoutABundleIDIsNotOffered() async throws {
+        try AppBundleFixture.make(in: systemApps, name: "Sketch", info: .init(id: nil, build: "1.0"))
+        try AppBundleFixture.make(in: systemApps, name: "Sketch 2", info: .init(id: nil, build: "2.0"))
+        let findings = await scan()
+        XCTAssertTrue(findings.isEmpty, "\(findings.map(\.path))")
     }
 
-    func testNewerVersionNotFlagged() async throws {
-        try makeApp(name: "MyApp 1.0", bundleID: "com.example.myapp", version: "1.0")
-        try makeApp(name: "MyApp 2.0", bundleID: "com.example.myapp", version: "2.0")
-
-        let findings = await rule.customScan(environment: env) ?? []
-        let local = findings.filter { $0.path.hasPrefix(appsDir.path) }
-
-        XCTAssertFalse(local.contains { $0.path.contains("MyApp 2.0.app") })
+    func testDifferentAppsAreNotOffered() async throws {
+        try AppBundleFixture.make(in: systemApps, name: "One", info: .init(id: "com.example.one", build: "1.0"))
+        try AppBundleFixture.make(in: systemApps, name: "Two", info: .init(id: "com.example.two", build: "2.0"))
+        let findings = await scan()
+        XCTAssertTrue(findings.isEmpty, "\(findings.map(\.path))")
     }
 
-    // MARK: Same bundle ID, same version — neither flagged
-
-    func testSkipsGroupWhenAllVersionsIdentical() async throws {
-        try makeApp(name: "MyApp A", bundleID: "com.example.myapp", version: "1.0")
-        try makeApp(name: "MyApp B", bundleID: "com.example.myapp", version: "1.0")
-
-        let findings = await rule.customScan(environment: env) ?? []
-        let local = findings.filter { $0.path.hasPrefix(appsDir.path) }
-
-        XCTAssertEqual(local.count, 0)
-    }
-
-    // MARK: Missing bundle ID — name-based fallback
-
-    func testFallsBackToNormalizedNameNoBundleID() async throws {
-        try makeApp(name: "Sketch", bundleID: nil, version: "1.0")
-        try makeApp(name: "Sketch 2", bundleID: nil, version: "2.0")
-
-        let findings = await rule.customScan(environment: env) ?? []
-        let local = findings.filter { $0.path.hasPrefix(appsDir.path) }
-
-        XCTAssertEqual(local.count, 1)
-        let finding = try XCTUnwrap(local.first)
-        XCTAssertTrue(finding.path.contains("Sketch.app"))
-    }
-
-    func testNormalizesBetaSuffix() async throws {
-        try makeApp(name: "Firefox", bundleID: nil, version: "120.0")
-        try makeApp(name: "Firefox Beta", bundleID: nil, version: "121.0")
-
-        let findings = await rule.customScan(environment: env) ?? []
-        let local = findings.filter { $0.path.hasPrefix(appsDir.path) }
-
-        XCTAssertEqual(local.count, 1)
-        let finding = try XCTUnwrap(local.first)
-        XCTAssertTrue(finding.path.contains("Firefox.app"))
-    }
-
-    // MARK: Single app — not flagged
-
-    func testSingleInstallNotFlagged() async throws {
-        try makeApp(name: "Solo", bundleID: "com.example.solo", version: "1.0")
-
-        let findings = await rule.customScan(environment: env) ?? []
-        let local = findings.filter { $0.path.hasPrefix(appsDir.path) }
-
-        XCTAssertEqual(local.count, 0)
-    }
-
-    // MARK: Three-component version ordering
-
-    func testThreeComponentVersionOrdering() async throws {
-        try makeApp(name: "App 1.0.0", bundleID: "com.example.app", version: "1.0.0")
-        try makeApp(name: "App 1.0.1", bundleID: "com.example.app", version: "1.0.1")
-        try makeApp(name: "App 1.1.0", bundleID: "com.example.app", version: "1.1.0")
-
-        let findings = await rule.customScan(environment: env) ?? []
-        let local = findings.filter { $0.path.hasPrefix(appsDir.path) }
-
-        XCTAssertEqual(local.count, 2)
-        let flaggedPaths = local.map { $0.path }
-        XCTAssertTrue(flaggedPaths.contains { $0.contains("App 1.0.0.app") })
-        XCTAssertTrue(flaggedPaths.contains { $0.contains("App 1.0.1.app") })
-        XCTAssertFalse(flaggedPaths.contains { $0.contains("App 1.1.0.app") })
+    func testASymlinkToAnOldCopyElsewhereIsNotOffered() async throws {
+        let elsewhere = try AppBundleFixture.make(in: root.appending(path: "Archive"), name: "Old", version: "1.0")
+        try FileManager.default.createSymbolicLink(at: systemApps.appending(path: "Old.app"), withDestinationURL: elsewhere)
+        try AppBundleFixture.make(in: systemApps, name: "New", version: "2.0")
+        let findings = await scan()
+        XCTAssertTrue(findings.isEmpty, "\(findings.map(\.path))")
     }
 }

@@ -7,8 +7,9 @@ All notable changes to Pare are documented here.
 ## [Unreleased]
 
 ### Changed
-- **Old app versions** now include hidden staged copies (e.g. `.2026.10.05-…` beside `2026.09.18-…` in `~/.local/share/cursor-agent/versions`) for review; a staged copy is never one of the two versions kept, and a folder with no live version offers none.
+- **Old app versions** now include hidden staged copies (e.g. `.2026.10.05-…` beside `2026.09.18-…` in `~/.local/share/cursor-agent/versions`); a staged copy is never one of the two versions kept, and a folder with no live version offers none.
 - **Old app versions** with a `current`/`latest` symlink beside them (e.g. `~/.local/share/devin/cli/_versions`) are now offered instead of skipped: the link's target is kept in addition to the newest two, and a link that resolves to no version offers nothing.
+- **Old versions are Safe.** Old app versions kept side by side, and older copies of an app also installed in a newer version, are marked Safe and go to the Trash. Older app copies could not be cleaned before. Apple's apps, running apps and copies whose version numbers don't clearly show which is older stay in Review and are kept.
 
 ## [1.0.0] — TODO(Kelvin): YYYY-MM-DD, fill in at tag time
 

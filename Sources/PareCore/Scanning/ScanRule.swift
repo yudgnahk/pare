@@ -75,6 +75,11 @@ public struct ScanEnvironment: Sendable {
         URL(fileURLWithPath: "/Applications")
     ]
 
+    /// Where a user's apps live: the machine-wide folders plus `~/Applications`.
+    public var applicationDirectories: [URL] {
+        systemApplicationDirectories + [homeDirectory.appending(path: "Applications")]
+    }
+
     public init(
         homeDirectory: URL,
         tempDirectory: URL = FileManager.default.temporaryDirectory,

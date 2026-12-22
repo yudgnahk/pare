@@ -3,7 +3,7 @@ import Foundation
 
 /// Builds a `CleanupEngine` that never spawns git, go, ps, pnpm or lsof, or reads `NSWorkspace`: by default
 /// nothing is open or running, nothing is in a git repository, Codex is idle, no pnpm store or Go cache
-/// override exists, and free space is unknown. A permanent delete throws unless the test injects one.
+/// override exists, no folder counts as an Applications folder, and free space is unknown. A permanent delete throws unless the test injects one.
 enum CleanupEngineFixture {
     static func make(
         store: CleanupTransactionStore,
@@ -23,7 +23,8 @@ enum CleanupEngineFixture {
             removeItem: { throw CocoaError(.fileWriteNoPermission, userInfo: [NSFilePathErrorKey: $0.path]) },
             mountPoints: { [] }
         ),
-        homeDirectory: URL = URL(fileURLWithPath: "/nonexistent/pare-fixture-home")
+        homeDirectory: URL = URL(fileURLWithPath: "/nonexistent/pare-fixture-home"),
+        applicationDirectories: [URL] = []
     ) -> CleanupEngine {
         CleanupEngine(
             store: store,
@@ -40,7 +41,8 @@ enum CleanupEngineFixture {
             isCodexRunning: isCodexRunning,
             pnpmActiveStore: pnpmActiveStore,
             permanentDeletion: permanentDeletion,
-            homeDirectory: homeDirectory
+            homeDirectory: homeDirectory,
+            applicationDirectories: applicationDirectories
         )
     }
 }

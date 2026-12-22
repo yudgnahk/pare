@@ -1,0 +1,78 @@
+import Foundation
+
+// MARK: - Old app copies (the same app installed twice)
+
+/// Why an installed `.app` stays, although a newer copy may exist.
+public enum OldAppCopyRefusal: Sendable, Equatable {
+    case notAnInstalledApp
+    case noBundleID
+    case appleApp
+    case versionUnreadable
+    case noNewerCopy
+    case processListUnavailable
+    case running
+
+    public var reason: String {
+        switch self {
+        case .notAnInstalledApp: return "not a real app directly inside an Applications folder"
+        case .noBundleID: return "the app has no ID to match a newer copy"
+        case .appleApp: return "Apple app, often kept in several versions on purpose"
+        case .versionUnreadable: return "its version numbers can't be compared"
+        case .noNewerCopy: return "no complete copy is newer by both version numbers"
+        case .processListUnavailable: return "running programs could not be listed"
+        case .running: return "the app is running"
+        }
+    }
+}
+
+extension ScanPolicy {
+
+    static func hasAppExtension(_ name: String) -> Bool {
+        (name as NSString).pathExtension.lowercased() == "app"
+    }
+
+    /// True for any `.app` name directly inside one of `applicationDirectories`, whatever is really there.
+    public static func isApplicationDirectoryEntry(_ url: URL, applicationDirectories: [URL]) -> Bool {
+        let parent = canonicalPathKey(url.deletingLastPathComponent().path)
+        return hasAppExtension(url.lastPathComponent)
+            && applicationDirectories.contains { canonicalPathKey($0.path) == parent }
+    }
+
+    /// Why the app at `url` must stay, or nil when a complete, strictly newer copy of it is installed right now and
+    /// this one is not running. Reads everything from disk again; anything unknown refuses.
+    public static func oldAppCopyRefusal(
+        _ url: URL,
+        applicationDirectories: [URL],
+        runningExecutables: [String]?,
+        customRoots: [URL] = GoCacheLocations.shared.resolvedRoots
+    ) -> OldAppCopyRefusal? {
+        let copies = InstalledAppCopy.all(in: applicationDirectories)
+        // Exact case: on a case-sensitive volume `Foo.app` and `foo.app` are two apps.
+        let path = canonicalPathURL(url).path
+        guard !isNeverCleanPath(url, customRoots: customRoots),
+              let own = copies.first(where: { canonicalPathURL($0.url).path == path }) else { return .notAnInstalledApp }
+        guard let bundleID = own.bundleID else { return .noBundleID }
+        guard !isAppleBundleID(bundleID) else { return .appleApp }
+        guard own.hasReadableVersions else { return .versionUnreadable }
+        guard copies.contains(where: {
+            $0.bundleID == bundleID && own.isStrictlyOlder(than: $0) && $0.hasMainExecutable
+        }) else { return .noNewerCopy }
+        guard let runningExecutables else { return .processListUnavailable }
+        guard !isExecutedFrom(url, runningExecutables: runningExecutables),
+              !isRunningTranslocated(url, runningExecutables: runningExecutables) else { return .running }
+        return nil
+    }
+
+    private static func isAppleBundleID(_ lowercasedID: String) -> Bool {
+        lowercasedID == "com.apple" || lowercasedID.hasPrefix("com.apple.")
+    }
+
+    /// macOS runs a quarantined app from a random read-only path that keeps only the bundle's name.
+    private static func isRunningTranslocated(_ url: URL, runningExecutables: [String]) -> Bool {
+        let bundle = "/" + url.lastPathComponent.lowercased() + "/"
+        return runningExecutables.contains {
+            let path = $0.lowercased()
+            return path.contains("/apptranslocation/") && path.contains(bundle)
+        }
+    }
+}

@@ -21,13 +21,15 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
 5. **`.advanced` risk or the `.diagnostics` category**: report-only, whatever the label.
 6. **Exclusive routing.** The first class that matches decides. Each class passes only through its own
    fail-closed predicate, never through the generic allow-lists:
-   1. backup-named paths → `isReclaimableUpgradeBackup`
-   2. version-sibling members → `isReclaimableVersionSibling` (one `ps` snapshot per batch; none = refuse)
-   3. pnpm store or pnpm home → `isReclaimableOldPnpmStore` (active store re-resolved per batch) or wrong-platform
-   4. dependency folders (`node_modules`, `venv`, `.venv`, `.bundle`) → `isReclaimableProjectDependency`
+   1. an `.app` directly in `/Applications` or `~/Applications` → `oldAppCopyRefusal`: a complete copy with the same
+      bundle ID, higher in both version numbers, is installed right now; never Apple's apps, symlinks or a running app
+   2. backup-named paths → `isReclaimableUpgradeBackup`
+   3. version-sibling members → `isReclaimableVersionSibling` (one process snapshot per batch, shared with 1; none = refuse)
+   4. pnpm store or pnpm home → `isReclaimableOldPnpmStore` (active store re-resolved per batch) or wrong-platform
+   5. dependency folders (`node_modules`, `venv`, `.venv`, `.bundle`) → `isReclaimableProjectDependency`
       with the tier re-read from free space, then git evidence (ignored and untracked, or not in a repo)
-   5. Codex staging leftovers → allowed only while Codex and ChatGPT are not running
-   6. everything else → `policyRejection`: project artifacts need a registered root and, for
+   6. Codex staging leftovers → allowed only while Codex and ChatGPT are not running
+   7. everything else → `policyRejection`: project artifacts need a registered root and, for
       `build`/`dist`/`target`/`coverage`, git-ignore evidence; other paths must match a low-impact,
       persona, wrong-platform or installer allow-list.
 7. **Still exists, no symlink component.**
@@ -53,6 +55,11 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
 
 ## Decisions behind the gates
 
+- **Old versions of binaries and installs are `.safe`** (maintainer, 2026-12-23): `VersionSiblingsRule` and
+  `StaleAppVersionRule`. The label only pre-ticks the row. The proof above runs again at cleanup, and the route is always
+  the Trash. An app copy that fails the proof is reported as `.review` with the reason, and stays refused.
+- **Both version numbers decide.** `CFBundleVersion` alone may be a git hash, a counter that restarts, or the same in every
+  release. A copy whose two numbers disagree, are equal or are not plain numbers is never an old copy.
 - **Shape, not origin.** Version-sibling, backup, pnpm and dependency routing match on the path, not
   on which rule reported it. A mislabelled finding can only be refused, never widened.
 - **Google and Mozilla cache prefixes are scan-time only.** `userCacheProtectedFolderPrefixes` keeps
