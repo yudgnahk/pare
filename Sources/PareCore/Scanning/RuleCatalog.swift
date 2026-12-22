@@ -31,6 +31,9 @@ public enum RuleCatalog {
             BrowserReviewDataRule(),
             InstallerFileRule(),
             OldDownloadArchivesRule(),
+            PartialDownloadsRule(),
+            LargeFilesRule(),
+            BrowserOldVersionsRule(),
             StaleAppVersionRule(),
             MobileSyncBackupsRule(),
             ProductivityCachesRule(),
@@ -46,6 +49,8 @@ public enum RuleCatalog {
             StaleUpgradeBackupsRule(),
             VersionSiblingsRule(),
             CodexStagingRule(),
+            AIModelWeightsRule(),
+            StaleDotFoldersRule(),
         ]
     }
 
@@ -63,6 +68,7 @@ public enum RuleCatalog {
             JetBrainsReviewRequiredRule(),
             WrongPlatformBinariesRule(),
             DockerStorageRule(),
+            DockerMemoryRule(),
             VMDiskImagesRule(),
             AndroidEmulatorImagesRule(),
             AIToolCachesRule(),
@@ -76,6 +82,8 @@ public enum RuleCatalog {
             PnpmOldStoreRule(),
             ProjectArtifactsRule(),
             ProjectDependenciesRule(),
+            NpmDuplicateDependenciesRule(),
+            GoToolchainsRule(),
         ] + baseline
     }
 

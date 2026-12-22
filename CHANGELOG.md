@@ -4,6 +4,12 @@ All notable changes to Pare are documented here.
 
 ---
 
+## [Unreleased]
+
+### Changed
+- **Old app versions** now include hidden staged copies (e.g. `.2026.10.05-…` beside `2026.09.18-…` in `~/.local/share/cursor-agent/versions`) for review; a staged copy is never one of the two versions kept, and a folder with no live version offers none.
+- **Old app versions** with a `current`/`latest` symlink beside them (e.g. `~/.local/share/devin/cli/_versions`) are now offered instead of skipped: the link's target is kept in addition to the newest two, and a link that resolves to no version offers nothing.
+
 ## [1.0.0] — TODO(Kelvin): YYYY-MM-DD, fill in at tag time
 
 Changes since `v1.0.0-rc.2`: #99–#132 and #141, except #123 and #124. Ad-hoc signed, not notarized (`docs/distribution-adhoc.md`).

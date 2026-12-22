@@ -134,7 +134,7 @@ public struct MemoryPressureRule: ScanRule {
             sizeBytes: 0,
             lastUsed: event.date,
             confidence: confidence,
-            annotations: [.explainOnly(action: "Quit memory-heavy apps such as \(largest)")]
+            annotations: [.explainOnly(action: "Quit memory-heavy apps such as \(largest)"), .noteAction(.showProcesses(pids: []))]
         )
     }
 
