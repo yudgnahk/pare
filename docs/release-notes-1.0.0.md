@@ -4,8 +4,8 @@
 
 Pare is a free, open-source (MIT) disk cleanup app for macOS 13 or later. It finds caches, logs,
 installers, old app versions, build leftovers and idle project dependencies, and marks each finding
-Safe, Review or Advanced. Cleanup moves items to the Trash and records them in History, so you can
-put them back. Pare also has an App Manager (uninstall with leftovers), a Disk Analyzer, a Homebrew
+Safe, Review or Advanced. Caches that apps rebuild are deleted at once, so the space comes back right
+away; everything else goes to the Trash and can be put back from History. Pare also has an App Manager (uninstall with leftovers), a Disk Analyzer, a Homebrew
 manager, a Processes tab and a few Maintenance actions.
 
 Universal build: Apple silicon and Intel.
@@ -16,8 +16,15 @@ Universal build: Apple silicon and Intel.
 ## What's new since rc.2
 
 - **Processes tab:** what is using memory and CPU, as a tree, with system cards and Quit.
-- **Smart Scan** lists results in familiar categories, starts collapsed, and has one "Move to Trash"
-  button with Quick Clean and Deep Clean in its menu.
+- **Space comes back at once.** A fixed list of rebuildable caches (npm, Yarn, Cargo, Gradle, Homebrew,
+  pip and similar) is deleted for good. Pare says what is deleted and what goes to the Trash before you
+  confirm, and Undo covers everything in the Trash.
+- **Uninstall several apps together**, each with Keep data (the default) or Remove everything.
+- **Old versions are Safe:** older copies of an app and old versioned installs, always through the Trash.
+- **More explained in Diagnostics:** large files, unfinished downloads, old browser versions, AI models,
+  idle home folders and Docker memory, each with one button.
+- **Smart Scan** lists results in familiar categories, starts collapsed, and has one Clean button with
+  Quick Clean and Deep Clean in its menu.
 - **Safer cleanup:** if Pare can't check which files are open, it holds back folders and app data
   instead of trashing them. Browser Service Worker data needs review and is never in Quick Clean.
   iCloud Drive is never cleaned.
@@ -72,6 +79,7 @@ add the new one.
 
 - Only Safe items are selected for you. Review items need a tick; Advanced items are report-only.
 - Every path is checked again at cleanup time. Items another process has open are skipped.
-- Cleanup goes to the Trash with Undo. The exceptions are Maintenance and Homebrew actions that run
-  the tool's own command (for example `docker system prune`, `brew cleanup`); they say so before
-  they run.
+- Only rebuildable caches on a fixed list are deleted for good. Everything else goes to the Trash with
+  Undo, including every app you uninstall. If your exclusion list can't be read, nothing is cleaned.
+- Maintenance and Homebrew actions that run the tool's own command (for example `docker system prune`,
+  `brew cleanup`) also skip the Trash; they say so before they run.
