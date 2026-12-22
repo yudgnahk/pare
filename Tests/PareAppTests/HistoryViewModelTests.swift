@@ -112,6 +112,20 @@ final class HistoryViewModelTests: XCTestCase {
         XCTAssertTrue(message?.contains("ghost.bin") == true, message ?? "nil")
     }
 
+    func testPermanentlyDeletedItemHasNoTrashHintAndRestoreSaysWhy() async throws {
+        let item = CleanupItem(originalPath: "/Users/test/.npm/_cacache", trashedPath: nil, sizeBytes: 1024,
+                               reason: "Test", riskLevel: .safe, route: .permanent)
+        let record = CleanupTransaction(profileName: "test", isDryRun: false, items: [item])
+        try store.save(record)
+        let vm = HistoryViewModel(store: store, itemExists: { _ in true })
+
+        await vm.refreshTrashPresence()
+        await vm.restoreItem(item)
+
+        XCTAssertFalse(vm.showsTrashHint(for: record))
+        XCTAssertEqual(vm.errorMessage, "Cannot restore — Deleted permanently: /Users/test/.npm/_cacache")
+    }
+
     // MARK: - Empty-the-Trash hint
 
     private func makeTrashedTransaction(trashedPaths: [String?]) -> CleanupTransaction {

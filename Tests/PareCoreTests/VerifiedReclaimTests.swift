@@ -180,6 +180,37 @@ final class VerifiedReclaimTests: XCTestCase {
         )
     }
 
+    func testTrashHintConsidersOnlyTrashedBytes() {
+        let cases: [(name: String, trashed: Int64, measured: Int64, hint: Bool)] = [
+            ("all permanent, disk gained less than estimated", 0, gb, false),
+            ("all permanent, nothing gained", 0, 0, false),
+            ("trashed half still in the Trash", 5 * gb, 5 * gb, true),
+            ("trashed half freed too", 5 * gb, 10 * gb, false),
+            ("trashed part lost in the noise", 1_000_000, 9 * gb, false),
+        ]
+        for testCase in cases {
+            let summary = ReclaimSummary(
+                estimatedBytes: 10 * gb, measuredBytes: testCase.measured, trashedBytes: testCase.trashed
+            )
+            XCTAssertEqual(summary.trashHint != nil, testCase.hint, testCase.name)
+        }
+    }
+
+    func testSummaryFromMixedTransactionSeparatesTrashedBytes() {
+        let permanent = CleanupItem(originalPath: "/Users/u/.npm/_cacache", trashedPath: nil, sizeBytes: 4 * gb,
+                                    reason: "cache", riskLevel: .safe, route: .permanent)
+        let transaction = CleanupTransaction(
+            profileName: "all", isDryRun: false, items: [item(bytes: 3 * gb), permanent],
+            freeBytesBefore: 10 * gb, freeBytesAfter: 14 * gb
+        )
+
+        let summary = ReclaimSummary(transaction: transaction)
+
+        XCTAssertEqual(summary.estimatedBytes, 7 * gb)
+        XCTAssertEqual(summary.trashedBytes, 3 * gb)
+        XCTAssertNotNil(summary.trashHint)
+    }
+
     func testSummaryFromTransaction() {
         let transaction = CleanupTransaction(
             profileName: "all", isDryRun: false, items: [item(bytes: 3 * gb)],

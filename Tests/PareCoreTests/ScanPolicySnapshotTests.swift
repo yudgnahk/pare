@@ -72,6 +72,8 @@ final class ScanPolicySnapshotTests: XCTestCase {
             ("chromiumProfileFolderNames", Array(ScanPolicy.chromiumProfileFolderNames)),
             ("systemTemporaryRootPaths", ScanPolicy.systemTemporaryRootPaths),
             ("temporaryFolderNames", Array(ScanPolicy.temporaryFolderNames)),
+            ("permanentlyDeletableCachePaths", ScanPolicy.permanentlyDeletableCachePaths),
+            ("permanentlyDeletableCategories", ScanPolicy.permanentlyDeletableCategories.map(\.rawValue)),
         ]
     }
 
@@ -149,5 +151,7 @@ final class ScanPolicySnapshotTests: XCTestCase {
         "chromiumProfileFolderNames": "022e0541adcad9cd:5",
         "systemTemporaryRootPaths": "e2245346054efb07:2",
         "temporaryFolderNames": "594a1e83df8de7f1:3",
+        "permanentlyDeletableCachePaths": "44d04568db99642a:33",
+        "permanentlyDeletableCategories": "86215cedbd0313e3:4",
     ]
 }

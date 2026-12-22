@@ -1,112 +1,10 @@
 import Foundation
 
-// MARK: - CleanupError
-
-public enum CleanupError: Error, LocalizedError, Sendable {
-    /// The file path failed the safety guardrail check.
-    case unsafePath(String)
-    /// The file is younger than the minimum-age threshold.
-    case tooNew(String)
-    /// The file is an ADVANCED-risk finding and must not be deleted directly.
-    case advancedRiskBlocked(String)
-    /// Site data or test browsers (`ScanPolicy.requiresReview`) labelled `.safe` — only a `.review` finding may take it.
-    case reviewRequired(String)
-    /// Docker VM disk / volume data — never delete as a filesystem path.
-    case dockerNeverDelete(String)
-    /// A tool-managed working set (Go build/module cache) or protected app user data — never trash it.
-    case workingSetProtected(String)
-    /// The path is excluded by the user's exclusion list.
-    case excludedByUser(String)
-    /// Search-index-sensitive path — cleaning would force Spotlight/media reindexing.
-    case searchIndexProtected(String)
-    /// File attributes could not be read — age gates fail closed.
-    case attributesUnreadable(String)
-    /// The undo transaction record could not be persisted before trashing.
-    case undoRecordUnavailable(String)
-    /// The file does not exist on disk when cleanup is attempted.
-    case fileNotFound(String)
-    /// The path goes through a symbolic link, which could redirect the Trash move to another item.
-    case symbolicLinkBlocked(String)
-    /// A folder that holds a report-only finding or a never-clean location, which would go to the Trash with it.
-    case holdsProtectedContent(String)
-    /// A `build`/`dist`/`target` folder git does not report as ignored and untracked.
-    case notGitIgnored(String)
-    /// The Trash move failed with an underlying system error.
-    case trashFailed(String, Error)
-    /// Undo failed — the associated value describes what went wrong.
-    case restoreFailed(String)
-    /// Another process has a file open at or under the path.
-    case inUse(String, holder: String)
-    /// A version sibling that must stay, with the reason `ScanPolicy.versionSiblingRefusal` gave.
-    case versionKept(String, reason: String)
-
-    public var errorDescription: String? {
-        switch self {
-        case .unsafePath(let path):
-            return "Path no longer passes safety policy: \(path)"
-        case .tooNew(let path):
-            return "File is too new to clean: \(path)"
-        case .advancedRiskBlocked(let path):
-            return "Skipped: ADVANCED item, size only: \(path)"
-        case .reviewRequired(let path):
-            if ScanPolicy.isReviewRequiredUserCacheFolder(URL(fileURLWithPath: path)) {
-                return "Skipped: test browsers that need review, not a safe cache: \(path)"
-            }
-            return "Skipped: website data that needs review, not a safe cache: \(path)"
-        case .dockerNeverDelete(let path):
-            return "Docker VM disk/volume data blocked: \(path). Use docker system prune (never --volumes)."
-        case .workingSetProtected(let path):
-            if ScanPolicy.isProtectedUserDataPath(URL(fileURLWithPath: path)) {
-                return "Skipped: app or iCloud data Pare never deletes: \(path)"
-            }
-            return "Skipped: Go cache, managed by Go: \(path)"
-        case .excludedByUser(let path):
-            return "Excluded by user: \(path)"
-        case .searchIndexProtected(let path):
-            return "Skipped: would force Spotlight reindexing: \(path)"
-        case .attributesUnreadable(let path):
-            return "Skipped: file info unreadable: \(path)"
-        case .undoRecordUnavailable(let detail):
-            return "Could not persist undo record — cleanup aborted (\(detail))"
-        case .fileNotFound(let path):
-            return "File not found: \(path)"
-        case .symbolicLinkBlocked(let path):
-            return "Skipped: path goes through a symbolic link: \(path)"
-        case .holdsProtectedContent(let path):
-            return "Skipped: this folder holds items Pare only reports or never deletes: \(path)"
-        case .notGitIgnored(let path):
-            return "Skipped: git does not ignore this folder, or tracks files inside it: \(path)"
-        case .trashFailed(let path, let error):
-            return "Failed to move to Trash: \(path) — \(error.localizedDescription)"
-        case .restoreFailed(let reason):
-            return "Cannot restore — \(reason)"
-        case .inUse(let path, let holder):
-            return "Skipped: in use by \(holder): \(path)"
-        case .versionKept(let path, let reason):
-            return "Kept (\(reason)): \(path)"
-        }
-    }
-}
-
-/// One skipped cleanup item with its typed reason (R1.1).
-public struct CleanupSkippedItem: Sendable {
-    public let path: String
-    public let error: CleanupError
-
-    /// Human-readable reason — kept for presentation and log output.
-    public var reason: String { error.localizedDescription }
-
-    public init(path: String, error: CleanupError) {
-        self.path = path
-        self.error = error
-    }
-}
-
 // MARK: - CleanupResult
 
 /// Summary of a completed cleanup run.
 public struct CleanupResult: Sendable {
-    /// Successfully moved items (or dry-run candidates).
+    /// Items moved to the Trash or, per `CleanupItem.route`, deleted permanently (or dry-run candidates).
     public let succeeded: [CleanupItem]
     /// Items that were skipped because of a safety check failure, with typed reasons.
     public let skipped: [CleanupSkippedItem]
@@ -144,7 +42,8 @@ public struct CleanupResult: Sendable {
 // MARK: - CleanupEngine
 
 /// Moves selected `ScanFinding` items to the Trash, records a `CleanupTransaction`,
-/// and supports dry-run mode and undo/restore.
+/// and supports dry-run mode and undo/restore. With `deletesCachesPermanently`, items that
+/// `ScanPolicy.deletionRoute` routes `.permanent` are removed for good instead.
 ///
 /// Safety rules applied to every finding before deletion:
 /// 1. Docker VM disk paths (`Docker.raw` / `…/data/vms/…`) are always blocked — never Trash them;
@@ -167,6 +66,10 @@ public actor CleanupEngine {
     private let now: @Sendable () -> Date
     /// Moves one item to the Trash and returns where it landed; injectable so tests never touch the real Trash.
     private let trashItem: @Sendable (URL) throws -> URL?
+    /// The only code path that removes anything for good.
+    private let permanentDeletion: PermanentCacheDeletion
+    /// Home folder the permanent-delete allow-list is anchored to; injectable for tests.
+    private let homeDirectory: URL
     /// Re-checks git ignore evidence for `build`/`dist`/`target` at cleanup time.
     private let gitInspector: any GitArtifactInspecting
     /// Custom Go cache locations (`go env`) that are never cleaned, alongside the default spellings.
@@ -200,7 +103,9 @@ public actor CleanupEngine {
         freeSpace: any VolumeFreeSpaceProviding = SystemVolumeFreeSpace(),
         runningExecutables: any RunningExecutablesProviding = LibprocRunningExecutablesProvider(),
         isCodexRunning: (@Sendable () async -> Bool)? = nil,
-        pnpmActiveStore: (@Sendable () async -> URL?)? = nil
+        pnpmActiveStore: (@Sendable () async -> URL?)? = nil,
+        permanentDeletion: PermanentCacheDeletion = PermanentCacheDeletion(),
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
     ) {
         self.store = store
         self.projectRootsProvider = projectRootsProvider ?? {
@@ -212,6 +117,8 @@ public actor CleanupEngine {
         }
         self.now = now
         self.trashItem = trashItem ?? Self.moveToSystemTrash
+        self.permanentDeletion = permanentDeletion
+        self.homeDirectory = homeDirectory
         self.pnpmActiveStore = pnpmActiveStore ?? {
             await PnpmStoreLocator.activeStore(home: FileManager.default.homeDirectoryForCurrentUser)
         }
@@ -274,14 +181,17 @@ public actor CleanupEngine {
 
     /// Moves all `.safe`-risk findings to Trash. Skips `.review` and `.advanced` findings.
     /// Returns a `CleanupResult` and persists a `CleanupTransaction`.
+    /// `deletesCachesPermanently`: see `clean(findings:profileName:dryRun:deletesCachesPermanently:)`.
     public func quickClean(
         findings: [ScanFinding],
         profileName: String,
-        dryRun: Bool = false
+        dryRun: Bool = false,
+        deletesCachesPermanently: Bool = false
     ) async throws -> CleanupResult {
         let safeFindings = findings.filter { $0.riskLevel == .safe }
         return try await clean(
-            findings: safeFindings, reportOnlyHolders: Self.reportOnlyHolderKeys(findings), profileName: profileName, dryRun: dryRun
+            findings: safeFindings, reportOnlyHolders: Self.reportOnlyHolderKeys(findings), profileName: profileName,
+            dryRun: dryRun, deletesCachesPermanently: deletesCachesPermanently
         )
     }
 
@@ -296,14 +206,16 @@ public actor CleanupEngine {
         findings: [ScanFinding],
         profileName: String,
         dryRun: Bool = false,
-        confirmed: Bool
+        confirmed: Bool,
+        deletesCachesPermanently: Bool = false
     ) async throws -> CleanupResult {
         guard confirmed else {
             return CleanupResult(succeeded: [], skipped: [], transaction: nil)
         }
         let candidates = findings.filter { $0.riskLevel == .safe || $0.riskLevel == .review }
         return try await clean(
-            findings: candidates, reportOnlyHolders: Self.reportOnlyHolderKeys(findings), profileName: profileName, dryRun: dryRun
+            findings: candidates, reportOnlyHolders: Self.reportOnlyHolderKeys(findings), profileName: profileName,
+            dryRun: dryRun, deletesCachesPermanently: deletesCachesPermanently
         )
     }
 
@@ -314,13 +226,17 @@ public actor CleanupEngine {
     ///   - findings: The findings to clean. `ADVANCED`-risk items are always skipped.
     ///   - profileName: Name of the scan profile (recorded in the transaction log).
     ///   - dryRun: When `true`, no files are moved and nothing is persisted.
+    ///   - deletesCachesPermanently: When `true`, items routed `.permanent` are deleted with no undo;
+    ///     callers must have told the user so.
     public func clean(
         findings: [ScanFinding],
         profileName: String,
-        dryRun: Bool = false
+        dryRun: Bool = false,
+        deletesCachesPermanently: Bool = false
     ) async throws -> CleanupResult {
         try await clean(
-            findings: findings, reportOnlyHolders: Self.reportOnlyHolderKeys(findings), profileName: profileName, dryRun: dryRun
+            findings: findings, reportOnlyHolders: Self.reportOnlyHolderKeys(findings), profileName: profileName,
+            dryRun: dryRun, deletesCachesPermanently: deletesCachesPermanently
         )
     }
 
@@ -342,7 +258,8 @@ public actor CleanupEngine {
         findings: [ScanFinding],
         reportOnlyHolders: Set<String>,
         profileName: String,
-        dryRun: Bool
+        dryRun: Bool,
+        deletesCachesPermanently: Bool
     ) async throws -> CleanupResult {
         var succeeded: [CleanupItem] = []
         var skipped: [CleanupSkippedItem] = []
@@ -381,8 +298,11 @@ public actor CleanupEngine {
         var executablesSnapshot: [String]??
         // Started at the first dependency folder; activity walks past it fail closed.
         var dependencyActivityDeadline: Date?
+        // Permanent deletes that failed part-way; `starting` adds the one about to run.
+        var unfinishedDeletions: [CleanupItem] = []
+        var hasSavedPermanentDelete = false
 
-        func makeTransaction(_ items: [CleanupItem]) -> CleanupTransaction {
+        func makeTransaction(_ items: [CleanupItem], starting: CleanupItem? = nil) -> CleanupTransaction {
             let bytes = Self.comparableFreeBytes(before: readingBefore, after: readingAfter)
             return CleanupTransaction(
                 id: transactionID,
@@ -391,7 +311,8 @@ public actor CleanupEngine {
                 isDryRun: dryRun,
                 items: items,
                 freeBytesBefore: bytes.before,
-                freeBytesAfter: bytes.after
+                freeBytesAfter: bytes.after,
+                unfinishedDeletions: unfinishedDeletions + [starting].compactMap { $0 }
             )
         }
 
@@ -575,13 +496,16 @@ public actor CleanupEngine {
                 }
             }
 
+            let route = deletesCachesPermanently
+                ? ScanPolicy.deletionRoute(for: finding, home: homeDirectory) : .trash
+
             // Last gate before trashing, so the batch's single snapshot is only taken when needed.
             // A dependency folder is in use when anything inside its project is, e.g. a dev server's cwd.
-            // Without a snapshot: directories and persona paths fail closed — heuristics cannot see open
-            // files under them (App Support is also covered inside InUseGate itself).
+            // Without a snapshot: permanent deletes, directories and persona paths fail closed — heuristics cannot
+            // see open files under them (App Support is also covered inside InUseGate itself).
             let inUsePath = isProjectDependency ? url.deletingLastPathComponent().path : finding.path
             let failClosedWithoutSnapshot = isProjectDependency || isVersionSibling
-                || isDirectoryFinding || isPersonaPath(url)
+                || isDirectoryFinding || route == .permanent || isPersonaPath(url)
             if let holder = await inUse.holder(
                 forPath: inUsePath, failClosedWithoutSnapshot: failClosedWithoutSnapshot) {
                 skipped.append(CleanupSkippedItem(path: finding.path, error: .inUse(finding.path, holder: holder)))
@@ -589,38 +513,54 @@ public actor CleanupEngine {
             }
 
             if dryRun {
-                succeeded.append(CleanupItem(
-                    originalPath: finding.path,
-                    trashedPath: nil,
-                    sizeBytes: finding.sizeBytes,
-                    reason: finding.reason,
-                    riskLevel: finding.riskLevel
-                ))
-            } else {
-                do {
-                    guard !ScanPolicy.hasSymbolicLinkComponent(atPath: finding.path) else {
-                        skipped.append(CleanupSkippedItem(path: finding.path, error: .symbolicLinkBlocked(finding.path)))
+                succeeded.append(CleanupItem(finding: finding, trashedPath: nil, route: route))
+                continue
+            }
+
+            switch route {
+            case .permanent:
+                let item = CleanupItem(finding: finding, trashedPath: nil, route: .permanent)
+                // Written ahead for folders (slow to delete) and the first file; the interval below covers the rest.
+                if isDirectoryFinding || !hasSavedPermanentDelete || transactionSaveError != nil {
+                    do {
+                        try store.save(makeTransaction(succeeded, starting: item))
+                        hasSavedPermanentDelete = true
+                        transactionSaveError = nil
+                    } catch {
+                        let detail = error.localizedDescription
+                        transactionSaveError = detail
+                        skipped.append(CleanupSkippedItem(path: finding.path, error: .undoRecordUnavailable(detail)))
                         continue
                     }
-                    let trashURL = try trashItem(url)
-                    succeeded.append(CleanupItem(
-                        originalPath: finding.path,
-                        trashedPath: trashURL?.path,
-                        sizeBytes: finding.sizeBytes,
-                        reason: finding.reason,
-                        riskLevel: finding.riskLevel
-                    ))
-                    // Incremental persistence: bound how many trashed items a crash can
-                    // drop from the undo record.
-                    if succeeded.count % Self.incrementalSaveInterval == 0 {
-                        do {
-                            try store.save(makeTransaction(succeeded))
-                        } catch {
-                            transactionSaveError = error.localizedDescription
-                        }
+                }
+                if let failure = permanentDeletion.delete(url) {
+                    if case .permanentDeleteFailed(_, _, mayBePartial: true) = failure {
+                        unfinishedDeletions.append(item)
                     }
+                    skipped.append(CleanupSkippedItem(path: finding.path, error: failure))
+                    continue
+                }
+                succeeded.append(item)
+            case .trash:
+                guard !ScanPolicy.hasSymbolicLinkComponent(atPath: finding.path) else {
+                    skipped.append(CleanupSkippedItem(path: finding.path, error: .symbolicLinkBlocked(finding.path)))
+                    continue
+                }
+                do {
+                    let trashURL = try trashItem(url)
+                    succeeded.append(CleanupItem(finding: finding, trashedPath: trashURL?.path, route: .trash))
                 } catch {
                     skipped.append(CleanupSkippedItem(path: finding.path, error: .trashFailed(finding.path, error)))
+                    continue
+                }
+            }
+
+            // Incremental persistence: bound how many removed items a crash can drop from the record.
+            if succeeded.count % Self.incrementalSaveInterval == 0 {
+                do {
+                    try store.save(makeTransaction(succeeded))
+                } catch {
+                    transactionSaveError = error.localizedDescription
                 }
             }
         }
@@ -632,8 +572,8 @@ public actor CleanupEngine {
         // Dry runs are returned but never persisted, so History only lists real cleanups.
         if dryRun {
             transactionSaveError = nil
-        } else if succeeded.isEmpty {
-            // Nothing was trashed — drop the empty placeholder record.
+        } else if succeeded.isEmpty, unfinishedDeletions.isEmpty {
+            // Nothing was removed — drop the empty placeholder record.
             try? store.delete(id: transactionID)
             resultTransaction = nil
         } else {
@@ -680,6 +620,7 @@ public actor CleanupEngine {
             }
         }
 
+        failed += transaction.unfinishedDeletions.map { ($0.originalPath, Self.permanentlyDeletedReason($0)) }
         return (restored, failed)
     }
 
@@ -693,6 +634,9 @@ public actor CleanupEngine {
 
     /// Shared restore primitive — moves one trashed item back to its original path.
     private func restoreFromTrash(_ item: CleanupItem) throws {
+        guard item.route == .trash else {
+            throw CleanupError.restoreFailed(Self.permanentlyDeletedReason(item))
+        }
         guard let trashedPath = item.trashedPath else {
             throw CleanupError.restoreFailed("No Trash location was recorded for \(item.originalPath)")
         }
@@ -715,6 +659,10 @@ public actor CleanupEngine {
     }
 
     // MARK: - Private helpers
+
+    private static func permanentlyDeletedReason(_ item: CleanupItem) -> String {
+        "Deleted permanently: \(item.originalPath)"
+    }
 
     /// Re-verifies the path is still safe by policy. Fail-closed variants: wrong-platform matches only
     /// inside the scanned trees; project artifacts need project-root evidence plus, for gated names, git evidence.

@@ -89,6 +89,30 @@ final class CleanupLedgerTests: XCTestCase {
         XCTAssertEqual(result.cleanupCount, 1)
     }
 
+    func testPermanentDeletesAreTotalledApartFromTheTrash() {
+        let items: [CleanupItem] = [
+            CleanupItem(originalPath: "/tmp/a", trashedPath: "/tmp/.Trash/a", sizeBytes: 100, reason: "test", riskLevel: .safe),
+            CleanupItem(originalPath: "/tmp/b", trashedPath: nil, sizeBytes: 700, reason: "test", riskLevel: .safe,
+                        route: .permanent),
+        ]
+        let mixed = CleanupTransaction(timestamp: Self.date(2026, 12, 2), profileName: "test", isDryRun: false, items: items)
+        let older = CleanupTransaction(timestamp: Self.date(2026, 11, 2), profileName: "test", isDryRun: false,
+                                       items: [items[1]])
+
+        let result = ledger([mixed, older])
+
+        XCTAssertEqual(result.thisMonthBytes, 100)
+        XCTAssertEqual(result.allTimeBytes, 100)
+        XCTAssertEqual(result.permanentThisMonthBytes, 700)
+        XCTAssertEqual(result.permanentAllTimeBytes, 1_400)
+        XCTAssertEqual(result.text, "Moved to Trash: \(Self.format(100)) this month · \(Self.format(100)) in total")
+        XCTAssertEqual(
+            result.permanentText,
+            "Deleted permanently: \(Self.format(700)) this month · \(Self.format(1_400)) in total"
+        )
+        XCTAssertNil(ledger([older]).text, "nothing was ever moved to the Trash")
+    }
+
     func testTextForKnownBytes() {
         let result = ledger([
             Self.record(Self.date(2026, 12, 10), bytes: [1_500_000_000]),
