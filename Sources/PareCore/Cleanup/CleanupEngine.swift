@@ -484,10 +484,10 @@ public actor CleanupEngine {
             }
 
             // Whole-folder trash takes every descendant. Policy only saw the finding path, so walk
-            // for nested sensitive/app-state markers (bounded; budget exhausted = refuse).
+            // for nested sensitive content (bounded; budget exhausted = refuse).
             let isDirectoryFinding = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
             if isDirectoryFinding {
-                switch ScanPolicy.directorySensitiveContent(under: url) {
+                switch ScanPolicy.directorySensitiveContent(under: url, home: homeDirectory) {
                 case .clear:
                     break
                 case .found, .budgetExhausted:

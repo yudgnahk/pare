@@ -14,28 +14,8 @@ extension ScanPolicy {
 
     /// Home-relative caches whose owner rebuilds or downloads them again. Listed one by one, never derived from the
     /// broader allow-lists: those also admit unknown apps' caches, logs, snapshots and settings folders.
-    public static let permanentlyDeletableCachePaths: [String] = [
-        // Package and toolchain downloads
-        ".npm/_npx",
-        ".npm/_cacache",
-        ".bun/install/cache",
-        ".cargo/registry/cache",
-        ".cargo/registry/src",
-        ".cargo/git/db",
-        ".cargo/git/checkouts",
-        ".rustup/downloads",
-        ".gradle/caches",
-        ".gradle/wrapper/dists",
-        ".ivy2/cache",
-        ".bundle/cache",
-        "Library/Caches/Yarn",
-        "Library/Caches/pnpm",
-        "Library/Caches/CocoaPods",
-        "Library/Caches/org.swift.swiftpm",
-        "Library/Caches/Homebrew",
-        "Library/Caches/pip",
-        // Xcode and VS Code
-        "Library/Developer/Xcode/DerivedData",
+    public static let permanentlyDeletableCachePaths: [String] = sourceNamedCachePaths + [
+        // VS Code
         "Library/Caches/com.microsoft.VSCode.ShipIt",
         "Library/Application Support/Code/CachedExtensionVSIXs",
         // AI tools
@@ -88,7 +68,7 @@ extension ScanPolicy {
     }
 
     /// Nil when `url` is not strictly inside `home`.
-    private static func lowercasedComponents(of url: URL, below home: URL) -> [String]? {
+    static func lowercasedComponents(of url: URL, below home: URL) -> [String]? {
         let components = canonicalPathURL(url).pathComponents.map { $0.lowercased() }
         let homeComponents = canonicalPathURL(home).pathComponents.map { $0.lowercased() }
         guard components.count > homeComponents.count, components.starts(with: homeComponents) else { return nil }

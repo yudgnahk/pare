@@ -74,6 +74,9 @@ final class ScanPolicySnapshotTests: XCTestCase {
             ("temporaryFolderNames", Array(ScanPolicy.temporaryFolderNames)),
             ("permanentlyDeletableCachePaths", ScanPolicy.permanentlyDeletableCachePaths),
             ("permanentlyDeletableCategories", ScanPolicy.permanentlyDeletableCategories.map(\.rawValue)),
+            ("sourceNamedCachePaths", ScanPolicy.sourceNamedCachePaths),
+            ("userStoreFileNames", Array(ScanPolicy.userStoreFileNames)),
+            ("keychainFileExtensions", Array(ScanPolicy.keychainFileExtensions)),
         ]
     }
 
@@ -153,5 +156,8 @@ final class ScanPolicySnapshotTests: XCTestCase {
         "temporaryFolderNames": "594a1e83df8de7f1:3",
         "permanentlyDeletableCachePaths": "44d04568db99642a:33",
         "permanentlyDeletableCategories": "86215cedbd0313e3:4",
+        "sourceNamedCachePaths": "22b8e3f78b8326aa:19",
+        "userStoreFileNames": "4ca3c95cac0e8202:28",
+        "keychainFileExtensions": "f964baa4975c898a:2",
     ]
 }

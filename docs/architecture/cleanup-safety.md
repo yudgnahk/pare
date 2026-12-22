@@ -27,11 +27,17 @@ gate that refuses wins. Order matters: an early refusal must never be undone by 
 7. **Still exists, no symlink component.**
 8. **Minimum age** for the category. Unreadable dates refuse. Dependency folders skip it (project
    activity already decided) and so do wrong-platform paths (inert on macOS).
-9. **In use** (one `lsof` snapshot per batch, re-taken after 30 s). Any open file at or under the path
+9. **Folder contents** (`directorySensitiveContent`). A folder is refused when anything inside has a sign-in, history
+   or app-state name, or is a Go cache or VM bundle, and when the walk passes 10,000 entries or 2 s. Exception, on both
+   routes: at or under `ScanPolicy.sourceNamedCachePaths` (package and toolchain download caches, Xcode DerivedData)
+   only exact store names count (`Cookies`, `Login Data`, `*.keychain-db`, …), because library source is full of names
+   like `keychain.rs`. The limits there are 250,000 entries and 30 s, the walk looks inside packages, and an unreadable
+   subfolder refuses.
+10. **In use** (one `lsof` snapshot per batch, re-taken after 30 s). Any open file at or under the path
    blocks it. Dependency folders check the whole project and refuse when no snapshot exists. Without a
    snapshot, other items fail closed only for `*.incomplete`, SQLite files under `Library/Caches` and
    caches of a running app; the result card then says the check was unavailable.
-10. Symlink re-check, then Trash. The undo record is saved incrementally.
+11. Symlink re-check, then Trash. The undo record is saved incrementally.
 
 ## Decisions behind the gates
 
