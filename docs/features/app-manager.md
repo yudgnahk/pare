@@ -29,6 +29,20 @@ name alone:
 Group Containers are shared across an app suite (`ScanPolicy.isGroupContainer`), so they get a
 "Shared Data" warning: remove only when uninstalling every related app.
 
+## Uninstall choices
+
+One sheet handles one or several apps (`UninstallBatch`, `UninstallBatchRunner`, `AppUninstallSheet`).
+
+- **Keep data** (default) ticks caches, logs, saved state and HTTP storage.
+- **Remove everything** also ticks Application Support, Containers, Preferences, WebKit, Cookies and
+  Application Scripts.
+- Group Containers, launch agents and names that only start with the bundle ID always need their own
+  tick. Report-only items can't be ticked.
+- Ticking a leftover by hand turns the choice into "Custom"; "All apps" resets every app.
+- Apps are uninstalled one after another, each with its own checks and History record. A refused app
+  never stops the rest.
+- Two copies of one app in a batch: both bundles go, their shared data stays.
+
 Homebrew-managed apps are detected from the caskroom receipt (`HomebrewCaskroom`).
 
 ## Stale app versions — `StaleAppVersionRule`
