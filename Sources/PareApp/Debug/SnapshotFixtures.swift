@@ -138,20 +138,28 @@ enum SnapshotFixtures {
     static func makeModelStore() -> AppModelStore {
         let store = CleanupTransactionStore(directory: URL(fileURLWithPath: root + "/transactions"))
         return AppModelStore(
-            cleanup: CleanupCoordinator(engine: inertEngine(store: store)),
+            cleanup: CleanupCoordinator(
+                engine: inertEngine(store: store), router: CleanupRouter(homeDirectory: URL(fileURLWithPath: home))
+            ),
             history: HistoryViewModel(store: store, engine: inertEngine(store: store))
         )
     }
 
-    /// Engine with no project roots or exclusions and a Trash move that always refuses.
+    /// Engine with no project roots or exclusions, whose Trash move and permanent delete always refuse.
     static func inertEngine(store: CleanupTransactionStore) -> CleanupEngine {
         CleanupEngine(
             store: store,
             projectRootsProvider: { [] },
             exclusionsProvider: { .empty },
-            trashItem: { _ in throw CocoaError(.featureUnsupported) }
+            trashItem: { _ in throw CocoaError(.featureUnsupported) },
+            permanentDeletion: PermanentCacheDeletion(removeItem: { _ in throw CocoaError(.featureUnsupported) }),
+            homeDirectory: URL(fileURLWithPath: home)
         )
     }
+
+    static let cleanupOutcome = CleanupOutcome(
+        totals: .init(permanent: .init(count: 6, bytes: 9 * gb), trash: .init(count: 3, bytes: 3 * gb))
+    )
 
     static func historyTransactions() -> [CleanupTransaction] {
         let day: TimeInterval = 86_400
@@ -162,7 +170,7 @@ enum SnapshotFixtures {
                 isDryRun: false,
                 items: [
                     CleanupItem(originalPath: home + "/Library/Developer/Xcode/DerivedData", trashedPath: trash + "/x", sizeBytes: 5 * gb, reason: "Build artifacts", riskLevel: .safe),
-                    CleanupItem(originalPath: home + "/.npm/_cacache", trashedPath: trash + "/y", sizeBytes: 2 * gb, reason: "Package cache", riskLevel: .safe)
+                    CleanupItem(originalPath: home + "/.npm/_cacache", trashedPath: nil, sizeBytes: 2 * gb, reason: "Package cache", riskLevel: .safe, route: .permanent)
                 ]
             ),
             CleanupTransaction(
@@ -171,6 +179,15 @@ enum SnapshotFixtures {
                 isDryRun: false,
                 items: [
                     CleanupItem(originalPath: home + "/Library/Caches/com.spotify.client", trashedPath: trash + "/z", sizeBytes: 700 * mb, reason: "App cache", riskLevel: .safe)
+                ]
+            ),
+            CleanupTransaction(
+                timestamp: Date().addingTimeInterval(-day * 12),
+                profileName: "all",
+                isDryRun: false,
+                items: [],
+                unfinishedDeletions: [
+                    CleanupItem(originalPath: home + "/.gradle/caches", trashedPath: nil, sizeBytes: gb, reason: "Package cache", riskLevel: .safe, route: .permanent)
                 ]
             )
         ]

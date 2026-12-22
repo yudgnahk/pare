@@ -36,6 +36,8 @@ final class CleanupCoordinator: ObservableObject {
     @Published private(set) var state: CleanupState = .idle
     @Published private(set) var transactionSaveError: String?
     @Published private(set) var lastResult: CleanupResult?
+    /// Freed, trashed and unfinished parts of the last cleanup, for the result card.
+    @Published private(set) var lastOutcome: CleanupOutcome?
     /// One line replacing the skip rows a shared symlinked ancestor (e.g. home) blocked.
     @Published private(set) var symlinkSkipExplanation: String?
 
@@ -49,13 +51,16 @@ final class CleanupCoordinator: ObservableObject {
     /// Run after every cleanup or undo; each screen sharing this coordinator registers one.
     private var completionHandlers: [() -> Void] = []
 
-    /// Most recent transaction, used to offer undo.
-    private var lastTransaction: CleanupTransaction?
+    /// What Undo would still bring back; nil when nothing from the last cleanup is restorable.
+    private var undoTransaction: CleanupTransaction?
     private let engine: CleanupEngine
+    /// Decides both what screens announce and what the engine is asked to do.
+    let router: CleanupRouter
 
     /// Engine is injectable so tests can pass one backed by a temp-directory store.
-    init(engine: CleanupEngine = CleanupEngine()) {
+    init(engine: CleanupEngine = CleanupEngine(), router: CleanupRouter = CleanupRouter()) {
         self.engine = engine
+        self.router = router
     }
 
     var isCleaning: Bool {
@@ -68,15 +73,12 @@ final class CleanupCoordinator: ObservableObject {
         return false
     }
 
-    /// Estimated vs measured reclaim for the last real cleanup; nil when nothing was trashed.
+    /// Estimated vs measured reclaim for the last real cleanup; nil when nothing was cleaned.
     var lastReclaim: ReclaimSummary? {
         lastResult?.transaction.map(ReclaimSummary.init(transaction:))
     }
 
-    var canUndo: Bool {
-        if let tx = lastTransaction, !tx.isDryRun, !tx.items.isEmpty { return true }
-        return false
-    }
+    var canUndo: Bool { undoTransaction != nil }
 
     func addCompletionHandler(_ handler: @escaping () -> Void) {
         completionHandlers = completionHandlers + [handler]
@@ -103,26 +105,35 @@ final class CleanupCoordinator: ObservableObject {
         pending = nil
         state = .cleaning
         lastResult = nil
+        lastOutcome = nil
+        undoTransaction = nil
         symlinkSkipExplanation = nil
         transactionSaveError = nil
 
+        let permanently = router.deletesCachesPermanently
         Task(priority: .userInitiated) {
             do {
                 let result: CleanupResult
                 switch kind {
                 case .quick:
-                    result = try await engine.quickClean(findings: findings, profileName: "all")
+                    result = try await engine.quickClean(
+                        findings: findings, profileName: "all", deletesCachesPermanently: permanently
+                    )
                 case .deep:
                     result = try await engine.deepClean(
                         findings: findings,
                         profileName: "all",
-                        confirmed: true
+                        confirmed: true,
+                        deletesCachesPermanently: permanently
                     )
                 case .selected, .diskReview:
-                    result = try await engine.clean(findings: findings, profileName: "all")
+                    result = try await engine.clean(
+                        findings: findings, profileName: "all", deletesCachesPermanently: permanently
+                    )
                 }
-                lastTransaction = result.transaction
+                undoTransaction = result.transaction.flatMap(CleanupUndoPlan.restorable(in:))
                 lastResult = result
+                lastOutcome = CleanupOutcome(result: result)
                 symlinkSkipExplanation = SymlinkSkipSummary.message(for: result.skipped)
                 transactionSaveError = result.transactionSaveError
                 state = .done(
@@ -137,14 +148,14 @@ final class CleanupCoordinator: ObservableObject {
     }
 
     func undoLastCleanup() {
-        guard !isCleaning, !isUndoing, let tx = lastTransaction, !tx.isDryRun else { return }
+        guard !isCleaning, !isUndoing, let tx = undoTransaction else { return }
         state = .undoing
 
         Task(priority: .userInitiated) {
-            let (restored, failed) = await engine.restore(transaction: tx)
-            lastTransaction = failed.isEmpty ? nil : tx
+            let result = await engine.restore(transaction: tx)
+            undoTransaction = CleanupUndoPlan.remaining(in: tx, failedPaths: Set(result.failed.map { $0.path }))
             // Undo honesty (R0.7): failed restores must never be presented as success.
-            state = .undone(restoredCount: restored.count, failedCount: failed.count)
+            state = .undone(restoredCount: result.restored.count, failedCount: result.failed.count)
             notifyCompletion()
         }
     }
@@ -155,8 +166,9 @@ final class CleanupCoordinator: ObservableObject {
 
     #if DEBUG
     /// Lets the snapshot renderer show result states without touching the filesystem.
-    func applySnapshotState(_ snapshot: CleanupState) {
+    func applySnapshotState(_ snapshot: CleanupState, outcome: CleanupOutcome? = nil) {
         state = snapshot
+        lastOutcome = outcome
     }
     #endif
 

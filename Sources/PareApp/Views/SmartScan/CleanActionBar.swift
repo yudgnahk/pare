@@ -17,11 +17,11 @@ struct CleanActionBar: View {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) {
                     selectionMenu
-                    trashButton
+                    cleanButton
                 }
                 HStack(spacing: 8) {
                     compactMenu
-                    trashButton
+                    cleanButton
                 }
             }
         }
@@ -34,7 +34,7 @@ struct CleanActionBar: View {
     private var subtitle: String {
         if viewModel.isScanning { return "Scanning…" }
         if viewModel.isLabelingCacheActivity { return "Checking recent cache activity…" }
-        return "Everything goes to the Trash first"
+        return viewModel.selectedTotals.actionSubtitle
     }
 
     private var selectionSummary: some View {
@@ -102,16 +102,17 @@ struct CleanActionBar: View {
         viewModel.quickCleanCandidatesCount > 0 || viewModel.reviewRiskCandidatesCount > 0
     }
 
-    private var trashTitle: String {
-        hasSelection ? "Move \(viewModel.formattedBytes(viewModel.selectedCandidatesBytes)) to Trash" : "Move to Trash"
+    /// `PrimaryActionButton` derives "Cleaning…" from the word "Clean".
+    private var cleanTitle: String {
+        viewModel.isCleaning ? CleanupRouteTotals.empty.actionTitle : viewModel.selectedTotals.actionTitle
     }
 
     /// The selection's clean, with the Quick and Deep bulk cleans one click away; each opens its sheet.
-    private var trashButton: some View {
+    private var cleanButton: some View {
         HStack(spacing: 4) {
             PrimaryActionButton(
-                title: trashTitle,
-                systemImage: "trash",
+                title: cleanTitle,
+                systemImage: viewModel.selectedTotals.icon,
                 isLoading: viewModel.isCleaning,
                 style: .compact,
                 tint: .success,

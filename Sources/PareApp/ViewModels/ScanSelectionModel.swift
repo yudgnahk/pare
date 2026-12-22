@@ -20,6 +20,8 @@ struct ScanSelectionModel {
     private(set) var selectedCount: Int = 0
     private(set) var selectedBytes: Int64 = 0
     private(set) var selectedReviewCount: Int = 0
+    /// The part of the selection the engine would delete for good.
+    private(set) var selectedPermanent = CleanupRouteTotals.Part.zero
     /// Selected paths that were written to recently, for the confirmation sheet.
     private(set) var selectedHotCount: Int = 0
     /// Paths labelled hot this scan: folder coverage and bulk actions skip them, only their own row ticks them.
@@ -45,6 +47,8 @@ struct ScanSelectionModel {
     private var safeFolderIdsByCategory: [ScanCategory: Set<String>] = [:]
     private var pathMetaByPath: [String: PathMeta] = [:]
     private var hotPathsByFolderId: [String: Set<String>] = [:]
+    private var permanentPaths: Set<String> = []
+    private var permanentPathsByFolderId: [String: Set<String>] = [:]
     /// Rows the user clicked this scan; a label arriving later keeps their choice.
     private var touchedPaths: Set<String> = []
     private var touchedFolderIds: Set<String> = []
@@ -57,6 +61,7 @@ struct ScanSelectionModel {
     mutating func updateContext(
         aggregate: FolderAggregate,
         findingsByPath: [String: ScanFinding],
+        permanentPaths: Set<String> = [],
         resetToSafeSelection: Bool
     ) {
         folderIdByPath = aggregate.folderIdByPath
@@ -66,6 +71,10 @@ struct ScanSelectionModel {
         pathMetaByPath = findingsByPath.mapValues {
             PathMeta(bytes: $0.sizeBytes, riskLevel: $0.riskLevel)
         }
+        self.permanentPaths = permanentPaths.filter { pathMetaByPath[$0] != nil }
+        permanentPathsByFolderId = Dictionary(
+            grouping: self.permanentPaths.filter { folderIdByPath[$0] != nil }, by: { folderIdByPath[$0] ?? "" }
+        ).mapValues { Set($0) }
         if resetToSafeSelection {
             // Default: all SAFE *folders* (dozens of ids) — never 25k file paths.
             selectedFolderIds = aggregate.safeFolderIds
@@ -107,6 +116,17 @@ struct ScanSelectionModel {
             return true
         }
         return false
+    }
+
+    /// The selection split by how the engine would remove it.
+    var selectedTotals: CleanupRouteTotals {
+        CleanupRouteTotals(
+            permanent: selectedPermanent,
+            trash: .init(
+                count: max(0, selectedCount - selectedPermanent.count),
+                bytes: max(0, selectedBytes - selectedPermanent.bytes)
+            )
+        )
     }
 
     func isSelectable(path: String) -> Bool {
@@ -244,6 +264,7 @@ struct ScanSelectionModel {
         selectedBytes = 0
         selectedReviewCount = 0
         selectedHotCount = 0
+        selectedPermanent = .zero
     }
 
     mutating func removePath(_ path: String) {
@@ -292,7 +313,16 @@ struct ScanSelectionModel {
         selectedFolderIds = bulkFolderIds(selectedFolderIds)
     }
 
-    /// O(selected folders + individual paths + hot paths) — never scans all findings.
+    /// Same coverage rules as `recomputeMetrics`: hot members count only when ticked themselves.
+    private func permanentSelection() -> CleanupRouteTotals.Part {
+        let viaFolders = selectedFolderIds.reduce(into: Set<String>()) { paths, id in
+            paths.formUnion(permanentPathsByFolderId[id] ?? [])
+        }.subtracting(hotPaths)
+        let selected = viaFolders.union(selectedPaths.intersection(permanentPaths))
+        return .init(count: selected.count, bytes: selected.reduce(0) { $0 + (pathMetaByPath[$1]?.bytes ?? 0) })
+    }
+
+    /// O(selected folders + individual, hot and permanent paths) — never scans all findings.
     private mutating func recomputeMetrics() {
         var count = 0
         var bytes: Int64 = 0
@@ -324,5 +354,6 @@ struct ScanSelectionModel {
         selectedBytes = bytes
         selectedReviewCount = review
         selectedHotCount = hotCount
+        selectedPermanent = permanentSelection()
     }
 }

@@ -7,6 +7,8 @@ extension ScanDashboardViewModel {
     struct PreparedScanResults: Sendable {
         let findings: [ScanFinding]
         let findingsByPath: [String: ScanFinding]
+        /// Findings the engine would delete for good.
+        let permanentPaths: Set<String>
         let aggregate: FolderAggregate
         let summaries: [SummaryItem]
         let sortedTopFindings: [FindingItem]
@@ -32,7 +34,9 @@ extension ScanDashboardViewModel {
     }
 
     /// Pure post-scan aggregation — safe to call from a background task. Nil `owners` keeps the legacy feed.
-    nonisolated static func prepareScanResults(from report: ScanReport, owners: OwnerInputs?) -> PreparedScanResults {
+    nonisolated static func prepareScanResults(
+        from report: ScanReport, owners: OwnerInputs?, router: CleanupRouter
+    ) -> PreparedScanResults {
         let findings = report.findings
         let base = FolderRollup.buildAggregate(from: findings)
         let resolver = owners.map { ownerResolver(for: base, inputs: $0) }
@@ -57,6 +61,7 @@ extension ScanDashboardViewModel {
         return PreparedScanResults(
             findings: findings,
             findingsByPath: pathIndex,
+            permanentPaths: router.permanentPaths(in: findings),
             aggregate: aggregate,
             summaries: summaries,
             sortedTopFindings: sortedTopFindings,

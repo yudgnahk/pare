@@ -79,6 +79,8 @@ final class ScanDashboardViewModel: ObservableObject {
     var latestFindingsSnapshot: [ScanFinding] { latestFindings }
     /// O(1) path → finding lookup (not published).
     private var findingsByPath: [String: ScanFinding] = [:]
+    /// Findings the engine would delete for good, indexed once per scan so view bodies never walk every finding.
+    private(set) var permanentPaths: Set<String> = []
     /// Private path expansion map — never exposed to SwiftUI views.
     private var pathsByFolderId: [String: [String]] = [:]
     /// Owners resolved at scan finish, replayed when an exclusion rebuilds the groups.
@@ -529,8 +531,9 @@ final class ScanDashboardViewModel: ObservableObject {
             let finishedAt = Date()
             beginFinalizingScan()
             let owners = await Self.gatherOwnerInputs(installedApps)
+            let router = cleanup.router
             let prepared = await Task.detached(priority: .userInitiated) {
-                Self.prepareScanResults(from: report, owners: owners)
+                Self.prepareScanResults(from: report, owners: owners, router: router)
             }.value
 
             guard !Task.isCancelled else { return }
@@ -670,6 +673,7 @@ final class ScanDashboardViewModel: ObservableObject {
         scanTask = nil
         latestFindings = prepared.findings
         findingsByPath = prepared.findingsByPath
+        permanentPaths = prepared.permanentPaths
         pathsByFolderId = prepared.aggregate.pathsByFolderId
         revealablePaths = prepared.revealablePaths
         folderFindingPaths = prepared.folderFindingPaths
@@ -695,6 +699,7 @@ final class ScanDashboardViewModel: ObservableObject {
         selection.updateContext(
             aggregate: prepared.aggregate,
             findingsByPath: prepared.findingsByPath,
+            permanentPaths: prepared.permanentPaths,
             resetToSafeSelection: true
         )
         lastScanDate = finishedAt
@@ -819,6 +824,7 @@ final class ScanDashboardViewModel: ObservableObject {
         latestFindings.removeAll { excludedPaths.contains($0.path) }
         isTotalSizePartial = ScanReport.hasPartialSizes(in: latestFindings)
         for removed in excludedPaths { findingsByPath.removeValue(forKey: removed) }
+        permanentPaths = permanentPaths.subtracting(excludedPaths)
         topFindings.removeAll { excludedPaths.contains($0.path) }
         // Rebuild private maps + lightweight rows (not on scroll hot path).
         let resolver = SmartScanFeatures.ownerView ? CachedOwnerResolver(owners: ownerByFolderPath) : nil
@@ -841,6 +847,7 @@ final class ScanDashboardViewModel: ObservableObject {
         selection.updateContext(
             aggregate: aggregate,
             findingsByPath: findingsByPath,
+            permanentPaths: permanentPaths,
             resetToSafeSelection: false
         )
         rebuildFolderActivity()
@@ -927,7 +934,9 @@ extension ScanDashboardViewModel {
         duration: TimeInterval = 14.2,
         owners: OwnerInputs = OwnerInputs()
     ) {
-        let prepared = Self.prepareScanResults(from: report, owners: SmartScanFeatures.ownerView ? owners : nil)
+        let prepared = Self.prepareScanResults(
+            from: report, owners: SmartScanFeatures.ownerView ? owners : nil, router: cleanup.router
+        )
         let finishedAt = Date()
         applyPreparedScanResults(prepared, startedAt: finishedAt.addingTimeInterval(-duration), finishedAt: finishedAt)
         if !projectActivity.isEmpty { applyProjectActivity(projectActivity, generation: scanGeneration) }

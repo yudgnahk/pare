@@ -47,7 +47,7 @@ struct ScanStepChips: View {
     }
 }
 
-/// Quiet reassurance pill ("Trash first, never erased").
+/// Quiet reassurance pill ("Risk-labelled findings").
 struct TrustChip: View {
     let icon: String
     let text: String

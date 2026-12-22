@@ -118,7 +118,9 @@ extension SnapshotRenderer {
             },
             Scene(name: "04-smart-scan-cleaned", destination: .smartScan) { store in
                 store.scan.applySnapshotResults(SnapshotFixtures.scanReport, owners: SnapshotFixtures.ownerInputs)
-                store.scan.cleanup.applySnapshotState(.done(bytesFreed: 12_884_901_888, skippedCount: 0))
+                store.scan.cleanup.applySnapshotState(
+                    .done(bytesFreed: 12_884_901_888, skippedCount: 0), outcome: SnapshotFixtures.cleanupOutcome
+                )
             },
             Scene(name: "03d-smart-scan-categories", destination: .smartScan, height: 2800) { store in
                 store.scan.applySnapshotResults(
