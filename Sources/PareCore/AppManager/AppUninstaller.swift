@@ -45,6 +45,7 @@ public enum AppUninstallError: Error, LocalizedError, Equatable {
     case needsAdministrator
     case appMissing(String)
     case appStillThere(String)
+    case appListUnavailable(String)
 
     public var errorDescription: String? {
         switch self {
@@ -60,6 +61,8 @@ public enum AppUninstallError: Error, LocalizedError, Equatable {
             return "\(name) is no longer there. Try again to clean its leftovers."
         case .appStillThere(let name):
             return "\(name) is still installed, so nothing was removed."
+        case .appListUnavailable(let name):
+            return "Pare can't tell whether \(name) was only moved, so nothing was removed."
         case .undoRecordUnavailable:
             return "Pare couldn't save an Undo record, so nothing was removed."
         case .appExcluded(let name):

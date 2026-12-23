@@ -32,7 +32,7 @@ final class UninstallWaysOutTests: XCTestCase {
     }
 
     private struct StubIdentities: AppIdentityListing {
-        let apps: [AppIdentity]
+        let apps: [AppIdentity]?
         func installedApps() -> [AppIdentity]? { apps }
     }
 
@@ -43,7 +43,7 @@ final class UninstallWaysOutTests: XCTestCase {
     }
 
     private func makeUninstaller(
-        running: [RunningApp] = [], copies: [URL] = [], installed: [AppIdentity] = []
+        running: [RunningApp] = [], copies: [URL] = [], installed: [AppIdentity]? = []
     ) -> AppUninstaller {
         let trash = self.trash
         return AppUninstaller(
@@ -134,6 +134,21 @@ final class UninstallWaysOutTests: XCTestCase {
         let running = makeUninstaller(running: [RunningApp(bundleIdentifier: bundleID, name: "Paint")])
         await assertRefused(.appRunning("Paint")) { try await running.cleanLeftovers(ofRemoved: app, leftovers: leftovers) }
         XCTAssertTrue(FileManager.default.fileExists(atPath: cache.path))
+    }
+
+    /// Spotlight is off or still indexing, so a moved app would look like a removed one.
+    func testAnUnreadableAppListMovesNothing() async throws {
+        let app = try makeApp()
+        let cache = home.appendingPathComponent("Library/Caches/\(bundleID)")
+        try makeFile(cache.appendingPathComponent("a"))
+        let leftovers = makeUninstaller().findLeftovers(for: app)
+        XCTAssertEqual(leftovers.map(\.path), [cache.path])
+        try FileManager.default.removeItem(atPath: app.path)
+
+        let blind = makeUninstaller(installed: nil)
+        await assertRefused(.appListUnavailable("Paint")) { try await blind.cleanLeftovers(ofRemoved: app, leftovers: leftovers) }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: cache.path))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: trash.path), [])
     }
 
     func testAnAppBehindAMissingFolderIsNotCalledGone() throws {

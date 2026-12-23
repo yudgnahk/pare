@@ -61,6 +61,7 @@ One sheet handles one or several apps (`UninstallBatch`, `UninstallBatchRunner`,
 - **Needs an administrator** (`AppBundleState`): the bundle or its folder isn't writable. Pare never asks for a password; the user moves
   the app in Finder. When Pare becomes active again and the app is gone, `cleanLeftovers(ofRemoved:)` runs the same leftover
   checks, with the names read when the app was listed. A missing disk or linked folder is not "gone", and a copy found elsewhere keeps the data.
+  When the list of installed apps can't be read (Spotlight off or still indexing), nothing moves.
 - **Quit and Continue** (`BundleProcessQuitter`): asks only the app's own processes in that bundle, the app first, then what it left.
   `BundleProcessOwner` climbs the parents of each one up to launchd; a program that something else started, for example a `python3` job
   in Terminal that runs from Xcode.app, gets no signal, the app is not asked to quit either, and the sheet names it.

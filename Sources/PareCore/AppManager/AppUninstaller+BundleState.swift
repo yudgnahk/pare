@@ -66,9 +66,11 @@ extension AppUninstaller {
     // MARK: - Leftovers of an app that is gone
 
     /// Copies Spotlight knows of: the user may have moved the app to another folder instead of the Trash.
-    private func movedCopies(of app: InstalledApp) -> [String] {
+    private func movedCopies(of app: InstalledApp) throws -> [String] {
+        // Without the list a moved app looks like a removed one.
+        guard let installed = installedApps.installedApps() else { throw AppUninstallError.appListUnavailable(app.name) }
         guard let bundleID = app.bundleID?.lowercased() else { return [] }
-        return (installedApps.installedApps() ?? [])
+        return installed
             .filter { $0.bundleID?.lowercased() == bundleID && $0.path != app.path }.map(\.path)
     }
 
@@ -78,20 +80,21 @@ extension AppUninstaller {
     ) async throws -> AppUninstallResult {
         guard bundleState(of: app) == .gone else { throw AppUninstallError.appStillThere(app.name) }
         let (excluded, snapshot) = try await sharedPreflight(app)
+        let moved = try movedCopies(of: app)
         let evidence = UninstallEvidence(
             excluded: excluded, snapshot: snapshot,
-            shared: sharedReason(of: app, otherCopyPaths: otherCopyPaths + movedCopies(of: app)),
+            shared: sharedReason(of: app, otherCopyPaths: otherCopyPaths + moved),
             names: nameEvidence(for: app, leftovers: leftovers)
         )
         var history = UninstallHistory(appName: app.name, store: transactionStore)
         transactionStore.beginWriting(id: history.id)
         defer { transactionStore.endWriting(id: history.id) }
         do { try history.begin() } catch { throw AppUninstallError.undoRecordUnavailable }
-        let moved = await moveLeftovers(leftovers, of: app, evidence: evidence, after: [], history: &history)
-        if moved.items.isEmpty { history.discard() }
+        let result = await moveLeftovers(leftovers, of: app, evidence: evidence, after: [], history: &history)
+        if result.items.isEmpty { history.discard() }
         return AppUninstallResult(
-            trashed: moved.items.map(\.originalPath), skipped: moved.skipped, failed: moved.failed,
-            transactionID: moved.items.isEmpty ? nil : history.id, undoSaveError: history.saveError, bundleWasGone: true
+            trashed: result.items.map(\.originalPath), skipped: result.skipped, failed: result.failed,
+            transactionID: result.items.isEmpty ? nil : history.id, undoSaveError: history.saveError, bundleWasGone: true
         )
     }
 }
