@@ -50,11 +50,11 @@ extension ScanPolicy {
     ]
 
     /// Caches full of other people's source, where a name like `keychain.rs` or `session.o` says nothing about user data.
-    /// The two added here stay on the Trash route: both can hold files the user built.
+    /// The ones added here stay on the Trash route.
     public static let sourceNamedCachePaths: [String] = packageDownloadCachePaths + [
         "Library/Developer/Xcode/DerivedData",
         ".m2/repository",
-    ]
+    ] + poetryDownloadFolderNames.map { "Library/Caches/pypoetry/" + $0 }
 
     /// Lowercased names of real browser and shell stores, refused even inside a source-named cache.
     static let userStoreFileNames: Set<String> = [
@@ -70,9 +70,12 @@ extension ScanPolicy {
         ".mysql_history", ".sqlite_history",
         // AI tool prompts
         "history.jsonl",
+        // Exported by browsers and scripts. `session.json` and `login.json` stay out: pages and translations use them.
+        "cookies.txt", "cookies.json",
     ]
 
-    static let keychainFileExtensions: Set<String> = ["keychain", "keychain-db"]
+    /// `session`: a signed-in Telegram client.
+    static let userStoreFileExtensions: Set<String> = ["keychain", "keychain-db", "session"]
 
     private static let sourceNamedCacheComponents: [[String]] = sourceNamedCachePaths.map {
         $0.lowercased().split(separator: "/").map(String.init)
@@ -199,6 +202,6 @@ extension ScanPolicy {
     /// For real files only: `history` and `cookies` are also package folders, and links to them in pnpm's layout.
     private static func isUserStoreFile(_ entry: URL) -> Bool {
         userStoreFileNames.contains(entry.lastPathComponent.lowercased())
-            || keychainFileExtensions.contains(entry.pathExtension.lowercased())
+            || userStoreFileExtensions.contains(entry.pathExtension.lowercased())
     }
 }

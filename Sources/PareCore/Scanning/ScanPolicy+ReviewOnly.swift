@@ -44,6 +44,8 @@ extension ScanPolicy {
         // PDM and renv link project environments to the packages kept here.
         "pdm": .installedPackages,
         "org.r-project.r": .installedPackages,
+        // `cs java --setup` points JAVA_HOME at the JDKs in here.
+        "coursier": .installedPackages,
         // Deno KV and localStorage databases (`location_data`).
         "deno": .savedData,
         // The IDEs' Local History.
@@ -76,7 +78,7 @@ extension ScanPolicy {
     private static let pnpmCacheComponents = ["library", "caches", "pnpm"]
 
     /// A folder that exists but cannot be listed counts as not empty.
-    private static func isMissingOrEmptyFolder(_ url: URL) -> Bool {
+    static func isMissingOrEmptyFolder(_ url: URL) -> Bool {
         var info = stat()
         if lstat(url.path, &info) != 0 && errno == ENOENT { return true }
         return (try? FileManager.default.contentsOfDirectory(atPath: url.path))?.isEmpty ?? false

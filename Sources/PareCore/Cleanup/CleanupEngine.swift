@@ -495,7 +495,11 @@ public actor CleanupEngine {
                 if ScanPolicy.isReclaimableOldPnpmStore(url, activeStore: activePnpmStore, now: now()) {
                     provenByGate = .oldPnpmStore
                 } else if !ScanPolicy.isCleanableWrongPlatformPath(url) {
-                    skipped.append(CleanupSkippedItem(path: finding.path, error: .unsafePath(finding.path)))
+                    let error: CleanupError = ScanPolicy.isPnpmStoreVersionPath(url)
+                        && ScanPolicy.holdsInstalledPnpmPackages(url)
+                        ? .versionKept(finding.path, reason: "installed pnpm tools or projects run from this store")
+                        : .unsafePath(finding.path)
+                    skipped.append(CleanupSkippedItem(path: finding.path, error: error))
                     continue
                 }
             } else if ScanPolicy.isProjectDependencyDirectory(url.lastPathComponent) {

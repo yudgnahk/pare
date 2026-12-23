@@ -67,6 +67,20 @@ final class PnpmOldStoreRuleTests: XCTestCase {
         XCTAssertGreaterThan(v10.sizeBytes, 0)
     }
 
+    func testAStoreThatInstalledPackagesLinkIntoIsNotOffered() async throws {
+        let old = store.appending(path: "v10")
+        try FileManager.default.createDirectory(at: old.appending(path: "links"), withIntermediateDirectories: true)
+        try backdate(old)
+        let active = store.appending(path: "v11")
+        XCTAssertTrue(ScanPolicy.isReclaimableOldPnpmStore(old, activeStore: active), "an empty links folder holds nothing")
+
+        try FileManager.default.createDirectory(at: old.appending(path: "links/@/tool"), withIntermediateDirectories: true)
+        try backdate(old)
+        let findings = await rule(active: active).customScan(environment: ScanEnvironment(homeDirectory: home)) ?? []
+
+        XCTAssertEqual(findings.map(\.path), [store.appending(path: "v3").path])
+    }
+
     func testNothingWhenTheActiveVersionIsUnknown() async {
         let absent = await rule(active: nil).customScan(environment: ScanEnvironment(homeDirectory: home)) ?? []
         XCTAssertTrue(absent.isEmpty, "pnpm absent or silent: fail closed")

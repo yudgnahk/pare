@@ -7,7 +7,7 @@ final class CachesFolderLiveDataTests: XCTestCase {
     private static let systemStateNames = [
         "com.apple.HomeKit", "com.apple.homed", "com.apple.containermanagerd", "CloudKit", "com.apple.bird",
     ]
-    private static let reviewNames = ["llama.cpp", "Buzz", "pdm", "org.R-project.R", "deno"]
+    private static let reviewNames = ["llama.cpp", "Buzz", "pdm", "org.R-project.R", "deno", "Coursier"]
     private static let sizeOnlyNames = ["JetBrains", "ms-playwright-mcp"]
 
     private var tmp: URL!

@@ -77,7 +77,7 @@ final class ScanPolicySnapshotTests: XCTestCase {
             ("permanentlyDeletableCategories", ScanPolicy.permanentlyDeletableCategories.map(\.rawValue)),
             ("sourceNamedCachePaths", ScanPolicy.sourceNamedCachePaths),
             ("userStoreFileNames", Array(ScanPolicy.userStoreFileNames)),
-            ("keychainFileExtensions", Array(ScanPolicy.keychainFileExtensions)),
+            ("userStoreFileExtensions", Array(ScanPolicy.userStoreFileExtensions)),
         ]
     }
 
@@ -138,7 +138,7 @@ final class ScanPolicySnapshotTests: XCTestCase {
         "neverCleanUserDataComponentSequences": "4f69ddbe332d6490:31",
         "neverCleanUserCacheFolderNames": "eb56bbf72d8197f9:8",
         "reviewOnlyComponentNames": "c6fe69c60d114894:3",
-        "reviewRequiredUserCacheFolderNames": "4a180adef06bb8e2:11",
+        "reviewRequiredUserCacheFolderNames": "9fdd8537ab861b9e:12",
         "poetryDownloadFolderNames": "5f1d5a6dd3a6596c:2",
         "userCacheProtectedFolderPrefixes": "34190fa0dfa8102d:2",
         "neverCleanUserDataFilePrefixes": "f4a58138e80adc0f:1",
@@ -158,8 +158,8 @@ final class ScanPolicySnapshotTests: XCTestCase {
         "temporaryFolderNames": "594a1e83df8de7f1:3",
         "permanentlyDeletableCachePaths": "d410e809f4ffbd52:27",
         "permanentlyDeletableCategories": "86215cedbd0313e3:4",
-        "sourceNamedCachePaths": "75ceb064fa821624:18",
-        "userStoreFileNames": "4ca3c95cac0e8202:28",
-        "keychainFileExtensions": "f964baa4975c898a:2",
+        "sourceNamedCachePaths": "651625343dbd8221:20",
+        "userStoreFileNames": "0eeffc07e3490f5a:30",
+        "userStoreFileExtensions": "014c93b9178e880c:3",
     ]
 }

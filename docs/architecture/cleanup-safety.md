@@ -32,7 +32,8 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
    3. backup-named paths → `isReclaimableUpgradeBackup`
    4. version-sibling members → `isReclaimableVersionSibling` (one process snapshot per batch, shared with 1; none = refuse). A
       version that a symlink in the usual command folders or a user LaunchAgent leads to is in use; unreadable = refuse
-   5. pnpm store or pnpm home → `isReclaimableOldPnpmStore` (active store re-resolved per batch) or wrong-platform
+   5. pnpm store or pnpm home → `isReclaimableOldPnpmStore` (active store re-resolved per batch; kept while `links/` holds
+      installed packages) or wrong-platform
    6. dependency folders (`node_modules`, `venv`, `.venv`, `.bundle`) → `isReclaimableProjectDependency`
       with the tier re-read from free space, then git evidence (ignored and untracked, or not in a repo)
    7. Codex staging leftovers → allowed only while Codex and ChatGPT are not running
@@ -51,13 +52,14 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
     folders or links), because packages are full of names like `keychain.rs` and `login.html`. Go caches and VM bundles
     still refuse there. Two things unlock it:
     - **Exact location**, on both routes: at or under `ScanPolicy.sourceNamedCachePaths` (package and toolchain
-      downloads, DerivedData, `~/.m2/repository`), 250,000 entries and 30 s; one device's folder directly in
+      downloads, DerivedData, `~/.m2/repository`, Poetry's two download folders), 250,000 entries and 30 s; one device's folder directly in
       `MobileSync/Backup`, 1,000,000 entries and 120 s.
     - **A `FolderProof`**, on the Trash route only, set in the branch whose gate just passed for that folder: an old app
       copy (50,000 entries, 10 s), a dependency folder after its git evidence, an old pnpm store, or a project artifact
       (all 250,000 entries, 30 s). An artifact needs `provesProjectArtifact`: ignored and untracked in a repository of
-      the project's own (a dotfiles repo at home does not count), or, outside git, the manifest that regenerates it
-      beside it (`.build` and `Package.swift`). Without that it is still offered, with the full check.
+      the project's own (a dotfiles repo at home does not count, nor does a `.git` git itself would skip), or, outside git, the manifest that regenerates it
+      beside it (`.build` and `Package.swift`). Without that it is still offered, with the full check. `.cache`
+      never gets one: no single tool owns it, and scripts keep sign-ins there.
 
     On the permanent route, and with a proof, any read error refuses too.
 
@@ -65,6 +67,11 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
     editable git dependencies into `<venv>/src`, people edit them there, and neither git's answer about the project nor its
     activity shows it. Bundler's own git checkouts are kept with it. `ProjectDependenciesRule` does not offer an environment
     with a clone in those known places.
+
+    On every route, a linked git worktree inside the folder keeps it: no build tool makes one. Clones are allowed there,
+    because SwiftPM and CMake check out dependencies into the build folder. A `maven-metadata-local.xml` keeps
+    `~/.m2/repository`: Maven and Gradle write it for artifacts installed on this Mac, which nothing can download again. The
+    scan looks for it for up to 3 s and then shows the folder as size only.
 11. **In use** (one `lsof` snapshot per batch, re-taken after 30 s, and before every folder deleted for good). Any open
     file at or under the path blocks it. A running browser blocks its whole cache and profile folders
     (`ScanPolicy.browserStore(owning:)`, read again per item), because it keeps few cache files open. Dependency folders check the whole project. Without a snapshot, folders,

@@ -4,10 +4,16 @@ import Foundation
 public enum UserWorkInFolder: Sendable, Equatable {
     /// `pip install -e git+…` and Poetry's `develop = true` clone into the environment, and people edit there.
     case gitRepository
+    /// `git worktree add build/wt`: no build tool makes one, and only its uncommitted files know what was in it.
+    case linkedWorktree
+    /// Jars from `mvn install` or `publishToMavenLocal`, which no repository can send again.
+    case localMavenArtifacts
 
     public var reason: String {
         switch self {
         case .gitRepository: return "it holds a git repository, which may have changes of yours"
+        case .linkedWorktree: return "it holds a git worktree, which may have changes of yours"
+        case .localMavenArtifacts: return "it holds artifacts installed on this Mac, which can't be downloaded again"
         }
     }
 }
@@ -18,8 +24,51 @@ extension ScanPolicy {
 
     /// Checked for every entry of the walk before a folder is removed.
     static func userWork(at entry: URL, proof: FolderProof?) -> UserWorkInFolder? {
-        guard entry.lastPathComponent.lowercased() == ".git" else { return nil }
-        return proof == .projectDependency ? .gitRepository : nil
+        switch entry.lastPathComponent.lowercased() {
+        case ".git":
+            if proof == .projectDependency { return .gitRepository }
+            // Clones stay allowed: SwiftPM and CMake check out their dependencies into the build folder.
+            return GitCandidateChecks.isLinkedWorktreeFile(entry) ? .linkedWorktree : nil
+        case localMavenMetadataName:
+            return isInsideMavenRepository(entry) ? .localMavenArtifacts : nil
+        default:
+            return nil
+        }
+    }
+
+    /// Maven and Gradle write it beside the versions of every locally installed artifact, never for a download.
+    private static let localMavenMetadataName = "maven-metadata-local.xml"
+
+    private static func isInsideMavenRepository(_ url: URL) -> Bool {
+        let components = url.pathComponents.map { $0.lowercased() }
+        return components.indices.dropFirst().contains { components[$0 - 1] == ".m2" && components[$0] == "repository" }
+    }
+
+    /// Limits of the scan's own look; the walk at cleanup decides whatever this one did not reach.
+    public static let localMavenScanEntryBudget = 100_000
+    public static let localMavenScanTimeBudget: TimeInterval = 3
+
+    /// True once a locally installed artifact is seen; false when there is none within the limits.
+    public static func holdsLocalMavenArtifacts(
+        _ repository: URL,
+        entryBudget: Int = localMavenScanEntryBudget,
+        timeBudget: TimeInterval = localMavenScanTimeBudget
+    ) -> Bool {
+        let deadline = Date().addingTimeInterval(timeBudget)
+        var pending = [repository]
+        var visited = 0
+        var isFound = false
+        while !isFound, visited < entryBudget, Date() < deadline, !Task.isCancelled, let folder = pending.popLast() {
+            var subfolders: [String] = []
+            let listed = DirectoryListing.forEach(in: folder) { entry in
+                visited += 1
+                if entry.kind == .directory { subfolders.append(entry.name) }
+                isFound = entry.name.lowercased() == localMavenMetadataName
+                return !isFound && visited < entryBudget
+            }
+            if let listed { pending += subfolders.map { listed.appendingPathComponent($0, isDirectory: true) } }
+        }
+        return isFound
     }
 
     /// Folders listed per dependency folder while looking for clones.

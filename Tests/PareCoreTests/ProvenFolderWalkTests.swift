@@ -170,11 +170,13 @@ final class ProvenFolderWalkTests: XCTestCase {
             (".cache", true, nil, .notIgnored, false),
             (".cache", true, nil, .containsTrackedFiles, false),
             (".cache", true, nil, .failed, false),
+            // No single tool owns it, so scripts may keep sign-ins there.
+            (".cache", true, nil, .ignoredUntracked, false),
         ]
         for testCase in cases {
             try? FileManager.default.removeItem(at: project)
             let artifact = try makeFolder("Projects/app/\(testCase.name)", files: ["server/login.html"])
-            if testCase.repository { try makeFolder("Projects/app/.git", files: ["index"]) }
+            if testCase.repository { try makeRepository("Projects/app") }
             if let manifest = testCase.manifest { try Data().write(to: project.appending(path: manifest)) }
 
             let result = try await clean([artifact], status: testCase.status, dryRun: true)
@@ -188,10 +190,73 @@ final class ProvenFolderWalkTests: XCTestCase {
         }
     }
 
+    func testSignInFilesInAProjectCacheKeepIt() async throws {
+        try makeRepository("Projects/app")
+        for file in ["cookies.txt", "cookies.json", "session.json", "login.json", "bot.session", "sessions/1"] {
+            let cache = try makeFolder("Projects/app/.cache", files: [file])
+            assertHoldsProtectedContent(try await clean([cache], status: .ignoredUntracked), file)
+            try FileManager.default.removeItem(at: cache)
+        }
+    }
+
+    func testExportedCookiesAndClientSessionsAreStoresWithEveryProof() throws {
+        for file in ["cookies.txt", "Cookies.json", "bot.session"] {
+            let folder = try makeFolder("walk-\(UUID().uuidString)/build", files: [file])
+            for proof in ScanPolicy.FolderProof.allCases {
+                XCTAssertEqual(walk(folder, proof: proof), .found, "\(proof): \(file)")
+            }
+        }
+    }
+
+    /// Git calls the worktree part of an ignored folder, so only its `.git` file shows it is there.
+    func testALinkedWorktreeInsideABuildFolderKeepsIt() async throws {
+        try makeRepository("Projects/app")
+        for name in ["build", ".next", ".cache"] {
+            for target in ["/repo/.git/worktrees/wt", "../../.git/worktrees/wt"] {
+                let artifact = try makeFolder(
+                    "Projects/app/\(name)", files: ["wt/.git"], text: "gitdir: \(target)\n")
+
+                assertHoldsUserWork(
+                    try await clean([artifact], status: .ignoredUntracked), .linkedWorktree, "\(name): \(target)")
+                try FileManager.default.removeItem(at: artifact)
+            }
+        }
+    }
+
+    /// SwiftPM and CMake clone dependencies into the build folder, submodules included.
+    func testClonesMadeByABuildToolDoNotKeepIt() async throws {
+        try makeRepository("Projects/app")
+        try makeRepository("Projects/app/build/_deps/lib-src")
+        let build = try makeFolder(
+            "Projects/app/build", files: ["_deps/lib-src/vendor/sub/.git"], text: "gitdir: ../../.git/modules/sub\n")
+
+        let result = try await clean([build], status: .ignoredUntracked)
+
+        XCTAssertEqual(result.succeeded.map(\.originalPath), [build.path], "\(result.skipped.map(\.reason))")
+    }
+
+    /// Git skips an empty or damaged `.git` and answers from the next one up, which can be a dotfiles repo at home.
+    func testADamagedGitFolderGivesNoProof() async throws {
+        let complete = ["HEAD", "objects", "refs"]
+        for missing in [complete, ["HEAD"], ["objects"], ["refs"]] {
+            try? FileManager.default.removeItem(at: project)
+            let artifact = try makeFolder("Projects/app/.next", files: ["server/login.html"])
+            try makeRepository("Projects/app")
+            for name in missing { try FileManager.default.removeItem(at: project.appending(path: ".git/\(name)")) }
+
+            assertHoldsProtectedContent(try await clean([artifact], status: .ignoredUntracked), "without \(missing)")
+        }
+        for (head, usable) in [("", false), ("garbage", false), ("ref: refs/heads/main\n", true),
+                               (String(repeating: "0a", count: 20) + "\n", true)] {
+            try makeFolder("Projects/app/.git", files: ["HEAD", "objects/x", "refs/x"], text: head)
+            XCTAssertEqual(GitCandidateChecks.isUsableGitDirectory(project.appending(path: ".git")), usable, head)
+        }
+    }
+
     /// The same folder, admitted because it sits in a temp folder and not because it is an artifact, gets the full check.
     func testAnotherGateGivesNoProof() async throws {
         let artifact = try makeFolder("Projects/app/.next", files: ["server/login.html"])
-        try makeFolder("Projects/app/.git", files: ["index"])
+        try makeRepository("Projects/app")
 
         let result = try await clean([artifact], category: .temporaryFiles, status: .ignoredUntracked)
 
@@ -199,9 +264,9 @@ final class ProvenFolderWalkTests: XCTestCase {
     }
 
     func testHomeAndLibraryFoldersAreNeverProvenArtifacts() throws {
-        try makeFolder(".git", files: ["index"])
-        try makeFolder("Library/Tool/.git", files: ["index"])
-        try makeFolder("Projects/app/.git", files: ["index"])
+        try makeRepository("")
+        try makeRepository("Library/Tool")
+        try makeRepository("Projects/app")
         let cases: [(path: String, proven: Bool)] = [
             (".cache", false), ("build", false), ("Library/Tool/.cache", false), ("Notes/build", false),
             ("Projects/app/node_modules", false), ("Projects/app/build", true), ("Projects/app/sub/build", true),
@@ -217,7 +282,7 @@ final class ProvenFolderWalkTests: XCTestCase {
     /// Nothing here recognises files the user put in by hand, so the folder must stay recoverable.
     func testFolderWithHandMadeFilesOnlyEverGoesToTheTrash() async throws {
         let build = try makeFolder("Projects/app/build", files: [".env", "notes.md", "data.sqlite", "login.html"])
-        try makeFolder("Projects/app/.git", files: ["index"])
+        try makeRepository("Projects/app")
 
         let result = try await clean([build], status: .ignoredUntracked, permanently: true)
 
@@ -247,7 +312,38 @@ final class ProvenFolderWalkTests: XCTestCase {
         XCTAssertEqual(result.succeeded.map(\.originalPath), [old.path], "\(result.skipped.map(\.reason))")
     }
 
+    func testOldPnpmStoreWithInstalledToolsIsKept() async throws {
+        let old = try makeFolder("Library/pnpm/store/v11", files: ["index/ab/1.json", "links/@/tool/1.0.0/bin.js"])
+        let active = try makeFolder("Library/pnpm/store/v12", files: ["index/ab/1.json"])
+
+        let result = try await clean([old], category: .developerPackageCaches, pnpmActiveStore: active)
+
+        guard result.succeeded.isEmpty, case .some(.versionKept) = result.skipped.first?.error else {
+            return XCTFail("expected .versionKept, got \(result.skipped)")
+        }
+    }
+
     // MARK: - Exact locations
+
+    func testMavenRepositoryWithLocallyInstalledArtifactsIsKept() async throws {
+        let repository = try makeFolder(
+            ".m2/repository", files: ["com/acme/app/maven-metadata-local.xml", "com/acme/app/1.0/app-1.0.jar"])
+
+        let result = try await clean([repository], category: .developerBuildArtifacts)
+
+        assertHoldsUserWork(result, .localMavenArtifacts, "installed with mvn install")
+    }
+
+    func testPoetryDownloadsWithPackageNamesAreCleanedToTheTrash() async throws {
+        for name in ScanPolicy.poetryDownloadFolderNames {
+            let folder = try makeFolder("Library/Caches/pypoetry/\(name)", files: ["ab/aiohttp_session-2.12-py3.whl"])
+            try addFiles(ScanPolicy.directorySensitiveWalkEntryBudget + 1, to: folder)
+
+            let result = try await clean([folder], category: .developerPackageCaches, risk: .safe, permanently: true)
+
+            XCTAssertEqual(result.succeeded.map(\.route), [.trash], "\(name): \(result.skipped.map(\.reason))")
+        }
+    }
 
     func testMavenRepositoryWithPackageNamesIsCleanedToTheTrash() async throws {
         let repository = try makeFolder(".m2/repository", files: ["org/x/spring-session/1/session.jar"])
@@ -295,6 +391,13 @@ final class ProvenFolderWalkTests: XCTestCase {
         return folder
     }
 
+    /// The least git accepts as a repository.
+    private func makeRepository(_ path: String) throws {
+        let git = path.isEmpty ? ".git" : path + "/.git"
+        try makeFolder(git, files: ["HEAD"], text: "ref: refs/heads/main\n")
+        try makeFolder(git, files: ["objects/info/x", "refs/heads/x"])
+    }
+
     private func makeDependencies(files: [String]) throws -> URL {
         let folder = try makeFolder("Projects/app/node_modules", files: files)
         try Data("{}".utf8).write(to: project.appending(path: "package-lock.json"))
@@ -307,8 +410,8 @@ final class ProvenFolderWalkTests: XCTestCase {
         }
     }
 
-    private func finding(_ url: URL, _ category: ScanCategory) -> ScanFinding {
-        ScanFinding(category: category, riskLevel: .review, reason: "Test", path: url.path, sizeBytes: 4096,
+    private func finding(_ url: URL, _ category: ScanCategory, _ risk: RiskLevel = .review) -> ScanFinding {
+        ScanFinding(category: category, riskLevel: risk, reason: "Test", path: url.path, sizeBytes: 4096,
                     lastUsed: nil, confidence: 1)
     }
 
@@ -316,6 +419,7 @@ final class ProvenFolderWalkTests: XCTestCase {
     private func clean(
         _ urls: [URL],
         category: ScanCategory = .projectArtifacts,
+        risk: RiskLevel = .review,
         status: GitArtifactStatus = .notInRepository,
         statusesByPath: [String: GitArtifactStatus] = [:],
         permanently: Bool = false,
@@ -342,7 +446,7 @@ final class ProvenFolderWalkTests: XCTestCase {
             homeDirectory: home
         )
         return try await engine.clean(
-            findings: urls.map { finding($0, category) }, profileName: "test", dryRun: dryRun,
+            findings: urls.map { finding($0, category, risk) }, profileName: "test", dryRun: dryRun,
             deletesCachesPermanently: permanently
         )
     }

@@ -152,6 +152,20 @@ final class JavaBuildCachesRuleTests: XCTestCase {
         XCTAssertEqual(f?.riskLevel, .review, "Maven local repo should be .review")
     }
 
+    func testMavenRepoWithLocallyInstalledArtifactsIsSizeOnly() async throws {
+        let tmp = makeTempDir()
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let repository = tmp.appending(path: ".m2/repository")
+        try createDirWithContent(at: repository.appending(path: "com/acme/app"))
+        try Data("<metadata/>".utf8).write(to: repository.appending(path: "com/acme/app/maven-metadata-local.xml"))
+
+        let findings = await JavaBuildCachesRule().customScan(environment: ScanEnvironment(homeDirectory: tmp)) ?? []
+
+        XCTAssertEqual(findings.map(\.riskLevel), [.advanced])
+        XCTAssertTrue(findings.allSatisfy { $0.reason.hasPrefix("Size only") })
+        XCTAssertFalse(ScanPolicy.holdsLocalMavenArtifacts(repository, entryBudget: 1), "the look is bounded")
+    }
+
     func testGradleWrapperDistsFlagged() async throws {
         let tmp = makeTempDir()
         defer { try? FileManager.default.removeItem(at: tmp) }

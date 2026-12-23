@@ -16,6 +16,9 @@ extension ScanPolicy {
         case oldPnpmStore
     }
 
+    /// No single tool owns these: scripts keep sign-ins there too, so they always get the full name check.
+    static let sharedCacheArtifactNames: Set<String> = [".cache"]
+
     /// Stricter than the gate that admits an artifact: the project's own git ignores it and tracks nothing inside, or,
     /// outside git, the manifest that regenerates that kind of folder sits beside it.
     public static func provesProjectArtifact(
@@ -24,13 +27,14 @@ extension ScanPolicy {
         home: URL = FileManager.default.homeDirectoryForCurrentUser
     ) -> Bool {
         let project = url.deletingLastPathComponent()
-        guard isProjectArtifact(url), !isHomeOrAncestor(project, home: home), !isInsideLibraryOrAppBundle(url) else {
+        guard isProjectArtifact(url), !sharedCacheArtifactNames.contains(url.lastPathComponent.lowercased()),
+              !isHomeOrAncestor(project, home: home), !isInsideLibraryOrAppBundle(url) else {
             return false
         }
         switch status {
         case .ignoredUntracked:
             // A dotfiles repo at home often ignores everything, which says nothing about this folder.
-            return gitDirectory(enclosing: project, homeDirectory: home) != nil
+            return gitDirectory(enclosing: project, homeDirectory: home).map(GitCandidateChecks.isUsableGitDirectory) ?? false
         case .notInRepository:
             return projectArtifactRequiredSiblingMarkers[url.lastPathComponent.lowercased()] != nil
                 && hasRequiredSiblingMarker(url)

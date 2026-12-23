@@ -15,8 +15,8 @@ All `.safe` unless noted; the installed runtimes and binaries next to them are n
 | `RustCachesRule` | `~/.cargo/registry/{cache,src}`, `~/.cargo/git/{db,checkouts}`, `~/.rustup/downloads` | `~/.cargo/bin`, `~/.rustup/toolchains` |
 | `GoCachesRule` | `~/Library/Caches/go-build`, `~/go/pkg/mod`, `.advanced` working set | always never-clean |
 
-`~/.m2/repository` is `.review` because some teams publish internal artifacts there, and deleting
-them breaks offline builds.
+`~/.m2/repository` is `.review`. While it holds artifacts installed on this Mac (`mvn install`, `publishToMavenLocal`) it is
+size only and `CleanupEngine` keeps it, because they may be the only copy.
 
 ## uv
 
