@@ -10,6 +10,7 @@ public struct ProjectDependenciesRule: ScanRule {
     public let category: ScanCategory = .projectArtifacts
     public let riskLevel: RiskLevel = .review
     public let confidence: Double = 0.8
+    public let startsEarly = true
 
     /// Same depth as `ProjectArtifactsRule`.
     static let maxDepth = 8
@@ -66,7 +67,7 @@ public struct ProjectDependenciesRule: ScanRule {
         var walk = WalkBudget(entriesLeft: entryBudget, deadline: now().addingTimeInterval(timeBudget), now: now)
         var candidates: [URL] = []
         for root in roots where !Task.isCancelled && !walk.isExhausted {
-            collectDependencyFolders(in: root, depth: 0, budget: &walk, into: &candidates)
+            collectDependencyFolders(in: root, depth: 0, listings: environment.listings, budget: &walk, into: &candidates)
         }
         var reported = Set<String>()
         // Activity walks share the walk's deadline; candidates left unchecked are never offered.
@@ -127,9 +128,11 @@ public struct ProjectDependenciesRule: ScanRule {
     }
 
     /// Dependency folders below `directory`, never descending into them, `.git`, or build output.
-    private func collectDependencyFolders(in directory: URL, depth: Int, budget: inout WalkBudget, into found: inout [URL]) {
+    private func collectDependencyFolders(
+        in directory: URL, depth: Int, listings: DirectoryListingIndex, budget: inout WalkBudget, into found: inout [URL]
+    ) {
         guard depth < Self.maxDepth, !Task.isCancelled, !budget.isExhausted,
-              let listing = DirectoryListing.contents(of: directory) else { return }
+              let listing = listings.contents(of: directory) else { return }
         for child in listing.entries {
             guard budget.spend(), !Task.isCancelled else { return }
             guard child.kind == .directory else { continue }
@@ -139,7 +142,7 @@ public struct ProjectDependenciesRule: ScanRule {
                 found.append(entry)
             } else if !lower.hasPrefix("."), !ScanPolicy.projectLocalArtifactDirectoryNames.contains(lower),
                       !ScanPolicy.isInsideLibraryOrAppBundle(entry) {
-                collectDependencyFolders(in: entry, depth: depth + 1, budget: &budget, into: &found)
+                collectDependencyFolders(in: entry, depth: depth + 1, listings: listings, budget: &budget, into: &found)
             }
         }
     }

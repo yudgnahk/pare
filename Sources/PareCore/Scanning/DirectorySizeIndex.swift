@@ -9,9 +9,8 @@ import Foundation
 ///
 /// Implemented as a lock-guarded class (not an actor) so the synchronous rule
 /// helpers that call it — deep inside `customScan` loops — don't all have to
-/// become `async`. `ScanRunner` executes rules sequentially, so contention on
-/// the lock is negligible; the lock is only held around dictionary access,
-/// never during the filesystem walk itself.
+/// become `async`. Rules run side by side, so the lock is only held around
+/// dictionary access, never during the filesystem walk itself.
 public final class DirectorySizeIndex: @unchecked Sendable {
     /// Longest one directory may take to size before its finding is reported as "at least".
     public static let defaultPerDirectoryBudgetSeconds: TimeInterval = 10

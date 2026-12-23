@@ -9,6 +9,7 @@ public struct BrowserCachesRule: ScanRule {
     public let category: ScanCategory = .browserCaches
     public let riskLevel: RiskLevel = .review
     public let confidence: Double = 0.88
+    public let startsEarly = true
 
     public init() {}
 

@@ -16,6 +16,9 @@ extension ScanPolicy {
         isGoBuildCacheLayout(url) || isGoModuleCacheLayout(url)
     }
 
+    /// Lowercased children `isGoCacheLayout` looks for: a folder with neither is no Go cache, on any kind of volume.
+    static let goCacheLayoutEntryNames: Set<String> = ["readme", "cache"]
+
     /// Parent levels `isInsideGoCacheLayout` inspects before giving up.
     static let goCacheAncestorLevelLimit = 32
 

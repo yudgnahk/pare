@@ -10,6 +10,7 @@ public struct VSCodeReviewRequiredStateRule: ScanRule {
     public let category: ScanCategory = .developerPackageCaches
     public let riskLevel: RiskLevel = .review
     public let confidence: Double = 0.78
+    public let startsEarly = true
 
     public init() {}
 

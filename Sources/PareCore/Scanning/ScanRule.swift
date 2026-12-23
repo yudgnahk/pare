@@ -10,6 +10,12 @@ public protocol ScanRule: Sendable {
     var riskLevel: RiskLevel { get }
     var confidence: Double { get }
 
+    /// True for rules that take seconds: they start first, so none of them is still running alone at the end.
+    var startsEarly: Bool { get }
+
+    /// Runs before any rule of a scan: rules run side by side, so state other rules read must be ready by then.
+    func prepare(environment: ScanEnvironment) async
+
     func targetDirectories(environment: ScanEnvironment) -> [URL]
     func include(fileURL: URL, resourceValues: URLResourceValues) -> Bool
 
@@ -41,6 +47,10 @@ public struct ScanRuleResult: Sendable {
 }
 
 public extension ScanRule {
+    var startsEarly: Bool { false }
+
+    func prepare(environment: ScanEnvironment) async {}
+
     /// Default: use the standard per-file traversal path.
     func customScan(environment: ScanEnvironment) async -> [ScanFinding]? { nil }
 
@@ -62,6 +72,8 @@ public struct ScanEnvironment: Sendable {
     /// `ScanRunner.run` swaps in a fresh index per run via `withFreshSizeIndex()`
     /// so sizes are never reused across scans.
     public let sizeIndex: DirectorySizeIndex
+    /// Folder listings shared by all rules within one scan; fresh per run, like `sizeIndex`.
+    public let listings = DirectoryListingIndex()
     /// Machine-wide application directories scanned by app-level rules.
     ///
     /// Injectable because a hardcoded absolute `/Applications` escapes an injected

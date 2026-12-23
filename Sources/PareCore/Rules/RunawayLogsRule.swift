@@ -32,7 +32,8 @@ public struct RunawayLogsRule: ScanRule {
         var findings: [ScanFinding] = []
         for (root, maxDepth) in Self.searchRoots(environment: environment) {
             guard budget > 0, !Task.isCancelled else { break }
-            findings += scan(root: root, maxDepth: maxDepth, activeSince: activeSince, budget: &budget)
+            walk(root, level: 1, maxDepth: maxDepth, activeSince: activeSince,
+                 listings: environment.listings, budget: &budget, findings: &findings)
         }
         return findings
     }
@@ -57,19 +58,14 @@ public struct RunawayLogsRule: ScanRule {
             + [(environment.tempDirectory, 2)]
     }
 
-    private func scan(root: URL, maxDepth: Int, activeSince: Date, budget: inout Int) -> [ScanFinding] {
-        var findings: [ScanFinding] = []
-        walk(root, level: 1, maxDepth: maxDepth, activeSince: activeSince, budget: &budget, findings: &findings)
-        return findings
-    }
-
     /// Pre-order like the `FileManager` enumerator it replaces, so a spent budget stops at the same entry;
     /// only log-named files are stat'ed. False once the budget is spent or the scan is cancelled.
     @discardableResult
     private func walk(
-        _ directory: URL, level: Int, maxDepth: Int, activeSince: Date, budget: inout Int, findings: inout [ScanFinding]
+        _ directory: URL, level: Int, maxDepth: Int, activeSince: Date,
+        listings: DirectoryListingIndex, budget: inout Int, findings: inout [ScanFinding]
     ) -> Bool {
-        guard let listing = DirectoryListing.contents(of: directory) else { return true }
+        guard let listing = listings.contents(of: directory) else { return true }
         for entry in listing.entries {
             budget -= 1
             guard budget > 0, !Task.isCancelled else { return false }
@@ -78,7 +74,7 @@ public struct RunawayLogsRule: ScanRule {
             case .directory:
                 guard level < maxDepth, (try? url.resourceValues(forKeys: [.isPackageKey]))?.isPackage != true else { continue }
                 guard walk(url, level: level + 1, maxDepth: maxDepth, activeSince: activeSince,
-                           budget: &budget, findings: &findings) else { return false }
+                           listings: listings, budget: &budget, findings: &findings) else { return false }
             case .regularFile:
                 if let finding = liveLogFinding(url, activeSince: activeSince) { findings.append(finding) }
             case .symbolicLink, .other:

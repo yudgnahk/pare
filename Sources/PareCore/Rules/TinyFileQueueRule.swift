@@ -10,6 +10,7 @@ public struct TinyFileQueueRule: ScanRule {
     public let category: ScanCategory = .diagnostics
     public let riskLevel: RiskLevel = .advanced
     public let confidence: Double = 0.85
+    public let startsEarly = true
 
     public struct Thresholds: Sendable {
         public let minimumFileCount: Int
@@ -71,28 +72,28 @@ public struct TinyFileQueueRule: ScanRule {
     public func include(fileURL: URL, resourceValues: URLResourceValues) -> Bool { false }
 
     public func customScan(environment: ScanEnvironment) async -> [ScanFinding]? {
-        walk(home: environment.homeDirectory).findings
+        walk(environment: environment).findings
     }
 
     public func customScanResult(environment: ScanEnvironment) async throws -> ScanRuleResult? {
-        let result = walk(home: environment.homeDirectory)
+        let result = walk(environment: environment)
         // Cancelled scans are discarded, so only a budget makes a result partial.
         let partial = result.stoppedEarly && !Task.isCancelled
         return ScanRuleResult(findings: result.findings, incompleteMessage: partial ? Self.incompleteMessage : nil)
     }
 
-    private func walk(home: URL) -> (findings: [ScanFinding], stoppedEarly: Bool) {
+    private func walk(environment: ScanEnvironment) -> (findings: [ScanFinding], stoppedEarly: Bool) {
         let deadline = now().addingTimeInterval(totalBudgetSeconds)
         let pastDeadline = { now() >= deadline }
         var budget = entryBudget
         var findings: [ScanFinding] = []
-        for root in Self.roots(home: home) {
+        for root in Self.roots(home: environment.homeDirectory) {
             var pending = [(url: root, depth: 0)]
             while let next = pending.popLast() {
                 guard budget > 0, !Task.isCancelled, !pastDeadline() else { return (findings, true) }
                 // Drains the bridged URL objects per folder instead of holding them for the whole rule.
                 guard let listing = autoreleasepool(invoking: {
-                    Self.list(next.url, budget: &budget, pastDeadline: pastDeadline)
+                    Self.list(next.url, listings: environment.listings, budget: &budget, pastDeadline: pastDeadline)
                 }) else { return (findings, true) }
                 if listing.entryCount >= thresholds.minimumFileCount {
                     let stats = autoreleasepool(invoking: { measure(next.url, totalDeadline: deadline) })
@@ -127,6 +128,19 @@ public struct TinyFileQueueRule: ScanRule {
     }
 
     /// Pass 1, cheap: direct children with only the directory flag. Nil when the budget or deadline runs out mid-listing.
+    private static func list(
+        _ url: URL, listings: DirectoryListingIndex, budget: inout Int, pastDeadline: () -> Bool
+    ) -> (entryCount: Int, subdirectories: [URL])? {
+        switch listings.lookup(url) {
+        case .unreadable: return (0, [])
+        case .large: return list(url, budget: &budget, pastDeadline: pastDeadline)
+        case .listing(let listing):
+            guard listing.entries.count <= budget else { return nil }
+            budget -= listing.entries.count
+            return (listing.entries.count, listing.entries.filter { $0.kind == .directory }.map(listing.url(of:)))
+        }
+    }
+
     private static func list(
         _ url: URL,
         budget: inout Int,

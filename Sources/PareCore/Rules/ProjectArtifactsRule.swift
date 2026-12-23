@@ -26,6 +26,7 @@ public struct ProjectArtifactsRule: ScanRule {
     public let category: ScanCategory = .projectArtifacts
     public let riskLevel: RiskLevel = .safe
     public let confidence: Double = 0.93
+    public let startsEarly = true
 
     /// Wall-clock cap on walking project roots; past it the rule returns what it has found so far.
     public static let defaultTimeBudget: TimeInterval = 60
@@ -93,7 +94,7 @@ public struct ProjectArtifactsRule: ScanRule {
                 depth: 0,
                 maxDepth: Self.walkMaxDepth,
                 minAge: minAge,
-                sizeIndex: environment.sizeIndex,
+                environment: environment,
                 budget: budget,
                 rootIndex: index,
                 findings: &findings,
@@ -190,7 +191,7 @@ public struct ProjectArtifactsRule: ScanRule {
         depth: Int,
         maxDepth: Int,
         minAge: TimeInterval?,
-        sizeIndex: DirectorySizeIndex,
+        environment: ScanEnvironment,
         budget: WalkBudget,
         rootIndex: Int,
         findings: inout [ScanFinding],
@@ -199,7 +200,7 @@ public struct ProjectArtifactsRule: ScanRule {
         guard depth < maxDepth else { return true }
         guard !Task.isCancelled, !budget.isExhausted else { return false }
 
-        guard let listing = DirectoryListing.contents(of: directory) else { return true }
+        guard let listing = environment.listings.contents(of: directory) else { return true }
 
         for entry in listing.entries where entry.kind == .directory {
             guard !Task.isCancelled else { return false }
@@ -207,10 +208,6 @@ public struct ProjectArtifactsRule: ScanRule {
             let lower = name.lowercased()
             let item = listing.url(of: entry)
 
-            // A Go cache under any name: never an artifact, never walked (its modules carry their own go.mod).
-            if ScanPolicy.isGoCacheLayout(item) {
-                continue
-            }
             // Never treat dependency trees as free space (node_modules, .venv, …).
             // Skip entirely — not reclaimable and no need to walk inside.
             if ScanPolicy.isProjectDependencyDirectory(lower) {
@@ -239,18 +236,20 @@ public struct ProjectArtifactsRule: ScanRule {
                 }
                 guard !budget.isExhausted else { return false }
                 if let finding = makeFinding(url: item, lowercasedName: lower,
-                                             lastUsed: values.contentModificationDate, sizeIndex: sizeIndex) {
+                                             lastUsed: values.contentModificationDate, sizeIndex: environment.sizeIndex) {
                     findings.append(finding)
                 }
                 // Do not recurse into matched artifact directories.
             } else if !name.hasPrefix(".") {
+                // A Go cache under any name is never walked: its modules carry their own go.mod.
+                if Self.isGoCache(item, listings: environment.listings) { continue }
                 // Recurse into visible directories; skip hidden dirs that aren't artifacts.
                 let completed = await walk(
                     directory: item,
                     depth: depth + 1,
                     maxDepth: maxDepth,
                     minAge: minAge,
-                    sizeIndex: sizeIndex,
+                    environment: environment,
                     budget: budget,
                     rootIndex: rootIndex,
                     findings: &findings,
@@ -260,6 +259,14 @@ public struct ProjectArtifactsRule: ScanRule {
             }
         }
         return true
+    }
+
+    /// The listing the walk needs anyway rules out nearly every folder without a lookup of its own.
+    private static func isGoCache(_ folder: URL, listings: DirectoryListingIndex) -> Bool {
+        let mayBe = listings.contents(of: folder)?.entries.contains {
+            ScanPolicy.goCacheLayoutEntryNames.contains($0.name.lowercased())
+        } ?? true
+        return mayBe && ScanPolicy.isGoCacheLayout(folder)
     }
 
     private func makeFinding(url: URL, lowercasedName: String, lastUsed: Date?, sizeIndex: DirectorySizeIndex) -> ScanFinding? {
