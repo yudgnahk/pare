@@ -254,6 +254,13 @@ struct ScanDashboardView: View {
                 } else {
                     CategoryBrowserList(viewModel: viewModel)
                 }
+
+                if let growth = viewModel.growthSinceLastScan {
+                    Text(growth)
+                        .font(scale.caption)
+                        .foregroundStyle(AppTheme.textTertiary)
+                        .lineLimit(2)
+                }
             }
         }
     }

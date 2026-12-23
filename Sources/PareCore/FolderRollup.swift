@@ -97,12 +97,14 @@ public struct FolderMeta: Equatable, Sendable {
     public let itemCount: Int
     public let bytes: Int64
     public let reviewCount: Int
+    public let reviewBytes: Int64
     public let isSafe: Bool
 
-    public init(itemCount: Int, bytes: Int64, reviewCount: Int, isSafe: Bool) {
+    public init(itemCount: Int, bytes: Int64, reviewCount: Int, reviewBytes: Int64, isSafe: Bool) {
         self.itemCount = itemCount
         self.bytes = bytes
         self.reviewCount = reviewCount
+        self.reviewBytes = reviewBytes
         self.isSafe = isSafe
     }
 }
@@ -263,6 +265,7 @@ public enum FolderRollup {
     private struct FolderAccumulator {
         var bytes: Int64 = 0
         var reviewCount: Int = 0
+        var reviewBytes: Int64 = 0
         var paths: [String] = []
         var worstRisk: RiskLevel = .safe
         var hasPartialSize = false
@@ -273,6 +276,7 @@ public enum FolderRollup {
             paths.append(finding.path)
             if finding.riskLevel == .review {
                 reviewCount += 1
+                reviewBytes += finding.sizeBytes
                 worstRisk = .review
             }
         }
@@ -320,6 +324,7 @@ public enum FolderRollup {
                     itemCount: acc.paths.count,
                     bytes: acc.bytes,
                     reviewCount: acc.reviewCount,
+                    reviewBytes: acc.reviewBytes,
                     isSafe: acc.worstRisk == .safe
                 )
                 aggregate.recordsByFolderId[id] = FolderRecord(

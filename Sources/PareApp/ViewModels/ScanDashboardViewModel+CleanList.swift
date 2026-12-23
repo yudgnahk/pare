@@ -54,19 +54,29 @@ extension ScanDashboardViewModel {
 
     // MARK: Category header
 
+    /// Partial whenever anything in the section is left out, Review rows included.
     func cleanSelectionState(_ section: CleanSection) -> CategorySelectState {
-        selection.selectionState(of: section.safeFolderIds)
+        selection.selectionState(of: section.folderIds)
     }
 
     func smallRowsSelectionState(_ section: CleanSection) -> CategorySelectState {
-        selection.selectionState(of: section.smallSafeFolderIds)
+        selection.selectionState(of: section.smallFolderIds)
     }
 
-    /// `selected / total` over the visible rows; size-only shows its total alone.
+    /// False when a click would do nothing: nothing ticked, and no safe row a bulk tick may take.
+    func canToggleCleanSection(_ section: CleanSection) -> Bool {
+        cleanSelectionState(section) != .none || !selection.clearsOnToggle(safeFolderIds: section.safeFolderIds)
+    }
+
+    func canToggleSmallRows(_ section: CleanSection) -> Bool {
+        smallRowsSelectionState(section) != .none || !selection.clearsOnToggle(safeFolderIds: section.smallSafeFolderIds)
+    }
+
+    /// `selected / total` over the visible rows; one size when all of it is selected or none of it can be.
     func cleanSizeText(_ section: CleanSection) -> String {
         let total = ScanReportPresenter.formatFindingSize(bytes: section.totalBytes, isComplete: !section.hasPartialSize)
-        guard section.group.isSelectable else { return total }
-        return Self.selectedOfTotal(selected: selection.selectedBytes(inFolders: section.folderIds), total: total)
+        guard section.group.isSelectable, cleanSelectionState(section) != .all else { return total }
+        return Self.selectedOfTotal(selected: selection.selectedPart(inFolders: section.folderIds).bytes, total: total)
     }
 
     /// `2.23 GB / 5.68 GB`; nothing selected reads `0 / 5.68 GB`, not the formatter's "Zero KB".
@@ -74,10 +84,8 @@ extension ScanDashboardViewModel {
         "\(selected > 0 ? ScanReportPresenter.formatBytes(selected) : "0") / \(total)"
     }
 
-    func cleanSelectHelp(_ section: CleanSection) -> String {
-        if section.group == .sizeOnly { return "Pare won't clean these" }
-        guard section.isSelectable else { return "Review items: tick one by one" }
-        return groupHoldReason(safeFolderIds: section.safeFolderIds) ?? "Select safe folders"
+    func cleanSelectHelp(safeFolderIds: Set<String>) -> String {
+        selection.clearsOnToggle(safeFolderIds: safeFolderIds) ? "Untick all" : "Select safe folders"
     }
 
     static func cleanTitle(_ category: CleanCategory) -> String {
@@ -191,28 +199,32 @@ extension ScanDashboardViewModel {
         appIconPathByOwnerKey[owner.key]
     }
 
-    // MARK: Hero
+    // MARK: Hero and action bar
 
-    /// Safe rows the scan found but bulk cleans leave out (written to or edited recently).
-    var heldSafeCount: Int { max(foundCandidateStats.safeCount - candidateStats.safeCount, 0) }
-
-    /// `of 10.88 GB found · 6.76 GB safe · 4.12 GB needs review · 30 held back`; zero parts are left out.
-    var heroSummaryLine: String {
-        Self.heroSummaryLine(stats: foundCandidateStats, heldCount: heldSafeCount, isPartial: isTotalSizePartial)
+    /// `5.31 GB more to review`: Review items not ticked yet; nil when there are none.
+    var heroReviewLine: String? {
+        let bytes = foundCandidateStats.reviewBytes - selection.selectedReviewBytes
+        guard bytes > 0 else { return nil }
+        let size = (isTotalSizePartial ? "≥ " : "") + ScanReportPresenter.formatBytes(bytes)
+        return "\(size) \(selectedCandidatesCount > 0 ? "more " : "")to review"
     }
 
-    static func heroSummaryLine(stats: CandidateStats, heldCount: Int, isPartial: Bool) -> String {
-        let format = ScanReportPresenter.formatBytes
-        var parts = ["of \(isPartial ? "≥ " : "")\(format(stats.deepBytes)) found"]
-        if stats.safeBytes > 0 { parts.append("\(format(stats.safeBytes)) safe") }
-        if stats.reviewBytes > 0 { parts.append("\(format(stats.reviewBytes)) needs review") }
-        if heldCount > 0 {
-            parts.append("\(heldCount) held back")
-        }
-        return parts.joined(separator: " · ")
+    /// Replaces the big number when nothing is ticked.
+    var heroEmptyTitle: String {
+        foundCandidateStats.deepCount == 0 ? "Nothing to clean" : "Nothing selected"
     }
 
-    var heroSummaryHelp: String {
-        heldSafeCount > 0 ? "Held back: used or edited in the last \(CacheActivityClassifier.defaultHotDays) days." : ""
+    /// Ticked items the active owner chip hides; a clean still takes them.
+    var hiddenSelectedCount: Int {
+        guard ownerFilter != nil else { return 0 }
+        let visible = cleanSections.reduce(into: Set<String>()) { $0.formUnion($1.folderIds) }
+        return max(0, selectedCandidatesCount - selection.selectedPart(inFolders: visible).count)
+    }
+
+    /// `16 selected · 15 not shown`.
+    var selectionTitle: String {
+        guard selectedCandidatesCount > 0 else { return "Nothing selected" }
+        let hidden = hiddenSelectedCount
+        return "\(selectedCandidatesCount) selected" + (hidden > 0 ? " · \(hidden) not shown" : "")
     }
 }

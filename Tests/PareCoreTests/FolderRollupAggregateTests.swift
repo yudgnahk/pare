@@ -6,6 +6,7 @@ final class FolderRollupAggregateTests: XCTestCase {
     private struct Group {
         var bytes: Int64 = 0
         var reviewCount = 0
+        var reviewBytes: Int64 = 0
         var paths: [String] = []
     }
 
@@ -20,6 +21,7 @@ final class FolderRollupAggregateTests: XCTestCase {
             var group = reference[f.category, default: [:]][folder] ?? Group()
             group.bytes += f.sizeBytes
             group.reviewCount += f.riskLevel == .review ? 1 : 0
+            group.reviewBytes += f.riskLevel == .review ? f.sizeBytes : 0
             group.paths.append(f.path)
             reference[f.category, default: [:]][folder] = group
         }
@@ -43,6 +45,7 @@ final class FolderRollupAggregateTests: XCTestCase {
                         itemCount: group?.paths.count ?? 0,
                         bytes: group?.bytes ?? 0,
                         reviewCount: group?.reviewCount ?? 0,
+                        reviewBytes: group?.reviewBytes ?? 0,
                         isSafe: group?.reviewCount == 0
                     )
                 )

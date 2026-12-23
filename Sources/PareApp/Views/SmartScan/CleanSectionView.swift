@@ -1,7 +1,7 @@
 import SwiftUI
 import PareCore
 
-/// One clean category: header with a safe-only checkbox and `selected / total`, its rows, then the fold row.
+/// One clean category: header with a checkbox that ticks safe rows only and `selected / total`, its rows, then the fold row.
 struct CleanSectionView: View {
     @ObservedObject var viewModel: ScanDashboardViewModel
     let section: CleanSection
@@ -19,8 +19,8 @@ struct CleanSectionView: View {
                 sizeText: viewModel.cleanSizeText(section),
                 isExpanded: isExpanded,
                 selection: TriSelectionState(viewModel.cleanSelectionState(section)),
-                isSelectable: section.isSelectable,
-                selectHelp: viewModel.cleanSelectHelp(section),
+                isSelectable: viewModel.canToggleCleanSection(section),
+                selectHelp: viewModel.cleanSelectHelp(safeFolderIds: section.safeFolderIds),
                 onToggleSelect: { viewModel.toggleCleanSection(section) },
                 onToggleExpand: { viewModel.toggleCleanExpanded(group) }
             ) {
@@ -59,8 +59,8 @@ struct CleanSectionView: View {
             ),
             isExpanded: isExpanded,
             selection: TriSelectionState(viewModel.smallRowsSelectionState(section)),
-            isSelectable: !section.smallSafeFolderIds.isEmpty,
-            selectHelp: viewModel.cleanSelectHelp(section),
+            isSelectable: viewModel.canToggleSmallRows(section),
+            selectHelp: viewModel.cleanSelectHelp(safeFolderIds: section.smallSafeFolderIds),
             onToggleSelect: { viewModel.toggleSmallRows(section) },
             onToggleExpand: { viewModel.toggleSmallRowsExpanded(group) }
         ) {

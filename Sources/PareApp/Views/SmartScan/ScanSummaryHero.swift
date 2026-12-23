@@ -1,7 +1,7 @@
 import SwiftUI
 import PareCore
 
-/// Results hero: disk ring with the selected share, what a clean frees now, one found/safe/review/held line, controls.
+/// Results hero: disk ring with the selected share, the selected size, what is left to review, controls.
 struct ScanSummaryHero: View {
     @ObservedObject var viewModel: ScanDashboardViewModel
     @ObservedObject var volume: VolumeUsageModel
@@ -53,7 +53,7 @@ struct ScanSummaryHero: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Cleaning the selection frees \(percentText) of the disk")
+        .accessibilityLabel("Selection is \(percentText) of the disk")
     }
 
     private var percentText: String {
@@ -69,28 +69,35 @@ struct ScanSummaryHero: View {
                 .foregroundStyle(viewModel.isScanning ? AppTheme.accentText : AppTheme.textTertiary)
                 .lineLimit(1)
 
-            CountingBytesText(bytes: viewModel.selectedCandidatesBytes, font: scale.display)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .accessibilityLabel("\(viewModel.formattedBytes(viewModel.selectedCandidatesBytes)) selected to clean")
+            headline
 
-            // Capped ideal width: ViewThatFits measures one line, which would force the stacked layout.
-            Text(viewModel.heroSummaryLine)
-                .help(viewModel.heroSummaryHelp)
-                .font(scale.body)
-                .foregroundStyle(AppTheme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(idealWidth: 460, alignment: .leading)
-
-            if let growth = viewModel.growthSinceLastScan {
-                Text(growth)
+            if let line = viewModel.heroReviewLine {
+                Text(line)
                     .font(scale.body)
-                    .foregroundStyle(AppTheme.textTertiary)
+                    .foregroundStyle(AppTheme.textSecondary)
                     .lineLimit(1)
-                    .truncationMode(.tail)
             }
         }
         .frame(minWidth: 280, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private var headline: some View {
+        if viewModel.selectedCandidatesCount > 0 {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                CountingBytesText(bytes: viewModel.selectedCandidatesBytes, font: scale.display)
+                    .minimumScaleFactor(0.6)
+                Text("selected")
+                    .font(scale.font(20, weight: .semibold, design: .rounded))
+                    .foregroundStyle(AppTheme.textSecondary)
+            }
+            .lineLimit(1)
+            .accessibilityElement(children: .combine)
+        } else {
+            Text(viewModel.heroEmptyTitle)
+                .font(scale.sheetTitle)
+                .foregroundStyle(AppTheme.textPrimary)
+        }
     }
 
     private var eyebrow: String {

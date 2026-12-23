@@ -170,7 +170,8 @@ final class CleanListBrowseTests: XCTestCase {
             vm.toggleCleanSection(section)
 
             XCTAssertEqual(vm.selection.selectedFolderIds, section.safeFolderIds, "\(section.group)")
-            XCTAssertEqual(vm.cleanSelectionState(section), .all, "\(section.group)")
+            let holdsReview = section.folderIds != section.safeFolderIds
+            XCTAssertEqual(vm.cleanSelectionState(section), holdsReview ? .partial : .all, "\(section.group)")
             XCTAssertEqual(vm.selectedReviewCount, 0, "\(section.group)")
             XCTAssertTrue(reviewPaths.allSatisfy { !vm.isSelected(path: $0) }, "\(section.group)")
 
@@ -187,13 +188,52 @@ final class CleanListBrowseTests: XCTestCase {
         for group in [CleanCategory.siteData, .oldVersions, .sizeOnly] {
             let section = try self.section(group, in: vm)
             XCTAssertFalse(section.isSelectable, "\(group)")
+            XCTAssertFalse(vm.canToggleCleanSection(section), "\(group): no checkbox where a click does nothing")
+            XCTAssertFalse(vm.canToggleSmallRows(section), "\(group)")
             vm.toggleCleanSection(section)
             vm.toggleSmallRows(section)
         }
 
         XCTAssertEqual(vm.selectedCandidatesCount, 0)
-        XCTAssertEqual(vm.cleanSelectHelp(try section(.siteData, in: vm)), "Review items: tick one by one")
-        XCTAssertEqual(vm.cleanSelectHelp(try section(.sizeOnly, in: vm)), "Pare won't clean these")
+    }
+
+    func testCategoryMarkIsPartialWhileAReviewRowIsLeftOutAndClearsThemAll() throws {
+        let vm = loaded()
+        let projects = try section(.projects, in: vm)
+        XCTAssertEqual(vm.cleanSelectionState(projects), .partial)
+        XCTAssertEqual(vm.cleanSelectHelp(safeFolderIds: projects.safeFolderIds), "Untick all")
+
+        vm.toggleFolder(ScanDashboardViewModel.folderRow(try row(shopModules, in: vm)))
+        XCTAssertEqual(vm.cleanSelectionState(projects), .all)
+        XCTAssertEqual(vm.cleanSizeText(projects), ScanReportPresenter.formatBytes(1_100 * Self.mb), "one size once all is ticked")
+
+        vm.toggleCleanSection(projects)
+        XCTAssertEqual(vm.cleanSelectionState(projects), .none)
+        XCTAssertEqual(vm.cleanSelectHelp(safeFolderIds: projects.safeFolderIds), "Select safe folders")
+        XCTAssertTrue(vm.isSelected(path: npm), "other categories keep their ticks")
+    }
+
+    func testAReviewOnlyCategoryGetsACheckboxOnceSomethingInItIsTicked() throws {
+        let vm = loaded()
+        let siteData = try section(.siteData, in: vm)
+
+        vm.toggleFolder(ScanDashboardViewModel.folderRow(try row(chromeSite, in: vm)))
+        XCTAssertTrue(vm.canToggleCleanSection(siteData))
+
+        vm.toggleCleanSection(siteData)
+        XCTAssertFalse(vm.isSelected(path: chromeSite))
+        XCTAssertFalse(vm.canToggleCleanSection(siteData))
+    }
+
+    func testACategoryWhoseSafeRowsAreAllHeldHasNoCheckbox() throws {
+        let vm = loaded()
+        markHot(npm, in: vm)
+        let tools = try section(.developerTools, in: vm)
+        XCTAssertFalse(vm.canToggleCleanSection(tools))
+
+        vm.toggleFolder(ScanDashboardViewModel.folderRow(try row(npm, in: vm)))
+        XCTAssertEqual(vm.cleanSelectionState(tools), .all)
+        XCTAssertTrue(vm.canToggleCleanSection(tools))
     }
 
     func testSizeOnlyRowCannotBeTicked() throws {
@@ -241,10 +281,35 @@ final class CleanListBrowseTests: XCTestCase {
         XCTAssertEqual(vm.cleanSections.map(\.group), [.appCaches, .siteData])
         XCTAssertEqual(try section(.appCaches, in: vm).totalBytes, 200 * Self.mb)
         XCTAssertEqual(try section(.siteData, in: vm).totalBytes, 3_000 * Self.mb)
-        XCTAssertEqual(
-            vm.cleanSizeText(try section(.appCaches, in: vm)),
-            ScanDashboardViewModel.selectedOfTotal(selected: 200 * Self.mb, total: ScanReportPresenter.formatBytes(200 * Self.mb))
-        )
+        XCTAssertEqual(vm.cleanSizeText(try section(.appCaches, in: vm)), ScanReportPresenter.formatBytes(200 * Self.mb))
+    }
+
+    func testTheBarCountsWhatTheChipHides() throws {
+        let vm = loaded()
+        XCTAssertEqual(vm.selectionTitle, "6 selected")
+
+        vm.setOwnerFilter("app:chrome")
+        XCTAssertEqual(vm.hiddenSelectedCount, 5)
+        XCTAssertEqual(vm.selectionTitle, "6 selected · 5 not shown")
+
+        vm.toggleFolder(ScanDashboardViewModel.folderRow(try row(chromeSite, in: vm)))
+        XCTAssertEqual(vm.selectionTitle, "7 selected · 5 not shown", "a visible tick is not a hidden one")
+
+        vm.setOwnerFilter(nil)
+        XCTAssertEqual(vm.selectionTitle, "7 selected")
+        vm.clearSelection()
+        XCTAssertEqual(vm.selectionTitle, "Nothing selected")
+    }
+
+    /// Held members of a shown row are counted only when ticked, as in the total.
+    func testHiddenCountLeavesOutHeldRowsUntilTheyAreTicked() throws {
+        let vm = loaded()
+        markHot(smallHot, in: vm)
+        vm.setOwnerFilter("app:chrome")
+        XCTAssertEqual(vm.selectionTitle, "5 selected · 4 not shown")
+
+        vm.toggleSelection(path: smallHot)
+        XCTAssertEqual(vm.selectionTitle, "6 selected · 5 not shown")
     }
 
     func testFilteredGroupTickTicksOnlyVisibleSafeIds() throws {
@@ -345,7 +410,7 @@ final class CleanListBrowseTests: XCTestCase {
         let vm = loaded()
         let format = ScanReportPresenter.formatBytes
 
-        XCTAssertEqual(vm.cleanSizeText(try section(.appCaches, in: vm)), "\(format(230 * Self.mb)) / \(format(230 * Self.mb))")
+        XCTAssertEqual(vm.cleanSizeText(try section(.appCaches, in: vm)), format(230 * Self.mb))
         XCTAssertEqual(vm.cleanSizeText(try section(.projects, in: vm)), "\(format(300 * Self.mb)) / \(format(1_100 * Self.mb))")
         XCTAssertEqual(vm.cleanSizeText(try section(.siteData, in: vm)), "0 / \(format(3_000 * Self.mb))")
         XCTAssertEqual(vm.cleanSizeText(try section(.sizeOnly, in: vm)), format(4_000 * Self.mb))
@@ -495,36 +560,30 @@ final class CleanListBrowseTests: XCTestCase {
         XCTAssertNil(cache.cachedIcon(forPath: "/c.app"))
     }
 
-    func testHeroLineCountsEverythingFoundAndHowManyAreHeld() {
+    func testHeroLineSaysHowMuchIsLeftToReview() throws {
         let vm = loaded()
         markHot(smallHot, in: vm)
         let format = ScanReportPresenter.formatBytes
 
         XCTAssertEqual(vm.foundCandidateStats.safeCount, 6)
-        XCTAssertEqual(vm.foundCandidateStats.safeBytes, 1_035 * Self.mb)
-        XCTAssertEqual(vm.foundCandidateStats.reviewBytes, 3_830 * Self.mb)
-        XCTAssertEqual(vm.quickCleanCandidatesCount, 5)
-        XCTAssertEqual(vm.heldSafeCount, 1)
-        XCTAssertEqual(
-            vm.heroSummaryLine,
-            "of \(format(4_865 * Self.mb)) found · \(format(1_035 * Self.mb)) safe · \(format(3_830 * Self.mb)) needs review"
-                + " · 1 held back"
-        )
-        XCTAssertEqual(vm.heroSummaryHelp, "Held back: used or edited in the last 3 days.")
+        XCTAssertEqual(vm.heroReviewLine, "\(format(3_830 * Self.mb)) more to review")
+
+        vm.toggleFolder(ScanDashboardViewModel.folderRow(try row(shopModules, in: vm)))
+        XCTAssertEqual(vm.heroReviewLine, "\(format(3_030 * Self.mb)) more to review", "a ticked Review row is no longer left")
+
+        vm.clearSelection()
+        XCTAssertEqual(vm.heroReviewLine, "\(format(3_830 * Self.mb)) to review")
+        XCTAssertEqual(vm.heroEmptyTitle, "Nothing selected")
     }
 
-    func testHeroLineLeavesOutZeroParts() {
-        let safeOnly = CandidateStats(safeCount: 2, safeBytes: 5_000, reviewCount: 0, reviewBytes: 0)
-        let format = ScanReportPresenter.formatBytes
+    func testHeroHasNoSecondLineWithoutReviewItems() {
+        let vm = ScanDashboardViewModel()
+        vm.applySnapshotResults(ScanReport(findings: [finding(.developerPackageCaches, .safe, npm, 5_000)], summaries: []), owners: inputs)
+        XCTAssertNil(vm.heroReviewLine)
 
-        XCTAssertEqual(
-            ScanDashboardViewModel.heroSummaryLine(stats: safeOnly, heldCount: 0, isPartial: false),
-            "of \(format(5_000)) found · \(format(5_000)) safe"
-        )
-        XCTAssertEqual(
-            ScanDashboardViewModel.heroSummaryLine(stats: CandidateStats(), heldCount: 0, isPartial: true),
-            "of ≥ \(format(0)) found"
-        )
+        vm.applySnapshotResults(ScanReport(findings: [], summaries: []), owners: inputs)
+        XCTAssertNil(vm.heroReviewLine)
+        XCTAssertEqual(vm.heroEmptyTitle, "Nothing to clean")
     }
 
     func testHeroNumberIsWhatTheCleanBarSelects() throws {

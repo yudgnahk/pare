@@ -42,11 +42,8 @@ struct CleanActionBar: View {
             HStack(spacing: 6) {
                 Image(systemName: hasSelection ? "checkmark.circle.fill" : "circle.dashed")
                     .foregroundStyle(hasSelection ? AppTheme.success : AppTheme.textTertiary)
-                Text(hasSelection ? "\(viewModel.selectedCandidatesCount) selected" : "Nothing selected")
+                Text(viewModel.selectionTitle)
                     .foregroundStyle(AppTheme.textPrimary)
-                if hasSelection {
-                    CountingBytesText(bytes: viewModel.selectedCandidatesBytes, font: scale.font(14, weight: .bold, design: .rounded), color: AppTheme.textPrimary)
-                }
             }
             .font(scale.font(14, weight: .semibold))
             .lineLimit(1)

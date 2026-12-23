@@ -60,6 +60,7 @@ struct DisclosureSelectRow<Leading: View>: View {
     let sizeText: String
     let isExpanded: Bool
     let selection: TriSelectionState
+    /// False leaves the checkbox out: an empty circle promises a click that does something.
     var isSelectable: Bool = true
     var selectHelp: String = ""
     let onToggleSelect: () -> Void
@@ -70,7 +71,11 @@ struct DisclosureSelectRow<Leading: View>: View {
 
     var body: some View {
         HStack(spacing: style == .category ? 10 : 8) {
-            selectButton
+            if isSelectable {
+                selectButton
+            } else {
+                Color.clear.frame(width: 20, height: 1)
+            }
             disclosureButton
         }
         .padding(.horizontal, style == .category ? 4 : 8)
@@ -82,11 +87,10 @@ struct DisclosureSelectRow<Leading: View>: View {
         Button(action: onToggleSelect) {
             Image(systemName: selection.systemImage)
                 .font(scale.font(style == .category ? 16 : 15, weight: .semibold))
-                .foregroundStyle(isSelectable ? AppTheme.accent : AppTheme.textTertiary)
+                .foregroundStyle(AppTheme.accent)
                 .frame(width: 20)
         }
         .buttonStyle(.plain)
-        .disabled(!isSelectable)
         .help(selectHelp)
         .accessibilityLabel(SelectAccessibility.groupLabel(title: title))
         .accessibilityValue(SelectAccessibility.stateText(selection))

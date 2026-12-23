@@ -342,14 +342,12 @@ final class ScanDashboardViewModel: ObservableObject {
 
     /// Bulk tick: the visible section's safe ids only; hot rows stay with their own checkbox.
     func toggleCleanSection(_ section: CleanSection) {
-        guard section.isSelectable else { return }
-        selection.toggleFolderIds(section.safeFolderIds)
+        selection.toggleGroup(safeFolderIds: section.safeFolderIds, allFolderIds: section.folderIds)
     }
 
     /// Fold-row tick: same rule, limited to the folded rows.
     func toggleSmallRows(_ section: CleanSection) {
-        guard !section.smallSafeFolderIds.isEmpty else { return }
-        selection.toggleFolderIds(section.smallSafeFolderIds)
+        selection.toggleGroup(safeFolderIds: section.smallSafeFolderIds, allFolderIds: section.smallFolderIds)
     }
 
     func toggleCleanExpanded(_ group: CleanCategory) {
