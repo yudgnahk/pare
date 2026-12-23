@@ -24,7 +24,7 @@ Changes since `v1.0.0-rc.2`: #99–#145, except #123. Ad-hoc signed, not notariz
 - **VM and emulator disks in Diagnostics.** Lima, Colima, minikube and Podman machine disks, Android emulator devices, and Parallels, UTM and VMware Fusion VM bundles show their size and the owning tool's own delete command (or a Finder action for unregistered emulators). Pare never trashes them (#129).
 - Diagnostics lists the five largest archives over 200 MB unchanged for 90+ days at the top of Downloads, with advice only (#129).
 - History shows space moved to Trash this month and in total (#129).
-- Keyboard: ⌘1–⌘7 switch sidebar tabs; ⌘F focuses search in Apps, Homebrew and Disk (#129).
+- Keyboard: ⌘1–⌘7 switch sidebar tabs; ⌘F focuses search in Apps, Homebrew and Disk (#129). ⌘, opens Settings, and Esc closes the Excluded Paths and Project Scan Paths sheets.
 - Releases can be signed with a stable self-signed certificate, so Full Disk Access survives updates (`docs/distribution-selfsigned.md`). Off until a certificate is installed (#129).
 
 ### Changed

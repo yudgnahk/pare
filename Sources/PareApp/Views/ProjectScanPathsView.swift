@@ -28,6 +28,7 @@ struct ProjectScanPathsView: View {
                     }
                     Spacer()
                     Button("Done") { dismiss() }
+                        .keyboardShortcut(.cancelAction)
                         .buttonStyle(.borderless)
                         .font(scale.font(14, weight: .semibold))
                         .foregroundStyle(AppTheme.accent)

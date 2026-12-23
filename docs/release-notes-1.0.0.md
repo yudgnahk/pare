@@ -35,7 +35,7 @@ Universal build: Apple silicon and Intel.
   Docker context, and ask first with the context name.
 - The two **Docker Build Cache** actions from rc.4 are gone, because Docker's config can send
   `docker builder prune` to any plugin.
-- **Keyboard:** ⌘1–⌘7 switch tabs, ⌘F searches. Return never confirms a destructive dialog.
+- **Keyboard:** ⌘1–⌘7 switch tabs, ⌘F searches, ⌘, opens Settings. Return never confirms a destructive dialog.
 - History shows how much went to the Trash. The uninstall sheet no longer freezes on large apps.
 - Shorter text everywhere. Full list: [`CHANGELOG.md`](https://github.com/yudgnahk/pare/blob/master/CHANGELOG.md).
 

@@ -24,6 +24,7 @@ struct PareApp: App {
         .windowResizability(.contentMinSize)
         .defaultSize(width: AppTheme.Window.defaultWidth, height: AppTheme.Window.defaultHeight)
         .commands {
+            SettingsCommand()
             TextZoomCommands(zoom: textZoom)
             DiagnosticsExportCommands(scanViewModel: models.scan)
         }
@@ -56,6 +57,7 @@ struct ContentView: View {
             // Environment (displayScale) is applied inside the reader.
             MainShellView(selection: $selection, models: models)
         }
+        .focusedSceneValue(\.destination, $selection)
     }
 }
 

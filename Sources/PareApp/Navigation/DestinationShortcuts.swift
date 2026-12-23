@@ -3,7 +3,7 @@ import SwiftUI
 extension AppDestination {
     static let shortcutCount = 7
 
-    /// "1"…"7" in sidebar order; Settings gets none.
+    /// "1"…"7" in sidebar order; Settings has ⌘, in the app menu instead.
     var shortcutDigit: Character? {
         guard let index = Self.allCases.firstIndex(of: self), index < Self.shortcutCount else { return nil }
         return Character(String(index + 1))
@@ -11,7 +11,7 @@ extension AppDestination {
 
     /// Sidebar tooltip, e.g. "Smart Scan (⌘1)".
     var sidebarHelp: String {
-        shortcutDigit.map { "\(title) (⌘\($0))" } ?? title
+        "\(title) (⌘\(shortcutDigit.map(String.init) ?? ","))"
     }
 }
 
