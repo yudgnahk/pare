@@ -31,8 +31,13 @@ public struct BrewCask: Identifiable, Sendable {
     /// Apps that are not on disk now; Homebrew can also leave an empty folder in an app's place.
     public var missingAppNames: [String] {
         installedAppPaths
-            .filter { !FileManager.default.fileExists(atPath: $0.hasSuffix(".app") ? $0 + "/Contents/Info.plist" : $0) }
+            .filter { !FileManager.default.fileExists(atPath: Self.proofPath(ofApp: $0)) }
             .map { ($0 as NSString).lastPathComponent }
+    }
+
+    /// The file that shows an app is really there.
+    static func proofPath(ofApp path: String) -> String {
+        path.hasSuffix(".app") ? path + "/Contents/Info.plist" : path
     }
 
     /// True when an app this row calls gone is on disk now, so removing "only the record" would delete it.

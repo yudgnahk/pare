@@ -17,7 +17,7 @@ extension SnapshotRenderer {
             Scene(name: "10f-homebrew-uninstall-sheets", destination: .homebrew, width: 2180, height: 460, sheet: uninstallSheets) { _ in },
             Scene(name: "10g-homebrew-upgrade-sheets", destination: .homebrew, width: 1100, height: 460, sheet: upgradeSheets) { _ in },
             Scene(name: "10h-homebrew-adopt-sheets", destination: .homebrew, width: 1640, height: 600, sheet: adoptSheets) { _ in },
-            Scene(name: "10i-homebrew-operation-sheets", destination: .homebrew, width: 1300, height: 1000, sheet: operationSheets) { _ in },
+            Scene(name: "10i-homebrew-operation-sheets", destination: .homebrew, width: 1300, height: 1500, sheet: operationSheets) { _ in },
         ]
     }
 
@@ -93,7 +93,20 @@ extension SnapshotRenderer {
                     passwordCommands: ["brew upgrade --cask audacity"]
                 )
             }
+            operation(.failed(untouched[0]), log: log, summary: untouched)
         }.padding(12))
+    }
+
+    /// Homebrew calls the cask current, and its app did not change.
+    private static var untouched: [String] {
+        BrewBatchReport(
+            kind: .upgrade, targets: [BrewTarget(token: "audacity", isFormula: false)], exitedCleanly: [], outdatedBefore: [],
+            appChanges: ["audacity": .untouched],
+            after: BrewState(formulae: [], casks: [BrewCask(
+                token: "audacity", version: "3.8.0", autoUpdates: true, installedAppNames: [], installDate: nil
+            )], outdated: []),
+            wasStopped: false
+        ).lines
     }
 
     /// The canned app paths do not exist, so the real check calls the app missing.

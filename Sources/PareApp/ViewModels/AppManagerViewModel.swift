@@ -1,5 +1,4 @@
 import Foundation
-import AppKit
 import SwiftUI
 import PareCore
 
@@ -32,7 +31,7 @@ final class AppManagerViewModel: ObservableObject {
     @Published var checkingUpdates = false
     /// True after the user has run at least one successful update check this session.
     @Published var hasCheckedUpdates = false
-    /// App IDs currently running an in-app update (Homebrew cask upgrade).
+    /// Apps Homebrew is being asked about.
     @Published var updatingAppIDs: Set<String> = []
     @Published var updateFeedback: String?
 
@@ -51,6 +50,8 @@ final class AppManagerViewModel: ObservableObject {
 
     /// Tells the Homebrew tab that its list is out of date.
     var onInstalledAppsChanged: (() -> Void)?
+    /// Upgrades the apps Homebrew installed.
+    weak var homebrew: HomebrewManagerViewModel?
     var needsReload = false
     /// What the user confirmed; Quit and Continue runs exactly this again.
     var uninstallRequests: [AppUninstallRequest] = []
@@ -59,7 +60,6 @@ final class AppManagerViewModel: ObservableObject {
 
     private let inventory = AppInventory()
     private let checker = OutdatedChecker()
-    private let uninstaller = AppUninstaller()
     private var scanTask: Task<Void, Never>?
     private var updateCheckTask: Task<Void, Never>?
     private var leftoverTask: Task<Void, Never>?
@@ -171,56 +171,6 @@ final class AppManagerViewModel: ObservableObject {
         updateCheckTask = Task {
             await performUpdateCheck()
         }
-    }
-
-    /// Opens the update channel for the app (MAS / Sparkle URL), or runs
-    /// `brew upgrade --cask` when the app is Homebrew-managed.
-    func updateApp(_ app: InstalledApp) {
-        updateFeedback = nil
-
-        // Homebrew casks can be upgraded in-place without leaving Pare.
-        if app.isHomebrewManaged,
-           let token = uninstaller.homebrewCaskToken(for: app) {
-            guard !updatingAppIDs.contains(app.id) else { return }
-            updatingAppIDs.insert(app.id)
-            Task {
-                defer { self.updatingAppIDs.remove(app.id) }
-                do {
-                    _ = try await BrewRunner.shared.run(["upgrade", "--cask", token, "--greedy"])
-                    // Mark as up-to-date locally, then refresh inventory.
-                    if let idx = self.apps.firstIndex(where: { $0.id == app.id }) {
-                        self.apps[idx].updateInfo = nil
-                    }
-                    self.updateFeedback = "Updated \(app.name) via Homebrew"
-                    self.onInstalledAppsChanged?()
-                    // Soft refresh so size/version update without clearing the list filter.
-                    let found = await inventory.scan()
-                    let previous = UpdateInfoMerger.Snapshot(apps: self.apps)
-                    self.apps = UpdateInfoMerger.merge(
-                        scanned: found,
-                        previous: previous,
-                        clearing: app
-                    )
-                } catch {
-                    self.updateFeedback = error.localizedDescription
-                }
-            }
-            return
-        }
-
-        // MAS / Sparkle: open the store page or download URL.
-        if let url = app.updateInfo?.updateURL {
-            NSWorkspace.shared.open(url)
-            updateFeedback = app.updateInfo?.channel == .mas
-                ? "Opened Mac App Store for \(app.name)"
-                : "Opened download page for \(app.name)"
-            return
-        }
-
-        // Last resort: reveal the app so the user can open it (many Sparkle apps
-        // check for updates on launch).
-        NSWorkspace.shared.selectFile(app.path, inFileViewerRootedAtPath: "")
-        updateFeedback = "No direct update link — revealed \(app.name) in Finder"
     }
 
     func cancelLoad() {

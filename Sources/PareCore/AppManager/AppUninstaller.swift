@@ -313,11 +313,6 @@ public struct AppUninstaller: Sendable {
         return type == .typeDirectory
     }
 
-    /// Checks if the app is managed by Homebrew by inspecting the caskroom receipt.
-    public func homebrewCaskToken(for app: InstalledApp) -> String? {
-        HomebrewCaskroom.token(forAppName: app.name, path: app.path)
-    }
-
     // MARK: - Uninstall
 
     /// Moves the app bundle, then each of `leftovers` the user kept ticked, to Trash.

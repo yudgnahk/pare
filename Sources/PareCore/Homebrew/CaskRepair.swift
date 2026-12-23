@@ -10,13 +10,22 @@ public struct CaskRepair: Sendable, Equatable {
     init?(cask: BrewCask, leftoversBefore: Set<String> = []) {
         let missing = cask.missingAppNames
         if !missing.isEmpty {
-            text = "\(missing.joined(separator: ", ")) \(missing.count == 1 ? "is" : "are") missing."
+            text = Self.missingText(missing)
         } else if cask.version.hasSuffix(HomebrewCaskroom.upgradeSuffix) || !cask.upgradeLeftovers.isSubset(of: leftoversBefore) {
             text = "\(cask.token) is only half installed."
         } else {
             return nil
         }
         token = cask.token
+    }
+
+    init(token: String, missing: [String]) {
+        self.token = token
+        text = Self.missingText(missing)
+    }
+
+    private static func missingText(_ names: [String]) -> String {
+        "\(names.joined(separator: ", ")) \(names.count == 1 ? "is" : "are") missing."
     }
 
     /// `--force` also clears what the stopped upgrade left in Caskroom.

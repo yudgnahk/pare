@@ -54,6 +54,8 @@ final class HomebrewManagerViewModel: ObservableObject {
         private(set) var verdicts: [String: AdoptVerdict]?
         /// The casks as the user saw them; a reload while the sheet is open must not change what was agreed to.
         var casks: [BrewCask] = []
+        /// By cask token, an app the user asked to update; Homebrew names no path for some casks.
+        private(set) var appPaths: [String: String] = [:]
 
         /// Checked right before each command, because the app may be back since the list was read.
         func hasReturned(_ target: BrewTarget) -> Bool {
@@ -65,10 +67,9 @@ final class HomebrewManagerViewModel: ObservableObject {
             casks.first { $0.token == target.token && $0.isOrphaned }?.appToQuit(among: apps)
         }
 
-        init(action: ConfirmationAction, steps: [BrewStep], casks: [BrewCask] = []) {
-            self.action = action
-            self.steps = steps
-            self.casks = casks
+        init(action: ConfirmationAction, steps: [BrewStep], casks: [BrewCask] = [], appPaths: [String: String] = [:]) {
+            (self.action, self.steps) = (action, steps)
+            (self.casks, self.appPaths) = (casks, appPaths)
         }
 
         init(adopting candidates: [MigrationCandidate]) {
@@ -276,7 +277,7 @@ final class HomebrewManagerViewModel: ObservableObject {
     /// Homebrew can need a few seconds to end after Ctrl-C.
     private static let stopTimeoutSeconds: TimeInterval = 15
 
-    private let runner: BrewRunner
+    let runner: BrewRunner
     private let activity: HomebrewActivity
     private let runningApps: any RunningAppsProviding
     private var operationTask: Task<Void, Never>?
@@ -288,7 +289,7 @@ final class HomebrewManagerViewModel: ObservableObject {
     private var pendingLogLines: [String] = []
     private var logFlushScheduled = false
 
-    private let updater: BrewCatalogUpdater
+    let updater: BrewCatalogUpdater
     private var updateTask: Task<Void, Never>?
 
     /// Tells the Apps tab that its list is out of date.
@@ -376,7 +377,7 @@ final class HomebrewManagerViewModel: ObservableObject {
         }
     }
 
-    private func apply(_ state: BrewState) {
+    func apply(_ state: BrewState) {
         formulae = state.formulae
         casks = state.casks
         outdated = state.outdated
@@ -596,9 +597,11 @@ final class HomebrewManagerViewModel: ObservableObject {
     private var stepsNeedingPassword: [BrewStep] = []
     private var appsToQuit: [String] = []
 
-    private func requestConfirmation(action: ConfirmationAction, steps: [BrewStep], casks: [BrewCask] = []) {
+    func requestConfirmation(
+        action: ConfirmationAction, steps: [BrewStep], casks: [BrewCask] = [], appPaths: [String: String] = [:]
+    ) {
         guard !isOperationRunning, !isUpdatingList, !steps.isEmpty else { return }
-        pendingConfirmation = PendingConfirmation(action: action, steps: steps, casks: casks)
+        pendingConfirmation = PendingConfirmation(action: action, steps: steps, casks: casks, appPaths: appPaths)
     }
 
     /// Asks brew to stop; the operation then waits for it, reports and reloads as usual.
@@ -611,6 +614,8 @@ final class HomebrewManagerViewModel: ObservableObject {
 
     private func runBatch(_ pending: PendingConfirmation) {
         let (outdatedBefore, casksBefore) = (outdated, casks)
+        let upgraded = casks.filter { cask in pending.targets.contains { !$0.isFormula && $0.token == cask.token } }
+        let appsBefore = CaskAppsOnDisk(casks: upgraded, extraPaths: pending.appPaths)
         startOperation(label: "\(pending.action.title)…") { [self] in
             var exitedCleanly: Set<BrewTarget> = []
             stepsNeedingPassword = []
@@ -625,7 +630,8 @@ final class HomebrewManagerViewModel: ObservableObject {
             let after = await readState()
             finish(BrewBatchReport(
                 kind: pending.action.batchKind, targets: pending.targets, exitedCleanly: exitedCleanly,
-                outdatedBefore: outdatedBefore, casksBefore: casksBefore, after: after, wasStopped: wasStopped
+                outdatedBefore: outdatedBefore, casksBefore: casksBefore,
+                appChanges: appsBefore.changes(casks: after?.casks ?? casksBefore), after: after, wasStopped: wasStopped
             ), after: after)
         }
     }

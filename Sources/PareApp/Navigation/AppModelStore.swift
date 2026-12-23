@@ -38,6 +38,7 @@ final class AppModelStore: ObservableObject {
         self.processes = processes ?? ProcessMonitorViewModel()
         self.scan = ScanDashboardViewModel(cleanup: cleanup)
         self.history = history ?? HistoryViewModel()
+        apps.homebrew = self.homebrew
         apps.onInstalledAppsChanged = { [weak homebrew = self.homebrew] in homebrew?.markStale() }
         self.homebrew.onInstalledAppsChanged = { [weak apps] in apps?.markStale() }
         cleanup.addCompletionHandler { [volume, apps, history = self.history] in

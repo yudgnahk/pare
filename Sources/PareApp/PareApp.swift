@@ -95,7 +95,7 @@ struct MainShellView: View {
         case .smartScan:
             ScanDashboardView(viewModel: models.scan, volume: models.volume)
         case .apps:
-            AppManagerView(viewModel: models.apps)
+            AppManagerView(viewModel: models.apps, homebrew: models.homebrew)
         case .homebrew:
             HomebrewManagerView(viewModel: models.homebrew)
         case .disk:

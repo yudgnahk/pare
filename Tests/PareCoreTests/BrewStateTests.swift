@@ -281,4 +281,54 @@ final class BrewStateTests: XCTestCase {
         XCTAssertEqual(lines(.uninstall), ["Uninstalled 1 of 2.", "Not uninstalled: kept."])
         XCTAssertEqual(lines(.adopt), ["Adopted 1 of 2.", "Not adopted: gone."])
     }
+
+    // MARK: - Apps on disk
+
+    func testAppsAreJudgedByTheirFilesOnDisk() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("OnDisk-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        func plist(_ name: String) -> URL { root.appendingPathComponent("\(name).app/Contents/Info.plist") }
+        func write(_ name: String, _ text: String) throws {
+            try FileManager.default.createDirectory(at: plist(name).deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: plist(name))
+        }
+        func cask(_ token: String, app: String) -> BrewCask {
+            BrewCask(
+                token: token, version: "1", autoUpdates: false, installedAppNames: [], installDate: nil,
+                installedAppPaths: [root.appendingPathComponent("\(app).app").path]
+            )
+        }
+        let names = ["same", "newer", "lost", "renamed"]
+        for name in names { try write(name, "1") }
+        let before = CaskAppsOnDisk(
+            casks: names.map { cask($0, app: $0) }, extraPaths: ["package": root.appendingPathComponent("same.app").path]
+        )
+
+        try FileManager.default.removeItem(at: plist("newer"))
+        try write("newer", "2")
+        try FileManager.default.removeItem(at: plist("lost"))
+        try FileManager.default.removeItem(at: plist("renamed"))
+        try write("renamed 2", "2")
+        let after = ["same", "newer", "lost"].map { cask($0, app: $0) } + [cask("renamed", app: "renamed 2")]
+
+        XCTAssertEqual(before.changes(casks: after), [
+            "same": .untouched, "newer": .replaced, "lost": .missing(["lost.app"]), "renamed": .replaced, "package": .untouched,
+        ])
+    }
+
+    /// Homebrew calls all three current; only one app really changed.
+    func testOnlyAReplacedAppCountsAsUpgraded() {
+        let casks = ["a", "b", "c"].map {
+            BrewCask(token: $0, version: "2", autoUpdates: true, installedAppNames: [], installDate: nil)
+        }
+        let report = BrewBatchReport(
+            kind: .upgrade, targets: casks.map { BrewTarget(token: $0.token, isFormula: false) }, exitedCleanly: [],
+            outdatedBefore: [], casksBefore: casks,
+            appChanges: ["a": .replaced, "b": .untouched, "c": .missing(["C.app"])],
+            after: BrewState(formulae: [], casks: casks, outdated: []), wasStopped: false
+        )
+        XCTAssertEqual(report.lines, ["Upgraded 1 of 3.", "Not upgraded: b, c.", "Homebrew has no newer version of b yet."])
+        XCTAssertEqual(report.repairs.map(\.text), ["C.app is missing."])
+        XCTAssertEqual(report.outcome, .partiallySucceeded)
+    }
 }

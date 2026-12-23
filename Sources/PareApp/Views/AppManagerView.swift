@@ -4,6 +4,7 @@ import PareCore
 
 struct AppManagerView: View {
     @ObservedObject var viewModel: AppManagerViewModel
+    let homebrew: HomebrewManagerViewModel
     @Environment(\.pareDisplayScale) private var scale
     @FocusState private var isSearchFocused: Bool
 
@@ -54,6 +55,7 @@ struct AppManagerView: View {
         .sheet(isPresented: $viewModel.showUninstallSheet) {
             AppUninstallSheet(viewModel: viewModel)
         }
+        .homebrewOperationSheets(homebrew) { viewModel.loadIfNeeded() }
         .onAppear {
             viewModel.loadIfNeeded()
         }
@@ -495,7 +497,7 @@ private struct AppRow: View {
                 } else {
                     Image(systemName: app.isHomebrewManaged ? "arrow.up.circle.fill" : "arrow.down.circle.fill")
                 }
-                Text(isUpdating ? "Updating" : "Update")
+                Text(isUpdating ? "Checking" : "Update")
                     .font(scale.micro)
                     .lineLimit(1)
                     .fixedSize()
@@ -516,7 +518,7 @@ private struct AppRow: View {
     private var updateHelpText: String {
         guard let info = app.updateInfo else { return "Update" }
         if app.isHomebrewManaged {
-            return "Upgrade \(app.name) to \(info.displayVersion) via Homebrew"
+            return "Update \(app.name) with Homebrew"
         }
         switch info.channel {
         case .mas:

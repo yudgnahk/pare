@@ -42,11 +42,15 @@ When the update fails, the old list stays and a banner gives its date (`BrewCata
 - Self-updating casks are listed apart, badged "auto", with their own "Upgrade These".
 - brew exits 0 even when it upgraded nothing, so the result comes from reading Homebrew again (`BrewBatchReport`).
   A cask also needs its apps on disk and no new upgrade leftovers, because Homebrew calls a missing app "not outdated".
+  Its app must also be a new file (`CaskAppsOnDisk`); when it is the old one, the report says "Homebrew has no newer version of … yet."
+- **Update in the Apps tab** goes the same way for an app Homebrew installed. It finds the cask by the app's path and asks
+  `brew outdated` first, because an app's own feed can be ahead of Homebrew. With nothing newer it runs nothing, says so with the date
+  of Homebrew's list, and the row keeps its update. Otherwise it opens the same confirmation and report as this tab.
 - Uninstall never passes `--zap`. The sheet says it skips the Trash and can't be undone, and warns when it may quit open apps.
 
 ## Review before mutations
 
-Every mutating action, single row or bulk, opens a review sheet first: operation, packages, command,
+Every mutating action, single row or bulk, here or from Apps, opens a review sheet first: operation, packages, command,
 and a warning that Homebrew may quit open apps. When a cask needs a password, the sheet offers the command
 for Terminal, naming only what is left to do. Selection survives filtering and clears only when the inventory refreshes.
 

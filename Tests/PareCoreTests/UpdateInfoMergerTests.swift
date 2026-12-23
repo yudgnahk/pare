@@ -7,12 +7,13 @@ final class UpdateInfoMergerTests: XCTestCase {
         _ name: String,
         bundleID: String?,
         path: String? = nil,
+        version: String = "1.0",
         updateInfo: UpdateInfo? = nil
     ) -> InstalledApp {
         InstalledApp(
             name: name,
             bundleID: bundleID,
-            version: "1.0",
+            version: version,
             buildVersion: "1",
             path: path ?? "/Applications/\(name).app",
             sizeBytes: 0,
@@ -63,15 +64,14 @@ final class UpdateInfoMergerTests: XCTestCase {
         XCTAssertNil(merged[2].updateInfo)
     }
 
-    func testMergeClearsJustUpdatedApp() {
+    func testAnAppKeepsItsUpdateUntilItsVersionChanges() {
         let slack = app("Slack", bundleID: "com.slack", updateInfo: info(for: "com.slack"))
         let previous = UpdateInfoMerger.Snapshot(apps: [slack])
-        let merged = UpdateInfoMerger.merge(
-            scanned: [app("Slack", bundleID: "com.slack")],
-            previous: previous,
-            clearing: slack
-        )
-        XCTAssertNil(merged[0].updateInfo)
+        func merged(version: String) -> UpdateInfo? {
+            UpdateInfoMerger.merge(scanned: [app("Slack", bundleID: "com.slack", version: version)], previous: previous)[0].updateInfo
+        }
+        XCTAssertEqual(merged(version: "1.0")?.hasUpdate, true)
+        XCTAssertNil(merged(version: "2.0"))
     }
 
     func testSnapshotToleratesDuplicateBundleIDs() {

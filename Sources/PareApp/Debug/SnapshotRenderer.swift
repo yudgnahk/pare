@@ -253,6 +253,10 @@ extension SnapshotRenderer {
                 store.apps.applySnapshotUninstall(apps: SnapshotFixtures.listedApps, selected: [])
                 store.apps.updateFeedback = "1 update found. 2 of 3 apps could be checked."
             },
+            Scene(name: "06g-apps-homebrew-current", destination: .apps) { store in
+                store.apps.applySnapshotUninstall(apps: SnapshotFixtures.listedApps, selected: [])
+                store.apps.updateFeedback = store.homebrew.noNewerVersionText(for: SnapshotFixtures.listedApps[0])
+            },
             Scene(name: "06b-apps-selected", destination: .apps) { store in
                 store.apps.applySnapshotUninstall(
                     apps: SnapshotFixtures.uninstallApps, selected: SnapshotFixtures.uninstallSelection

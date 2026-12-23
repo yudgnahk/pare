@@ -68,9 +68,7 @@ struct HomebrewManagerView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .sheet(isPresented: $viewModel.showOperationSheet) {
-            BrewOperationSheet(viewModel: viewModel)
-        }
+        .homebrewOperationSheets(viewModel)
         .sheet(item: $viewModel.leaveConfirmCask) { cask in
             LeaveHomebrewConfirmSheet(
                 cask: cask,
@@ -84,14 +82,6 @@ struct HomebrewManagerView: View {
                 viewModel.showCleanupSheet = false
                 viewModel.load()
             }
-        }
-        .sheet(item: $viewModel.pendingConfirmation) { pending in
-            HomebrewConfirmationSheet(
-                // Read live: Adopt fills in what Homebrew says while the sheet is open.
-                pending: viewModel.pendingConfirmation ?? pending,
-                onCancel: { viewModel.cancelConfirmation() },
-                onConfirm: { viewModel.confirmPendingOperation() }
-            )
         }
         .onAppear {
             viewModel.loadIfNeeded()
