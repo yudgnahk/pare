@@ -302,7 +302,8 @@ final class XcodeFolderTests: XCTestCase {
     }
 
     func testEveryProjectAndArchiveGetsItsOwnRow() {
-        let base = "/Users/u/"
+        // `sourceApp` knows owners only below the real home.
+        let base = FileManager.default.homeDirectoryForCurrentUser.path + "/"
         let archive = base + Self.archives + "2026-01-01/Shop 01-01-26, 10.00.xcarchive"
         let cases: [(path: String, row: String)] = [
             (base + Self.derivedData + Self.shop, base + Self.derivedData + Self.shop),

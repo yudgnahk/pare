@@ -371,7 +371,9 @@ final class CleanListBrowseTests: XCTestCase {
         XCTAssertEqual(ScanDashboardViewModel.rowTitle(try row(archive, in: vm)), "Xcode · app archive")
         XCTAssertTrue(vm.rowSubtitle(try row(archive, in: vm)).hasSuffix(ScanDashboardViewModel.xcodeArchiveNote))
         XCTAssertEqual(ScanDashboardViewModel.rowTitle(try row(cold, in: vm)), "Xcode · build output")
-        XCTAssertEqual(try XCTUnwrap(vm.findingsToClean(for: .quick)).map(\.path), [cold])
+        XCTAssertEqual(
+            vm.cleanTotals(for: .quick), CleanupRouteTotals(permanent: .zero, trash: .init(count: 1, bytes: 200 * Self.mb)),
+            "only the cold project: the hot one is held back and Quick Clean takes no Review item")
     }
 
     func testAppOwnersGetTheirInstalledIconPath() throws {
