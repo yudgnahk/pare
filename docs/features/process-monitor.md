@@ -91,6 +91,9 @@ Read-only, sampled with the tree only while the tab is visible; no root, no spaw
 | Network | `NET_RT_IFLIST2` 64-bit counters of the primary physical interface only (VPN tunnels would double count) |
 | Thermals | AppleSMC read-only: hottest CPU key for the chip (table from Stats, MIT), fan `FNum`/`F<i>Ac`; unknown chip → `ProcessInfo.thermalState` |
 
+Memory, swap and process sizes use `ScanReportPresenter.formatMemory` (1 GB = 1024³); disk space and
+network rates use `formatBytes` (1000³).
+
 The SMC connection opens on first sample and closes when the tab hides. Its struct layout and keys are
 undocumented (public IOKit calls only), so every value is range-checked and a failure reads as "—".
 No metric needed private symbols or root, so none was dropped. A one-line status (memory pressure,

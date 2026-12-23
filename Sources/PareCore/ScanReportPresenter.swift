@@ -42,11 +42,21 @@ public enum ScanReportPresenter {
             .sorted { $0.totalBytes > $1.totalBytes }
     }
 
-    /// Formats byte counts with consistent units (KB/MB/GB/TB, file style).
+    /// Formats disk and network byte counts with consistent units (KB/MB/GB/TB, 1 GB = 1000³, as Finder).
     public static func formatBytes(_ bytes: Int64) -> String {
+        format(bytes, style: .file)
+    }
+
+    /// Formats RAM, swap and process memory (1 GB = 1024³, as Activity Monitor), so a 16 GB Mac reads 16 GB.
+    public static func formatMemory(_ bytes: Int64) -> String {
+        // The formatter spells zero as "Zero KB".
+        bytes == 0 ? "0 KB" : format(bytes, style: .memory)
+    }
+
+    private static func format(_ bytes: Int64, style: ByteCountFormatter.CountStyle) -> String {
         let formatter = ByteCountFormatter()
         formatter.allowedUnits = [.useKB, .useMB, .useGB, .useTB]
-        formatter.countStyle = .file
+        formatter.countStyle = style
         return formatter.string(fromByteCount: bytes)
     }
 

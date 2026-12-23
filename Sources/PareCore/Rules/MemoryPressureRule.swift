@@ -113,12 +113,12 @@ public struct MemoryPressureRule: ScanRule {
 
     private func finding(for event: JetsamEvent, at url: URL, shortageCount: Int, isCountFloor: Bool, warning: String?) -> ScanFinding {
         let largest = event.largestProcess ?? "an unknown process"
-        let largestSize = event.topProcesses.first { $0.name == largest }.map { " (\(Self.memory($0.residentBytes)))" } ?? ""
+        let largestSize = event.topProcesses.first { $0.name == largest }.map { " (\(ScanReportPresenter.formatMemory($0.residentBytes)))" } ?? ""
         let when = event.date.map { DateFormatter.localizedString(from: $0, dateStyle: .medium, timeStyle: .short) } ?? "a recent day"
         var sentences = ["Ran out of memory on \(when); largest process was \(largest)\(largestSize)."]
         let others = event.topProcesses.filter { $0.name != largest }
         if !others.isEmpty {
-            sentences.append("Also large: \(others.map { "\($0.name) (\(Self.memory($0.residentBytes)))" }.joined(separator: ", ")).")
+            sentences.append("Also large: \(others.map { "\($0.name) (\(ScanReportPresenter.formatMemory($0.residentBytes)))" }.joined(separator: ", ")).")
         }
         if isCountFloor {
             sentences.append("At least \(shortageCount) memory \(shortageCount == 1 ? "shortage" : "shortages") in the last 7 days.")
@@ -136,10 +136,6 @@ public struct MemoryPressureRule: ScanRule {
             confidence: confidence,
             annotations: [.explainOnly(action: "Quit memory-heavy apps such as \(largest)"), .noteAction(.showProcesses(pids: []))]
         )
-    }
-
-    private static func memory(_ bytes: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .memory)
     }
 
     private static let homeVolumeFreeBytes: @Sendable () -> Int64? = {

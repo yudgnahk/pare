@@ -133,9 +133,8 @@ enum ProcessFormat {
     static let memoryHelp = "Memory as Activity Monitor shows it, including compressed and swapped pages."
     static let residentHelp = "In RAM right now; shared pages count in every process using them."
 
-    /// ByteCountFormatter spells zero as "Zero KB".
     static func memory(_ bytes: UInt64) -> String {
-        bytes == 0 ? "0 KB" : ScanReportPresenter.formatBytes(Int64(clamping: bytes))
+        ScanReportPresenter.formatMemory(Int64(clamping: bytes))
     }
 
     /// Quiet time is shown only once it says something: two minutes without CPU.

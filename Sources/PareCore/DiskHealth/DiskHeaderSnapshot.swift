@@ -23,8 +23,8 @@ public struct DiskHeaderSnapshot: Sendable, Equatable {
     /// "Purgeable 3.2 GB · Swap 6.5 GB · 4 local snapshots", skipping unknown or zero parts.
     public var detailLine: String? {
         var parts: [String] = []
-        if let purgeableBytes, purgeableBytes > 0 { parts.append("Purgeable \(Self.format(purgeableBytes))") }
-        if let swapUsedBytes, swapUsedBytes > 0 { parts.append("Swap \(Self.format(swapUsedBytes))") }
+        if let purgeableBytes, purgeableBytes > 0 { parts.append("Purgeable \(ScanReportPresenter.formatBytes(purgeableBytes))") }
+        if let swapUsedBytes, swapUsedBytes > 0 { parts.append("Swap \(ScanReportPresenter.formatMemory(swapUsedBytes))") }
         if let localSnapshotCount, localSnapshotCount > 0 {
             parts.append("\(localSnapshotCount) local snapshot\(localSnapshotCount == 1 ? "" : "s")")
         }
@@ -35,10 +35,6 @@ public struct DiskHeaderSnapshot: Sendable, Equatable {
     public func warnsOfSwapPressure(freeBytes: Int64) -> Bool {
         guard let swapUsedBytes else { return false }
         return HeavySwap.isReached(swapUsedBytes) && freeBytes < Self.lowFreeSpaceWarningBytes
-    }
-
-    private static func format(_ bytes: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
     }
 }
 

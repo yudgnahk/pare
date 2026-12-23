@@ -43,7 +43,7 @@ public struct SwapUsageRule: ScanRule {
         guard let output = await listing(),
               let used = Self.usedBytes(fromSysctlOutput: output),
               HeavySwap.isReached(used) else { return [] }
-        let size = ByteCountFormatter.string(fromByteCount: used, countStyle: .memory)
+        let size = ScanReportPresenter.formatMemory(used)
         return [ScanFinding(
             category: category,
             riskLevel: riskLevel,

@@ -66,15 +66,16 @@ final class DiskHeaderTests: XCTestCase {
     }
 
     func testDetailLineHidesNilAndZeroParts() {
-        func format(_ bytes: Int64) -> String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
+        let format = ScanReportPresenter.formatBytes
+        let memory = ScanReportPresenter.formatMemory
         let gb: Int64 = 1_000_000_000
         let cases: [(name: String, snapshot: DiskHeaderSnapshot, line: String?)] = [
             ("all parts", DiskHeaderSnapshot(purgeableBytes: 3 * gb, swapUsedBytes: 6 * gb, localSnapshotCount: 4),
-             "Purgeable \(format(3 * gb)) · Swap \(format(6 * gb)) · 4 local snapshots"),
+             "Purgeable \(format(3 * gb)) · Swap \(memory(6 * gb)) · 4 local snapshots"),
             ("one snapshot", DiskHeaderSnapshot(purgeableBytes: nil, swapUsedBytes: nil, localSnapshotCount: 1),
              "1 local snapshot"),
             ("zeros hidden", DiskHeaderSnapshot(purgeableBytes: 0, swapUsedBytes: gb, localSnapshotCount: 0),
-             "Swap \(format(gb))"),
+             "Swap \(memory(gb))"),
             ("nothing to show", DiskHeaderSnapshot(purgeableBytes: 0, swapUsedBytes: nil, localSnapshotCount: nil), nil),
         ]
         for testCase in cases {

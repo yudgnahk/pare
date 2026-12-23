@@ -125,8 +125,9 @@ struct SystemVitalsPanel: View {
 
     static func rate(_ value: Double?, arrow: String) -> String {
         guard let value, value.isFinite else { return "—" }
-        let bytes = value >= Double(UInt64.max) ? UInt64.max : UInt64(max(0, value))
-        return arrow + " " + ProcessFormat.memory(bytes) + "/s"
+        let bytes = value >= Double(Int64.max) ? Int64.max : Int64(max(0, value))
+        // Network rates count in thousands, unlike memory; the formatter spells zero as "Zero KB".
+        return arrow + " " + (bytes == 0 ? "0 KB" : ScanReportPresenter.formatBytes(bytes)) + "/s"
     }
 
     static func temperature(_ vitals: SystemVitalsReading?) -> String {

@@ -229,6 +229,7 @@ final class ProcessMonitorViewModelTests: XCTestCase {
 
     func testMemoryAndCPUFormatting() {
         XCTAssertEqual(ProcessFormat.memory(0), "0 KB")
+        XCTAssertEqual(ProcessFormat.memory(16 << 30), "16 GB", "a 16 GB Mac, not 17.18 GB")
         XCTAssertEqual(ProcessFormat.cpu(nil), "—")
         XCTAssertEqual(ProcessFormat.cpu(0.05), "0%")
         XCTAssertEqual(ProcessFormat.cpu(3.24), "3.2%")

@@ -68,6 +68,14 @@ final class ScanReportPresenterTests: XCTestCase {
         XCTAssertTrue(ScanReportPresenter.formatBytes(twoTB).contains("TB"))
     }
 
+    func testMemoryUsesMemoryUnitsAndDisksKeepFileUnits() {
+        let sixteenGiB: Int64 = 16 << 30
+        XCTAssertEqual(ScanReportPresenter.formatMemory(sixteenGiB), "16 GB")
+        XCTAssertEqual(ScanReportPresenter.formatMemory(0), "0 KB")
+        XCTAssertEqual(ScanReportPresenter.formatBytes(16_000_000_000), "16 GB")
+        XCTAssertNotEqual(ScanReportPresenter.formatBytes(sixteenGiB), "16 GB")
+    }
+
     func testRiskTags() {
         XCTAssertEqual(ScanReportPresenter.riskTag(.safe), "[SAFE]")
         XCTAssertEqual(ScanReportPresenter.riskTag(.review), "[REVIEW]")
