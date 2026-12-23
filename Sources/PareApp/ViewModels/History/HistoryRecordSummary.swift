@@ -40,10 +40,10 @@ struct HistoryRecordSummary {
     /// One item has its own Restore button.
     var offersRestoreAll: Bool { rows.filter { $0.status == .restorable }.count > 1 }
 
-    /// `goneTrashPaths`: trashed items known to have left the Trash.
-    init(transaction: CleanupTransaction, goneTrashPaths: Set<String> = []) {
+    /// `places`: where the trashed items are, as far as known.
+    init(transaction: CleanupTransaction, places: [CleanupItem: TrashedItemPlace] = [:]) {
         let finished = transaction.items.map {
-            ($0, Self.status(of: $0, isDryRun: transaction.isDryRun, goneTrashPaths: goneTrashPaths))
+            ($0, Self.status(of: $0, isDryRun: transaction.isDryRun, place: places[$0]))
         }
         skipLines = transaction.skipped.map(SkipReasonLine.init(group:))
         let unfinished = transaction.unfinishedDeletions.map { ($0, HistoryItemStatus.unfinished) }
@@ -58,12 +58,16 @@ struct HistoryRecordSummary {
         sizeBytes = transaction.items.isEmpty ? nil : transaction.totalBytesCandidates
     }
 
-    static func status(of item: CleanupItem, isDryRun: Bool, goneTrashPaths: Set<String> = []) -> HistoryItemStatus {
+    static func status(of item: CleanupItem, isDryRun: Bool, place: TrashedItemPlace?) -> HistoryItemStatus {
         if isDryRun { return .recordedOnly }
         if item.route == .permanent { return .deleted }
-        guard let trashedPath = item.trashedPath else { return .recordedOnly }
-        if item.wasRestored(isMissing: goneTrashPaths.contains) { return .restored }
-        return goneTrashPaths.contains(trashedPath) ? .notInTrash : .restorable
+        if item.trashedPath == nil { return .recordedOnly }
+        if item.restoredAt != nil { return .restored }
+        switch place {
+        case .restored: return .restored
+        case .gone: return .notInTrash
+        case .inTrash, .unreadable, nil: return .restorable
+        }
     }
 
     private static func countText(totals: CleanupRouteTotals, restored: Int, unfinished: Int, isDryRun: Bool) -> String {

@@ -67,13 +67,14 @@ final class HistoryRecordSummaryTests: XCTestCase {
     }
 
     func testRestoredAndGoneItemsOfferNoRestore() throws {
+        let items = [
+            item("/a", trashedPath: "/Trash/a", route: .trash).restored(at: Date()),
+            item("/b", trashedPath: "/Trash/b", route: .trash),
+            item("/c", trashedPath: "/Trash/c", route: .trash),
+        ]
         let summary = HistoryRecordSummary(
-            transaction: CleanupTransaction(profileName: "all", isDryRun: false, items: [
-                item("/a", trashedPath: "/Trash/a", route: .trash).restored(at: Date()),
-                item("/b", trashedPath: "/Trash/b", route: .trash),
-                item("/c", trashedPath: "/Trash/c", route: .trash),
-            ]),
-            goneTrashPaths: ["/Trash/a", "/Trash/b"]
+            transaction: CleanupTransaction(profileName: "all", isDryRun: false, items: items),
+            places: [items[1]: .gone, items[2]: .inTrash]
         )
 
         XCTAssertEqual(summary.rows.map(\.status), [.restored, .notInTrash, .restorable])

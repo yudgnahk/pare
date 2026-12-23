@@ -106,7 +106,7 @@ final class HistoryViewModelTests: XCTestCase {
     }
 
     private func statuses(_ vm: HistoryViewModel) throws -> [HistoryItemStatus] {
-        HistoryRecordSummary(transaction: try XCTUnwrap(vm.transactions.first), goneTrashPaths: vm.goneTrashPaths)
+        HistoryRecordSummary(transaction: try XCTUnwrap(vm.transactions.first), places: vm.itemPlaces)
             .rows.map(\.status)
     }
 
@@ -160,12 +160,32 @@ final class HistoryViewModelTests: XCTestCase {
         XCTAssertEqual(try statuses(vm), [.notInTrash, .restorable])
     }
 
+    /// Both records name the same path in the Trash; only the newer one still has its item there.
+    func testARecordWhoseTrashNameWasReusedOffersNoRestore() async throws {
+        let fixture = try HermeticCleanupFixture(name: "HistoryReusedName")
+        defer { fixture.remove() }
+        let old = try await cleanedHistory(["dist"], in: fixture)
+        let oldRecord = try XCTUnwrap(old.transactions.first)
+        try FileManager.default.removeItem(atPath: try XCTUnwrap(oldRecord.items[0].trashedPath))
+        let vm = try await cleanedHistory(["dist"], in: fixture)
+
+        await vm.refreshTrashPresence()
+
+        XCTAssertEqual(Set(vm.transactions.flatMap(\.items).compactMap(\.trashedPath)).count, 1, "precondition")
+        for record in vm.transactions {
+            let isOld = record.id == oldRecord.id
+            let statuses = HistoryRecordSummary(transaction: record, places: vm.itemPlaces).rows.map(\.status)
+            XCTAssertEqual(statuses, [isOld ? .notInTrash : .restorable])
+            XCTAssertEqual(vm.showsTrashHint(for: record), !isOld)
+        }
+    }
+
     func testPermanentlyDeletedItemHasNoTrashHintAndNothingToRestore() async throws {
         let item = CleanupItem(originalPath: "/Users/test/.npm/_cacache", trashedPath: nil, sizeBytes: 1024,
                                reason: "Test", riskLevel: .safe, route: .permanent)
         let record = CleanupTransaction(profileName: "test", isDryRun: false, items: [item])
         try store.save(record)
-        let vm = HistoryViewModel(store: store, itemExists: { _ in true })
+        let vm = HistoryViewModel(store: store)
 
         await vm.refreshTrashPresence()
         await vm.restoreAll(in: record)
@@ -197,7 +217,7 @@ final class HistoryViewModelTests: XCTestCase {
     func testTrashHintShowsWhileAnyTrashedItemStillExists() async throws {
         let partly = makeTrashedTransaction(trashedPaths: ["/fake/.Trash/a", "/fake/.Trash/gone"])
         try store.save(partly)
-        let vm = HistoryViewModel(store: store, itemExists: { $0 == "/fake/.Trash/a" })
+        let vm = HistoryViewModel(store: store, placeOf: { $0.trashedPath == "/fake/.Trash/a" ? .inTrash : .gone })
 
         await vm.refreshTrashPresence()
 
@@ -207,7 +227,7 @@ final class HistoryViewModelTests: XCTestCase {
 
     func testTrashHintHiddenOnceTrashIsEmptiedOrItemsRestored() async throws {
         try store.save(makeTrashedTransaction(trashedPaths: ["/fake/.Trash/a", nil]))
-        let vm = HistoryViewModel(store: store, itemExists: { _ in false })
+        let vm = HistoryViewModel(store: store, placeOf: { $0.trashedPath == nil ? nil : .gone })
 
         await vm.refreshTrashPresence()
 
@@ -217,7 +237,7 @@ final class HistoryViewModelTests: XCTestCase {
 
     func testTrashHintHiddenBeforeTheExistenceCheckLands() throws {
         try store.save(makeTrashedTransaction(trashedPaths: ["/fake/.Trash/a"]))
-        let vm = HistoryViewModel(store: store, itemExists: { _ in true })
+        let vm = HistoryViewModel(store: store, placeOf: { _ in .inTrash })
 
         let record = try XCTUnwrap(vm.transactions.first)
         XCTAssertFalse(vm.showsTrashHint(for: record))
@@ -228,14 +248,17 @@ final class HistoryViewModelTests: XCTestCase {
         let emptied = makeTrashedTransaction(trashedPaths: ["/fake/.Trash/emptied"])
         let dryRun = makeTrashedTransaction(trashedPaths: [nil])
 
-        let ids = HistoryViewModel.idsWithItemsInTrash([kept, emptied, dryRun]) { $0 == "/fake/.Trash/kept" }
+        let records = [kept, emptied, dryRun]
+        let places = HistoryViewModel.places(in: records) { item in
+            item.trashedPath.map { $0 == "/fake/.Trash/kept" ? .inTrash : .gone }
+        }
 
-        XCTAssertEqual(ids, [kept.id])
+        XCTAssertEqual(HistoryViewModel.idsWithItemsInTrash(records, places: places), [kept.id])
     }
 
     func testTrashHintStaysWhenTheTrashIsUnreadable() async throws {
         try store.save(makeTrashedTransaction(trashedPaths: ["/fake/.Trash/a"]))
-        let vm = HistoryViewModel(store: store, itemExists: { _ in EntryPresence(lstatErrno: EPERM) != .missing })
+        let vm = HistoryViewModel(store: store, placeOf: { _ in .unreadable })
 
         await vm.refreshTrashPresence()
 
@@ -248,18 +271,18 @@ final class HistoryViewModelTests: XCTestCase {
         XCTAssertEqual([ENOENT, ENOTDIR].map(EntryPresence.init(lstatErrno:)), [.missing, .missing])
     }
 
-    func testItemExistsWithoutFollowingLinksOnRealPaths() throws {
+    func testPresenceOnRealPathsDoesNotFollowLinks() throws {
         try FileManager.default.createDirectory(at: storeDir, withIntermediateDirectories: true)
         let file = storeDir.appending(path: "present.txt")
         try Data("x".utf8).write(to: file)
         let dangling = storeDir.appending(path: "dangling")
         try FileManager.default.createSymbolicLink(atPath: dangling.path, withDestinationPath: "/nonexistent-\(UUID())")
 
-        XCTAssertTrue(HistoryViewModel.itemExistsWithoutFollowingLinks(file.path))
-        XCTAssertTrue(HistoryViewModel.itemExistsWithoutFollowingLinks(dangling.path), "the link itself is still in the Trash")
-        XCTAssertFalse(HistoryViewModel.itemExistsWithoutFollowingLinks(storeDir.appending(path: "missing").path))
-        XCTAssertFalse(HistoryViewModel.itemExistsWithoutFollowingLinks(storeDir.appending(path: "no-dir/missing").path))
-        XCTAssertFalse(HistoryViewModel.itemExistsWithoutFollowingLinks(file.appending(path: "child").path))
+        XCTAssertEqual(EntryPresence(path: file.path), .present)
+        XCTAssertEqual(EntryPresence(path: dangling.path), .present, "the link itself is still in the Trash")
+        for path in ["missing", "no-dir/missing", "present.txt/child"] {
+            XCTAssertEqual(EntryPresence(path: storeDir.appending(path: path).path), .missing, path)
+        }
     }
 
     // MARK: - Formatting

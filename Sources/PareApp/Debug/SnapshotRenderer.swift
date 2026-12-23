@@ -102,7 +102,7 @@ extension SnapshotRenderer {
         let record = SnapshotFixtures.partlyRestoredTransaction
         return AnyView(TransactionCard(
             transaction: record,
-            summary: HistoryRecordSummary(transaction: record, goneTrashPaths: SnapshotFixtures.goneTrashPaths),
+            summary: HistoryRecordSummary(transaction: record, places: SnapshotFixtures.places(in: record)),
             isExpanded: true, showsTrashHint: true, isRestoring: false, canRestore: true,
             report: SnapshotFixtures.partialRestoreReport,
             formatBytes: store.history.formattedBytes, formatDate: store.history.formattedDate,

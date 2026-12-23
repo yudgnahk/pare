@@ -38,7 +38,7 @@ struct HistoryView: View {
                                 TransactionCard(
                                     transaction: transaction,
                                     summary: HistoryRecordSummary(
-                                        transaction: transaction, goneTrashPaths: viewModel.goneTrashPaths
+                                        transaction: transaction, places: viewModel.itemPlaces
                                     ),
                                     isExpanded: expandedIDs.contains(transaction.id),
                                     showsTrashHint: viewModel.showsTrashHint(for: transaction),

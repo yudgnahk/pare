@@ -419,13 +419,14 @@ public struct AppUninstaller: Sendable {
     }
 
     private func trash(path: String, size: Int64, reason: String) throws -> CleanupItem {
-        let trashedURL = try trashItem(URL(fileURLWithPath: path))
+        let placement = try TrashedPlacement(moving: URL(fileURLWithPath: path), with: trashItem)
         return CleanupItem(
             originalPath: path,
-            trashedPath: trashedURL?.path,
+            trashedPath: placement.path,
             sizeBytes: size,
             reason: reason,
-            riskLevel: .review
+            riskLevel: .review,
+            trashedIdentity: placement.identity
         )
     }
 }

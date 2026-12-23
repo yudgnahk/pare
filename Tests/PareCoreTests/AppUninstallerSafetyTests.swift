@@ -106,9 +106,7 @@ final class AppUninstallerSafetyTests: XCTestCase {
             exclusions: { exclusions },
             trashItem: { url in
                 beforeMove?(url)
-                let destination = trashDir.appendingPathComponent(UUID().uuidString + "-" + url.lastPathComponent)
-                try FileManager.default.moveItem(at: url, to: destination)
-                return destination
+                return try FakeTrash.move(url, into: trashDir)
             },
             transactionStore: CleanupTransactionStore(directory: transactionsDir),
             vmWalkMaxEntries: vmWalkMaxEntries
@@ -893,6 +891,22 @@ final class AppUninstallerSafetyTests: XCTestCase {
         let saved = try XCTUnwrap(try store.load(id: id))
         XCTAssertEqual(saved.profileName, record.profileName)
         XCTAssertTrue(saved.items.allSatisfy { $0.restoredAt != nil })
+    }
+
+    func testRestoringAnUninstallNeverTakesALaterAppWithTheSameNameFromTheTrash() async throws {
+        let app = try makeApp()
+        let result = try await makeUninstaller().uninstall(app: app, leftovers: [])
+        let store = CleanupTransactionStore(directory: transactionsDir)
+        let record = try XCTUnwrap(try store.load(id: XCTUnwrap(result.transactionID)))
+        let trashed = try XCTUnwrap(record.items.first?.trashedPath)
+        try FileManager.default.removeItem(atPath: trashed)
+        try makeDirectory(URL(fileURLWithPath: trashed))
+
+        let outcome = await CleanupEngineFixture.make(store: store).restore(transaction: record)
+
+        XCTAssertEqual(outcome.failed, [RestoreFailure(path: app.path, reason: .notInTrash)])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: trashed))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: app.path))
     }
 
     func testUnsavableUndoRecordRefusesBeforeAnythingMoves() async throws {

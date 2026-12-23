@@ -19,7 +19,9 @@ final class TrashRestorerTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
-        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: records.path)
+        for folder in [records, trash] {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+        }
         try? FileManager.default.removeItem(at: root)
     }
 
@@ -32,11 +34,7 @@ final class TrashRestorerTests: XCTestCase {
             projectRootsProvider: { [] },
             exclusionsProvider: { .empty },
             now: { .distantFuture },
-            trashItem: { url in
-                let destination = trash.appending(path: "\(UUID().uuidString)-\(url.lastPathComponent)")
-                try FileManager.default.moveItem(at: url, to: destination)
-                return destination
-            }
+            trashItem: { try FakeTrash.move($0, into: trash) }
         )
     }
 
@@ -185,6 +183,85 @@ final class TrashRestorerTests: XCTestCase {
         XCTAssertEqual(outcome.failed, [RestoreFailure(path: file.path, reason: .notInTrash)])
         XCTAssertFalse(outcome.failed[0].canRetry)
         XCTAssertFalse(try stored(record.id).items[0].wasRestored())
+    }
+
+    // MARK: - A freed name in the Trash
+
+    /// Empties the Trash, then trashes `second`, which gets the name `first` had there.
+    private func cleanReusingTheName(_ first: URL, _ second: URL) async throws -> (old: CleanupTransaction, new: CleanupTransaction) {
+        let old = try await clean([first])
+        try FileManager.default.removeItem(atPath: try XCTUnwrap(old.items[0].trashedPath))
+        let new = try await clean([second])
+        XCTAssertEqual(old.items[0].trashedPath, new.items[0].trashedPath, "precondition: the name was reused")
+        return (old, new)
+    }
+
+    func testALaterItemWithTheSameNameInTheTrashIsNeverTaken() async throws {
+        for isFolder in [false, true] {
+            func item(_ project: String, _ contents: String) throws -> URL {
+                let file = try write(isFolder ? "\(project)/cache/inner" : "\(project)/cache", contents)
+                return isFolder ? file.deletingLastPathComponent() : file
+            }
+            let first = try item("a\(isFolder)", "first")
+            let second = try item("b\(isFolder)", "second")
+            let (old, new) = try await cleanReusingTheName(first, second)
+
+            let refused = await makeEngine().restore(transaction: old)
+
+            XCTAssertEqual(refused.restored, [])
+            XCTAssertEqual(refused.failed.map(\.message), ["No longer in the Trash."])
+            XCTAssertEqual(EntryPresence(path: first.path), .missing)
+            XCTAssertFalse(try stored(old.id).items[0].wasRestored())
+
+            let restored = await makeEngine().restore(transaction: new)
+            XCTAssertEqual(restored.restored, [second.path])
+            XCTAssertEqual(try read(isFolder ? second.appending(path: "inner") : second), "second")
+        }
+    }
+
+    /// Without Full Disk Access the Trash cannot be read after the move, but the item keeps its inode there.
+    func testAnItemIsRecognisedEvenWhenTheTrashWasUnreadableDuringTheClean() async throws {
+        let trash = self.trash
+        let file = try write("a")
+        let finding = ScanFinding(category: .userCaches, riskLevel: .safe, reason: "test", path: file.path, sizeBytes: 3,
+                                  lastUsed: nil, confidence: 1)
+        let engine = CleanupEngineFixture.make(
+            store: store, projectRootsProvider: { [] }, exclusionsProvider: { .empty }, now: { .distantFuture },
+            trashItem: { url in
+                let destination = try FakeTrash.move(url, into: trash)
+                try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: trash.path)
+                return destination
+            }
+        )
+        let result = try await engine.clean(findings: [finding], profileName: "all")
+        let record = try stored(try XCTUnwrap(result.transaction).id)
+        XCTAssertNotNil(record.items[0].trashedIdentity)
+
+        let unreadable = await engine.restore(transaction: record)
+        XCTAssertEqual(unreadable.failed.map(\.reason), [.trashUnreadable])
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: trash.path)
+        let outcome = await engine.restore(transaction: record)
+        XCTAssertEqual(outcome.restored, [file.path])
+    }
+
+    func testARecordWithoutAnIdentityIsStillRestorable() async throws {
+        let file = try write("a")
+        let record = try await clean([file])
+        let onDisk = records.appending(path: "\(record.id.uuidString).json")
+        var json = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: onDisk)) as? [String: Any])
+        var items = try XCTUnwrap(json["items"] as? [[String: Any]])
+        let identity = items[0].removeValue(forKey: "trashedIdentity")
+        XCTAssertNotNil(identity)
+        json["items"] = items
+        try JSONSerialization.data(withJSONObject: json).write(to: onDisk)
+        let old = try stored(record.id)
+        XCTAssertNil(old.items[0].trashedIdentity)
+
+        let outcome = await makeEngine().restore(transaction: old)
+
+        XCTAssertEqual(outcome.restored, [file.path])
+        XCTAssertEqual(try read(file), "old")
     }
 
     // MARK: - Interrupted restores

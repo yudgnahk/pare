@@ -183,7 +183,9 @@ enum SnapshotFixtures {
         ]),
     ]
 
-    static let goneTrashPaths: Set<String> = [trash + "/gone"]
+    static func places(in record: CleanupTransaction) -> [CleanupItem: TrashedItemPlace] {
+        HistoryViewModel.places(in: [record]) { $0.trashedPath == trash + "/gone" ? .gone : .inTrash }
+    }
 
     static var partlyRestoredTransaction: CleanupTransaction { historyTransactions()[0] }
 

@@ -659,8 +659,10 @@ public actor CleanupEngine {
                     continue
                 }
                 do {
-                    let trashURL = try trashItem(url)
-                    succeeded.append(CleanupItem(finding: finding, trashedPath: trashURL?.path, route: .trash))
+                    let placement = try TrashedPlacement(moving: url, with: trashItem)
+                    succeeded.append(CleanupItem(
+                        finding: finding, trashedPath: placement.path, trashedIdentity: placement.identity, route: .trash
+                    ))
                 } catch {
                     skipped.append(CleanupSkippedItem(path: finding.path, error: .trashFailed(finding.path, error)))
                     continue

@@ -81,11 +81,11 @@ struct TrashRestorer {
     /// Why the item cannot go back now; asked again right before its move.
     private func refusal(for item: CleanupItem) -> RestoreFailure.Reason? {
         guard item.route == .trash else { return .deletedForGood }
-        guard let trashedPath = item.trashedPath else { return .noTrashLocation }
-        switch EntryPresence(path: trashedPath) {
-        case .missing: return .notInTrash
-        case .unknown: return .trashUnreadable
-        case .present: return EntryPresence(path: item.originalPath) == .present ? .replaced : nil
+        switch item.place() {
+        case nil: return .noTrashLocation
+        case .gone, .restored: return .notInTrash
+        case .unreadable: return .trashUnreadable
+        case .inTrash: return EntryPresence(path: item.originalPath) == .present ? .replaced : nil
         }
     }
 

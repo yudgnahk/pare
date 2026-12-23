@@ -97,6 +97,10 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
 
 Undo and History both use `CleanupEngine.restore` (`TrashRestorer`), which marks the items in the stored record.
 
+- Only the item Pare put in the Trash moves. The Trash gives a freed name to the next item, so the record keeps each item's
+  inode and creation time (`TrashedItemIdentity`), read after the move and checked right before the restore. No match means
+  "No longer in the Trash". FAT and exFAT volumes renumber files, so there only the creation time counts. Records written
+  before this have no identity and are still restored by name alone.
 - Nothing is overwritten or merged: the move is an exclusive rename. If something is at the old path, the item stays in the Trash.
 - `restoreStartedAt` is saved before a group of up to 20 moves, `restoredAt` with the next save. Started and gone from the
   Trash counts as restored, so a crash after the move cannot make an item look removed, or later "came back".

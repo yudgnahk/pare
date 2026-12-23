@@ -12,23 +12,23 @@ final class HistoryViewModel: ObservableObject {
     /// Records with at least one trashed item still on disk; empty until the first check lands.
     @Published private(set) var transactionIDsWithItemsInTrash: Set<UUID> = []
 
-    /// Trashed paths that are gone, so their rows offer no Restore; empty until the first check lands.
-    @Published private(set) var goneTrashPaths: Set<String> = []
+    /// Where each trashed item is now, by the whole item: two records can name the same path in the Trash.
+    @Published private(set) var itemPlaces: [CleanupItem: TrashedItemPlace] = [:]
 
     private let store: CleanupTransactionStore
     private let engine: CleanupEngine
-    private let itemExists: @Sendable (String) -> Bool
+    private let placeOf: @Sendable (CleanupItem) -> TrashedItemPlace?
     private var trashPresenceTask: Task<Void, Never>?
 
     init(
         store: CleanupTransactionStore = .shared,
         engine: CleanupEngine? = nil,
-        itemExists: @escaping @Sendable (String) -> Bool = { HistoryViewModel.itemExistsWithoutFollowingLinks($0) }
+        placeOf: @escaping @Sendable (CleanupItem) -> TrashedItemPlace? = { $0.place() }
     ) {
         self.store = store
         // The same store, or restored items would be marked in another history.
         self.engine = engine ?? CleanupEngine(store: store)
-        self.itemExists = itemExists
+        self.placeOf = placeOf
         load()
     }
 
@@ -41,35 +41,34 @@ final class HistoryViewModel: ObservableObject {
         transactionIDsWithItemsInTrash.contains(transaction.id)
     }
 
-    /// Checks the records' trashed paths off the main thread and publishes the result.
+    /// Looks for the records' trashed items off the main thread and publishes the result.
     func refreshTrashPresence() async {
         let records = transactions
-        let exists = itemExists
-        let (present, gone) = await Task.detached(priority: .utility) {
-            let gone = Self.goneTrashPaths(in: records, exists: exists)
-            return (Self.idsWithItemsInTrash(records) { !gone.contains($0) }, gone)
-        }.value
+        let placeOf = self.placeOf
+        let places = await Task.detached(priority: .utility) { Self.places(in: records, placeOf: placeOf) }.value
         guard !Task.isCancelled else { return }
-        transactionIDsWithItemsInTrash = present
-        goneTrashPaths = gone
-    }
-
-    nonisolated static func idsWithItemsInTrash(
-        _ records: [CleanupTransaction],
-        exists: (String) -> Bool
-    ) -> Set<UUID> {
-        Set(records.filter { record in
-            record.items.contains { item in item.trashedPath.map(exists) ?? false }
-        }.map(\.id))
-    }
-
-    nonisolated static func goneTrashPaths(in records: [CleanupTransaction], exists: (String) -> Bool) -> Set<String> {
-        Set(records.flatMap(\.items).compactMap(\.trashedPath).filter { !exists($0) })
+        transactionIDsWithItemsInTrash = Self.idsWithItemsInTrash(records, places: places)
+        itemPlaces = places
     }
 
     /// An unreadable Trash (no Full Disk Access) counts as holding the item.
-    nonisolated static func itemExistsWithoutFollowingLinks(_ path: String) -> Bool {
-        EntryPresence(path: path) != .missing
+    nonisolated static func idsWithItemsInTrash(
+        _ records: [CleanupTransaction],
+        places: [CleanupItem: TrashedItemPlace]
+    ) -> Set<UUID> {
+        Set(records.filter { record in
+            record.items.contains { places[$0] == .inTrash || places[$0] == .unreadable }
+        }.map(\.id))
+    }
+
+    nonisolated static func places(
+        in records: [CleanupTransaction],
+        placeOf: (CleanupItem) -> TrashedItemPlace?
+    ) -> [CleanupItem: TrashedItemPlace] {
+        Dictionary(
+            records.flatMap(\.items).compactMap { item in placeOf(item).map { (item, $0) } },
+            uniquingKeysWith: { first, _ in first }
+        )
     }
 
     private func scheduleTrashPresenceRefresh() {

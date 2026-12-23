@@ -3,11 +3,13 @@ import Foundation
 // MARK: - CleanupItem
 
 /// One file that was moved to Trash or deleted permanently (or would be, in dry-run mode).
-public struct CleanupItem: Codable, Sendable {
+public struct CleanupItem: Codable, Hashable, Sendable {
     /// Original absolute path before the move.
     public let originalPath: String
     /// Absolute path inside the Trash after the move. Nil for dry-run and permanently deleted items.
     public let trashedPath: String?
+    /// Nil in records written before identities were saved.
+    public let trashedIdentity: TrashedItemIdentity?
     /// File size at the time of cleanup.
     public let sizeBytes: Int64
     /// Human-readable reason the file was flagged (from the matching `ScanRule`).
@@ -35,30 +37,51 @@ public struct CleanupItem: Codable, Sendable {
         sizeBytes: Int64,
         reason: String,
         riskLevel: RiskLevel,
-        route: DeletionRoute = .trash
+        route: DeletionRoute = .trash,
+        trashedIdentity: TrashedItemIdentity? = nil
     ) {
         self.originalPath = originalPath
         self.trashedPath = route == .permanent ? nil : trashedPath
+        self.trashedIdentity = route == .permanent ? nil : trashedIdentity
         self.sizeBytes = sizeBytes
         self.reason = reason
         self.riskLevelRaw = riskLevel.rawValue
         self.routeRaw = route == .trash ? nil : route.rawValue
     }
 
-    init(finding: ScanFinding, trashedPath: String?, route: DeletionRoute) {
+    init(finding: ScanFinding, trashedPath: String?, trashedIdentity: TrashedItemIdentity? = nil, route: DeletionRoute) {
         self.init(
             originalPath: finding.path, trashedPath: trashedPath, sizeBytes: finding.sizeBytes,
-            reason: finding.reason, riskLevel: finding.riskLevel, route: route
+            reason: finding.reason, riskLevel: finding.riskLevel, route: route, trashedIdentity: trashedIdentity
         )
     }
 }
 
+/// Where an item that went to the Trash is now.
+public enum TrashedItemPlace: Sendable, Equatable {
+    case inTrash, restored, gone, unreadable
+}
+
 extension CleanupItem {
+    /// Reads the disk; nil for an item that never had a known place in the Trash.
+    public func place() -> TrashedItemPlace? {
+        if restoredAt != nil { return .restored }
+        guard route == .trash, let trashedPath else { return nil }
+        switch EntryPresence(path: trashedPath) {
+        case .unknown:
+            return .unreadable
+        // An old record has no identity: whatever has its name in the Trash counts, so its items stay restorable.
+        case .present where trashedIdentity?.matches(path: trashedPath) ?? true:
+            return .inTrash
+        case .present, .missing:
+            return restoreStartedAt == nil ? .gone : .restored
+        }
+    }
+
     /// True when Pare put the item back, a restore cut short right after its move included.
-    public func wasRestored(isMissing: (String) -> Bool = { EntryPresence(path: $0) == .missing }) -> Bool {
-        if restoredAt != nil { return true }
-        guard restoreStartedAt != nil, let trashedPath else { return false }
-        return isMissing(trashedPath)
+    public func wasRestored() -> Bool {
+        guard restoredAt != nil || restoreStartedAt != nil else { return false }
+        return place() == .restored
     }
 
     func startingRestore(at date: Date) -> CleanupItem { marked(started: date, restored: nil) }
@@ -66,7 +89,13 @@ extension CleanupItem {
     public func restored(at date: Date) -> CleanupItem { marked(started: nil, restored: date) }
 
     /// Tells the items of one record apart; two of them can share an original path.
-    var restoreKey: [String] { [originalPath, trashedPath ?? ""] }
+    var restoreKey: RestoreKey { RestoreKey(original: originalPath, trashed: trashedPath, identity: trashedIdentity) }
+
+    struct RestoreKey: Hashable {
+        let original: String
+        let trashed: String?
+        let identity: TrashedItemIdentity?
+    }
 
     private func marked(started: Date?, restored: Date?) -> CleanupItem {
         var copy = self
