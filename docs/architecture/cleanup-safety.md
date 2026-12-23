@@ -60,7 +60,8 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
 
 - **Old versions of binaries and installs are `.safe`** (maintainer, 2026-12-23): `VersionSiblingsRule` and
   `StaleAppVersionRule`. The label only pre-ticks the row. The proof above runs again at cleanup, and the route is always
-  the Trash. An app copy that fails the proof is reported as `.review` with the reason, and stays refused.
+  the Trash. An app copy that fails the proof is reported as `.advanced` with the reason:
+  the engine always refuses it, so it must not be counted or tickable.
 - **Both version numbers decide.** `CFBundleVersion` alone may be a git hash, a counter that restarts, or the same in every
   release. A copy whose two numbers disagree, are equal or are not plain numbers is never an old copy.
 - **Shape, not origin.** Version-sibling, backup, pnpm and dependency routing match on the path, not

@@ -86,9 +86,9 @@ final class StaleAppVersionRuleTests: XCTestCase {
         )
     }
 
-    // MARK: Review
+    // MARK: Report only
 
-    func testCopiesThatFailTheProofStayReviewAndSayWhy() async throws {
+    func testCopiesTheEngineRefusesAreReportOnlyAndSayWhy() async throws {
         let cases: [(name: String, old: AppBundleFixture.Info, new: AppBundleFixture.Info, running: [String]?, refusal: OldAppCopyRefusal)] = [
             ("Apple app", .init(id: "com.apple.dt.Xcode", build: "1"), .init(id: "com.apple.dt.Xcode", build: "2"), [], .appleApp),
             ("versions disagree", .init(short: "3.0", build: "1"), .init(short: "2.0", build: "2"), [], .noNewerCopy),
@@ -107,7 +107,7 @@ final class StaleAppVersionRuleTests: XCTestCase {
             let findings = await scan(running: testCase.running)
 
             XCTAssertEqual(findings.map(\.path), [old.path], testCase.name)
-            XCTAssertEqual(findings.first?.riskLevel, .review, testCase.name)
+            XCTAssertEqual(findings.first?.riskLevel, .advanced, testCase.name)
             XCTAssertTrue(findings.first?.reason.hasSuffix("kept: \(testCase.refusal.reason)") == true, testCase.name)
             try FileManager.default.removeItem(at: old)
             try FileManager.default.removeItem(at: new)
