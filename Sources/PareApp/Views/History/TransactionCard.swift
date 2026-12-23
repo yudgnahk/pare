@@ -146,7 +146,7 @@ private struct CleanupItemRow: View {
         HStack(spacing: 10) {
             Image(systemName: "doc.fill")
                 .font(scale.font(11, weight: .medium))
-                .foregroundStyle(AppTheme.textSecondary.opacity(0.6))
+                .foregroundStyle(AppTheme.textTertiary)
                 .frame(width: 16)
 
             nameAndPath
@@ -184,7 +184,7 @@ private struct CleanupItemRow: View {
                 .lineLimit(1)
             Text(item.originalPath)
                 .font(scale.font(10, weight: .medium, design: .monospaced))
-                .foregroundStyle(AppTheme.textSecondary.opacity(0.6))
+                .foregroundStyle(AppTheme.textTertiary)
                 .lineLimit(1)
                 .truncationMode(.middle)
             if let failure {

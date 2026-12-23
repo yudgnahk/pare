@@ -39,7 +39,7 @@ you can take back, green = done.
 | `panelSecondary` | `#E8EEEE` | `#152030` | Nested wells |
 | `textPrimary` | `#14202B` | `#E4EDF2` | Body, titles |
 | `textSecondary` | `#43566A` | `#A9BCC9` | Supporting copy |
-| `textTertiary` | `#53677A` | `#8499A9` | Meta, eyebrows |
+| `textTertiary` | `#53677A` | `#8FA3B2` | Meta, eyebrows |
 | `accent` (text-safe seafoam) | `#17706A` | `#5CC8BC` | Links, active text |
 | `accentBright` (decorative) | `#3FB3A7` | `#5CC8BC` | Ring/used arc, glows |
 | `accentDeep` | `#0F5A55` | `#238C82` | Gradient foot |

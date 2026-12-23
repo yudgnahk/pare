@@ -399,7 +399,7 @@ private struct AppRow: View {
                     if let bundleID = app.bundleID {
                         Text(bundleID)
                             .font(scale.font(10, weight: .regular, design: .monospaced))
-                            .foregroundStyle(AppTheme.textSecondary.opacity(0.7))
+                            .foregroundStyle(AppTheme.textTertiary)
                             .lineLimit(1)
                     }
                 }
@@ -432,7 +432,7 @@ private struct AppRow: View {
             // Always retain Last Used as a table column, even in compact windows.
             Text(app.lastUsed.map { Self.dateFormatter.string(from: $0) } ?? "—")
                 .font(scale.rowMeta)
-                .foregroundStyle(app.lastUsed == nil ? AppTheme.textSecondary.opacity(0.5) : AppTheme.textSecondary)
+                .foregroundStyle(app.lastUsed == nil ? AppTheme.textTertiary : AppTheme.textSecondary)
                 .frame(width: scale.colDate, alignment: .trailing)
                 .help(app.lastUsed == nil ? "macOS has no date for this app" : "")
 
@@ -454,7 +454,7 @@ private struct AppRow: View {
 
                 Button(action: onUninstall) {
                     Image(systemName: "trash")
-                        .foregroundStyle(app.isSystemApp ? AppTheme.textSecondary.opacity(0.3) : AppTheme.review)
+                        .foregroundStyle(app.isSystemApp ? AppTheme.textTertiary : AppTheme.review)
                 }
                 .buttonStyle(.borderless)
                 .disabled(app.isSystemApp)

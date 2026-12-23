@@ -109,7 +109,7 @@ private struct ExclusionEntryRow: View {
 
                 Text(entry.matchType == .prefix ? "prefix match" : "exact match")
                     .font(scale.font(10, weight: .medium))
-                    .foregroundStyle(AppTheme.textSecondary.opacity(0.6))
+                    .foregroundStyle(AppTheme.textTertiary)
             }
 
             Spacer()

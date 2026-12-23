@@ -9,11 +9,8 @@ struct SelectionControl: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: isSelected ? "checkmark.square.fill" : "square")
-                .foregroundStyle(
-                    !isEnabled
-                        ? AppTheme.textSecondary.opacity(0.3)
-                        : (isSelected ? AppTheme.accent : AppTheme.textSecondary.opacity(0.65))
-                )
+                .foregroundStyle(isSelected ? AppTheme.accent : AppTheme.textTertiary)
+                .opacity(isEnabled ? 1 : 0.4)
         }
         .buttonStyle(.borderless)
         .disabled(!isEnabled)

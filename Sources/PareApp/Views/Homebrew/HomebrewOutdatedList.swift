@@ -146,11 +146,10 @@ private struct OutdatedRow: View {
                 } else {
                     Text("Pinned")
                         .font(scale.rowMeta)
-                        .foregroundStyle(AppTheme.textSecondary.opacity(0.5))
+                        .foregroundStyle(AppTheme.textTertiary)
                 }
             }
             .frame(width: scale.colActions, alignment: .trailing)
-            .opacity(isHovered ? 1 : 0.7)
         }
         .hoverableRow(isHovered: $isHovered, verticalPadding: scale.space(10))
     }

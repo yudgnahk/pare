@@ -423,9 +423,11 @@ struct HomebrewManagerView: View {
             Button("Select All Visible") { viewModel.selectAllVisible() }
                 .buttonStyle(.borderless)
                 .font(scale.caption)
+                .foregroundStyle(AppTheme.accent)
             Button("Clear Selection") { viewModel.clearSelection() }
                 .buttonStyle(.borderless)
                 .font(scale.caption)
+                .foregroundStyle(AppTheme.accent)
             Spacer()
             Button(bulkActionTitle) { viewModel.requestBulkAction() }
                 .buttonStyle(.borderedProminent)
@@ -494,7 +496,7 @@ struct HomebrewManagerView: View {
         VStack(spacing: 20) {
             Image(systemName: "shippingbox.fill")
                 .font(scale.font(64))
-                .foregroundStyle(AppTheme.textSecondary.opacity(0.4))
+                .foregroundStyle(AppTheme.textTertiary)
             Text("Homebrew isn't installed.")
                 .font(scale.font(22, weight: .bold, design: .rounded))
                 .foregroundStyle(AppTheme.textPrimary)
@@ -537,7 +539,7 @@ private struct FormulaRow: View {
                 if !formula.desc.isEmpty {
                     Text(formula.desc)
                         .font(scale.rowMeta)
-                        .foregroundStyle(AppTheme.textSecondary.opacity(0.7))
+                        .foregroundStyle(AppTheme.textTertiary)
                         .lineLimit(1)
                 }
             }
@@ -564,7 +566,7 @@ private struct FormulaRow: View {
 
                 Image(systemName: formula.installedOnRequest ? "checkmark" : "minus")
                     .font(scale.rowMeta)
-                    .foregroundStyle(formula.installedOnRequest ? AppTheme.success : AppTheme.textSecondary.opacity(0.4))
+                    .foregroundStyle(formula.installedOnRequest ? AppTheme.success : AppTheme.textTertiary)
                     .frame(width: scale.scaled(90), alignment: .center)
             }
 
@@ -626,7 +628,7 @@ private struct CaskRow: View {
                     Text("App not found")
                         .help("Removed without brew uninstall.")
                         .font(scale.font(10, weight: .regular))
-                        .foregroundStyle(AppTheme.warning.opacity(0.8))
+                        .foregroundStyle(AppTheme.warning)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -640,7 +642,7 @@ private struct CaskRow: View {
             if scale.sizeClass != .compact {
                 Text(cask.isOrphaned ? "—" : (cask.installedAppNames.first ?? "—"))
                     .font(scale.caption)
-                    .foregroundStyle(cask.isOrphaned ? AppTheme.textSecondary.opacity(0.4) : AppTheme.textSecondary)
+                    .foregroundStyle(cask.isOrphaned ? AppTheme.textTertiary : AppTheme.textSecondary)
                     .frame(width: scale.scaled(160), alignment: .leading)
                     .lineLimit(1)
 
@@ -653,7 +655,7 @@ private struct CaskRow: View {
             // Always retain Last Used as a table column, even in compact windows.
             Text(cask.isOrphaned ? "—" : (cask.lastUsed.map { Self.dateFormatter.string(from: $0) } ?? "—"))
                 .font(scale.rowMeta)
-                .foregroundStyle(cask.isOrphaned ? AppTheme.warning : (cask.lastUsed == nil ? AppTheme.textSecondary.opacity(0.5) : AppTheme.textSecondary))
+                .foregroundStyle(cask.isOrphaned ? AppTheme.warning : (cask.lastUsed == nil ? AppTheme.textTertiary : AppTheme.textSecondary))
                 .frame(width: scale.colDate, alignment: .trailing)
 
             HStack(spacing: 10) {
@@ -684,7 +686,7 @@ private struct CaskRow: View {
                 .accessibilityLabel(cask.isOrphaned ? "Clean up \(cask.token)" : "Uninstall \(cask.token)")
             }
             .frame(width: cask.isOrphaned ? scale.scaled(90) : scale.scaled(100), alignment: .trailing)
-            .opacity(isHovered ? 1 : (cask.isOrphaned ? 0.8 : 0.5))
+            .opacity(isHovered || cask.isOrphaned ? 1 : 0.5)
         }
         .hoverableRow(
             isHovered: $isHovered,
@@ -718,7 +720,7 @@ private struct MigrateCandidateRow: View {
                 if let bid = candidate.bundleID {
                     Text(bid)
                         .font(scale.font(10, weight: .regular, design: .monospaced))
-                        .foregroundStyle(AppTheme.textSecondary.opacity(0.6))
+                        .foregroundStyle(AppTheme.textTertiary)
                         .lineLimit(1)
                 }
             }
@@ -733,7 +735,7 @@ private struct MigrateCandidateRow: View {
             if scale.sizeClass != .compact {
                 Text(candidate.currentPath)
                     .font(scale.font(10, weight: .regular, design: .monospaced))
-                    .foregroundStyle(AppTheme.textSecondary.opacity(0.6))
+                    .foregroundStyle(AppTheme.textTertiary)
                     .frame(maxWidth: scale.scaled(260), alignment: .leading)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -750,7 +752,6 @@ private struct MigrateCandidateRow: View {
             .buttonStyle(.borderless)
             .help(candidate.adoptCommand)
             .frame(width: scale.colActions, alignment: .trailing)
-            .opacity(isHovered ? 1 : 0.7)
         }
         .hoverableRow(isHovered: $isHovered, verticalPadding: scale.space(10))
     }

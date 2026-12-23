@@ -59,7 +59,7 @@ struct BrewOperationSheet: View {
                 if case .running = viewModel.operationState {
                     Text("\(viewModel.operationLog.count) lines")
                         .font(scale.font(12))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.textSecondary)
                 }
             }
             Spacer()
@@ -89,7 +89,7 @@ struct BrewOperationSheet: View {
         case .idle:
             Image(systemName: "shippingbox")
                 .font(scale.font(28))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AppTheme.textSecondary)
         }
     }
 

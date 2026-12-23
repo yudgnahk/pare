@@ -50,7 +50,7 @@ struct HomebrewConfirmationSheet: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Affected")
                 .font(scale.font(12, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AppTheme.textSecondary)
             Text(namesPreview)
                 .font(scale.font(12, design: .monospaced))
                 .textSelection(.enabled)
@@ -61,11 +61,11 @@ struct HomebrewConfirmationSheet: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(pending.commands.count > 1 ? "Homebrew commands" : "Homebrew command")
                 .font(scale.font(12, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AppTheme.textSecondary)
             if let patternSummary {
                 Text(patternSummary)
                     .font(scale.font(12))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppTheme.textSecondary)
             }
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(Array(commandLines.enumerated()), id: \.offset) { _, line in
@@ -88,7 +88,7 @@ struct HomebrewConfirmationSheet: View {
                         .font(scale.font(18, weight: .semibold))
                     Text("\(selectedCount) selected")
                         .font(scale.font(13))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.textSecondary)
                 }
             }
 

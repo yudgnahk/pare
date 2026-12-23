@@ -19,7 +19,7 @@ struct LeaveHomebrewConfirmSheet: View {
                         .font(scale.font(18, weight: .semibold))
                     Text(cask.token)
                         .font(scale.font(13, design: .monospaced))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.textSecondary)
                 }
             }
 

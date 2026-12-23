@@ -19,7 +19,7 @@ enum AppTheme {
 
         static let textPrimary = ThemeSwatch(light: RGBA(0x14202B), dark: RGBA(0xE4EDF2))
         static let textSecondary = ThemeSwatch(light: RGBA(0x43566A), dark: RGBA(0xA9BCC9))
-        static let textTertiary = ThemeSwatch(light: RGBA(0x53677A), dark: RGBA(0x8499A9))
+        static let textTertiary = ThemeSwatch(light: RGBA(0x53677A), dark: RGBA(0x8FA3B2))
 
         static let accent = ThemeSwatch(light: RGBA(0x17706A), dark: RGBA(0x5CC8BC))
         static let accentDeep = ThemeSwatch(light: RGBA(0x0F5A55), dark: RGBA(0x238C82))

@@ -64,7 +64,6 @@ struct ScanOrbButton: View {
             if let subtitle {
                 Text(subtitle)
                     .font(scale.font(11, weight: .semibold))
-                    .opacity(0.85)
             }
         }
         .foregroundStyle(AppTheme.onAccent)

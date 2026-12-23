@@ -15,7 +15,7 @@ struct AdoptCheckList: View {
                             .font(scale.font(13, weight: .semibold))
                         Image(systemName: "arrow.right")
                             .font(scale.font(10))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(AppTheme.textSecondary)
                             .accessibilityLabel("as cask")
                         Text(candidate.caskToken)
                             .font(scale.font(12, design: .monospaced))
@@ -34,7 +34,7 @@ struct AdoptCheckList: View {
                     ProgressView().controlSize(.small)
                     Text("Checking with Homebrew…")
                         .font(scale.font(12))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.textSecondary)
                 }
             }
         }
