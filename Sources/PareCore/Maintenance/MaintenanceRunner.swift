@@ -133,7 +133,7 @@ public struct MaintenanceRunner: Sendable {
     // MARK: - Dispatch
 
     /// Docker actions need the endpoint the user confirmed and run only while it is still the current context.
-    public func run(action: MaintenanceAction, docker endpoint: LocalDockerEndpoint? = nil) -> AsyncThrowingStream<String, Error> {
+    public func run(action: MaintenanceAction, docker endpoint: LocalDockerEndpoint? = nil) -> AsyncThrowingStream<MaintenanceEvent, Error> {
         switch action.id {
         case MaintenanceCatalog.restartFinder.id:
             return runRestartFinder()
@@ -148,16 +148,32 @@ public struct MaintenanceRunner: Sendable {
 
     // MARK: - Action implementations
 
-    private func runRestartFinder() -> AsyncThrowingStream<String, Error> {
-        sequence([
-            Step(label: "Restarting Finder…",
-                 executable: "/usr/bin/killall", args: ["Finder"]),
-        ], doneMessage: "Finder restarted. It will relaunch automatically.")
+    private func runRestartFinder() -> AsyncThrowingStream<MaintenanceEvent, Error> {
+        AsyncThrowingStream { continuation in
+            Task {
+                continuation.yield(.output("→ Restarting Finder…"))
+                do {
+                    for try await line in shellStream("/usr/bin/killall", ["Finder"]) where !line.isEmpty {
+                        continuation.yield(.output(line))
+                    }
+                    continuation.yield(.finished(.done))
+                    continuation.finish()
+                } catch MaintenanceError.nonZeroExit(_, let stderr) where stderr.contains(Self.killallNoMatch) {
+                    continuation.yield(.finished(.nothingDone("Finder is not running.")))
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+        }
     }
 
-    private func runVacuumDatabases() -> AsyncThrowingStream<String, Error> {
+    /// `killall` prints this and exits 1 when no such process runs.
+    static let killallNoMatch = "No matching processes"
+
+    private func runVacuumDatabases() -> AsyncThrowingStream<MaintenanceEvent, Error> {
         let vacuum = SQLiteVacuumRunner(processRunner: processRunner, freeSpace: freeSpace, runningApps: runningApps)
-        let targets = Self.vacuumTargets(homeDirectory: homeDirectory)
+        let homeDirectory = homeDirectory
         return AsyncThrowingStream { continuation in
             Task {
                 let sqlite3 = SQLiteVacuumRunner.defaultSQLite3Path
@@ -165,56 +181,65 @@ public struct MaintenanceRunner: Sendable {
                     continuation.finish(throwing: MaintenanceError.executableNotFound(sqlite3))
                     return
                 }
-                guard !targets.isEmpty else {
-                    continuation.yield("No databases found.")
-                    continuation.finish()
-                    return
-                }
-                await vacuum.vacuum(targets) { continuation.yield($0) }
-                continuation.yield("Vacuum complete.")
+                let found = Self.vacuumTargets(homeDirectory: homeDirectory)
+                let blocked = found.unreadable.map { SQLiteVacuumResult(name: $0, status: .noAccess) }
+                blocked.forEach { continuation.yield(.output("⚠ No access to \($0.name)'s data")) }
+                let results = await vacuum.vacuum(found.targets) { continuation.yield(.output($0)) }
+                continuation.yield(.finished(SQLiteVacuumResult.outcome(of: blocked + results)))
                 continuation.finish()
             }
         }
     }
 
-    /// Mail's envelope index (any `V*` version) and Safari history. Messages' `chat.db` is never
-    /// included: a system daemon keeps it open even when Messages is quit.
-    static func vacuumTargets(homeDirectory home: URL) -> [SQLiteVacuumTarget] {
-        var targets: [SQLiteVacuumTarget] = []
-        let mailBase = home.appending(path: "Library/Mail")
-        let versionDirs = (try? FileManager.default.contentsOfDirectory(
-            at: mailBase,
-            includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles]
-        )) ?? []
-        for versionDir in versionDirs.sorted(by: { $0.path < $1.path }) where versionDir.lastPathComponent.hasPrefix("V") {
-            let envelope = versionDir.appending(path: "MailData/Envelope Index")
-            if FileManager.default.fileExists(atPath: envelope.path) {
-                targets.append(SQLiteVacuumTarget(
-                    label: "Mail Envelope Index",
-                    path: envelope.path,
-                    ownerBundleIdentifier: "com.apple.mail",
-                    ownerName: "Mail"
-                ))
+    /// Mail's envelope index (any `V*` version) and Safari history, plus the apps whose folder macOS would not list.
+    /// Messages' `chat.db` is never included: a system daemon keeps it open even when Messages is quit.
+    static func vacuumTargets(homeDirectory home: URL) -> (targets: [SQLiteVacuumTarget], unreadable: [String]) {
+        let mailFolder = home.appending(path: "Library/Mail")
+        let safariFolder = home.appending(path: "Library/Safari")
+        let mail = names(in: mailFolder)
+        let safari = names(in: safariFolder)
+        let envelopes = (mail ?? [])
+            .filter { $0.hasPrefix("V") }
+            .map { mailFolder.appending(path: "\($0)/MailData/Envelope Index").path }
+            .filter { FileManager.default.fileExists(atPath: $0) }
+            .map {
+                SQLiteVacuumTarget(
+                    label: "Mail Envelope Index", path: $0, ownerBundleIdentifier: "com.apple.mail", ownerName: "Mail"
+                )
             }
+        let histories = (safari ?? [])
+            .filter { $0 == "History.db" }
+            .map {
+                SQLiteVacuumTarget(
+                    label: "Safari History", path: safariFolder.appending(path: $0).path,
+                    ownerBundleIdentifier: "com.apple.Safari", ownerName: "Safari"
+                )
+            }
+        return (envelopes + histories, (mail == nil ? ["Mail"] : []) + (safari == nil ? ["Safari"] : []))
+    }
+
+    /// Sorted names in a folder, empty when it does not exist, nil when it cannot be listed (no Full Disk Access).
+    private static func names(in folder: URL) -> [String]? {
+        do {
+            return try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
+        } catch CocoaError.fileReadNoSuchFile {
+            return []
+        } catch {
+            return nil
         }
-        let safariHistory = home.appending(path: "Library/Safari/History.db")
-        if FileManager.default.fileExists(atPath: safariHistory.path) {
-            targets.append(SQLiteVacuumTarget(
-                label: "Safari History",
-                path: safariHistory.path,
-                ownerBundleIdentifier: "com.apple.Safari",
-                ownerName: "Safari"
-            ))
-        }
-        return targets
     }
 
     /// Docker prune arguments. **Must never include `--volumes`** — volumes hold user
     /// databases and app data. Do not add volume flags here.
     static let dockerSystemPruneArguments: [String] = ["system", "prune", "-f"]
 
-    private func runDockerPrune(expected: LocalDockerEndpoint?) -> AsyncThrowingStream<String, Error> {
+    /// Docker removed nothing: no "Deleted …" section and a zero total. Any other wording counts as done.
+    static func pruneRemovedNothing(_ output: [String]) -> Bool {
+        output.contains { $0.trimmingCharacters(in: .whitespaces) == "Total reclaimed space: 0B" }
+            && !output.contains { $0.hasPrefix("Deleted") }
+    }
+
+    private func runDockerPrune(expected: LocalDockerEndpoint?) -> AsyncThrowingStream<MaintenanceEvent, Error> {
         // Belt-and-suspenders: refuse if args ever gain a volumes flag.
         let args = Self.dockerSystemPruneArguments
         precondition(
@@ -231,14 +256,16 @@ public struct MaintenanceRunner: Sendable {
                     continuation.finish(throwing: MaintenanceError.dockerContextNotLocal)
                     return
                 }
-                continuation.yield("→ Running docker system prune -f on context \(expected.context) (volumes NOT removed)…")
-                continuation.yield("  Note: only unused Docker objects; named volumes are preserved.")
+                continuation.yield(.output("→ Running docker system prune -f on context \(expected.context) (volumes NOT removed)…"))
                 let stream = shellStream(docker.path, args, environment: dockerEnvironment(pinnedTo: expected))
                 do {
+                    var output: [String] = []
                     for try await line in stream {
-                        continuation.yield(line)
+                        output.append(line)
+                        continuation.yield(.output(line))
                     }
-                    continuation.yield("Docker prune complete (volumes preserved).")
+                    let nothing = Self.pruneRemovedNothing(output)
+                    continuation.yield(.finished(nothing ? .nothingDone("Docker had nothing to remove.") : .done))
                     continuation.finish()
                 } catch {
                     continuation.finish(throwing: error)
@@ -248,38 +275,6 @@ public struct MaintenanceRunner: Sendable {
     }
 
     // MARK: - Private helpers
-
-    private struct Step {
-        let label: String
-        let executable: String
-        let args: [String]
-    }
-
-    /// Runs a sequence of shell steps, yielding the step label before each,
-    /// then a final done message. Any step failure aborts the sequence.
-    private func sequence(
-        _ steps: [Step],
-        doneMessage: String
-    ) -> AsyncThrowingStream<String, Error> {
-        AsyncThrowingStream { continuation in
-            Task {
-                for step in steps {
-                    continuation.yield("→ \(step.label)")
-                    let stream = shellStream(step.executable, step.args)
-                    do {
-                        for try await line in stream where !line.isEmpty {
-                            continuation.yield(line)
-                        }
-                    } catch {
-                        continuation.finish(throwing: error)
-                        return
-                    }
-                }
-                continuation.yield("✓ \(doneMessage)")
-                continuation.finish()
-            }
-        }
-    }
 
     /// Runs an executable and streams stdout lines through the injected runner.
     /// stderr is collected by the runner and surfaced on a non-zero exit.

@@ -183,6 +183,25 @@ final class MaintenanceCatalogSafetyTests: XCTestCase {
         }
     }
 
+    func testPruneThatRemovedNothingIsNotDone() async throws {
+        let fixture = try ConfirmedDockerFixture()
+        let nothing = MaintenanceOutcome.nothingDone("Docker had nothing to remove.")
+        let cases: [(lines: [String], outcome: MaintenanceOutcome)] = [
+            (["Total reclaimed space: 0B"], nothing),
+            (["Deleted Networks:", "app_default", "", "Total reclaimed space: 0B"], .done),
+            (["Deleted Containers:", "3f2a", "", "Total reclaimed space: 12MB"], .done),
+            (["some other wording"], .done),
+        ]
+        for testCase in cases {
+            let stub = StubProcessRunner(lines: testCase.lines.map { .stdout($0) })
+            let runner = MaintenanceRunner(processRunner: stub, toolRegistry: fixture.registry, boundedRunner: StubBoundedRunner.context())
+            let endpoint = await runner.localDockerEndpoint()
+            var last: MaintenanceEvent?
+            for try await event in runner.run(action: MaintenanceCatalog.dockerPrune, docker: endpoint) { last = event }
+            XCTAssertEqual(last, .finished(testCase.outcome), testCase.lines.joined(separator: "|"))
+        }
+    }
+
     func testPruneRefusedWhenContextChangedSinceConfirmation() async throws {
         let stub = StubProcessRunner(lines: [.stdout("ok")])
         let fixture = try ConfirmedDockerFixture()

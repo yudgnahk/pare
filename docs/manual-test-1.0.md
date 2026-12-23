@@ -91,6 +91,11 @@ processes (for example anything under `/usr/libexec`) have a greyed-out checkbox
 the reason ("Can't quit: Part of macOS.", "Can't quit: This is Pare."). With Paseo running, agents
 show their project and "Open in Paseo"; their checkbox is greyed out ("Close it in Paseo.").
 
+**10. Maintenance → Vacuum SQLite Databases.** Open Mail and Safari, then run it. Quit Safari only and
+run it again. Quit both and run it once more.
+*Expected:* first "Nothing done" with "Skipped Mail and Safari: still open."; then "Partly done" with
+"Skipped Mail: still open."; then "Done". (On a Mac that never used Mail, only Safari is named.)
+
 **11. History.** Open History after steps 6–7.
 *Expected:* each real cleanup from this session is listed with its items; none carries a
 **DRY RUN** tag (dry runs are no longer recorded). Expand the step 6 entry: **Restore** on an item

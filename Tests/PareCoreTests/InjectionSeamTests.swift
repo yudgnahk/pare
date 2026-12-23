@@ -159,31 +159,32 @@ final class BrewRunnerSeamTests: XCTestCase {
 
 final class MaintenanceRunnerSeamTests: XCTestCase {
 
-    func testRestartFinderRunsOneUnprivilegedStep() async throws {
-        let stub = StubProcessRunner(lines: [.stdout("ok")])
-        let runner = MaintenanceRunner(processRunner: stub)
-
-        var collected: [String] = []
-        for try await line in runner.run(action: MaintenanceCatalog.restartFinder) {
-            collected.append(line)
-        }
-
-        XCTAssertEqual(stub.invocations, [.init(executablePath: "/usr/bin/killall", arguments: ["Finder"])])
-        XCTAssertEqual(collected.first, "→ Restarting Finder…")
-        XCTAssertTrue(collected.contains("ok"))
+    private func events(_ action: MaintenanceAction, _ stub: StubProcessRunner) async throws -> [MaintenanceEvent] {
+        var collected: [MaintenanceEvent] = []
+        for try await event in MaintenanceRunner(processRunner: stub).run(action: action) { collected.append(event) }
+        return collected
     }
 
-    func testStderrOnlyOutputIsNotYieldedAsProgress() async throws {
-        let stub = StubProcessRunner(lines: [.stderr("noise")])
-        let runner = MaintenanceRunner(processRunner: stub)
+    func testRestartFinderRunsOneUnprivilegedStep() async throws {
+        let stub = StubProcessRunner(lines: [.stdout("ok"), .stderr("noise")])
 
-        var collected: [String] = []
-        for try await line in runner.run(action: MaintenanceCatalog.restartFinder) {
-            collected.append(line)
-        }
+        let collected = try await events(MaintenanceCatalog.restartFinder, stub)
 
-        XCTAssertFalse(collected.contains("noise"), "stderr lines must not surface as progress output")
-        XCTAssertEqual(collected.last, "✓ Finder restarted. It will relaunch automatically.")
+        XCTAssertEqual(stub.invocations, [.init(executablePath: "/usr/bin/killall", arguments: ["Finder"])])
+        XCTAssertEqual(
+            collected, [.output("→ Restarting Finder…"), .output("ok"), .finished(.done)],
+            "stderr lines must not surface as progress output"
+        )
+    }
+
+    func testFinderNotRunningIsNothingDone() async throws {
+        let stub = StubProcessRunner(streamError: .nonZeroExit(
+            exitCode: 1, stderr: "No matching processes belonging to you were found\n"
+        ))
+
+        let collected = try await events(MaintenanceCatalog.restartFinder, stub)
+
+        XCTAssertEqual(collected.last, .finished(.nothingDone("Finder is not running.")))
     }
 
     func testNonZeroExitMapsToMaintenanceError() async {

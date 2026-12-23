@@ -40,9 +40,9 @@ final class SQLiteVacuumTests: XCTestCase {
 
     func testBlockedCheckpointIsNeverReportedAsDone() async throws {
         // A reader holding a transaction makes TRUNCATE report busy=1 while sqlite3 still exits 0.
-        let cases: [(name: String, blockedCall: Int, vacuumRuns: Bool, skipped: Bool)] = [
-            ("blocked before VACUUM", 1, false, true),
-            ("blocked after VACUUM", 2, true, false),
+        let cases: [(name: String, blockedCall: Int, vacuumRuns: Bool, status: SQLiteVacuumResult.Status)] = [
+            ("blocked before VACUUM", 1, false, .inUse),
+            ("blocked after VACUUM", 2, true, .walStillOpen),
         ]
         for testCase in cases {
             let db = try makeDatabase("History.db", bytes: 100)
@@ -56,11 +56,11 @@ final class SQLiteVacuumTests: XCTestCase {
                 }
             }
 
-            let log = await vacuum([target(db)], processRunner: runner)
+            let (log, statuses) = await vacuum([target(db)], processRunner: runner)
 
             XCTAssertEqual(runner.invocations.contains { $0.arguments.last == "VACUUM;" }, testCase.vacuumRuns, testCase.name)
             XCTAssertFalse(log.contains { $0.contains("✓") }, "\(testCase.name): \(log)")
-            XCTAssertEqual(log.contains { $0.contains("Skipped") }, testCase.skipped, "\(testCase.name): \(log)")
+            XCTAssertEqual(statuses, [testCase.status], "\(testCase.name): \(log)")
             XCTAssertTrue(log.contains { $0.contains("another process") }, "\(testCase.name): \(log)")
         }
     }
@@ -68,9 +68,10 @@ final class SQLiteVacuumTests: XCTestCase {
     // MARK: - Skips
 
     func testSkipsWhenQuickCheckNotOK() async throws {
-        let cases: [(name: String, result: ProcessResult)] = [
-            ("corrupt", .ok("*** in database main ***\nPage 5: btreeInitPage() returns error code 11")),
-            ("locked", .failure("Error: database is locked", exitCode: 5)),
+        let cases: [(name: String, result: ProcessResult, status: SQLiteVacuumResult.Status)] = [
+            ("corrupt", .ok("*** in database main ***\nPage 5: btreeInitPage() returns error code 11"), .damaged),
+            ("locked", .failure("Error: database is locked", exitCode: 5), .inUse),
+            ("unopened", .failure("Error: unable to open database file", exitCode: 14), .failed),
         ]
         for testCase in cases {
             let db = try makeDatabase("\(testCase.name).db", bytes: 1000)
@@ -78,8 +79,9 @@ final class SQLiteVacuumTests: XCTestCase {
                 invocation.arguments.last == "PRAGMA quick_check;" ? testCase.result : .ok()
             }
 
-            let log = await vacuum([target(db)], processRunner: runner)
+            let (log, statuses) = await vacuum([target(db)], processRunner: runner)
 
+            XCTAssertEqual(statuses, [testCase.status], testCase.name)
             XCTAssertEqual(runner.invocations.map(\.arguments), [[db.path, "-init", "/dev/null", "PRAGMA quick_check;"]], testCase.name)
             XCTAssertTrue(log.contains { $0.contains("Skipped") }, "\(testCase.name): \(log)")
         }
@@ -87,29 +89,37 @@ final class SQLiteVacuumTests: XCTestCase {
 
     func testSkipsWhenFreeSpaceBelowTwiceDbPlusWal() async throws {
         let db = try makeDatabase("Envelope Index", bytes: 1000, walBytes: 500)
-        let cases: [(free: Int64?, runs: Bool)] = [(2999, false), (3000, true), (nil, false)]
+        let cases: [(free: Int64?, runs: Bool, status: SQLiteVacuumResult.Status)] = [
+            (2999, false, .notEnoughSpace), (3000, true, .compacted), (nil, false, .spaceUnknown),
+        ]
         for testCase in cases {
             let runner = ScriptedProcessRunner { invocation in
                 invocation.arguments.last == "PRAGMA quick_check;" ? .ok("ok") : .ok()
             }
 
-            let log = await vacuum([target(db)], processRunner: runner, freeSpace: [testCase.free])
+            let (log, statuses) = await vacuum([target(db)], processRunner: runner, freeSpace: [testCase.free])
 
             XCTAssertEqual(runner.invocations.count, testCase.runs ? 4 : 0, "free \(String(describing: testCase.free)): \(log)")
+            XCTAssertEqual(statuses, [testCase.status], "\(log)")
         }
     }
 
     func testSkipsWhenOwnerAppRunning() async throws {
         let mail = target(try makeDatabase("Envelope Index", bytes: 100), owner: ("com.apple.mail", "Mail"))
         let safari = target(try makeDatabase("History.db", bytes: 100), owner: ("com.apple.Safari", "Safari"))
-        for (running, expectedPaths) in [("com.apple.mail", [safari.path]), ("com.apple.Safari", [mail.path])] {
+        let cases: [(running: String, paths: [String], statuses: [SQLiteVacuumResult.Status])] = [
+            ("com.apple.mail", [safari.path], [.ownerRunning, .compacted]),
+            ("com.apple.Safari", [mail.path], [.compacted, .ownerRunning]),
+        ]
+        for (running, expectedPaths, expectedStatuses) in cases {
             let runner = ScriptedProcessRunner { invocation in
                 invocation.arguments.last == "PRAGMA quick_check;" ? .ok("ok") : .ok()
             }
 
-            let log = await vacuum([mail, safari], processRunner: runner, running: [running])
+            let (log, statuses) = await vacuum([mail, safari], processRunner: runner, running: [running])
 
             XCTAssertEqual(Set(runner.invocations.compactMap(\.arguments.first)), Set(expectedPaths), running)
+            XCTAssertEqual(statuses, expectedStatuses, running)
             XCTAssertTrue(log.contains { $0.contains("Skipped") && $0.contains("quit") }, "\(running): \(log)")
         }
     }
@@ -127,11 +137,12 @@ final class SQLiteVacuumTests: XCTestCase {
             return .ok()
         }
 
-        let log = await vacuum([target(first, label: "First"), target(second, label: "Second")], processRunner: runner)
+        let (log, statuses) = await vacuum([target(first, label: "First"), target(second, label: "Second")], processRunner: runner)
 
         XCTAssertEqual(runner.invocations.filter { $0.arguments.first == second.path }.count, 4)
         XCTAssertTrue(log.contains { $0.contains("First") && $0.contains("database is locked") }, "\(log)")
         XCTAssertTrue(log.contains { $0.contains("✓") && $0.contains("Second") }, "\(log)")
+        XCTAssertEqual(statuses, [.failed, .compacted])
     }
 
     func testLaunchFailureContinuesOthers() async throws {
@@ -142,8 +153,9 @@ final class SQLiteVacuumTests: XCTestCase {
             return invocation.arguments.last == "PRAGMA quick_check;" ? .ok("ok") : .ok()
         }
 
-        _ = await vacuum([target(first), target(second)], processRunner: runner)
+        let (_, statuses) = await vacuum([target(first), target(second)], processRunner: runner)
 
+        XCTAssertEqual(statuses, [.failed, .compacted])
         XCTAssertEqual(runner.invocations.filter { $0.arguments.first == second.path }.count, 4)
     }
 
@@ -154,7 +166,7 @@ final class SQLiteVacuumTests: XCTestCase {
         }
         let gigabyte: Int64 = 1_000_000_000
 
-        let log = await vacuum([target(db)], processRunner: runner, freeSpace: [5 * gigabyte, 5 * gigabyte, 6 * gigabyte])
+        let (log, _) = await vacuum([target(db)], processRunner: runner, freeSpace: [5 * gigabyte, 5 * gigabyte, 6 * gigabyte])
 
         let before = try XCTUnwrap(log.firstIndex { $0.hasPrefix("Free space before:") }, "\(log)")
         let after = try XCTUnwrap(log.firstIndex { $0.hasPrefix("Free space after:") }, "\(log)")
@@ -173,10 +185,76 @@ final class SQLiteVacuumTests: XCTestCase {
             try Data([0]).write(to: file)
         }
 
-        let targets = MaintenanceRunner.vacuumTargets(homeDirectory: home)
+        let (targets, unreadable) = MaintenanceRunner.vacuumTargets(homeDirectory: home)
 
         XCTAssertEqual(targets.map(\.ownerBundleIdentifier), ["com.apple.mail", "com.apple.Safari"])
         XCTAssertFalse(targets.contains { $0.path.hasSuffix("chat.db") })
+        XCTAssertEqual(unreadable, [])
+    }
+
+    // MARK: - Outcome
+
+    func testCheckpointFailingAfterVacuumStillCountsAsCompacted() async throws {
+        let db = try makeDatabase("Envelope Index", bytes: 100)
+        let checkpoints = Counter()
+        let runner = ScriptedProcessRunner { invocation in
+            switch invocation.arguments.last {
+            case "PRAGMA quick_check;": return .ok("ok")
+            case "PRAGMA wal_checkpoint(TRUNCATE);":
+                return checkpoints.next() == 2 ? .failure("Error: database is locked", exitCode: 5) : .ok("0|0|0")
+            default: return .ok()
+            }
+        }
+
+        let (log, statuses) = await vacuum([target(db)], processRunner: runner)
+
+        XCTAssertEqual(statuses, [.walStillOpen], "\(log)")
+    }
+
+    func testOutcomeIsDoneOnlyWhenEveryDatabaseWasCompacted() {
+        let cases: [(results: [(String, SQLiteVacuumResult.Status)], outcome: MaintenanceOutcome)] = [
+            ([], .nothingDone("No databases found.")),
+            ([("Mail", .compacted), ("Safari", .compacted)], .done),
+            ([("Mail", .ownerRunning), ("Safari", .ownerRunning)], .nothingDone("Skipped Mail and Safari: still open.")),
+            ([("Mail", .noAccess), ("Safari", .noAccess)], .nothingDone("Skipped Mail and Safari: no Full Disk Access.")),
+            ([("Mail", .compacted), ("Safari", .ownerRunning)], .partlyDone("Skipped Safari: still open.")),
+            ([("Mail", .inUse), ("Mail", .inUse), ("Safari", .damaged)],
+             .nothingDone("Skipped Mail: database in use. Skipped Safari: database damaged.")),
+            ([("Safari", .walStillOpen)], .partlyDone("Safari: space comes back once its database closes.")),
+        ]
+        for testCase in cases {
+            let results = testCase.results.map { SQLiteVacuumResult(name: $0.0, status: $0.1) }
+            XCTAssertEqual(SQLiteVacuumResult.outcome(of: results), testCase.outcome)
+        }
+    }
+
+    func testRunnerSaysWhyNothingWasVacuumed() async throws {
+        let empty = tmp.appending(path: "empty-home")
+        try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
+        let none = try await finalEvent(home: empty)
+        XCTAssertEqual(none, .finished(.nothingDone("No databases found.")))
+
+        let blocked = tmp.appending(path: "blocked-home")
+        let folders = ["Library/Mail", "Library/Safari"].map { blocked.appending(path: $0) }
+        for folder in folders {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: folder.path)
+        }
+        defer {
+            folders.forEach { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: $0.path) }
+        }
+        let denied = try await finalEvent(home: blocked)
+        XCTAssertEqual(denied, .finished(.nothingDone("Skipped Mail and Safari: no Full Disk Access.")))
+    }
+
+    private func finalEvent(home: URL) async throws -> MaintenanceEvent? {
+        guard FileManager.default.fileExists(atPath: Self.sqlite3) else { throw XCTSkip("sqlite3 is not installed") }
+        let runner = ScriptedProcessRunner { _ in .ok() }
+        let maintenance = MaintenanceRunner(processRunner: runner, homeDirectory: home, runningApps: FixedRunningApps([]))
+        var last: MaintenanceEvent?
+        for try await event in maintenance.run(action: MaintenanceCatalog.vacuumDatabases) { last = event }
+        XCTAssertEqual(runner.invocations, [])
+        return last
     }
 
     func testMaintenanceRunnerUsesInjectedHome() async throws {
@@ -218,7 +296,7 @@ final class SQLiteVacuumTests: XCTestCase {
         """)
         let sizeBefore = try fileSize(db)
 
-        let log = await vacuum([target(db)], processRunner: SystemProcessRunner(), freeSpace: [Int64.max])
+        let (log, _) = await vacuum([target(db)], processRunner: SystemProcessRunner(), freeSpace: [Int64.max])
 
         let wal = db.path + "-wal"
         let walSize = FileManager.default.fileExists(atPath: wal) ? try fileSize(URL(fileURLWithPath: wal)) : 0
@@ -257,7 +335,7 @@ final class SQLiteVacuumTests: XCTestCase {
         processRunner: any ProcessRunning,
         freeSpace: [Int64?] = [Int64.max],
         running: Set<String> = []
-    ) async -> [String] {
+    ) async -> (log: [String], statuses: [SQLiteVacuumResult.Status]) {
         let log = LogCollector()
         let runner = SQLiteVacuumRunner(
             processRunner: processRunner,
@@ -265,8 +343,8 @@ final class SQLiteVacuumTests: XCTestCase {
             runningApps: FixedRunningApps(running),
             sqlite3Path: Self.sqlite3
         )
-        await runner.vacuum(targets) { log.append($0) }
-        return log.lines
+        let results = await runner.vacuum(targets) { log.append($0) }
+        return (log.lines, results.map(\.status))
     }
 
     private func runSQLite(_ db: URL, _ sql: String) throws {

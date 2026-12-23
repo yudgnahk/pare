@@ -53,6 +53,23 @@ final class MaintenanceViewModelTests: XCTestCase {
         XCTAssertEqual(stub.executables, ["/usr/bin/killall"])
     }
 
+    func testRunThatFoundNothingEndsAsNothingDone() async throws {
+        let home = FileManager.default.temporaryDirectory.appending(path: "pare-maintenance-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let stub = RecordingProcessRunner()
+        let viewModel = MaintenanceViewModel(runner: MaintenanceRunner(processRunner: stub, homeDirectory: home))
+
+        viewModel.requestRun(MaintenanceCatalog.vacuumDatabases)
+        XCTAssertNil(viewModel.pendingConfirmation)
+        for _ in 0..<40 where viewModel.state(for: MaintenanceCatalog.vacuumDatabases).isRunning {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+
+        XCTAssertEqual(viewModel.state(for: MaintenanceCatalog.vacuumDatabases), .nothingDone("No databases found."))
+        XCTAssertTrue(stub.executables.isEmpty)
+    }
+
     func testDockerActionsHiddenWhileDockerIsNotRunning() async throws {
         let stub = RecordingProcessRunner()
         let probe = ContextProbe(host: "unix:///Users/u/.docker/run/docker.sock", daemonUp: false)

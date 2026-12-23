@@ -78,6 +78,7 @@ private struct ActionCard: View {
             VStack(alignment: .leading, spacing: 0) {
                 topRow
                 descriptionRow
+                if let reason = state.reason { reasonRow(reason) }
                 metaRow
                 if hasLog {
                     Divider().opacity(0.12).padding(.top, 14)
@@ -126,6 +127,14 @@ private struct ActionCard: View {
             .padding(.top, 10)
     }
 
+    private func reasonRow(_ reason: String) -> some View {
+        Text(reason)
+            .font(scale.font(12, weight: .medium))
+            .foregroundStyle(AppTheme.textPrimary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 8)
+    }
+
     private var metaRow: some View {
         HStack(spacing: 6) {
             Image(systemName: "clock")
@@ -160,6 +169,14 @@ private struct ActionCard: View {
             Label("Done", systemImage: "checkmark.circle.fill")
                 .font(scale.font(11, weight: .semibold))
                 .foregroundStyle(AppTheme.success)
+        case .partlyDone:
+            Label("Partly done", systemImage: "exclamationmark.circle.fill")
+                .font(scale.font(11, weight: .semibold))
+                .foregroundStyle(AppTheme.warning)
+        case .nothingDone:
+            Label("Nothing done", systemImage: "minus.circle.fill")
+                .font(scale.font(11, weight: .semibold))
+                .foregroundStyle(AppTheme.textSecondary)
         case .failed:
             Label("Failed", systemImage: "xmark.circle.fill")
                 .font(scale.font(11, weight: .semibold))
@@ -237,19 +254,18 @@ private struct ActionCard: View {
         case .idle: return AppTheme.accent
         case .running: return AppTheme.accent
         case .success: return AppTheme.success
+        case .partlyDone: return AppTheme.warning
+        case .nothingDone: return AppTheme.textSecondary
         case .failed: return AppTheme.review
         }
     }
 
-
     private func logLineColor(_ line: String) -> Color {
-        if line.hasPrefix("✓") || line.contains("done") || line.contains("complete") {
-            return AppTheme.success
-        } else if line.hasPrefix("✗") || line.hasPrefix("⚠") {
-            return AppTheme.review
-        } else if line.hasPrefix("→") {
-            return AppTheme.accent
+        switch line.trimmingCharacters(in: .whitespaces).first {
+        case "✓": return AppTheme.success
+        case "✗", "⚠": return AppTheme.review
+        case "→": return AppTheme.accent
+        default: return AppTheme.textSecondary
         }
-        return AppTheme.textSecondary
     }
 }

@@ -58,6 +58,7 @@ Changes since `v1.0.0-rc.2`: #99–#145, except #123. Ad-hoc signed, not notariz
 - Settings folders of older JetBrains versions are Review, not Safe: they can hold scratch files (#145).
 - Shorter text on every screen (#110–#115, #119).
 - Playwright, Cypress and Selenium browser downloads in `~/Library/Caches` are Review, not Safe; Quick Clean skips them (#122).
+- **A Maintenance action that did nothing says "Nothing done" and why**, for example when Mail and Safari are open or Pare lacks Full Disk Access. "Partly done" names what was skipped.
 - Docker System Prune asks first and shows the exact command; it is hidden while Docker is not running (#129).
 - The two "Docker Build Cache" actions from rc.4 are gone, because a `builder` alias in Docker's config.json can send `docker builder prune` to any CLI plugin (#141).
 - Processes stop sampling while their window is minimised or covered, and each window samples on its own (#129).

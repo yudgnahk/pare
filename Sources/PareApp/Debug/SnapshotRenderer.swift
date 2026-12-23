@@ -272,7 +272,22 @@ extension SnapshotRenderer {
                     homebrew: [ids[0]: .removable(token: "whisper"), ids[1]: .removed]
                 )
             },
-            Scene(name: "07-maintenance", destination: .maintenance) { _ in },
+            Scene(name: "07-maintenance", destination: .maintenance) { $0.maintenance.applySnapshot() },
+            Scene(name: "07b-maintenance-results", destination: .maintenance) { store in
+                store.maintenance.applySnapshot(
+                    states: [
+                        MaintenanceCatalog.restartFinder.id: .success,
+                        MaintenanceCatalog.vacuumDatabases.id: .partlyDone("Skipped Safari: still open."),
+                        MaintenanceCatalog.dockerPrune.id: .nothingDone("Docker had nothing to remove."),
+                    ],
+                    docker: LocalDockerEndpoint(context: "desktop-linux", host: "unix:///var/run/docker.sock")
+                )
+            },
+            Scene(name: "07c-maintenance-nothing-done", destination: .maintenance, width: AppTheme.Window.minWidth, height: AppTheme.Window.minHeight) { store in
+                store.maintenance.applySnapshot(states: [
+                    MaintenanceCatalog.vacuumDatabases.id: .nothingDone("Skipped Mail and Safari: no Full Disk Access."),
+                ])
+            },
             Scene(name: "08-history", destination: .history) { store in
                 store.history.applySnapshotTransactions(SnapshotFixtures.historyTransactions())
             },

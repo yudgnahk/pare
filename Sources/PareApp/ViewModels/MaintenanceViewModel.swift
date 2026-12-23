@@ -8,10 +8,29 @@ final class MaintenanceViewModel: ObservableObject {
         case idle
         case running
         case success
+        /// The action ran but left something out.
+        case partlyDone(String)
+        case nothingDone(String)
         case failed(String)
 
         var isRunning: Bool { self == .running }
         var isIdle: Bool { self == .idle }
+
+        /// Why a run did less than its title says; failures explain themselves in the log.
+        var reason: String? {
+            switch self {
+            case .partlyDone(let reason), .nothingDone(let reason): return reason
+            case .idle, .running, .success, .failed: return nil
+            }
+        }
+
+        init(outcome: MaintenanceOutcome) {
+            switch outcome {
+            case .done: self = .success
+            case .partlyDone(let reason): self = .partlyDone(reason)
+            case .nothingDone(let reason): self = .nothingDone(reason)
+            }
+        }
     }
 
     @Published private(set) var states: [String: ActionState] = [:]
@@ -46,6 +65,9 @@ final class MaintenanceViewModel: ObservableObject {
     // MARK: - Lifecycle
 
     func onAppear() {
+        #if DEBUG
+        guard !isSnapshotPinned else { return }
+        #endif
         Task { dockerEndpoint = await runner.localDockerEndpoint() }
     }
 
@@ -83,10 +105,15 @@ final class MaintenanceViewModel: ObservableObject {
         let endpoint = action.isDocker ? dockerEndpoint : nil
         runningTasks[action.id] = Task {
             do {
-                for try await line in runner.run(action: action, docker: endpoint) {
-                    logs[action.id, default: []].append(line)
+                // Only the runner may say "done": a stream that just ends did not finish.
+                var finalState = ActionState.failed("Stopped before it finished.")
+                for try await event in runner.run(action: action, docker: endpoint) {
+                    switch event {
+                    case .output(let line): logs[action.id, default: []].append(line)
+                    case .finished(let outcome): finalState = ActionState(outcome: outcome)
+                    }
                 }
-                states[action.id] = .success
+                states[action.id] = finalState
             } catch {
                 logs[action.id, default: []].append("✗ \(error.localizedDescription)")
                 states[action.id] = .failed(error.localizedDescription)
@@ -94,4 +121,15 @@ final class MaintenanceViewModel: ObservableObject {
             runningTasks.removeValue(forKey: action.id)
         }
     }
+
+    #if DEBUG
+    private var isSnapshotPinned = false
+
+    /// Snapshot renderer pins canned results so appearing never asks the real docker.
+    func applySnapshot(states: [String: ActionState] = [:], docker: LocalDockerEndpoint? = nil) {
+        isSnapshotPinned = true
+        self.states = states
+        dockerEndpoint = docker
+    }
+    #endif
 }

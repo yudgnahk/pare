@@ -43,6 +43,18 @@ its name says.
 **Removed: Docker build cache (> 7 days / > 1 day).** A `builder` alias in Docker's config.json can
 send `docker builder prune` to any CLI plugin (#141).
 
+### Result
+
+Each run ends with a `MaintenanceOutcome`; a stream that ends without one is "Failed".
+
+| Badge | When |
+|---|---|
+| Done | Everything the title says was done |
+| Partly done | Some databases were compacted; the card names the skipped ones and why |
+| Nothing done | No databases found, all of them skipped (app open, no Full Disk Access, …), Docker removed nothing, or Finder was not running |
+
+A Mail or Safari folder that cannot be listed counts as "no Full Disk Access", not as "none found".
+
 ### Vacuum safety
 
 Per database, one `sqlite3 <path> -init /dev/null <sql>` per step: `PRAGMA quick_check` (must print
