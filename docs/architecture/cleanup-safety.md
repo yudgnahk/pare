@@ -107,19 +107,23 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
 - **Always refused means not offered.** `~/Library/Caches/JetBrains` (Local History) and `ms-playwright-mcp` (signed-in
   profiles) are size-only rows, and `UserCachesRule` skips names the path gate refuses. Browser history, cookies,
   sessions and Firefox profiles are not offered.
-- **A possible only copy needs its own tick** (`ScanFinding.mayBeOnlyCopy`: Xcode archives, a device's last complete or last
-  encrypted backup). `deepClean` drops these, the app holds them out of every bulk action, and the sheet says how many.
+- **A possible only copy needs its own tick** (`ScanFinding.mayBeOnlyCopy`: Xcode archives, folders in DerivedData that
+  Xcode did not make, a device's last complete or last encrypted backup). `deepClean` drops these, the app holds them out of every bulk action, and the sheet says how many.
   In the Disk Analyzer, adding a parent folder leaves them out and says how many; added on their own, the tray and its sheet
   name each one and say why.
 - **A folder holding an excluded path is not offered** by any whole-folder rule: the engine always refuses it, whole.
 - **A browser cache is one item.** One exclusion inside it keeps the whole folder, and Undo cannot put it back once
   the browser has made a new one.
-- **DerivedData is one item per folder.** A project (`<Name>-<hash>`) or shared cache (`*.noindex`) is Safe, on the Trash
-  route. A folder with any other name is Review: someone may have put it there. One exclusion inside a project keeps the
-  whole project. Projects written to in the last 3 days start unticked, like other recent caches. A custom DerivedData
+- **DerivedData is one item per folder.** A project (`<Name>-<hash>`) or one of Xcode's shared caches (`ModuleCache`,
+  `SDKStatCaches`, `SymbolCache`, `CompilationCache`) is Safe, on the Trash route. A folder with any other name, `*.noindex`
+  included, is Review and a possible only copy: someone may have put it there. One exclusion inside a project keeps the
+  whole project. Projects written to in the last 3 days start unticked, like other recent caches, and so
+  do those whose last write could not be read in time. A custom DerivedData
   location, or a DerivedData folder that is a link, is neither reported nor cleaned.
 - **Xcode archives are Review, never Safe** (`requiresReview`): an `.xcarchive` can be the only copy of a shipped build and
   the dSYMs its crash reports need. They always go to the Trash, whole.
+- **Xcode folders pass by place, not by name** (`isCleanableXcodeFolder`): a project may be called `LoginDemo`. The content
+  walk still refuses real stores such as `Cookies`. Names another gate claims (`backup-2.0`) are size-only rows.
 - **Shape, not origin.** Version-sibling, backup, pnpm and dependency routing match on the path, not
   on which rule reported it. A mislabelled finding can only be refused, never widened.
 - **Google and Mozilla cache prefixes are scan-time only.** `userCacheProtectedFolderPrefixes` keeps

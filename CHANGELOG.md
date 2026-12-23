@@ -28,10 +28,11 @@ Changes since `v1.0.0-rc.2`: #99–#145, except #123. Ad-hoc signed, not notariz
 - **Smart Scan is about six times faster on a large developer Mac** (81 s to 13 s measured). Folders are sized with bulk file-system calls and helper threads, and rules run side by side. Large caches that used to show "at least" a size now get the full one more often.
 - **Rebuildable caches are deleted for good**, so the space comes back at once. Only a fixed list of package, toolchain, AI tool and browser component caches; everything else still goes to the Trash. The confirmation, the result card and History say which is which, and Undo covers what is in the Trash (#143, #145).
 - **Browser caches are one item per profile and cache folder**, not one per file, so scans and cleans are faster and recent files are no longer refused. While a browser runs, its data stays and the result says which browser to quit.
-- **Xcode DerivedData is one item per project and shared cache**, with its full size, so a clean never leaves half a project. Nothing there is cleaned while Xcode or an Xcode build runs, and the result says so. Projects built in the last 3 days start unticked.
-- Each Xcode archive is its own Review item, and its row says it may be your only copy of that build.
+- **Xcode DerivedData is one item per project and shared cache**, with its full size, so a clean never leaves half a project. Nothing there is cleaned while Xcode or an Xcode build runs, and the result says so. Projects built in the last 3 days start unticked. A folder there that Xcode did not make is Review, says so, and needs its own tick.
+- Each Xcode archive is its own Review item, and its row says it may be your only copy of that build. Projects and archives with names like `LoginDemo` are listed too.
 - **Deep Clean never takes a possible only copy**: Xcode archives and a device's last (or last encrypted) backup need their own tick and Clean Selected.
-- **The Disk Analyzer names every possible only copy before a clean**, with the reason. Adding a parent folder leaves them out.
+- **The Disk Analyzer names every possible only copy before a clean**, with the reason. Adding a parent folder leaves them out. Clean Selected repeats the reason too.
+- The Quick Clean and Deep Clean sheets say how many unticked items they take.
 - A folder holding a path you excluded is no longer offered, because Pare always refused to clean it.
 - Caches of Arc, Vivaldi, Chromium and Opera GX are kept while that browser runs, and a browser started by automation is recognised by its open profile.
 - Browser history, cookies, sessions and Firefox profiles are no longer listed: Pare always refused to clean them.

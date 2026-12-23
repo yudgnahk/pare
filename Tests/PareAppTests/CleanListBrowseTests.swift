@@ -369,11 +369,62 @@ final class CleanListBrowseTests: XCTestCase {
 
         XCTAssertEqual(vm.cleanRows.map(\.record.folderPath).sorted(), [archive, cold, hot].sorted())
         XCTAssertEqual(ScanDashboardViewModel.rowTitle(try row(archive, in: vm)), "Xcode · app archive")
-        XCTAssertTrue(vm.rowSubtitle(try row(archive, in: vm)).hasSuffix(ScanDashboardViewModel.xcodeArchiveNote))
+        XCTAssertTrue(vm.rowSubtitle(try row(archive, in: vm)).hasSuffix(" · May be your only copy of this build and its dSYMs"))
         XCTAssertEqual(ScanDashboardViewModel.rowTitle(try row(cold, in: vm)), "Xcode · build output")
         XCTAssertEqual(
             vm.cleanTotals(for: .quick), CleanupRouteTotals(permanent: .zero, trash: .init(count: 1, bytes: 200 * Self.mb)),
             "only the cold project: the hot one is held back and Quick Clean takes no Review item")
+    }
+
+    func testAFolderXcodeDidNotMakeSaysWhyAndIsNotCalledBuildOutput() throws {
+        let notes = Self.home + "/Library/Developer/Xcode/DerivedData/my notes"
+        let vm = ScanDashboardViewModel()
+        vm.applySnapshotResults(
+            ScanReport(findings: [finding(.developerBuildArtifacts, .review, notes, 100 * Self.mb)], summaries: []), owners: inputs)
+        let row = try row(notes, in: vm)
+
+        XCTAssertEqual(ScanDashboardViewModel.rowTitle(row), "Xcode · unknown folder")
+        XCTAssertTrue(vm.rowSubtitle(row).hasSuffix(" · May be your own folder, not Xcode's"))
+        XCTAssertEqual(try XCTUnwrap(vm.findingsToClean(for: .deep)).map(\.path), [])
+        XCTAssertEqual(vm.heldOutOnlyCopyNotice, "1 possible only copy held back; tick and use Clean Selected.")
+    }
+
+    // MARK: - Clean sheet copy
+
+    func testCleanSelectedWarnsAgainAboutEachTickedOnlyCopy() throws {
+        let archive = Self.home + "/Library/Developer/Xcode/Archives/2026-01-01/Shop.xcarchive"
+        let notes = Self.home + "/Library/Developer/Xcode/DerivedData/my notes"
+        let vm = ScanDashboardViewModel()
+        vm.applySnapshotResults(ScanReport(findings: [
+            finding(.developerBuildArtifacts, .review, archive, 100 * Self.mb),
+            finding(.developerBuildArtifacts, .review, notes, 100 * Self.mb),
+            finding(.installerFiles, .review, installer, 30 * Self.mb),
+        ], summaries: []), owners: inputs)
+        XCTAssertTrue(vm.selectedOnlyCopies.isEmpty)
+
+        for path in [archive, notes] { vm.toggleFolder(ScanDashboardViewModel.folderRow(try row(path, in: vm))) }
+
+        XCTAssertEqual(CleanConfirmationSheet.InfoLine.onlyCopyLines(for: vm.selectedOnlyCopies).map(\.text), [
+            "Shop.xcarchive: may be your only copy of this build and its dSYMs",
+            "my notes: may be your own folder, not Xcode's",
+        ])
+        XCTAssertNil(vm.selectedReviewNotice, "both already have their own line")
+
+        vm.toggleFolder(ScanDashboardViewModel.folderRow(try row(installer, in: vm)))
+        XCTAssertEqual(vm.selectedReviewNotice, "1 Review item, may include site data")
+    }
+
+    func testQuickAndDeepCleanCountTheUntickedItemsTheyTake() throws {
+        let vm = loaded()
+        markHot(smallHot, in: vm)
+        XCTAssertNil(vm.untickedNotice(for: .quick), "a held-back row is not taken, so it is not counted")
+        XCTAssertEqual(vm.untickedNotice(for: .deep), "Includes 3 unticked items.")
+
+        vm.toggleFolder(ScanDashboardViewModel.folderRow(try row(npm, in: vm)))
+
+        XCTAssertEqual(vm.untickedNotice(for: .quick), "Includes 1 unticked item.")
+        XCTAssertEqual(vm.untickedNotice(for: .deep), "Includes 4 unticked items.")
+        XCTAssertNil(vm.untickedNotice(for: .selected))
     }
 
     func testPossibleOnlyCopiesStayOutOfDeepCleanAndNeedTheirOwnTick() throws {

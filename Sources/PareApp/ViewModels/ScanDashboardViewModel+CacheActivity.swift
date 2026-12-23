@@ -4,9 +4,10 @@ import PareCore
 // MARK: - Hot cache rows (confirmation copy)
 
 extension ScanDashboardViewModel {
-    /// Ticked recent rows; possible only copies use the same hold but were not written recently.
+    /// Ticked recent rows; possible only copies and rows with an unknown last write use the same hold.
     var selectedHotCount: Int {
-        selection.selectedHotCount - heldOnlyCopyPaths.filter(selection.isSelected(path:)).count
+        let unknown = cacheActivity.filter { $0.value.activity == .hot && $0.value.newestEntryDate == nil }.keys
+        return selection.selectedHotCount - heldOnlyCopyPaths.union(unknown).filter(selection.isSelected(path:)).count
     }
 
     /// Hot cache rows (project builds and possible only copies are counted apart) Quick Clean (safe only) or Deep Clean (safe + review) leaves for their own checkbox.

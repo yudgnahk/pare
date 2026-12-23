@@ -17,12 +17,13 @@ APFS). Hot labels also drive the default selection (below).
 
 ## Selection (built 2026-10-13)
 
-Labels land after results appear (largest shown items, 3 s budget). `ScanSelectionModel.applyHotPaths`
+Labels land after results appear (Xcode DerivedData first, then largest first, 3 s budget). `ScanSelectionModel.applyHotPaths`
 then:
 
 - **Unticks hot rows the user has not clicked.** A row counts as clicked once its folder row (or that
   row's "Include N recent items" menu item) was toggled in this scan; a clicked row keeps whatever the user chose.
-- **Leaves unlabelled rows alone.** No label means no change.
+- **Leaves unlabelled rows alone.** No label means no change, except in Xcode DerivedData: without an answer in time a
+  folder there counts as recent ("Last write unknown").
 - **Keeps hot rows out of every bulk action.** A selected folder never covers its hot members, and
   Select All Safe, category and tool-group ticks skip them. Quick Clean All and Deep Clean All ignore
   the selection, so they leave hot rows out too and their sheets say how many. A hot row is ticked only

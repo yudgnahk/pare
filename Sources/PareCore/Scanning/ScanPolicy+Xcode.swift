@@ -11,6 +11,9 @@ extension ScanPolicy {
     /// Xcode files archives as `<date>/<name>.xcarchive`; one more level covers folders people make.
     public static let xcodeArchiveMaxDepth = 3
 
+    /// Xcode's own shared caches, with or without `.noindex`. People use that ending too, so it proves nothing.
+    private static let xcodeSharedCacheNames: Set<String> = ["ModuleCache", "SDKStatCaches", "SymbolCache", "CompilationCache"]
+
     private static let xcodeArchiveSuffix = ".xcarchive"
     private static let xcodeDerivedDataComponents = xcodeDerivedDataPath.lowercased().split(separator: "/").map(String.init)
     private static let xcodeArchivesComponents = xcodeArchivesPath.lowercased().split(separator: "/").map(String.init)
@@ -27,8 +30,9 @@ extension ScanPolicy {
             if let hash = folderName.range(of: "-[a-z]{28}$", options: .regularExpression), hash.lowerBound > folderName.startIndex {
                 self = .project(name: String(folderName[..<hash.lowerBound]))
             } else {
-                let isShared = folderName == "ModuleCache" || folderName.hasSuffix(".noindex")
-                self = isShared ? .sharedCache : .unknown
+                let suffix = ".noindex"
+                let name = folderName.hasSuffix(suffix) ? String(folderName.dropLast(suffix.count)) : folderName
+                self = xcodeSharedCacheNames.contains(name) ? .sharedCache : .unknown
             }
         }
     }
@@ -56,18 +60,47 @@ extension ScanPolicy {
     }
 
     static let xcodeArchiveNote = "May be your only copy of this build and its dSYMs"
+    static let unknownDerivedDataNote = "May be your own folder, not Xcode's"
+    static let refusedXcodeFolderReason = "Size only: Pare keeps folders with this name"
 
     /// Why an Xcode folder may be the user's only copy; nil for what Xcode can build again.
     public static func xcodeOnlyCopyNote(forPath path: String) -> String? {
         // The cheap check first: this runs for every finding of a scan.
         guard path.contains("/Xcode/") else { return nil }
-        return isInXcodeArchives(URL(fileURLWithPath: path)) ? xcodeArchiveNote : nil
+        let url = URL(fileURLWithPath: path)
+        if isInXcodeArchives(url) { return xcodeArchiveNote }
+        return isInUnknownDerivedDataFolder(url) ? unknownDerivedDataNote : nil
     }
 
-    /// False for names other cleanup gates claim and for linked folders: `CleanupEngine` always refuses those.
-    public static func isOfferableXcodeFolder(_ url: URL) -> Bool {
-        isLowImpactPath(url) && !hasUpgradeBackupSignal(url.lastPathComponent) && !isVersionSiblingMember(url)
-            && !hasSymbolicLinkComponent(atPath: url.path)
+    /// True at or under a folder in any home's DerivedData whose name Xcode does not give.
+    private static func isInUnknownDerivedDataFolder(_ url: URL) -> Bool {
+        let components = url.standardizedFileURL.pathComponents
+        let lowercased = components.map { $0.lowercased() }
+        guard let start = lowercased.indices.first(where: { lowercased[$0...].starts(with: xcodeDerivedDataComponents) }) else {
+            return false
+        }
+        let folder = start + xcodeDerivedDataComponents.count
+        return folder < components.count && DerivedDataFolder(folderName: components[folder]) == .unknown
+    }
+
+    /// True for one folder directly in DerivedData, or one archive, in `home`. The place decides, because projects are
+    /// named `LoginDemo` or `SessionKit`; the walk before a clean still looks for real user stores inside.
+    public static func isCleanableXcodeFolder(
+        _ url: URL, home: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> Bool {
+        guard !isNeverCleanPath(url), !isSearchIndexSensitivePath(url), !containsAppStateSensitiveMarker(url),
+              (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { return false }
+        return isXcodeArchive(url, home: home) || (isXcodeDerivedData(url, home: home)
+            && lowercasedComponents(of: url, below: home)?.count == xcodeDerivedDataComponents.count + 1)
+    }
+
+    /// False for names other cleanup gates claim: `CleanupEngine` always refuses those, so their row is size-only.
+    public static func isOfferableXcodeFolder(
+        _ url: URL, home: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> Bool {
+        let name = url.lastPathComponent
+        return isCleanableXcodeFolder(url, home: home) && !hasUpgradeBackupSignal(name)
+            && !isProjectDependencyDirectory(name) && !isVersionSiblingMember(url)
     }
 
     /// The DerivedData folder or archive that `path` is or lies in, so each one gets its own row.

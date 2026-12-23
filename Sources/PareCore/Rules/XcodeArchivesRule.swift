@@ -21,9 +21,11 @@ public struct XcodeArchivesRule: ScanRule {
             return ScanRuleResult(findings: [])
         }
         let listing = Self.archives(in: root, home: home)
-        let findings = listing.archives.filter(ScanPolicy.isOfferableXcodeFolder).flatMap {
-            ScanFindingBuilder.directoryFindings(
-                at: $0, category: category, riskLevel: riskLevel, reason: reason,
+        let findings = listing.archives.flatMap { archive in
+            let isOfferable = ScanPolicy.isOfferableXcodeFolder(archive, home: home)
+            return ScanFindingBuilder.directoryFindings(
+                at: archive, category: category, riskLevel: isOfferable ? riskLevel : .advanced,
+                reason: isOfferable ? reason : ScanPolicy.refusedXcodeFolderReason,
                 confidence: confidence, sizeIndex: environment.sizeIndex
             )
         }

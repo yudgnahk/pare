@@ -106,7 +106,8 @@ extension ScanFinding {
 }
 
 extension ScanFinding {
-    /// An Xcode archive or a device's last (encrypted) backup: nothing can bring it back, so no bulk clean may take it.
+    /// An Xcode archive, a folder in DerivedData that Xcode did not make, or a device's last (encrypted) backup: nothing
+    /// can bring it back, so no bulk clean may take it.
     public var mayBeOnlyCopy: Bool {
         annotations.contains(.onlyDeviceBackup) || annotations.contains(.onlyEncryptedDeviceBackup)
             || ScanPolicy.xcodeOnlyCopyNote(forPath: path) != nil

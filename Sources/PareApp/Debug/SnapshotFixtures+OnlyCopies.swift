@@ -11,8 +11,10 @@ extension SnapshotFixtures {
     private static let caches = library + "/Caches"
 
     static var onlyCopyReport: ScanReport {
-        ScanReport(findings: [
+        report(of: [
             finding(caches + "/com.spotify.client", .safe, .userCaches, reason: "Cache"),
+            finding(caches + "/com.acme.Whisper", .safe, .userCaches, reason: "Cache"),
+            finding(library + "/Developer/Xcode/DerivedData/my notes", .review, .developerBuildArtifacts, reason: "Unknown folder"),
             finding(archive, .review, .developerBuildArtifacts, reason: XcodeArchivesRule().reason),
             finding(
                 backup, .review, .deviceBackups,
@@ -23,10 +25,10 @@ extension SnapshotFixtures {
                 reason: "iPad (26.1) — encrypted backup from 1 Jan 2026. "
                     + "Newer ones aren't encrypted: no saved passwords or Health data.",
                 annotations: [.onlyEncryptedDeviceBackup]),
-        ], summaries: [])
+        ])
     }
 
-    /// `Library` leaves all three out; two of them are then added on their own.
+    /// `Library` leaves all four out; two of them are then added on their own.
     static var trayEntries: [DiskEntry] {
         [library, archive, encryptedBackup].map { path in
             let url = URL(fileURLWithPath: path)

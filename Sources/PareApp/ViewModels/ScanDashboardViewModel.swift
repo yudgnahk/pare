@@ -80,7 +80,7 @@ final class ScanDashboardViewModel: ObservableObject {
     /// Read-only view of the latest scan's findings, for other view models (e.g. Disk Analyzer).
     var latestFindingsSnapshot: [ScanFinding] { latestFindings }
     /// O(1) path → finding lookup (not published).
-    private var findingsByPath: [String: ScanFinding] = [:]
+    private(set) var findingsByPath: [String: ScanFinding] = [:]
     /// Findings the engine would delete for good, indexed once per scan so view bodies never walk every finding.
     private(set) var permanentPaths: Set<String> = []
     /// Private path expansion map — never exposed to SwiftUI views.

@@ -160,23 +160,23 @@ extension ScanDashboardViewModel {
         let name = row.owner.kind == .other
             ? URL(fileURLWithPath: row.record.folderPath).lastPathComponent
             : row.owner.displayName
-        let kind = isXcodeArchive(row)
-            ? "app archive" : CategoryStyle.kindLabel(for: row.record.category, risk: row.record.riskLevel)
-        return "\(name) · \(kind)"
+        return "\(name) · \(rowKind(row))"
     }
 
-    static let xcodeArchiveNote = "May be your only copy of this build and its dSYMs"
-
-    private nonisolated static func isXcodeArchive(_ row: CleanRow) -> Bool {
-        ScanPolicy.isInXcodeArchives(URL(fileURLWithPath: row.record.folderPath))
+    private nonisolated static func rowKind(_ row: CleanRow) -> String {
+        let path = row.record.folderPath
+        guard ScanPolicy.xcodeOnlyCopyNote(forPath: path) != nil else {
+            return CategoryStyle.kindLabel(for: row.record.category, risk: row.record.riskLevel)
+        }
+        return ScanPolicy.isInXcodeArchives(URL(fileURLWithPath: path)) ? "app archive" : "unknown folder"
     }
 
-    /// `~/path`, then the archive warning or why the row is held, else its project activity when known.
+    /// `~/path`, then why an Xcode folder may be the only copy or why the row is held, else its project activity when known.
     func rowSubtitle(_ row: CleanRow) -> String {
         let parts = [
             FolderRollup.abbreviatePath(row.record.folderPath),
-            Self.isXcodeArchive(row) ? Self.xcodeArchiveNote
-                : holdReason(forFolderId: row.id) ?? projectActivityText(for: row.owner),
+            ScanPolicy.xcodeOnlyCopyNote(forPath: row.record.folderPath)
+                ?? holdReason(forFolderId: row.id) ?? projectActivityText(for: row.owner),
         ]
         return parts.compactMap { $0 }.joined(separator: " · ")
     }

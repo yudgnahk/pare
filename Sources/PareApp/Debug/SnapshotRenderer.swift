@@ -109,6 +109,16 @@ extension SnapshotRenderer {
         })
     }
 
+    /// Quick Clean, Deep Clean and Clean Selected side by side.
+    private static func cleanSheets(_ store: AppModelStore) -> AnyView {
+        let view = ScanDashboardView(viewModel: store.scan, volume: store.volume)
+        return AnyView(HStack(spacing: 0) {
+            sheet(view.quickCleanConfig)
+            sheet(view.deepCleanConfig)
+            sheet(view.selectedCleanConfig)
+        })
+    }
+
     private static func sheet(_ config: CleanConfirmationSheet.Config) -> AnyView {
         AnyView(CleanConfirmationSheet(config: config, onCancel: {}, onConfirm: {}))
     }
@@ -153,6 +163,17 @@ extension SnapshotRenderer {
                 )
                 CleanCategory.allCases.forEach(store.scan.toggleCleanExpanded)
                 store.scan.toggleSmallRowsExpanded(.appCaches)
+            },
+            Scene(name: "03e-clean-sheets", destination: .smartScan, sheet: cleanSheets) { store in
+                store.scan.applySnapshotResults(SnapshotFixtures.onlyCopyReport, owners: SnapshotFixtures.ownerInputs)
+                // One safe cache unticked, every Review row ticked.
+                let cache = store.scan.cleanRows.first { $0.record.riskLevel == .safe }
+                (store.scan.cleanRows.filter { $0.record.riskLevel == .review } + [cache].compactMap { $0 })
+                    .forEach { store.scan.toggleFolder(ScanDashboardViewModel.folderRow($0)) }
+            },
+            Scene(name: "03f-only-copy-rows", destination: .smartScan, height: 1200) { store in
+                store.scan.applySnapshotResults(SnapshotFixtures.onlyCopyReport, owners: SnapshotFixtures.ownerInputs)
+                CleanCategory.allCases.forEach(store.scan.toggleCleanExpanded)
             },
             Scene(name: "05-disk-analyzer-empty", destination: .disk) { _ in },
             Scene(name: "05b-disk-analyzer-folder", destination: .disk, settleSeconds: 5) { store in

@@ -15,7 +15,7 @@ private enum CleanConfirmationSpotlightWarning {
 extension ScanDashboardView {
     var quickCleanConfig: CleanConfirmationSheet.Config {
         let totals = viewModel.cleanTotals(for: .quick)
-        var lines = CleanConfirmationSheet.InfoLine.routeLines(for: totals)
+        var lines = CleanConfirmationSheet.InfoLine.routeLines(for: totals) + untickedLines(for: .quick)
         if let notice = viewModel.heldOutHotNotice(includeReview: false) {
             lines.append(.init(icon: "clock.arrow.circlepath", color: AppTheme.textSecondary, text: notice))
         }
@@ -43,19 +43,12 @@ extension ScanDashboardView {
 
     var deepCleanConfig: CleanConfirmationSheet.Config {
         let totals = viewModel.cleanTotals(for: .deep)
-        let notes: [CleanConfirmationSheet.InfoLine] = [
-            .init(
-                icon: "checklist",
-                color: AppTheme.review,
-                text: "Includes unticked items."
-            ),
-            .init(
-                icon: "exclamationmark.shield",
-                color: AppTheme.warning,
-                text: "Size-only items are never cleaned."
-            )
-        ]
-        var lines = CleanConfirmationSheet.InfoLine.routeLines(for: totals) + notes
+        var lines = CleanConfirmationSheet.InfoLine.routeLines(for: totals) + untickedLines(for: .deep)
+        lines.append(.init(
+            icon: "exclamationmark.shield",
+            color: AppTheme.warning,
+            text: "Size-only items are never cleaned."
+        ))
         if let notice = viewModel.heldOutHotNotice(includeReview: true) {
             lines.append(.init(icon: "clock.arrow.circlepath", color: AppTheme.textSecondary, text: notice))
         }
@@ -79,7 +72,7 @@ extension ScanDashboardView {
             subtitleColor: AppTheme.review,
             headerIcon: "bolt.fill",
             headerTint: AppTheme.review,
-            warningText: "Includes Review items. Check them first.",
+            warningText: viewModel.reviewRiskCandidatesCount > 0 ? "Includes Review items. Check them first." : nil,
             infoLines: lines,
             confirmTint: AppTheme.review,
             confirmForeground: AppTheme.onAccent,
@@ -97,13 +90,10 @@ extension ScanDashboardView {
 
     var selectedCleanConfig: CleanConfirmationSheet.Config {
         let totals = viewModel.cleanTotals(for: .selected)
-        var lines = CleanConfirmationSheet.InfoLine.routeLines(for: totals)
-        if viewModel.selectedReviewCount > 0 {
-            lines.append(.init(
-                icon: "exclamationmark.triangle",
-                color: AppTheme.warning,
-                text: "\(viewModel.selectedReviewCount) Review item\(viewModel.selectedReviewCount == 1 ? "" : "s"), may include site data"
-            ))
+        var lines = CleanConfirmationSheet.InfoLine.onlyCopyLines(for: viewModel.selectedOnlyCopies)
+            + CleanConfirmationSheet.InfoLine.routeLines(for: totals)
+        if let notice = viewModel.selectedReviewNotice {
+            lines.append(.init(icon: "exclamationmark.triangle", color: AppTheme.warning, text: notice))
         }
         if let notice = viewModel.hotSelectionNotice {
             lines.append(.init(icon: "arrow.clockwise", color: AppTheme.warning, text: notice))
@@ -124,6 +114,10 @@ extension ScanDashboardView {
             infoLines: lines
         )
         .confirming(totals)
+    }
+
+    private func untickedLines(for kind: PendingCleanup) -> [CleanConfirmationSheet.InfoLine] {
+        viewModel.untickedNotice(for: kind).map { [.init(icon: "checklist", color: AppTheme.review, text: $0)] } ?? []
     }
 
     private static func itemCount(_ count: Int) -> String {

@@ -24,19 +24,19 @@ public struct XcodeDerivedDataRule: ScanRule {
         }
         let folders = listing.entries.filter { $0.kind == .directory }.map(\.name).sorted()
             .map { root.appending(path: $0) }
-            .filter(ScanPolicy.isOfferableXcodeFolder)
-        return ScanRuleResult(findings: folders.flatMap { findings(for: $0, sizeIndex: environment.sizeIndex) })
+        return ScanRuleResult(findings: folders.flatMap { findings(for: $0, environment: environment) })
     }
 
-    private func findings(for folder: URL, sizeIndex: DirectorySizeIndex) -> [ScanFinding] {
+    private func findings(for folder: URL, environment: ScanEnvironment) -> [ScanFinding] {
         let kind = ScanPolicy.DerivedDataFolder(folderName: folder.lastPathComponent)
+        let isOfferable = ScanPolicy.isOfferableXcodeFolder(folder, home: environment.homeDirectory)
         return ScanFindingBuilder.directoryFindings(
             at: folder,
             category: category,
-            riskLevel: kind == .unknown ? .review : riskLevel,
-            reason: Self.reason(for: kind),
+            riskLevel: !isOfferable ? .advanced : kind == .unknown ? .review : riskLevel,
+            reason: isOfferable ? Self.reason(for: kind) : ScanPolicy.refusedXcodeFolderReason,
             confidence: confidence,
-            sizeIndex: sizeIndex
+            sizeIndex: environment.sizeIndex
         )
     }
 
@@ -44,7 +44,7 @@ public struct XcodeDerivedDataRule: ScanRule {
         switch kind {
         case .project(let name): return "Xcode build files of \(name) (rebuilt on next build)"
         case .sharedCache: return "Xcode cache shared by all projects (rebuilt on next build)"
-        case .unknown: return "Folder in DerivedData that Xcode may not have made"
+        case .unknown: return ScanPolicy.unknownDerivedDataNote
         }
     }
 }

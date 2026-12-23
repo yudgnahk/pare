@@ -53,6 +53,9 @@ final class XcodeFolderTests: XCTestCase {
             ("ModuleCache.noindex", .sharedCache),
             ("SDKStatCaches.noindex", .sharedCache),
             ("ModuleCache", .sharedCache),
+            ("SymbolCache.noindex", .sharedCache),
+            ("CompilationCache.noindex", .sharedCache),
+            ("Notes.noindex", .unknown),
             ("my notes", .unknown),
             ("Shop-abc", .unknown),
             (Self.hash, .unknown),
@@ -61,23 +64,103 @@ final class XcodeFolderTests: XCTestCase {
             XCTAssertEqual(ScanPolicy.DerivedDataFolder(folderName: testCase.name), testCase.kind, testCase.name)
         }
         try write(Self.derivedData + "my notes/a.txt")
+        try write(Self.derivedData + "Notes.noindex/a.txt")
 
         let findings = await scan(XcodeDerivedDataRule()).findings
 
-        XCTAssertEqual(findings.map(\.riskLevel), [.review])
+        XCTAssertEqual(findings.map(\.riskLevel), [.review, .review])
+        XCTAssertTrue(findings.allSatisfy { $0.reason == "May be your own folder, not Xcode's" })
     }
 
-    func testFoldersTheEngineAlwaysRefusesAreNotOffered() async throws {
-        try write(Self.derivedData + "LoginDemo\(Self.hash)/a")
-        try write(Self.derivedData + "backup-2.0\(Self.hash)/a")
+    func testAFolderXcodeDidNotMakeIsAPossibleOnlyCopyAndNeedsItsOwnTick() async throws {
+        let notes = try write(Self.derivedData + "my notes/a.txt").deletingLastPathComponent()
+        try write(Self.derivedData + Self.shop + "/a")
+        let findings = await scan(XcodeDerivedDataRule()).findings
+        XCTAssertEqual(findings.filter(\.mayBeOnlyCopy).map(\.path), [notes.path])
+
+        let deep = try await makeEngine().deepClean(findings: findings, profileName: "test", confirmed: true)
+
+        XCTAssertEqual(deep.succeeded.map(\.originalPath), [home.appending(path: Self.derivedData + Self.shop).path])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: notes.path))
+        let ticked = try await makeEngine().clean(findings: findings.filter(\.mayBeOnlyCopy), profileName: "test")
+        XCTAssertEqual(ticked.succeeded.map(\.originalPath), [notes.path], "\(ticked.skipped)")
+    }
+
+    func testOnlyXcodeFoldersNobodyCanRebuildGetANote() {
+        let cases: [(path: String, hasNote: Bool)] = [
+            (Self.derivedData + "my notes", true),
+            (Self.derivedData + "my notes/inner", true),
+            (Self.archives + "2026-01-01/Shop.xcarchive", true),
+            (Self.derivedData + Self.shop, false),
+            (Self.derivedData + "ModuleCache.noindex", false),
+            ("Library/Developer/Xcode/DerivedData", false),
+            ("Library/Caches/my notes", false),
+        ]
+        for testCase in cases {
+            let path = home.appending(path: testCase.path).path
+            XCTAssertEqual(ScanPolicy.xcodeOnlyCopyNote(forPath: path) != nil, testCase.hasNote, testCase.path)
+        }
+    }
+
+    /// `login` and `session` are names of user data elsewhere; here they are only a project's name.
+    func testProjectsAndArchivesNamedLikeUserDataAreOfferedAndCleaned() async throws {
+        let project = try write(Self.derivedData + "LoginDemo\(Self.hash)/a").deletingLastPathComponent()
+        let archive = try write(Self.archives + "2026-01-01/SessionKit.xcarchive/Info.plist").deletingLastPathComponent()
+
+        let projects = await scan(XcodeDerivedDataRule()).findings
+        let archives = await scan(XcodeArchivesRule()).findings
+
+        XCTAssertEqual(projects.map(\.riskLevel), [.safe])
+        XCTAssertEqual(archives.map(\.riskLevel), [.review])
+        let result = try await makeEngine().clean(findings: projects + archives, profileName: "test")
+        XCTAssertEqual(result.succeeded.map(\.originalPath), [project.path, archive.path], "\(result.skipped)")
+    }
+
+    func testARealUserStoreInsideAProjectNamedLikeUserDataKeepsIt() async throws {
+        let store = try write(Self.derivedData + "LoginDemo\(Self.hash)/Build/Cookies")
+        let findings = await scan(XcodeDerivedDataRule()).findings
+
+        let result = try await makeEngine().clean(findings: findings, profileName: "test")
+
+        guard case .holdsProtectedContent = try XCTUnwrap(result.skipped.first).error else { return XCTFail("\(result.skipped)") }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: store.path))
+    }
+
+    func testOnlyWholeXcodeFoldersAreCleanableByPlace() throws {
+        let inner = try write(Self.derivedData + "LoginDemo\(Self.hash)/Build/a").deletingLastPathComponent()
+        let loose = try write(Self.derivedData + "Login Data")
+        let archive = try write(Self.archives + "2026-01-01/History.xcarchive/Info.plist").deletingLastPathComponent()
+        let cases: [(url: URL, isCleanable: Bool)] = [
+            (inner.deletingLastPathComponent(), true),
+            (archive, true),
+            (inner, false),
+            (loose, false),
+            (inner.deletingLastPathComponent().deletingLastPathComponent(), false),
+            (archive.deletingLastPathComponent(), false),
+        ]
+        for testCase in cases {
+            XCTAssertEqual(ScanPolicy.isCleanableXcodeFolder(testCase.url, home: home), testCase.isCleanable, testCase.url.path)
+        }
+        XCTAssertFalse(ScanPolicy.isCleanableXcodeFolder(archive, home: root.appending(path: "other")))
+    }
+
+    func testFoldersTheEngineAlwaysRefusesAreSizeOnlyAndLinksAreLeftOut() async throws {
+        let refused = [
+            try write(Self.derivedData + "backup-2.0\(Self.hash)/a").deletingLastPathComponent(),
+            try write(Self.archives + "2026-01-01/backup-2.0.xcarchive/a").deletingLastPathComponent(),
+        ]
         try write("Elsewhere/a")
         try FileManager.default.createSymbolicLink(
             at: home.appending(path: Self.derivedData + "Linked\(Self.hash)"),
             withDestinationURL: home.appending(path: "Elsewhere"))
 
-        let findings = await scan(XcodeDerivedDataRule()).findings
+        let findings = await scan(XcodeDerivedDataRule()).findings + scan(XcodeArchivesRule()).findings
 
-        XCTAssertEqual(findings.map(\.path), [])
+        XCTAssertEqual(findings.map(\.path), refused.map(\.path))
+        XCTAssertTrue(findings.allSatisfy { $0.riskLevel == .advanced && $0.sizeBytes > 0 })
+        let labelledReview = refused.map { finding($0, .review) }
+        let result = try await makeEngine().clean(findings: labelledReview, profileName: "test")
+        XCTAssertTrue(result.succeeded.isEmpty, "the size-only label matches what the engine does")
     }
 
     func testMissingLinkedAndUnreadableRoots() async throws {
@@ -234,6 +317,25 @@ final class XcodeFolderTests: XCTestCase {
         XCTAssertEqual(labels[fresh.path]?.activity, .hot, "a new build log changes Logs/Build, two levels down")
         XCTAssertEqual(labels[old.path]?.activity, .cold)
         XCTAssertNil(labels[archive.path], "an archive is never rebuilt, so it gets no cache label")
+    }
+
+    func testDerivedDataIsLabelledFirstAndCountsAsRecentWithoutAnAnswer() throws {
+        let old = try makeProject("Old", logAgeDays: 40)
+        let cache = try write("Library/Caches/com.acme.app/blob").deletingLastPathComponent()
+        let findings = [
+            ScanFinding(category: .userCaches, riskLevel: .safe, reason: "test", path: cache.path, sizeBytes: 9_999_999,
+                        lastUsed: nil, confidence: 1),
+            finding(old, .safe),
+        ]
+
+        let outOfTime = CacheActivityLabeler.labels(for: findings, home: home, budgetSeconds: 0)
+        let cutShort = CacheActivityLabeler.labels(for: findings, home: home, maxEntries: 1)
+
+        for labels in [outOfTime, cutShort] {
+            XCTAssertEqual(labels[old.path], CacheActivityLabel(activity: .hot, newestEntryDate: nil, isComplete: false))
+            XCTAssertEqual(labels[old.path]?.text(now: Date()), "Last write unknown")
+        }
+        XCTAssertNil(outOfTime[cache.path], "other caches stay unlabelled when time runs out")
     }
 
     // MARK: - Archives

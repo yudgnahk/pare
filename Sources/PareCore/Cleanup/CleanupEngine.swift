@@ -49,7 +49,7 @@ public struct CleanupResult: Sendable {
 /// 1. Docker VM disk paths (`Docker.raw` / `…/data/vms/…`) are always blocked — never Trash them;
 ///    they hold images, containers, **and volumes**. Reclaim only via Docker CLI without `--volumes`.
 /// 2. `ADVANCED`-risk findings are always blocked — they require app-native prune flows.
-/// 3. The path must pass `ScanPolicy.isLowImpactPath` OR persona markers —
+/// 3. The path must pass `ScanPolicy.isLowImpactPath` OR persona markers, or be an Xcode folder by place —
 ///    whichever gate the matching rule used originally.  We re-verify here as a belt-and-suspenders check.
 /// 4. The file must exist on disk.
 /// 5. The minimum age threshold from `ScanPolicy.defaultMinimumAgeSeconds` must still be satisfied.
@@ -796,6 +796,7 @@ public actor CleanupEngine {
         // Mandatory for project artifacts: `/tmp/` is low-impact and would otherwise bypass git evidence.
         if finding.category == .projectArtifacts { return projectArtifactRejection }
         if ScanPolicy.isLowImpactPath(url) || isPersonaPath(url)
+            || ScanPolicy.isCleanableXcodeFolder(url, home: homeDirectory)
             || ScanPolicy.isCleanableWrongPlatformPath(url) || ScanPolicy.isInstallerFile(url) {
             return nil
         }

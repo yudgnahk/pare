@@ -91,7 +91,8 @@ public enum CacheActivitySampler {
     }
 }
 
-/// Labels `.safe`/`.review` cache findings with their write activity, largest first, within one overall time budget.
+/// Labels `.safe`/`.review` cache findings with their write activity, DerivedData first, then largest first, within one
+/// overall time budget.
 public enum CacheActivityLabeler {
     public static let defaultBudgetSeconds: TimeInterval = 3
     public static let perFindingSeconds: TimeInterval = 0.25
@@ -102,10 +103,9 @@ public enum CacheActivityLabeler {
     ]
 
     /// Archives share DerivedData's category but are never rebuilt, so only DerivedData counts as a cache there.
-    private static func isCache(_ finding: ScanFinding, home: URL) -> Bool {
-        cacheCategories.contains(finding.category)
-            || (finding.category == .developerBuildArtifacts
-                && ScanPolicy.isXcodeDerivedData(URL(fileURLWithPath: finding.path), home: home))
+    private static func isDerivedData(_ finding: ScanFinding, home: URL) -> Bool {
+        finding.category == .developerBuildArtifacts
+            && ScanPolicy.isXcodeDerivedData(URL(fileURLWithPath: finding.path), home: home)
     }
 
     public static func labels(
@@ -116,21 +116,31 @@ public enum CacheActivityLabeler {
         maxEntries: Int = CacheActivitySampler.defaultMaxEntries
     ) -> [String: CacheActivityLabel] {
         let overall = Date().addingTimeInterval(budgetSeconds)
-        let candidates = findings
-            .filter { $0.riskLevel != .advanced && isCache($0, home: home) }
-            .sorted { $0.sizeBytes > $1.sizeBytes }
+        let cleanable = findings.filter { $0.riskLevel != .advanced }.sorted { $0.sizeBytes > $1.sizeBytes }
         var labels: [String: CacheActivityLabel] = [:]
-        for finding in candidates {
+        for finding in cleanable where isDerivedData(finding, home: home) {
+            // A project built today must never stay ticked, so without an answer it counts as recent.
+            let found = label(for: finding, now: now, overall: overall, maxEntries: maxEntries)
+            labels[finding.path] = found?.newestEntryDate == nil
+                ? CacheActivityLabel(activity: .hot, newestEntryDate: nil, isComplete: false) : found
+        }
+        for finding in cleanable where cacheCategories.contains(finding.category) {
             guard Date() < overall else { break }
-            let deadline = min(overall, Date().addingTimeInterval(perFindingSeconds))
-            let sample = CacheActivitySampler.sample(URL(fileURLWithPath: finding.path), maxEntries: maxEntries, deadline: deadline)
-            let activity = CacheActivityClassifier.classify(newestEntryDate: sample.newest, now: now)
-            // A cut-short walk can only prove recent writes; an older answer could hide a newer one.
-            if !sample.isComplete, activity != .hot { continue }
-            labels[finding.path] = CacheActivityLabel(
-                activity: activity, newestEntryDate: sample.newest, isComplete: sample.isComplete
-            )
+            labels[finding.path] = label(for: finding, now: now, overall: overall, maxEntries: maxEntries)
         }
         return labels
+    }
+
+    /// Nil when the time ran out before the walk could give an answer.
+    private static func label(
+        for finding: ScanFinding, now: Date, overall: Date, maxEntries: Int
+    ) -> CacheActivityLabel? {
+        guard Date() < overall else { return nil }
+        let deadline = min(overall, Date().addingTimeInterval(perFindingSeconds))
+        let sample = CacheActivitySampler.sample(URL(fileURLWithPath: finding.path), maxEntries: maxEntries, deadline: deadline)
+        let activity = CacheActivityClassifier.classify(newestEntryDate: sample.newest, now: now)
+        // A cut-short walk can only prove recent writes; an older answer could hide a newer one.
+        if !sample.isComplete, activity != .hot { return nil }
+        return CacheActivityLabel(activity: activity, newestEntryDate: sample.newest, isComplete: sample.isComplete)
     }
 }

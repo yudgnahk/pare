@@ -12,7 +12,7 @@ enum SnapshotFixtures {
     private static let mb: Int64 = 1_048_576
 
     static var scanReport: ScanReport {
-        let findings = rows.map { row in
+        report(of: rows.map { row in
             ScanFinding(
                 category: row.category,
                 riskLevel: row.risk,
@@ -22,7 +22,10 @@ enum SnapshotFixtures {
                 lastUsed: Date().addingTimeInterval(-86_400 * 21),
                 confidence: 0.9
             )
-        } + diagnosticFindings
+        } + diagnosticFindings)
+    }
+
+    static func report(of findings: [ScanFinding]) -> ScanReport {
         let grouped = Dictionary(grouping: findings, by: \.category)
         let summaries = grouped.map { category, items in
             ScanCategorySummary(
