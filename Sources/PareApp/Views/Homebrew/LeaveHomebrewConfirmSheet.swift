@@ -26,6 +26,7 @@ struct LeaveHomebrewConfirmSheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 bullet("Keeps the app and its data.")
                 bullet("Homebrew stops upgrading it.")
+                if let sideEffect = Self.sideEffect(of: cask) { bullet(sideEffect) }
             }
 
             Toggle("Force quit the app if it is running", isOn: $forceQuit)
@@ -45,6 +46,17 @@ struct LeaveHomebrewConfirmSheet: View {
         .frame(minWidth: 400, idealWidth: AppTheme.Sheet.narrowWidth, maxWidth: AppTheme.Sheet.narrowWidth)
         .fixedSize(horizontal: false, vertical: true)
         .background(.regularMaterial)
+    }
+
+    /// Leaving runs `brew uninstall`, which also follows the cask's own steps; nil when it has none.
+    nonisolated static func sideEffect(of cask: BrewCask) -> String? {
+        let removesItems = cask.removesLaunchItems || cask.removesLoginItems
+        switch (!cask.closedAppIDs.isEmpty, removesItems) {
+        case (true, true): return "Homebrew may quit open apps, and removes background items."
+        case (true, false): return "Homebrew may quit open apps."
+        case (false, true): return "Homebrew removes the app's background items."
+        case (false, false): return nil
+        }
     }
 
     private func bullet(_ text: String) -> some View {

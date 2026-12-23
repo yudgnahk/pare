@@ -21,6 +21,8 @@ public struct BrewCask: Identifiable, Sendable {
     public let canLeaveHomebrew: Bool
     /// `brew uninstall` also deletes this cask's launch agents and daemons.
     public let removesLaunchItems: Bool
+    /// `brew uninstall` also takes this cask's apps out of the login items.
+    public let removesLoginItems: Bool
     /// Bundle IDs, some with `*`, of the apps `brew uninstall` quits or signals wherever they are.
     public let closedAppIDs: [String]
     /// `brew uninstall` ends an app with a signal, so it can't ask about unsaved work.
@@ -72,6 +74,7 @@ public struct BrewCask: Identifiable, Sendable {
         installedAppPaths: [String] = [],
         canLeaveHomebrew: Bool = false,
         removesLaunchItems: Bool = false,
+        removesLoginItems: Bool = false,
         closedAppIDs: [String] = [],
         sendsSignals: Bool = false,
         upgradeLeftovers: Set<String> = []
@@ -87,6 +90,7 @@ public struct BrewCask: Identifiable, Sendable {
         self.installedAppPaths = installedAppPaths
         self.canLeaveHomebrew = canLeaveHomebrew
         self.removesLaunchItems = removesLaunchItems
+        self.removesLoginItems = removesLoginItems
         self.closedAppIDs = closedAppIDs
         self.sendsSignals = sendsSignals
         self.upgradeLeftovers = upgradeLeftovers

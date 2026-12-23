@@ -80,7 +80,8 @@ of the app's maker, the sheet says "Matched by name only."
 The inverse of adopt: stop Homebrew managing a cask but keep the app, so a terminal
 `brew upgrade --greedy` can't replace it. `CaskLeaveHomebrew` refuses while the app runs (or
 force-quits after confirmation), stages the `.app` aside, runs `brew uninstall --cask` (never `--zap`)
-and puts the app back. `brew uninstall` deletes for good whatever was not staged, so it refuses unless apps are
+and puts the app back. `brew uninstall` also follows the cask's own steps: it can quit apps by
+bundle ID and remove launch agents or login items, and the sheet says so for such a cask. It deletes for good whatever was not staged, so it refuses unless apps are
 all the cask installed (`BrewCaskApps`), every one is found at the path Homebrew reports, and the install receipt
 (`INSTALL_RECEIPT.json`, which `brew uninstall` follows) names the same apps and deletes nothing else; the button is
 hidden otherwise. "Orphaned" needs the same receipt match, and Clean up looks for the app once more right before it runs.

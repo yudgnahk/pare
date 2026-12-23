@@ -661,6 +661,22 @@ final class HomebrewManagerViewModelTests: XCTestCase {
 
     // MARK: - Leave Homebrew flow
 
+    func testLeaveSaysWhatHomebrewDoesBesidesLettingGo() {
+        func note(launch: Bool = false, items: Bool = false, closes: [String] = []) -> String? {
+            LeaveHomebrewConfirmSheet.sideEffect(of: BrewCask(
+                token: "paint", version: "1", autoUpdates: false, installedAppNames: ["Paint.app"], installDate: nil,
+                removesLaunchItems: launch, removesLoginItems: items, closedAppIDs: closes
+            ))
+        }
+        XCTAssertNil(note())
+        XCTAssertEqual(note(launch: true), "Homebrew removes the app's background items.")
+        XCTAssertEqual(note(items: true), "Homebrew removes the app's background items.")
+        XCTAssertEqual(note(closes: ["com.example.paint"]), "Homebrew may quit open apps.")
+        XCTAssertEqual(
+            note(launch: true, closes: ["com.example.paint"]), "Homebrew may quit open apps, and removes background items."
+        )
+    }
+
     func testLeaveHomebrewRequestAndCancelResetState() {
         let vm = HomebrewManagerViewModel()
         let cask = makeCask(token: "zoom")

@@ -651,6 +651,15 @@ final class HomebrewTests: XCTestCase {
         }
     }
 
+    func testLoginItemsHomebrewWouldRemoveAreNoticed() {
+        func apps(_ step: [String: Any]) -> BrewCaskApps {
+            BrewCaskApps(artifacts: [["app": ["Tool.app"], "target": "/Applications/Tool.app"]], receipt: [["app": ["Tool.app"]], ["uninstall": [step]]])
+        }
+        XCTAssertTrue(apps(["login_item": "Tool"]).removesLoginItems)
+        XCTAssertFalse(apps(["login_item": "Tool"]).removesLaunchItems)
+        XCTAssertFalse(apps(["quit": "com.example.tool"]).removesLoginItems)
+    }
+
     /// The cask now ships version 6, but Homebrew would delete the version 5 it installed.
     func testAReceiptThatNamesAnotherAppIsNotConfirmed() {
         let apps = BrewCaskApps(

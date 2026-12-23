@@ -13,6 +13,7 @@ struct BrewCaskApps: Equatable {
     let isConfirmed: Bool
     /// True when the receipt or the current cask tells Homebrew to delete launch agents or daemons.
     let removesLaunchItems: Bool
+    let removesLoginItems: Bool
     /// Bundle IDs, some with `*`, of the apps `brew uninstall` quits or signals wherever they are.
     let closedAppIDs: [String]
     /// True when it sends a signal, which ends an app without asking about unsaved work.
@@ -60,6 +61,7 @@ struct BrewCaskApps: Equatable {
         self.names = names
         let steps = Self.uninstallSteps(artifacts) + Self.uninstallSteps(receipt)
         removesLaunchItems = steps.contains { $0["launchctl"] != nil }
+        removesLoginItems = steps.contains { $0["login_item"] != nil }
         let signals = steps.compactMap { $0["signal"] }.map(Self.strings(in:))
         sendsSignals = !signals.isEmpty
         // Signals come as pairs of a signal name and a bundle ID.
