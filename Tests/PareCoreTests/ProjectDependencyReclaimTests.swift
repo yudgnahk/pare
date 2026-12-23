@@ -380,6 +380,28 @@ final class ProjectDependencyReclaimTests: XCTestCase {
         }
     }
 
+    /// Cleanup refuses a folder with a clone in it, so the scan leaves out the ones it can see cheaply.
+    func testEnvironmentsHoldingAnEditableCloneAreNotOffered() async throws {
+        let cases: [(dependency: String, lockfile: String, clone: String)] = [
+            (".venv", "poetry.lock", "src/mylib"),
+            ("venv", "Pipfile.lock", "src/mylib"),
+            (".bundle", "Gemfile.lock", "ruby/3.4.0/bundler/gems/mylib-0a1b2c3d4e5f"),
+        ]
+        for testCase in cases {
+            let project = try makeProject("clone", lockfile: testCase.lockfile, inactiveDays: 30,
+                                          dependency: testCase.dependency, payloadBytes: 2_000_000)
+            let clone = project.appending(path: "\(testCase.dependency)/\(testCase.clone)")
+            try makeFile(clone.appending(path: "main.txt"), ageDays: 30)
+            let plain = await scan(roots: [root], tier: .critical)
+            XCTAssertEqual(plain.count, 1, "control: \(testCase.dependency)")
+
+            try makeFile(clone.appending(path: ".git/HEAD"), ageDays: 30)
+            let withClone = await scan(roots: [root], tier: .critical)
+            XCTAssertEqual(withClone.map(\.path), [], testCase.dependency)
+            try FileManager.default.removeItem(at: project)
+        }
+    }
+
     /// A tracked or unignored `node_modules` may be vendored on purpose; only ignored or repo-less folders pass.
     func testEngineRequiresGitEvidenceForDependencyFolders() async throws {
         let project = try makeProject("vendored", lockfile: "package-lock.json", inactiveDays: 30)

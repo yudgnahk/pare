@@ -31,6 +31,8 @@ public enum CleanupError: Error, LocalizedError, Sendable {
     case symbolicLinkBlocked(String)
     /// A folder that holds a report-only finding or a never-clean location, which would go to the Trash with it.
     case holdsProtectedContent(String)
+    /// A folder that is rebuilt by a tool, but holds something of the user's own that is not.
+    case holdsUserWork(String, UserWorkInFolder)
     /// The walk hit its entry or time limit, so nobody knows whether the folder holds protected content.
     case tooLargeToCheck(String)
     /// Something inside a folder could not be read, so it cannot be checked or fully deleted.
@@ -89,6 +91,8 @@ public enum CleanupError: Error, LocalizedError, Sendable {
             return "Skipped: path goes through a symbolic link: \(path)"
         case .holdsProtectedContent(let path):
             return "Skipped: this folder holds items Pare only reports or never deletes: \(path)"
+        case .holdsUserWork(let path, let work):
+            return "Kept (\(work.reason)): \(path)"
         case .tooLargeToCheck(let path):
             return "Skipped: this folder is too large to check safely: \(path)"
         case .contentsUnreadable(let path):

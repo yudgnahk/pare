@@ -31,6 +31,9 @@ because removing one breaks the project until a reinstall, so they return only b
   ignored-and-untracked or not-in-a-repo folders are trashed.
 - **Package file names don't count as sign-in data.** Most `node_modules` folders hold a `session.js` or `login.html`, so
   after the gates above only exact store names refuse a folder (`cleanup-safety.md`, step 10).
+- **A nested `.git` keeps the folder.** Editable git dependencies are cloned into `<venv>/src/<name>` and edited there,
+  and a reinstall brings back the remote commit, not the edits. Of 148 real dependency folders none held a `.git`:
+  npm, pnpm and uv install without one. Bundler's git gems do keep one, so such a `.bundle` is not offered.
 - **The 30 s activity budget covers activity checks only.** Time spent checking contents or moving folders does not
   count, or a long batch would refuse its last folders.
 - **Pare never writes into a user's project.** A venv with no manifest or lockfile is not

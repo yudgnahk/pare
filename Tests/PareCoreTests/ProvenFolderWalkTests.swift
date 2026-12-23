@@ -105,6 +105,42 @@ final class ProvenFolderWalkTests: XCTestCase {
         }
     }
 
+    /// Git answers for the project, and says nothing about edits inside a clone its tools made in there.
+    func testAGitRepositoryInsideADependencyFolderKeepsIt() async throws {
+        let cases: [(folder: String, lockfile: String, entry: String, text: String)] = [
+            (".venv", "poetry.lock", "src/mylib/.git/HEAD", "ref: refs/heads/main\n"),
+            ("venv", "Pipfile.lock", "src/mylib/.git", "gitdir: /elsewhere/.git/modules/mylib\n"),
+            ("node_modules", "package-lock.json", "@scope/mylib/.git/HEAD", "ref: refs/heads/main\n"),
+            (".bundle", "Gemfile.lock", "ruby/3.4.0/bundler/gems/mylib-0a1b2c3d4e5f/.git/HEAD", "ref: refs/heads/main\n"),
+        ]
+        for testCase in cases {
+            for status in [GitArtifactStatus.ignoredUntracked, .notInRepository] {
+                try? FileManager.default.removeItem(at: project)
+                let folder = try makeFolder("Projects/app/\(testCase.folder)", files: [testCase.entry], text: testCase.text)
+                try Data("{}".utf8).write(to: project.appending(path: testCase.lockfile))
+
+                let result = try await clean([folder], status: status)
+
+                assertHoldsUserWork(result, .gitRepository, "\(testCase.folder), \(status)")
+            }
+        }
+    }
+
+    func testEachFolderIsJudgedByItsOwnGitAnswer() async throws {
+        let folders = try ["one", "two"].map { name in
+            let folder = try makeFolder("Projects/\(name)/node_modules", files: ["pkg/index.js", "pkg/.gitignore"])
+            try Data("{}".utf8).write(to: folder.deletingLastPathComponent().appending(path: "package-lock.json"))
+            return folder
+        }
+
+        let result = try await clean(folders, status: .ignoredUntracked, statusesByPath: [folders[1].path: .notIgnored])
+
+        XCTAssertEqual(result.succeeded.map(\.originalPath), [folders[0].path], "\(result.skipped.map(\.reason))")
+        guard case .some(.notGitIgnored(folders[1].path)) = result.skipped.first?.error else {
+            return XCTFail("expected .notGitIgnored, got \(result.skipped)")
+        }
+    }
+
     /// Trap: walking and moving the first folder must not use up the time the later ones need for their activity check.
     func testSlowMovesDoNotSpendTheActivityBudget() async throws {
         let folders = try ["one", "two", "three"].map { name in
@@ -281,6 +317,7 @@ final class ProvenFolderWalkTests: XCTestCase {
         _ urls: [URL],
         category: ScanCategory = .projectArtifacts,
         status: GitArtifactStatus = .notInRepository,
+        statusesByPath: [String: GitArtifactStatus] = [:],
         permanently: Bool = false,
         pnpmActiveStore: URL? = nil,
         dryRun: Bool = false,
@@ -300,7 +337,7 @@ final class ProvenFolderWalkTests: XCTestCase {
                 try FileManager.default.moveItem(at: item, to: destination)
                 return destination
             },
-            gitInspector: StubGitInspector(status: status),
+            gitInspector: StubGitInspector(status: status, statusesByPath: statusesByPath),
             pnpmActiveStore: { pnpmActiveStore },
             homeDirectory: home
         )
@@ -308,6 +345,15 @@ final class ProvenFolderWalkTests: XCTestCase {
             findings: urls.map { finding($0, category) }, profileName: "test", dryRun: dryRun,
             deletesCachesPermanently: permanently
         )
+    }
+
+    private func assertHoldsUserWork(
+        _ result: CleanupResult, _ expected: UserWorkInFolder, _ label: String,
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
+        guard result.succeeded.isEmpty, case .some(.holdsUserWork(_, expected)) = result.skipped.first?.error else {
+            return XCTFail("\(label): expected \(expected), got \(result.skipped)", file: file, line: line)
+        }
     }
 
     private func assertHoldsProtectedContent(

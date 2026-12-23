@@ -83,6 +83,8 @@ public struct ProjectDependenciesRule: ScanRule {
                 if now() >= walk.deadline { activityCut = true }
                 return nil
             }
+            // Cleanup always refuses these, so a row would be a dead end.
+            guard !ScanPolicy.holdsKnownDependencyCheckout(url) else { return nil }
             // A deadline-cut size is still reported, flagged as a lower bound.
             let sized = environment.sizeIndex.directorySizeResult(url: url)
             guard sized.bytes >= minimumBytes || !sized.isComplete else { return nil }

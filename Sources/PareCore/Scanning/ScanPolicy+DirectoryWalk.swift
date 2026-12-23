@@ -93,6 +93,8 @@ extension ScanPolicy {
         case clear
         /// A descendant path matched a sensitive or app-state marker.
         case found
+        /// Work of the user's own that no tool can bring back.
+        case userWork(UserWorkInFolder)
         /// Entry or time budget ran out before the tree was fully checked — treat as unsafe.
         case budgetExhausted
         /// The folder, or with `refusesReadErrors` anything inside it, could not be read — treat as unsafe.
@@ -173,6 +175,9 @@ extension ScanPolicy {
             }
             let values = try? entry.resourceValues(forKeys: Set(keys))
             let isLink = values?.isSymbolicLink == true
+            if let work = userWork(at: entry, proof: proof) {
+                return .userWork(work)
+            }
             if holdsProtectedName(entry, isFile: values?.isDirectory != true && !isLink, rules: rules) {
                 return .found
             }

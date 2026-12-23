@@ -598,6 +598,9 @@ public actor CleanupEngine {
                 case .found:
                     skipped.append(CleanupSkippedItem(path: finding.path, error: .holdsProtectedContent(finding.path)))
                     continue
+                case .userWork(let work):
+                    skipped.append(CleanupSkippedItem(path: finding.path, error: .holdsUserWork(finding.path, work)))
+                    continue
                 case .budgetExhausted:
                     skipped.append(CleanupSkippedItem(path: finding.path, error: .tooLargeToCheck(finding.path)))
                     continue

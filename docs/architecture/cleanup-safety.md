@@ -60,6 +60,11 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
       beside it (`.build` and `Package.swift`). Without that it is still offered, with the full check.
 
     On the permanent route, and with a proof, any read error refuses too.
+
+    A dependency folder with a `.git` file or folder anywhere inside is kept (`userWork(at:proof:)`): pip and Poetry clone
+    editable git dependencies into `<venv>/src`, people edit them there, and neither git's answer about the project nor its
+    activity shows it. Bundler's own git checkouts are kept with it. `ProjectDependenciesRule` does not offer an environment
+    with a clone in those known places.
 11. **In use** (one `lsof` snapshot per batch, re-taken after 30 s, and before every folder deleted for good). Any open
     file at or under the path blocks it. A running browser blocks its whole cache and profile folders
     (`ScanPolicy.browserStore(owning:)`, read again per item), because it keeps few cache files open. Dependency folders check the whole project. Without a snapshot, folders,
