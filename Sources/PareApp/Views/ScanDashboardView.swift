@@ -59,6 +59,14 @@ struct ScanDashboardView: View {
         .sheet(isPresented: $showSettings) {
             ExclusionListView(viewModel: exclusionListViewModel)
         }
+        // An alert, because the row can be far below a banner at the top.
+        .alert("Exclusion not saved", isPresented: Binding(
+            get: { viewModel.exclusionError != nil }, set: { if !$0 { viewModel.exclusionError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(viewModel.exclusionError ?? "")
+        }
         .sheet(isPresented: $showProjectPaths) {
             ProjectScanPathsView()
         }

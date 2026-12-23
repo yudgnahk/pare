@@ -49,7 +49,9 @@ struct ExclusionListView: View {
                     .background(AppTheme.warning.opacity(0.12))
                 }
 
-                if viewModel.entries.isEmpty {
+                if viewModel.entries.isEmpty, viewModel.errorMessage != nil {
+                    Spacer()
+                } else if viewModel.entries.isEmpty {
                     EmptyStateView(
                         icon: "eye.slash",
                         title: "No exclusions yet",

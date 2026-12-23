@@ -65,6 +65,9 @@ final class ScanDashboardViewModel: ObservableObject {
     /// Empty-scan card presentation when `showEmptyScanCoaching` is true.
     @Published private(set) var emptyScanCoachingStyle: EmptyScanCoachingStyle = .genuinelyEmpty
 
+    /// Why the last "Exclude from Scans" was not saved; nothing left the list then.
+    @Published var exclusionError: String?
+
     /// Shared FDA state machine (also used by Settings).
     let permissions = PermissionCoachingModel()
     /// Cleanup lifecycle (pending sheet + engine calls + undo), shared with the Disk Analyzer.
@@ -825,7 +828,9 @@ final class ScanDashboardViewModel: ObservableObject {
         do {
             try exclusionStore.addEntries(entries)
         } catch {
-            NSLog("Saving exclusion failed: \(error.localizedDescription)")
+            // The rows stay: the next scan would offer them again.
+            exclusionError = error.localizedDescription
+            return
         }
         // Capture findings before removal so totals can be adjusted (R0.6).
         let roots = Set(paths.map { $0.lowercased() })

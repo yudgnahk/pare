@@ -19,7 +19,7 @@ final class ExclusionListViewModel: ObservableObject {
             entries = try store.load().entries
             errorMessage = nil
         } catch {
-            entries = []
+            // Rows already shown stay: the list on disk may still be in force.
             errorMessage = "Could not load exclusions: \(error.localizedDescription)"
         }
     }

@@ -109,6 +109,37 @@ final class RowActionsTests: XCTestCase {
         XCTAssertEqual(vm.selectedCandidatesBytes, 100)
     }
 
+    /// A file where the folder should be, so nothing can be written there.
+    func testAFailedExclusionKeepsTheRowAndSaysSo() throws {
+        let (store, dir) = temporaryStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try Data("not a folder".utf8).write(to: dir)
+        let vm = loaded(labels: [:], store: store)
+
+        vm.exclude(path: solo)
+
+        XCTAssertNotNil(vm.exclusionError)
+        XCTAssertEqual(Set(vm.latestFindingsSnapshot.map(\.path)), [solo, mixedOne, mixedTwo])
+        XCTAssertEqual(vm.totalReclaimableBytes, 130)
+    }
+
+    func testExclusionsSheetKeepsItsRowsWhenTheListCannotBeReadOrChanged() throws {
+        let (store, dir) = temporaryStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try store.addEntry(ExclusionEntry(path: solo))
+        let sheet = ExclusionListViewModel(store: store)
+        let entry = try XCTUnwrap(sheet.entries.first)
+        try Data("{ not json".utf8).write(to: dir.appendingPathComponent("exclusions.json"))
+
+        sheet.remove(id: entry.id)
+        XCTAssertNotNil(sheet.errorMessage)
+        XCTAssertEqual(sheet.entries.map(\.path), [solo])
+
+        sheet.load()
+        XCTAssertNotNil(sheet.errorMessage)
+        XCTAssertEqual(sheet.entries.map(\.path), [solo])
+    }
+
     /// Trap: a file finding rolls up to its parent, so excluding the row's folder would hide all of `~/Downloads`.
     func testExcludingARolledUpRowWritesTheFindingNotItsParentFolder() throws {
         let (store, dir) = temporaryStore()
