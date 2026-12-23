@@ -52,14 +52,17 @@ extension SnapshotFixtures {
         cask("vlc", "3.0.23", app: "VLC.app", lastUsed: nil),
         cask("audacity", "3.7.5", app: "Audacity.app", lastUsed: listDate),
         cask("keka", "1.6.0", app: "Keka.app", autoUpdates: true, lastUsed: listDate, isOrphaned: true),
+        cask("blender", "4.5.1", app: "Blender.app", lastUsed: nil, isOrphaned: true, leftovers: ["4.5.1.upgrading"]),
     ]
 
     private static func cask(
-        _ token: String, _ version: String, app: String, autoUpdates: Bool = false, lastUsed: Date?, isOrphaned: Bool = false
+        _ token: String, _ version: String, app: String, autoUpdates: Bool = false, lastUsed: Date?, isOrphaned: Bool = false,
+        leftovers: Set<String> = []
     ) -> BrewCask {
         BrewCask(
             token: token, version: version, autoUpdates: autoUpdates, installedAppNames: [app], installDate: listDate,
-            lastUsed: lastUsed, isOrphaned: isOrphaned, installedAppPaths: [root + "/Applications/" + app], canLeaveHomebrew: !isOrphaned
+            lastUsed: lastUsed, isOrphaned: isOrphaned, installedAppPaths: [root + "/Applications/" + app], canLeaveHomebrew: !isOrphaned,
+            upgradeLeftovers: leftovers
         )
     }
 

@@ -325,7 +325,7 @@ final class HomebrewManagerViewModelTests: XCTestCase {
     func testAPasswordFailureOffersOnlyWhatIsLeftForTerminal() async throws {
         let brew = ScriptedBrew { arguments in
             switch arguments.first {
-            case "info": return ScriptedBrew.emptyInfo
+            case "info": return ScriptedBrew.info(casks: ["vlc", "pkg-cask"])
             case "outdated": return ScriptedBrew.outdated(casks: ["pkg-cask"])
             default:
                 return ProcessResult(
@@ -367,6 +367,36 @@ final class HomebrewManagerViewModelTests: XCTestCase {
         XCTAssertEqual(vm.operationSummary, ["Upgraded 1 of 2.", "Not upgraded: vlc."])
         XCTAssertEqual(vm.outdated.map(\.name), ["vlc"], "the list shows what is left")
         XCTAssertEqual(brew.commands.filter { $0.first == "upgrade" }, [["upgrade", "--formula", "wget"], ["upgrade", "--cask", "vlc"]])
+    }
+
+    /// brew exits 0, no longer calls the cask outdated, and its app is gone.
+    func testAnUpgradeThatLostItsAppOffersTheWayBack() async throws {
+        let app = "/Applications/Lost-\(UUID().uuidString).app"
+        let sudo = "sudo: a password is required"
+        let brew = ScriptedBrew { arguments in
+            switch arguments.first {
+            case "info":
+                return ScriptedBrew.ok("""
+                {"formulae": [], "casks": [{"token": "lost", "version": "2.0", "installed": "2.0", "auto_updates": true,
+                  "artifacts": [{"app": ["Lost.app"], "target": "\(app)"}]}]}
+                """)
+            case "outdated": return ScriptedBrew.outdated(casks: [])
+            default: return ScriptedBrew.ok(sudo)
+            }
+        }
+        let vm = HomebrewManagerViewModel(runner: brew.runner, activity: HomebrewActivity())
+
+        vm.upgrade(package: makeOutdated(name: "lost", isFormula: false))
+        vm.confirmPendingOperation()
+        try await waitUntil { !vm.isOperationRunning && !vm.operationSummary.isEmpty }
+
+        XCTAssertEqual(vm.operationSummary, ["Nothing was upgraded."])
+        XCTAssertEqual(vm.repairs.map(\.token), ["lost"])
+        XCTAssertEqual(vm.repairs.map(\.text), ["\((app as NSString).lastPathComponent) is missing."])
+        XCTAssertEqual(vm.passwordCommands, [], "upgrading again can't work while the app is missing")
+
+        vm.dismissOperation()
+        XCTAssertTrue(vm.repairs.isEmpty)
     }
 
     // MARK: - Refresh
@@ -460,7 +490,7 @@ final class HomebrewManagerViewModelTests: XCTestCase {
     func testStopEndsTheBatchReportsAndReloads() async throws {
         let brew = ScriptedBrew { arguments in
             switch arguments.first {
-            case "info": return ScriptedBrew.emptyInfo
+            case "info": return ScriptedBrew.info(casks: ["first", "second", "third"])
             case "outdated": return ScriptedBrew.outdated(casks: ["second", "third"])
             default: return arguments.contains("second") ? nil : ScriptedBrew.ok("==> Upgrading")
             }

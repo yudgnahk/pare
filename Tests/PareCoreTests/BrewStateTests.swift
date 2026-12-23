@@ -144,7 +144,7 @@ final class BrewStateTests: XCTestCase {
         BrewOutdatedPackage(name: name, installedVersions: ["1"], currentVersion: "2", pinned: false, isAutoUpdate: false, isFormula: isFormula)
     }
 
-    private func state(casks: [String] = [], outdated: [BrewOutdatedPackage] = []) -> BrewState {
+    private func state(casks: [String] = ["a", "b"], outdated: [BrewOutdatedPackage] = []) -> BrewState {
         BrewState(
             formulae: [],
             casks: casks.map { BrewCask(token: $0, version: "1", autoUpdates: false, installedAppNames: [], installDate: nil) },
@@ -178,6 +178,81 @@ final class BrewStateTests: XCTestCase {
         let unread = report(nil, clean: Set(targets))
         XCTAssertEqual(unread.outcome, .succeeded)
         XCTAssertEqual(unread.lines, ["Upgraded 2.", "Pare could not check the result."])
+    }
+
+    // MARK: - Broken upgrades
+
+    private func makeFolder(_ path: String = "") throws -> URL {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("Repair-\(UUID().uuidString)")
+        let folder = root.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        return folder
+    }
+
+    private func cask(_ token: String, version: String = "2", apps: [URL] = [], leftovers: Set<String> = []) -> BrewCask {
+        BrewCask(
+            token: token, version: version, autoUpdates: true, installedAppNames: apps.map(\.lastPathComponent),
+            installDate: nil, installedAppPaths: apps.map(\.path), upgradeLeftovers: leftovers
+        )
+    }
+
+    private func upgradeReport(before: BrewCask, after: BrewCask?, isRead: Bool = true, stopped: Bool = false) -> BrewBatchReport {
+        BrewBatchReport(
+            kind: .upgrade, targets: [target("paint")], exitedCleanly: [target("paint")], outdatedBefore: [package("paint")],
+            casksBefore: [before],
+            after: isRead ? BrewState(formulae: [], casks: after.map { [$0] } ?? [], outdated: []) : nil, wasStopped: stopped
+        )
+    }
+
+    /// Homebrew stops calling a cask outdated once its app is gone, and Pare called that a success.
+    func testAnUpgradeThatLostItsAppIsNotDone() throws {
+        let empty = try makeFolder("Paint.app")
+        let gone = empty.deletingLastPathComponent().appendingPathComponent("Draw.app")
+        for app in [empty, gone] {
+            for stopped in [true, false] {
+                let report = upgradeReport(before: cask("paint"), after: cask("paint", apps: [app]), stopped: stopped)
+
+                XCTAssertEqual(report.outcome, stopped ? .stopped : .failed)
+                XCTAssertEqual(report.lines, [stopped ? "Stopped. Nothing was upgraded." : "Nothing was upgraded."])
+                XCTAssertEqual(report.repairs.map(\.text), ["\(app.lastPathComponent) is missing."])
+            }
+        }
+        XCTAssertEqual(CaskRepair.command(for: ["paint", "draw"]), "brew reinstall --cask --force paint draw")
+
+        let unread = upgradeReport(before: cask("paint", apps: [gone]), after: nil, isRead: false)
+        XCTAssertEqual(unread.outcome, .failed, "the disk is checked even when Homebrew can't be read")
+    }
+
+    func testAnUnfinishedUpgradeIsNotDone() throws {
+        let app = try makeFolder("Paint.app/Contents").deletingLastPathComponent()
+        try Data().write(to: app.appendingPathComponent("Contents/Info.plist"))
+        let whole = cask("paint", apps: [app])
+        let cases: [(BrewCask, BrewCask?, [String]?)] = [
+            (whole, whole, nil),
+            (whole, cask("paint", apps: [app], leftovers: ["1.upgrading"]), ["paint is only half installed."]),
+            (whole, cask("paint", version: "1.upgrading", apps: [app]), ["paint is only half installed."]),
+            (cask("paint", leftovers: ["0.upgrading"]), cask("paint", apps: [app], leftovers: ["0.upgrading"]), nil),
+            (whole, nil, []),
+        ]
+        for (index, (before, after, texts)) in cases.enumerated() {
+            let report = upgradeReport(before: before, after: after)
+
+            XCTAssertEqual(report.repairs.map(\.text), texts ?? [], "case \(index)")
+            XCTAssertEqual(report.outcome, texts == nil ? .succeeded : .failed, "case \(index)")
+        }
+    }
+
+    func testCaskroomLeftoversOfAnUnfinishedUpgrade() throws {
+        let root = try makeFolder()
+        for path in ["paint/2/Paint.app", "paint/1.upgrading", "paint/.metadata/1.upgrading/2026/Casks", "draw/2", "mail/1/.homebrew-backup-x1"] {
+            try FileManager.default.createDirectory(at: root.appendingPathComponent(path), withIntermediateDirectories: true)
+        }
+
+        XCTAssertEqual(HomebrewCaskroom.upgradeLeftovers(token: "paint", roots: [root.path]), ["1.upgrading"])
+        XCTAssertEqual(HomebrewCaskroom.upgradeLeftovers(token: "mail", roots: [root.path]), ["1/.homebrew-backup-x1"])
+        XCTAssertEqual(HomebrewCaskroom.upgradeLeftovers(token: "draw", roots: [root.path]), [])
+        XCTAssertEqual(HomebrewCaskroom.upgradeLeftovers(token: "absent", roots: [root.path]), [])
     }
 
     /// A formula and a cask can share a name.

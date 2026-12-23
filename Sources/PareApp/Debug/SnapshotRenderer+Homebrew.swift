@@ -83,7 +83,7 @@ extension SnapshotRenderer {
                 operation(.succeeded, log: log, summary: ["Upgraded 3.", "Also upgraded: pandoc."])
             }
             HStack(spacing: 12) {
-                operation(.stopped, log: log, summary: ["Stopped. Upgraded 1 of 3.", "Not upgraded: wget, audacity."])
+                operation(.stopped, log: log, summary: ["Stopped. Upgraded 1 of 3.", "Not upgraded: wget, audacity."], repairs: lostApp)
                 operation(
                     .partiallySucceeded, log: log + sudo, summary: ["Upgraded 2 of 3.", "Not upgraded: audacity."],
                     passwordCommands: ["brew upgrade --cask audacity"]
@@ -92,11 +92,20 @@ extension SnapshotRenderer {
         }.padding(12))
     }
 
+    /// The canned app paths do not exist, so the real check calls the app missing.
+    private static var lostApp: [CaskRepair] {
+        BrewBatchReport(
+            kind: .upgrade, targets: [BrewTarget(token: "audacity", isFormula: false)], exitedCleanly: [], outdatedBefore: [],
+            casksBefore: SnapshotFixtures.brewCasks, after: nil, wasStopped: true
+        ).repairs
+    }
+
     private static func operation(
-        _ state: HomebrewManagerViewModel.OperationState, log: [String], summary: [String] = [], passwordCommands: [String] = []
+        _ state: HomebrewManagerViewModel.OperationState, log: [String], summary: [String] = [], passwordCommands: [String] = [],
+        repairs: [CaskRepair] = []
     ) -> some View {
         let model = SnapshotFixtures.makeHomebrewModel()
-        model.applySnapshotOperation(state, log: log, summary: summary, passwordCommands: passwordCommands)
+        model.applySnapshotOperation(state, log: log, summary: summary, passwordCommands: passwordCommands, repairs: repairs)
         return BrewOperationSheet(viewModel: model)
     }
 }

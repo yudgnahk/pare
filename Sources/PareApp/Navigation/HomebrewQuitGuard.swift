@@ -7,7 +7,7 @@ struct HomebrewQuitGuard {
     var activity: HomebrewActivity = .shared
     var stopTimeoutSeconds: TimeInterval = 20
     var confirmStop: @MainActor () -> Bool = {
-        ask(title: "Homebrew is still working", detail: "Stopping now can leave a package half installed.",
+        ask(title: "Homebrew is still working", detail: "Stopping now can leave an app missing or a package half installed.",
             stay: "Keep Working", quit: "Stop and Quit")
     }
     var confirmLeavingItRunning: @MainActor () -> Bool = {

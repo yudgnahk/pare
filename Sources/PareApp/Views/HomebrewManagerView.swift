@@ -626,7 +626,13 @@ private struct CaskRow: View {
                             .help("Updates itself. If you run brew upgrade --greedy, Leave Homebrew keeps it out of Brew upgrades.")
                     }
                 }
-                if cask.isOrphaned {
+                if !cask.upgradeLeftovers.isEmpty {
+                    Text("Upgrade not finished. Run \(CaskRepair.command(for: [cask.token]))")
+                        .font(scale.font(10, weight: .regular))
+                        .foregroundStyle(AppTheme.warning)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if cask.isOrphaned {
                     Text("App not found")
                         .help("Removed without brew uninstall.")
                         .font(scale.font(10, weight: .regular))

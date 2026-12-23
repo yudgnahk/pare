@@ -15,6 +15,9 @@ casks, and runs `brew cleanup`. Code: `Sources/PareCore/Homebrew/`.
 
 - Stop sends SIGINT to brew's process group, as Ctrl-C does. SIGTERM would leave its downloads and
   installers running. The sheet then reads Homebrew again and says what was done.
+- Homebrew does **not** undo a stopped cask upgrade: its rollback does not run on Ctrl-C, and can fail by itself.
+  The app can then be missing, with the old version left in `Caskroom/<token>/<version>.upgrading`. The sheet names
+  such an app and gives `brew reinstall --cask --force <token>` (`CaskRepair`); the Casks row keeps saying so until it is run.
 - `HomebrewActivity` knows every running brew process. Quitting while one changes something asks first,
   then waits for it to stop (`HomebrewQuitGuard`). If it does not stop, Pare says so before quitting.
 
@@ -36,6 +39,7 @@ When the update fails, the old list stays and a banner gives its date (`BrewCata
   so the count, the commands and the report are one set. Plain `brew upgrade` also takes some self-updating casks.
 - Self-updating casks are listed apart, badged "auto", with their own "Upgrade These".
 - brew exits 0 even when it upgraded nothing, so the result comes from reading Homebrew again (`BrewBatchReport`).
+  A cask also needs its apps on disk and no new upgrade leftovers, because Homebrew calls a missing app "not outdated".
 - Uninstall never passes `--zap`. The sheet says it skips the Trash and can't be undone.
 
 ## Review before mutations

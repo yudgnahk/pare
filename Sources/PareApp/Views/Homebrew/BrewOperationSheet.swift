@@ -12,8 +12,15 @@ struct BrewOperationSheet: View {
             Divider()
             logView
             Divider()
+            if !viewModel.repairs.isEmpty {
+                TerminalCommandRow(
+                    title: viewModel.repairs.map(\.text).joined(separator: " ") + " Run this in Terminal:",
+                    commands: [CaskRepair.command(for: viewModel.repairs.map(\.token))]
+                )
+                Divider()
+            }
             if !viewModel.passwordCommands.isEmpty {
-                PasswordNeededRow(commands: viewModel.passwordCommands)
+                TerminalCommandRow(title: "Needs your password: run this in Terminal", commands: viewModel.passwordCommands)
                 Divider()
             }
             footer
@@ -163,8 +170,9 @@ struct BrewOperationSheet: View {
     }
 }
 
-/// Shown when brew stopped because sudo had no terminal to ask in.
-private struct PasswordNeededRow: View {
+/// What went wrong, and the commands that put it right.
+private struct TerminalCommandRow: View {
+    let title: String
     let commands: [String]
     @Environment(\.pareDisplayScale) private var scale
 
@@ -173,9 +181,10 @@ private struct PasswordNeededRow: View {
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Needs your password: run this in Terminal")
+                Text(title)
                     .font(scale.font(12, weight: .semibold))
                     .foregroundStyle(AppTheme.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(text)
                     .font(scale.font(11, design: .monospaced))
                     .foregroundStyle(AppTheme.textSecondary)

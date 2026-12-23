@@ -20,7 +20,13 @@ final class ScriptedBrew: ProcessRunning, @unchecked Sendable {
         ProcessResult(standardOutput: output, standardError: "", exitCode: 0)
     }
 
-    static let emptyInfo = ok(#"{"formulae": [], "casks": []}"#)
+    static let emptyInfo = info(casks: [])
+
+    /// `brew info --json=v2 --installed` for casks that installed no app.
+    static func info(casks: [String]) -> ProcessResult {
+        let items = casks.map { #"{"token": "\#($0)", "version": "2.0", "installed": "2.0", "auto_updates": null, "artifacts": []}"# }
+        return ok(#"{"formulae": [], "casks": [\#(items.joined(separator: ", "))]}"#)
+    }
 
     /// `brew outdated --json=v2` as Homebrew 7 prints it.
     static func outdated(casks: [String]) -> ProcessResult {

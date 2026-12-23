@@ -174,6 +174,8 @@ final class HomebrewManagerViewModel: ObservableObject {
     @Published var operationSummary: [String] = []
     /// Commands to run in Terminal, because Homebrew asked for a password Pare can't give it.
     @Published private(set) var passwordCommands: [String] = []
+    /// Casks the upgrade left without a working app.
+    @Published private(set) var repairs: [CaskRepair] = []
     /// Non-nil when a background formulae refresh failed (R0.9 — no silent failures).
     @Published var reloadError: String?
     /// When Homebrew last fetched its list of newest versions.
@@ -249,7 +251,7 @@ final class HomebrewManagerViewModel: ObservableObject {
 
     // MARK: - Private
 
-    /// Homebrew undoes its current step on Ctrl-C, which can take a few seconds.
+    /// Homebrew can need a few seconds to end after Ctrl-C.
     private static let stopTimeoutSeconds: TimeInterval = 15
 
     private let runner: BrewRunner
@@ -545,6 +547,7 @@ final class HomebrewManagerViewModel: ObservableObject {
         operationLog = []
         operationSummary = []
         passwordCommands = []
+        repairs = []
         pendingLogLines = []
         showOperationSheet = false
 
@@ -579,7 +582,7 @@ final class HomebrewManagerViewModel: ObservableObject {
     }
 
     private func runBatch(_ pending: PendingConfirmation) {
-        let outdatedBefore = outdated
+        let (outdatedBefore, casksBefore) = (outdated, casks)
         startOperation(label: "\(pending.action.title)…") { [self] in
             var exitedCleanly: Set<BrewTarget> = []
             stepsNeedingPassword = []
@@ -593,7 +596,7 @@ final class HomebrewManagerViewModel: ObservableObject {
             let after = await readState()
             finish(BrewBatchReport(
                 kind: pending.action.batchKind, targets: pending.targets, exitedCleanly: exitedCleanly,
-                outdatedBefore: outdatedBefore, after: after, wasStopped: wasStopped
+                outdatedBefore: outdatedBefore, casksBefore: casksBefore, after: after, wasStopped: wasStopped
             ), after: after)
         }
     }
@@ -650,8 +653,12 @@ final class HomebrewManagerViewModel: ObservableObject {
         if let after { apply(after) }
         finishedReload = after == nil ? .everything : .candidatesOnly
         operationSummary = report.lines
+        repairs = report.repairs
+        // Upgrading a cask again fails while its app is missing.
+        let broken = Set(report.repairs.map(\.token))
+        let retryable = report.notDone.filter { $0.isFormula || !broken.contains($0.token) }
         passwordCommands = stepsNeedingPassword
-            .compactMap { $0.limited(to: Set(report.notDone))?.command }
+            .compactMap { $0.limited(to: Set(retryable))?.command }
             .map { "brew " + $0.joined(separator: " ") }
         switch report.outcome {
         case .succeeded: operationState = .succeeded
@@ -668,6 +675,7 @@ final class HomebrewManagerViewModel: ObservableObject {
         operationLog = []
         operationSummary = []
         passwordCommands = []
+        repairs = []
         pendingLogLines = []
         finishedReload = nil
         operationState = .running(label: label)
@@ -730,11 +738,14 @@ extension HomebrewManagerViewModel {
         updateProgress = line
     }
 
-    func applySnapshotOperation(_ state: OperationState, log: [String], summary: [String] = [], passwordCommands: [String] = []) {
+    func applySnapshotOperation(
+        _ state: OperationState, log: [String], summary: [String] = [], passwordCommands: [String] = [], repairs: [CaskRepair] = []
+    ) {
         operationState = state
         operationLog = log
         operationSummary = summary
         self.passwordCommands = passwordCommands
+        self.repairs = repairs
         canStopOperation = isOperationRunning
     }
 }

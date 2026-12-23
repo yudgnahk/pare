@@ -59,7 +59,9 @@ public enum BrewBatchKind: Sendable, Equatable {
                 ? !state.formulae.contains { $0.name == target.token }
                 : !state.casks.contains { $0.token == target.token }
         case .upgrade:
+            // Homebrew also stops calling a cask outdated when its app is gone.
             return !state.outdated.contains { $0.name == target.token && $0.isFormula == target.isFormula }
+                && (target.isFormula || state.casks.contains { $0.token == target.token })
         case .adopt:
             return state.casks.contains { $0.token == target.token }
         }
@@ -77,16 +79,25 @@ public struct BrewBatchReport: Sendable, Equatable {
     public let notDone: [BrewTarget]
     /// Outdated packages Homebrew upgraded along with the ones it was asked for.
     public let alsoDone: [BrewTarget]
+    /// Casks the upgrade left without a working app.
+    public let repairs: [CaskRepair]
     public let wasStopped: Bool
     public let isVerified: Bool
 
     /// - Parameters:
     ///   - exitedCleanly: Targets whose command exited 0; only used when `after` could not be read.
+    ///   - casksBefore: The casks as listed before the batch.
     public init(
         kind: BrewBatchKind, targets: [BrewTarget], exitedCleanly: Set<BrewTarget>,
-        outdatedBefore: [BrewOutdatedPackage], after: BrewState?, wasStopped: Bool
+        outdatedBefore: [BrewOutdatedPackage], casksBefore: [BrewCask] = [], after: BrewState?, wasStopped: Bool
     ) {
-        let isDone = { (target: BrewTarget) in after.map { kind.isDone(target, in: $0) } ?? exitedCleanly.contains(target) }
+        let repairs = kind == .upgrade ? Self.repairs(targets, before: casksBefore, after: after?.casks ?? casksBefore) : []
+        let broken = Set(repairs.map(\.token))
+        let isDone = { (target: BrewTarget) in
+            (target.isFormula || !broken.contains(target.token))
+                && (after.map { kind.isDone(target, in: $0) } ?? exitedCleanly.contains(target))
+        }
+        self.repairs = repairs
         self.kind = kind
         done = targets.filter(isDone)
         notDone = targets.filter { !isDone($0) }
@@ -95,6 +106,14 @@ public struct BrewBatchReport: Sendable, Equatable {
         alsoDone = kind == .upgrade && after != nil
             ? outdatedBefore.map(\.target).filter { !targets.contains($0) && isDone($0) }
             : []
+    }
+
+    private static func repairs(_ targets: [BrewTarget], before: [BrewCask], after: [BrewCask]) -> [CaskRepair] {
+        targets.filter { !$0.isFormula }.compactMap { target in
+            guard let cask = after.first(where: { $0.token == target.token }) else { return nil }
+            let known = before.first { $0.token == target.token }?.upgradeLeftovers ?? []
+            return CaskRepair(cask: cask, leftoversBefore: known)
+        }
     }
 
     public var outcome: Outcome {

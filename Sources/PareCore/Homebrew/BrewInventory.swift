@@ -120,7 +120,8 @@ public actor BrewInventory {
                 isOrphaned: orphaned,
                 installedAppPaths: apps.paths,
                 canLeaveHomebrew: apps.isAppsOnly && apps.isConfirmed && matchedAppURLs.count == apps.names.count,
-                removesLaunchItems: apps.removesLaunchItems
+                removesLaunchItems: apps.removesLaunchItems,
+                upgradeLeftovers: HomebrewCaskroom.upgradeLeftovers(token: token)
             )
         }
         .sorted { $0.token.localizedCaseInsensitiveCompare($1.token) == .orderedAscending }

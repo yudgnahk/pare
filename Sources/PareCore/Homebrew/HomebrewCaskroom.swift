@@ -32,6 +32,24 @@ public enum HomebrewCaskroom: Sendable {
         return tokens
     }
 
+    /// Homebrew renames the old version to this while it upgrades, and removes it at the end.
+    static let upgradeSuffix = ".upgrading"
+    /// Copy of an app Homebrew was still removing.
+    private static let backupPrefix = ".homebrew-backup-"
+
+    /// What an upgrade that never finished left behind for `token`; a finished one removes all of it.
+    static func upgradeLeftovers(token: String, roots: [String] = searchPaths) -> Set<String> {
+        let list = { (path: String) in (try? FileManager.default.contentsOfDirectory(atPath: path)) ?? [] }
+        return Set(roots.map { "\($0)/\(token)" }.flatMap { folder -> [String] in
+            let versions = list(folder)
+            let renamed = (versions + list("\(folder)/.metadata")).filter { $0.hasSuffix(upgradeSuffix) }
+            let backups = versions.flatMap { version in
+                list("\(folder)/\(version)").filter { $0.hasPrefix(backupPrefix) }.map { "\(version)/\($0)" }
+            }
+            return renamed + backups
+        })
+    }
+
     /// Resolved targets of the artifact symlinks Caskroom keeps in each `<token>/<version>/` (lowercased paths).
     public static func installedArtifactPaths(roots: [String] = searchPaths) -> Set<String> {
         var targets = Set<String>()

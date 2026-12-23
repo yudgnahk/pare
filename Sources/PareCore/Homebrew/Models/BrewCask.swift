@@ -21,6 +21,15 @@ public struct BrewCask: Identifiable, Sendable {
     public let canLeaveHomebrew: Bool
     /// `brew uninstall` also deletes this cask's launch agents and daemons.
     public let removesLaunchItems: Bool
+    /// What an upgrade that never finished left in Caskroom.
+    public let upgradeLeftovers: Set<String>
+
+    /// Apps that are not on disk now; Homebrew can also leave an empty folder in an app's place.
+    public var missingAppNames: [String] {
+        installedAppPaths
+            .filter { !FileManager.default.fileExists(atPath: $0.hasSuffix(".app") ? $0 + "/Contents/Info.plist" : $0) }
+            .map { ($0 as NSString).lastPathComponent }
+    }
 
     /// True when an app this row calls gone is on disk now, so removing "only the record" would delete it.
     public var hasReturned: Bool {
@@ -37,7 +46,8 @@ public struct BrewCask: Identifiable, Sendable {
         isOrphaned: Bool = false,
         installedAppPaths: [String] = [],
         canLeaveHomebrew: Bool = false,
-        removesLaunchItems: Bool = false
+        removesLaunchItems: Bool = false,
+        upgradeLeftovers: Set<String> = []
     ) {
         self.id = token
         self.token = token
@@ -50,5 +60,6 @@ public struct BrewCask: Identifiable, Sendable {
         self.installedAppPaths = installedAppPaths
         self.canLeaveHomebrew = canLeaveHomebrew
         self.removesLaunchItems = removesLaunchItems
+        self.upgradeLeftovers = upgradeLeftovers
     }
 }

@@ -107,6 +107,8 @@ says "Not in Trash" and that folder stays. Export as JSON and CSV both save a fi
 **12. Homebrew and App Manager.** Homebrew: preview `brew cleanup` (don't run it on your main Mac).
 App Manager: uninstall a small throwaway app only.
 *Expected:* the cleanup preview lists exactly what it will delete, and a run can be stopped.
+On a spare Mac, upgrade a large cask and press Stop right after the log says "Removing App": the sheet does not say
+"Upgraded", names the missing app, and its `brew reinstall --cask --force …` command brings the app back.
 Uninstall lets you untick each leftover; `<bundle-id>.*` items aren't pre-ticked; system
 LaunchAgents/LaunchDaemons are report-only; a running app is refused; a leftover held open by
 `tail -f` is skipped with "In use by tail"; History lists the uninstall and Undo restores it.
