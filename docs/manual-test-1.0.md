@@ -96,6 +96,8 @@ run it again. Quit both and run it once more.
 *Expected:* first "Nothing done" with "Skipped Mail and Safari: still open."; then "Partly done" with
 "Skipped Mail: still open."; then "Done". (On a Mac that never used Mail, only Safari is named.)
 
+Then run Restart Finder. *Expected:* it asks first ("Stops any copy in progress."); Return cancels.
+
 **11. History.** Open History after steps 6–7.
 *Expected:* each real cleanup from this session is listed with its items; none carries a
 **DRY RUN** tag (dry runs are no longer recorded). Expand the step 6 entry: **Restore** on an item

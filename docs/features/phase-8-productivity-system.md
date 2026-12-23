@@ -30,7 +30,7 @@ One-shot repair actions (`MaintenanceCatalog`), streamed into a per-card log. No
 
 | Action | Command |
 |---|---|
-| Restart Finder | `killall Finder` |
+| Restart Finder | `killall Finder`; asks first, because it stops any copy in progress |
 | Vacuum SQLite databases | Mail `Envelope Index` (every `V*`) and Safari `History.db` |
 | Docker system prune | `docker system prune -f`, never `--volumes`; shown only while Docker runs on a local `unix://` context |
 

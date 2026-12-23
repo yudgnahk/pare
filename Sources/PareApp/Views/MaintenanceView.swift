@@ -22,13 +22,13 @@ struct MaintenanceView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear { viewModel.onAppear() }
         .confirmationDialog(
-            "Run \(viewModel.pendingConfirmation?.title ?? "action")?",
+            "\(viewModel.pendingConfirmation?.title ?? "Run")?",
             isPresented: confirmationPresented,
             titleVisibility: .visible,
             presenting: viewModel.pendingConfirmation
         ) { action in
-            Button("Run", role: .destructive) { viewModel.confirm(action) }
-            // Return cancels: an irreversible prune must always be a deliberate click.
+            Button(action.confirmation?.button ?? "Run", role: .destructive) { viewModel.confirm(action) }
+            // Return cancels: a prune or a stopped copy cannot be undone, so it must be a deliberate click.
             Button("Cancel", role: .cancel) { viewModel.cancelPending() }
                 .keyboardShortcut(.defaultAction)
         } message: { action in

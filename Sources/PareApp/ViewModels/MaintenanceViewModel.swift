@@ -58,8 +58,10 @@ final class MaintenanceViewModel: ObservableObject {
     }
 
     func confirmationMessage(for action: MaintenanceAction) -> String {
+        guard let confirmation = action.confirmation else { return "" }
+        guard let command = confirmation.command else { return confirmation.message }
         let target = action.isDocker ? dockerEndpoint.map { " on Docker context `\($0.context)`" } ?? "" : ""
-        return "Runs `\(action.confirmationCommand ?? "")`\(target). Deleted items skip the Trash and can't be restored."
+        return "\(confirmation.message)\n\nRuns `\(command)`\(target)."
     }
 
     // MARK: - Lifecycle
@@ -73,9 +75,9 @@ final class MaintenanceViewModel: ObservableObject {
 
     // MARK: - Run
 
-    /// Actions with a confirmation command wait for `confirmPending()`; the rest run now.
+    /// Actions with a confirmation wait for `confirmPending()`; the rest run now.
     func requestRun(_ action: MaintenanceAction) {
-        guard action.confirmationCommand != nil else {
+        guard action.confirmation != nil else {
             runAction(action)
             return
         }

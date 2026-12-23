@@ -40,13 +40,18 @@ final class MaintenanceViewModelTests: XCTestCase {
         XCTAssertNotEqual(viewModel.state(for: MaintenanceCatalog.dockerPrune), .idle)
     }
 
-    func testNonDockerRequestRunsWithoutConfirmation() async throws {
+    func testRestartFinderAsksFirst() async throws {
         let stub = RecordingProcessRunner()
         let viewModel = MaintenanceViewModel(runner: MaintenanceRunner(processRunner: stub))
 
         viewModel.requestRun(MaintenanceCatalog.restartFinder)
+        try await Task.sleep(nanoseconds: 100_000_000)
 
-        XCTAssertNil(viewModel.pendingConfirmation)
+        XCTAssertEqual(viewModel.pendingConfirmation, MaintenanceCatalog.restartFinder)
+        XCTAssertEqual(viewModel.confirmationMessage(for: MaintenanceCatalog.restartFinder), "Stops any copy in progress.")
+        XCTAssertTrue(stub.executables.isEmpty)
+
+        viewModel.confirmPending()
         for _ in 0..<40 where stub.executables.isEmpty {
             try await Task.sleep(nanoseconds: 50_000_000)
         }

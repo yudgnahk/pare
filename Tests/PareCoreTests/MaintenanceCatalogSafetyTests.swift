@@ -52,16 +52,11 @@ final class MaintenanceCatalogSafetyTests: XCTestCase {
         XCTAssertTrue(stub.invocations.isEmpty)
     }
 
-    func testOnlyDockerActionsRequireConfirmation() {
-        let docker = MaintenanceCatalog.all.filter(\.isDocker)
-        XCTAssertEqual(docker.map(\.id), ["docker-prune"])
-        for action in MaintenanceCatalog.all {
-            if action.isDocker {
-                XCTAssertNotNil(action.confirmationCommand, action.id)
-            } else {
-                XCTAssertNil(action.confirmationCommand, action.id)
-            }
-        }
+    /// Vacuum is the only action that cannot interrupt or delete anything.
+    func testEveryActionButVacuumAsksFirst() {
+        XCTAssertEqual(MaintenanceCatalog.all.map(\.id), ["restart-finder", "vacuum-databases", "docker-prune"])
+        XCTAssertEqual(MaintenanceCatalog.all.filter { $0.confirmation == nil }.map(\.id), ["vacuum-databases"])
+        XCTAssertEqual(MaintenanceCatalog.all.filter { $0.confirmation?.command != nil }.map(\.id), ["docker-prune"])
     }
 
     /// A `builder` alias in config.json reroutes `docker builder prune` to any plugin, even with BuildKit off.
@@ -73,7 +68,7 @@ final class MaintenanceCatalogSafetyTests: XCTestCase {
         let endpoint = await runner.localDockerEndpoint()
 
         for action in MaintenanceCatalog.all {
-            XCTAssertFalse(action.confirmationCommand?.contains("builder") == true, action.id)
+            XCTAssertFalse(action.confirmation?.command?.contains("builder") == true, action.id)
         }
         for id in ["docker-builder-prune-7d", "docker-builder-prune-1d"] {
             let removed = MaintenanceAction(id: id, title: id, description: "", systemImage: "cube", estimatedSeconds: 1)
@@ -99,7 +94,7 @@ final class MaintenanceCatalogSafetyTests: XCTestCase {
             let invocation = try XCTUnwrap(stub.invocations.dropFirst(before).first, action.id)
             XCTAssertEqual(invocation.executablePath, fixture.docker)
             XCTAssertEqual(
-                action.confirmationCommand,
+                action.confirmation?.command,
                 (["docker"] + invocation.arguments).joined(separator: " "),
                 action.id
             )
