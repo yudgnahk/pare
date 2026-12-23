@@ -30,7 +30,7 @@ final class AppHomebrewUpdateTests: XCTestCase {
         {"formulae": [], "casks": [{"token": "paint", "version": "2.0", "installed": "1.0", "auto_updates": true,
           "artifacts": [{"app": ["Paint.app"], "target": "\(app.path)"}]}]}
         """
-        let brew = ScriptedBrew { arguments in
+        let brew = ScriptedBrew { (arguments: [String]) -> ProcessResult? in
             switch arguments.first {
             case "info": return ScriptedBrew.ok(info)
             case "outdated":

@@ -72,12 +72,12 @@ final class HomebrewManagerViewModelTests: XCTestCase {
         let vm = HomebrewManagerViewModel()
         vm.uninstall(cask: cask(isOrphaned: true))
         let pending = try XCTUnwrap(vm.pendingConfirmation)
-        XCTAssertFalse(pending.hasReturned("returned"), "still gone")
+        XCTAssertFalse(pending.hasReturned(BrewTarget(token: "returned", isFormula: false)), "still gone")
 
         try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
 
-        XCTAssertTrue(pending.hasReturned("returned"))
-        XCTAssertFalse(pending.hasReturned("other"))
+        XCTAssertTrue(pending.hasReturned(BrewTarget(token: "returned", isFormula: false)))
+        XCTAssertFalse(pending.hasReturned(BrewTarget(token: "other", isFormula: false)))
         XCTAssertFalse(cask(isOrphaned: false).hasReturned, "a plain uninstall is meant to remove the app")
     }
 
