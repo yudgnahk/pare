@@ -109,35 +109,36 @@ extension ScanPolicy {
     private static func newestFileModification(
         under root: URL, entryBudget: Int, deadline: Date, now: () -> Date
     ) -> ActivityWalk {
-        let keys: [URLResourceKey] = [.isDirectoryKey, .isRegularFileKey, .contentModificationDateKey]
-        var unreadable = false
-        guard let enumerator = FileManager.default.enumerator(
-            at: root, includingPropertiesForKeys: keys, options: [], errorHandler: { _, _ in
-                unreadable = true
-                return false
-            }
-        ) else { return .gaveUp }
+        let reader = BulkDirectoryReader()
+        var pending = [root.path]
         var newest: Date?
         var visited = 0
-        for case let entry as URL in enumerator {
-            visited += 1
-            if visited > entryBudget || Task.isCancelled
-                || (visited % projectActivityDeadlineCheckInterval == 0 && now() >= deadline) {
-                return .gaveUp
-            }
-            let lower = entry.lastPathComponent.lowercased()
-            guard let values = try? entry.resourceValues(forKeys: Set(keys)) else { return .gaveUp }
-            if values.isDirectory == true {
-                if lower == ".git" || isProjectDependencyDirectory(lower) || projectArtifactDirectoryNames.contains(lower) {
-                    enumerator.skipDescendants()
+        while let folder = pending.popLast() {
+            let outcome = reader.read(path: folder) { entry in
+                visited += 1
+                if visited > entryBudget || Task.isCancelled
+                    || (visited % projectActivityDeadlineCheckInterval == 0 && now() >= deadline) {
+                    return false
                 }
-                continue
+                if entry.kind == .directory {
+                    let name = entry.nameString
+                    if !entry.isMountPoint, !isSkippedByActivityWalk(name.lowercased()) { pending.append(folder + "/" + name) }
+                } else if entry.kind == .regularFile, entry.modificationDate > newest ?? .distantPast,
+                          !projectActivityIgnoredFiles.contains(entry.nameString.lowercased()) {
+                    newest = entry.modificationDate
+                }
+                return true
             }
-            guard values.isRegularFile == true, lower != ".git", lower != ".ds_store",
-                  let modified = values.contentModificationDate else { continue }
-            newest = max(newest ?? modified, modified)
+            guard case .finished(hadErrors: false) = outcome else { return .gaveUp }
         }
-        return unreadable || now() >= deadline ? .gaveUp : .finished(newest)
+        return now() >= deadline ? .gaveUp : .finished(newest)
+    }
+
+    private static let projectActivityIgnoredFiles: Set<String> = [".git", ".ds_store"]
+
+    private static func isSkippedByActivityWalk(_ lowercasedName: String) -> Bool {
+        lowercasedName == ".git" || isProjectDependencyDirectory(lowercasedName)
+            || projectArtifactDirectoryNames.contains(lowercasedName)
     }
 
     /// Cleanup- and scan-time gate. Fail-closed: a dependency name directly under a project inside a confirmed

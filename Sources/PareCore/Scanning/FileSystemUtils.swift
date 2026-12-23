@@ -51,7 +51,7 @@ public enum FileSystemUtils {
     }
 
     public static func directorySize(url: URL) -> Int64 {
-        measureDirectory(url: url, includeModificationDates: false).usage.allocatedBytes
+        measureDirectory(url: url).usage.allocatedBytes
     }
 
     /// Entries walked between clock reads; reading the clock per entry would dominate small-file trees.
@@ -64,40 +64,32 @@ public enum FileSystemUtils {
 
     static func directorySize(at url: URL, deadline: Date?, now: @escaping () -> Date, checkEvery: Int) -> DirectorySizeResult {
         let walk = measureDirectory(
-            url: url, includeModificationDates: false,
+            url: url,
             deadline: deadline.map { (date: $0, now: now, checkEvery: max(1, checkEvery)) }
         )
         return DirectorySizeResult(bytes: walk.usage.allocatedBytes, isComplete: walk.finished)
     }
 
-    /// How a walk treats directories that are the root of another mounted volume.
+    /// How a walk recognises folders that belong to another mounted volume; it never enters them.
     public enum MountPointCheck: Sendable {
-        /// Walk into other volumes (scan-rule sizing).
-        case none
-        /// Skip nested volumes using the enumerator's prefetched `isVolume` value.
-        case prefetchedVolumeFlag
-        /// Test override: skip directories the closure flags as mount points.
+        /// The mount status the file system reports.
+        case fileSystem
+        /// Test override: also skips the directories the closure flags.
         case custom(@Sendable (URL) -> Bool)
 
-        fileprivate func isMountPoint(_ url: URL, _ vals: URLResourceValues) -> Bool {
-            switch self {
-            case .none: return false
-            case .prefetchedVolumeFlag: return vals.isVolume == true
-            case .custom(let predicate): return predicate(url)
+        fileprivate var folderFilter: DirectorySizeWalk.FolderFilter? {
+            guard case .custom(let predicate) = self else { return nil }
+            return { path in
+                predicate(URL(fileURLWithPath: path.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }, isDirectory: true))
             }
-        }
-
-        fileprivate var isActive: Bool {
-            if case .none = self { return false }
-            return true
         }
     }
 
     /// Allocated bytes, regular-file count and newest modification, in one enumerator pass
     /// (avoids walking large trees twice for the Disk Analyzer's size + item-count + date columns).
-    /// Directories that `mountPoints` flags are skipped, so other volumes are never double-counted.
-    public static func directoryUsage(url: URL, mountPoints: MountPointCheck = .none) -> DirectoryUsage {
-        measureDirectory(url: url, includeModificationDates: true, mountPoints: mountPoints).usage
+    /// Other volumes are skipped, so they are never double-counted.
+    public static func directoryUsage(url: URL, mountPoints: MountPointCheck = .fileSystem) -> DirectoryUsage {
+        measureDirectory(url: url, mountPoints: mountPoints).usage
     }
 
     /// True when `url` is the root of a mounted volume (external, network, or an APFS sibling like `/System/Volumes/Data`).
@@ -108,79 +100,23 @@ public enum FileSystemUtils {
     /// `finished` is false when the walk stopped early: cancelled, or past its deadline.
     private static func measureDirectory(
         url: URL,
-        includeModificationDates: Bool,
-        mountPoints: MountPointCheck = .none,
+        mountPoints: MountPointCheck = .fileSystem,
         deadline: (date: Date, now: () -> Date, checkEvery: Int)? = nil
     ) -> (usage: DirectoryUsage, finished: Bool) {
-        var keys: [URLResourceKey] = [.totalFileAllocatedSizeKey, .fileSizeKey, .isRegularFileKey]
-        if includeModificationDates { keys.append(.contentModificationDateKey) }
-        let checksMountPoints = mountPoints.isActive
-        if checksMountPoints { keys += [.isDirectoryKey, .isVolumeKey] }
-        let keySet = Set(keys)
-        var isPartial = false
-        guard let enumerator = FileManager.default.enumerator(
-            at: url,
-            includingPropertiesForKeys: keys,
-            options: [],
-            errorHandler: { _, _ in
-                isPartial = true
-                return true
-            }
-        ) else {
-            return (DirectoryUsage(allocatedBytes: 0, itemCount: 0, newestModification: nil, isPartial: true), true)
-        }
-        var tally = UsageTally()
-        var visited = 0
-        var stoppedEarly = false
-        for case let fileURL as URL in enumerator {
+        let walk = DirectorySizeWalk(root: url.path, skipsFolder: mountPoints.folderFilter)
+        let (totals, finished) = walk.run { visited in
             // Checked on every entry so a cancelled walk of a huge tree stops promptly.
-            if Task.isCancelled {
-                stoppedEarly = true
-                break
-            }
-            // Clock read on the first entry and every `checkEvery` after, so a passed deadline stops at once.
-            if let deadline, visited % deadline.checkEvery == 0, deadline.now() >= deadline.date {
-                stoppedEarly = true
-                break
-            }
-            visited += 1
-            guard let vals = try? fileURL.resourceValues(forKeys: keySet) else {
-                isPartial = true
-                continue
-            }
-            if checksMountPoints, vals.isDirectory == true, mountPoints.isMountPoint(fileURL, vals) {
-                enumerator.skipDescendants()
-                continue
-            }
-            guard vals.isRegularFile == true else {
-                continue
-            }
-            tally.add(vals, includeModificationDates: includeModificationDates)
+            if Task.isCancelled { return true }
+            guard let deadline, visited % deadline.checkEvery == 0 else { return false }
+            return deadline.now() >= deadline.date
         }
         let usage = DirectoryUsage(
-            allocatedBytes: tally.total,
-            itemCount: tally.itemCount,
-            newestModification: tally.newest,
-            isPartial: isPartial || stoppedEarly || Task.isCancelled
+            allocatedBytes: totals.bytes,
+            itemCount: totals.files,
+            newestModification: totals.newest.map(BulkDirectoryReader.date(from:)),
+            isPartial: totals.isPartial || !finished || Task.isCancelled
         )
-        return (usage, !stoppedEarly)
-    }
-
-    /// Running totals for one `measureDirectory` walk; a local accumulator keeps the hot loop allocation-free.
-    private struct UsageTally {
-        var total: Int64 = 0
-        var itemCount = 0
-        var newest: Date?
-
-        mutating func add(_ vals: URLResourceValues, includeModificationDates: Bool) {
-            total += FileSystemUtils.allocatedBytes(from: vals)
-            itemCount += 1
-            if includeModificationDates,
-               let modified = vals.contentModificationDate,
-               modified > (newest ?? .distantPast) {
-                newest = modified
-            }
-        }
+        return (usage, finished)
     }
 
     /// Bytes actually allocated on disk for a file.

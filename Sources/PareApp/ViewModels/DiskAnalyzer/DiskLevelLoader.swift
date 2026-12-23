@@ -23,7 +23,7 @@ final class DiskLevelLoader: Sendable {
 
     /// Production reads the prefetched `isVolume`; tests pass `isMountPoint` to fake a mount without mounting anything.
     init(isMountPoint: (@Sendable (URL) -> Bool)? = nil) {
-        self.mountPoints = isMountPoint.map { .custom($0) } ?? .prefetchedVolumeFlag
+        self.mountPoints = isMountPoint.map { .custom($0) } ?? .fileSystem
     }
 
     /// Returns the cached level for `directory` if present, otherwise walks it (cooperatively

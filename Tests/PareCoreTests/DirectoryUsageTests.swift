@@ -96,20 +96,20 @@ final class DirectoryUsageTests: XCTestCase {
         XCTAssertEqual(crossing.allocatedBytes, FileSystemUtils.directorySize(url: tempDir))
     }
 
-    /// Production's prefetched `isVolume` must not flag plain folders, or it would under-count them.
-    func testPrefetchedVolumeFlagKeepsPlainFoldersInTheTotal() throws {
+    /// The file system's mount status must not flag plain folders, or it would under-count them.
+    func testMountStatusKeepsPlainFoldersInTheTotal() throws {
         try FileManager.default.createDirectory(
             at: tempDir.appendingPathComponent("nested/deeper"), withIntermediateDirectories: true
         )
         try writeFile(named: "nested/a.bin", byteCount: 1024)
         try writeFile(named: "nested/deeper/b.bin", byteCount: 4096)
 
-        let prefetched = FileSystemUtils.directoryUsage(url: tempDir, mountPoints: .prefetchedVolumeFlag)
+        let staying = FileSystemUtils.directoryUsage(url: tempDir, mountPoints: .fileSystem)
         let crossing = FileSystemUtils.directoryUsage(url: tempDir)
 
-        XCTAssertEqual(prefetched.itemCount, 2)
-        XCTAssertEqual(prefetched.allocatedBytes, crossing.allocatedBytes)
-        XCTAssertFalse(prefetched.isPartial)
+        XCTAssertEqual(staying.itemCount, 2)
+        XCTAssertEqual(staying.allocatedBytes, crossing.allocatedBytes)
+        XCTAssertFalse(staying.isPartial)
     }
 
     /// Cancellation is checked before the first entry, so a cancelled walk counts nothing.
