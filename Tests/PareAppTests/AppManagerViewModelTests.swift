@@ -54,16 +54,16 @@ final class AppManagerViewModelTests: XCTestCase {
 
     // MARK: - Filtering
 
-    func testFilteredAppsHidesSystemAppsWhenToggled() {
+    func testSystemAppsStayHiddenUntilAskedFor() {
         let vm = AppManagerViewModel()
         vm.apps = [
             makeApp(name: "Finder", isSystemApp: true),
             makeApp(name: "UserApp"),
         ]
 
-        XCTAssertEqual(vm.filteredApps.count, 2)
-        vm.hideSystemApps = true
         XCTAssertEqual(vm.filteredApps.map(\.name), ["UserApp"])
+        vm.showSystemApps = true
+        XCTAssertEqual(vm.filteredApps.count, 2)
     }
 
     func testFilteredAppsShowsOnlyOutdatedWhenToggled() {
@@ -139,6 +139,8 @@ final class AppManagerViewModelTests: XCTestCase {
             makeApp(name: "Sys", bundleID: "com.apple.sys", sizeBytes: 300, isSystemApp: true),
         ]
 
+        XCTAssertEqual(vm.totalSizeBytes, 300, "The total covers the listed apps")
+        vm.showSystemApps = true
         XCTAssertEqual(vm.totalSizeBytes, 600)
         XCTAssertEqual(vm.outdatedCount, 1)
     }

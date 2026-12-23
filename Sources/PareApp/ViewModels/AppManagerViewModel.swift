@@ -25,7 +25,7 @@ final class AppManagerViewModel: ObservableObject {
     @Published var loadState: LoadState = .idle
     @Published var apps: [InstalledApp] = []
     @Published var searchText: String = ""
-    @Published var hideSystemApps = false
+    @Published var showSystemApps = false
     @Published var showOnlyOutdated = false
     @Published var sortField: SortField = .size
     @Published var sortAscending = false
@@ -68,10 +68,12 @@ final class AppManagerViewModel: ObservableObject {
 
     // MARK: - Computed
 
-    var filteredApps: [InstalledApp] {
-        var result = apps
+    /// Apple's own apps can't be removed, so they stay out until asked for.
+    var listedApps: [InstalledApp] { showSystemApps ? apps : apps.filter { !$0.isSystemApp } }
 
-        if hideSystemApps { result = result.filter { !$0.isSystemApp } }
+    var filteredApps: [InstalledApp] {
+        var result = listedApps
+
         if showOnlyOutdated { result = result.filter { $0.updateInfo?.hasUpdate == true } }
         if !searchText.isEmpty {
             result = result.filter {
@@ -98,7 +100,7 @@ final class AppManagerViewModel: ObservableObject {
         return result
     }
 
-    var totalSizeBytes: Int64 { apps.reduce(0) { $0 + $1.sizeBytes } }
+    var totalSizeBytes: Int64 { listedApps.reduce(0) { $0 + $1.sizeBytes } }
     var outdatedCount: Int { apps.filter { $0.updateInfo?.hasUpdate == true }.count }
 
     // MARK: - Actions

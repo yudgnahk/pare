@@ -1,7 +1,7 @@
 import Foundation
 
 /// Discovers all installed applications and collects per-app metadata.
-/// Scans /Applications, /System/Applications, ~/Applications, and uses
+/// Scans /Applications, /System/Applications and ~/Applications with their subfolders, and uses
 /// NSMetadataQuery results for apps in non-standard locations (e.g. Setapp).
 public actor AppInventory {
 
@@ -32,6 +32,8 @@ public actor AppInventory {
             && ScanPolicy.isInstalledAppLocation(URL(fileURLWithPath: app.path)) {
             apps.append(app)
         }
+        let shown = AppFolderWalk.withoutLinksToListedApps(apps.map(\.path))
+        apps = apps.filter { shown.contains($0.path) }
 
         // Mark Homebrew-managed apps using Caskroom receipts (cheap).
         let caskTokens = HomebrewCaskroom.installedTokens()
@@ -78,28 +80,8 @@ public actor AppInventory {
         ]
     }
 
-    /// Synchronous by design: `FileManager.DirectoryEnumerator` iteration is
-    /// unavailable from async contexts under strict concurrency. Callers run
-    /// this inside task-group children to keep per-location scans parallel.
-    private static func discoverApps(in directory: URL) -> [InstalledApp] {
-        guard let enumerator = FileManager.default.enumerator(
-            at: directory,
-            includingPropertiesForKeys: [
-                .isDirectoryKey, .creationDateKey, .contentModificationDateKey
-            ],
-            options: [.skipsSubdirectoryDescendants, .skipsHiddenFiles]
-        ) else { return [] }
-
-        var result: [InstalledApp] = []
-        let isSystem = ScanPolicy.isSystemApp(directory)
-
-        for case let url as URL in enumerator {
-            guard url.pathExtension == "app" else { continue }
-            if let app = makeApp(from: url, isSystem: isSystem) {
-                result.append(app)
-            }
-        }
-        return result
+    static func discoverApps(in directory: URL) -> [InstalledApp] {
+        AppFolderWalk.appBundles(in: directory).compactMap { makeApp(from: $0, isSystem: ScanPolicy.isSystemApp(directory)) }
     }
 
     private static func discoverViaMetadataQuery() async -> [InstalledApp] {
@@ -110,10 +92,11 @@ public actor AppInventory {
         let plistURL = url.appendingPathComponent("Contents/Info.plist")
         guard let plist = NSDictionary(contentsOf: plistURL) else { return nil }
 
-        let name = (plist["CFBundleDisplayName"] as? String)
-            ?? (plist["CFBundleName"] as? String)
-            ?? url.deletingPathExtension().lastPathComponent
         let bundleID = plist["CFBundleIdentifier"] as? String
+        let name = AppDisplayName.pick(
+            [plist["CFBundleDisplayName"] as? String, plist["CFBundleName"] as? String],
+            fileName: url.deletingPathExtension().lastPathComponent, bundleID: bundleID
+        )
         let version = (plist["CFBundleShortVersionString"] as? String) ?? ""
         let buildVersion = (plist["CFBundleVersion"] as? String) ?? version
 
@@ -138,6 +121,9 @@ public actor AppInventory {
             lastUsed: lastUsed,
             isMAS: isMAS,
             isSystemApp: isSystem || ScanPolicy.isSystemApp(url)
+                // `/Applications/Safari.app` is a link into the system volume.
+                || ScanPolicy.isSystemApp(url.resolvingSymlinksInPath()),
+            bundleNames: AppIdentity.read(url).names
         )
     }
 

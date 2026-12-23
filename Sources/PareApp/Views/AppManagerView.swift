@@ -12,7 +12,7 @@ struct AppManagerView: View {
     private var listResetToken: String {
         [
             viewModel.searchText,
-            viewModel.hideSystemApps ? "1" : "0",
+            viewModel.showSystemApps ? "1" : "0",
             viewModel.showOnlyOutdated ? "1" : "0",
             viewModel.sortField.rawValue,
             viewModel.sortAscending ? "asc" : "desc",
@@ -83,12 +83,7 @@ struct AppManagerView: View {
                         isEnabled: !viewModel.checkingUpdates
                     ) { viewModel.checkForUpdates() }
                 }
-                PrimaryActionButton(
-                    title: "Refresh",
-                    systemImage: "arrow.clockwise",
-                    isLoading: viewModel.loadState == .loading,
-                    style: .compact
-                ) { viewModel.loadApps() }
+                IconActionButton(systemImage: "arrow.clockwise", help: "Refresh") { viewModel.loadApps() }
             }
         }
     }
@@ -123,7 +118,7 @@ struct AppManagerView: View {
             .frame(maxWidth: 280)
             .background(FindShortcut(focus: $isSearchFocused))
 
-            Toggle("Hide system apps", isOn: $viewModel.hideSystemApps)
+            Toggle("Show system apps", isOn: $viewModel.showSystemApps)
                 .toggleStyle(.checkbox)
                 .font(scale.caption)
                 .foregroundStyle(AppTheme.textSecondary)
@@ -185,7 +180,7 @@ struct AppManagerView: View {
     private var metricsRow: some View {
         HStack(spacing: 12) {
             metricChip(
-                label: "\(viewModel.apps.count)",
+                label: "\(viewModel.listedApps.count)",
                 sub: "apps",
                 color: AppTheme.accent
             )
@@ -432,10 +427,11 @@ private struct AppRow: View {
             }
 
             // Always retain Last Used as a table column, even in compact windows.
-            Text(app.lastUsed.map { Self.dateFormatter.string(from: $0) } ?? "Never")
+            Text(app.lastUsed.map { Self.dateFormatter.string(from: $0) } ?? "—")
                 .font(scale.rowMeta)
                 .foregroundStyle(app.lastUsed == nil ? AppTheme.textSecondary.opacity(0.5) : AppTheme.textSecondary)
                 .frame(width: scale.colDate, alignment: .trailing)
+                .help(app.lastUsed == nil ? "macOS has no date for this app" : "")
 
             // Actions
             HStack(spacing: 8) {

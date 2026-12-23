@@ -15,6 +15,8 @@ public struct InstalledApp: Identifiable, Sendable {
     public let isSystemApp: Bool
     public var isHomebrewManaged: Bool
     public var updateInfo: UpdateInfo?
+    /// Every name the bundle declares, kept because it can't be read once the bundle is gone.
+    public let bundleNames: [String]
 
     public init(
         name: String,
@@ -28,7 +30,8 @@ public struct InstalledApp: Identifiable, Sendable {
         isMAS: Bool,
         isSystemApp: Bool,
         isHomebrewManaged: Bool = false,
-        updateInfo: UpdateInfo? = nil
+        updateInfo: UpdateInfo? = nil,
+        bundleNames: [String] = []
     ) {
         self.id = path
         self.name = name
@@ -43,5 +46,6 @@ public struct InstalledApp: Identifiable, Sendable {
         self.isSystemApp = isSystemApp
         self.isHomebrewManaged = isHomebrewManaged
         self.updateInfo = updateInfo
+        self.bundleNames = bundleNames
     }
 }
