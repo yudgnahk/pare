@@ -38,6 +38,7 @@ When the update fails, the old list stays and a banner gives its date (`BrewCata
 
 - **Upgrade All names every package it upgrades** (`brew upgrade --formula a b`, `brew upgrade --cask c`),
   so the count, the commands and the report are one set. Plain `brew upgrade` also takes some self-updating casks.
+- Upgrading a formula also upgrades outdated formulae related to it. The sheet says so before, the result names them after.
 - Self-updating casks are listed apart, badged "auto", with their own "Upgrade These".
 - brew exits 0 even when it upgraded nothing, so the result comes from reading Homebrew again (`BrewBatchReport`).
   A cask also needs its apps on disk and no new upgrade leftovers, because Homebrew calls a missing app "not outdated".

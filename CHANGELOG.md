@@ -70,7 +70,7 @@ Changes since `v1.0.0-rc.2`: #99–#145, except #123. Ad-hoc signed, not notariz
 - The uninstall sheet opens at once and shows "Checking leftovers…"; Move to Trash waits until the check ends (#131).
 
 ### Fixed
-- **Homebrew's Upgrade All counts and upgrades the same packages.** Casks that update themselves have their own section and button, pinned casks are left alone, and the result says what was really upgraded, uninstalled or adopted.
+- **Homebrew's Upgrade All counts and upgrades the same packages.** Casks that update themselves have their own section and button, pinned casks are left alone, and the result says what was really upgraded, uninstalled or adopted. The sheet says that Homebrew may also upgrade related packages.
 - **Every Homebrew operation has a Stop button.** Stop ends the current command the way Ctrl-C does, says what was done and reloads the list. Quitting while Homebrew works asks first and waits for it to stop.
 - **An upgrade that loses an app is never called a success.** Stopping Homebrew, or a failed rollback, can leave a cask's app missing or half installed. Pare checks the disk, names the app and gives the command that brings it back.
 - **Adopt offers only the cask that installs that app.** It used to match Chrome to another product, and Slack and Firefox to their beta and ESR casks. App Store apps and unclear matches are left out. The sheet names the cask and says when Homebrew may replace the app, or when only the name matched.

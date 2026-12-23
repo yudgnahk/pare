@@ -82,7 +82,9 @@ final class HomebrewManagerViewModel: ObservableObject {
         /// What the title does not say, one line per fact.
         var facts: [String] {
             switch action {
-            case .uninstallFormulae, .upgradePackages: return []
+            case .uninstallFormulae: return []
+            // Homebrew adds outdated formulae that need these or that these need.
+            case .upgradePackages: return targets.contains(where: \.isFormula) ? ["Homebrew may also upgrade related packages."] : []
             case .uninstallCasks: return [uninstallCasksFact]
             case .adoptApps: return ["Homebrew will manage these apps."]
             }

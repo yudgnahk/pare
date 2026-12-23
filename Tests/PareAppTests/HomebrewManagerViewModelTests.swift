@@ -301,6 +301,16 @@ final class HomebrewManagerViewModelTests: XCTestCase {
         XCTAssertEqual(vm.pendingConfirmation?.warnings, ["Homebrew may quit open apps. Save your work first."])
     }
 
+    func testOnlyFormulaUpgradesSayThatRelatedPackagesMayFollow() {
+        let vm = HomebrewManagerViewModel()
+
+        vm.upgrade(package: makeOutdated(name: "wget"))
+        XCTAssertEqual(vm.pendingConfirmation?.facts, ["Homebrew may also upgrade related packages."])
+
+        vm.upgrade(package: makeOutdated(name: "vlc", isFormula: false))
+        XCTAssertEqual(vm.pendingConfirmation?.facts, [])
+    }
+
     func testUninstallSaysItSkipsTheTrash() {
         let vm = HomebrewManagerViewModel()
         let permanent = ["Skips the Trash. Can't be undone."]
