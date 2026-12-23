@@ -33,6 +33,35 @@ final class UninstallBatchTests: XCTestCase {
         batch.items.map { $0.tickedLeftovers.map(\.path) }
     }
 
+    // MARK: - Question
+
+    /// The question and the button come from the same answer: will any app move?
+    func testTheQuestionSaysWhetherAnyAppWillMove() {
+        let apps = ["Foo", "Bar", "Baz"].map { makeApp($0) }
+        let cases: [(states: [AppBundleState], blocked: Set<String>, ticked: Set<String>, question: String, onlyLeftovers: Bool)] = [
+            ([.movable], [], [], "Uninstall Foo?", false),
+            ([.gone], [], [], "Clean leftovers of Foo?", true),
+            ([.movable, .gone], [], ["Bar"], "Uninstall 2 apps?", false),
+            ([.needsAdministrator, .gone], [], ["Bar"], "Clean leftovers of Bar?", true),
+            ([.gone, .gone, .needsAdministrator], [], ["Foo", "Bar"], "Clean leftovers of 2 apps?", true),
+            ([.gone, .gone], [], ["Foo"], "Clean leftovers of Foo?", true),
+            ([.gone, .gone], [], [], "Clean leftovers of 2 apps?", true),
+            ([.movable, .gone], ["Foo"], ["Bar"], "Clean leftovers of Bar?", true),
+            ([.needsAdministrator, .needsAdministrator], [], [], "Uninstall 2 apps?", false),
+        ]
+        for testCase in cases {
+            let chosen = Array(apps.prefix(testCase.states.count))
+            let states = Dictionary(uniqueKeysWithValues: zip(chosen.map(\.id), testCase.states))
+            let start = UninstallBatch(apps: chosen) { testCase.blocked.contains($0.name) ? "Quit it first." : nil }
+                .updatingBundleStates { states[$0.id] ?? .movable }
+            let batch = chosen.filter { testCase.ticked.contains($0.name) }.reduce(start) {
+                $0.receiving([leftover(.caches, name: $1.name)], forApp: $1.id, batchID: start.id)
+            }
+            XCTAssertEqual(batch.question, testCase.question)
+            XCTAssertEqual(batch.cleansOnlyLeftovers, testCase.onlyLeftovers, testCase.question)
+        }
+    }
+
     // MARK: - Choices
 
     func testChoiceTicksEveryCategoryAsExpected() {

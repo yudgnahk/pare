@@ -67,8 +67,7 @@ struct AppUninstallSheet: View {
             if batch.items.count > 1 { return "\(removed) of \(batch.items.count) uninstalled" }
             return removed == 1 ? "\(batch.items[0].app.name) uninstalled" : "\(batch.items[0].app.name) not uninstalled"
         }
-        if batch.items.count == 1, batch.items[0].bundleState == .gone { return "Clean leftovers of \(batch.items[0].app.name)?" }
-        return batch.items.count == 1 ? "Uninstall \(batch.items[0].app.name)?" : "Uninstall \(batch.items.count) apps?"
+        return batch.question
     }
 
     private func subtitle(_ batch: UninstallBatch) -> String {
@@ -113,11 +112,6 @@ struct AppUninstallSheet: View {
         }
     }
 
-    private var cleansOnlyLeftovers: Bool {
-        viewModel.uninstallBatch?.items.filter(\.canProceed).allSatisfy { $0.bundleState == .gone } == true
-            && viewModel.uninstallBatch?.canUninstall == true
-    }
-
     // MARK: - Footer
 
     private var footer: some View {
@@ -136,7 +130,7 @@ struct AppUninstallSheet: View {
                 .keyboardShortcut(.cancelAction)
                 // No default-key shortcut: moving files must always be a deliberate click.
                 PrimaryActionButton(
-                    title: cleansOnlyLeftovers ? "Clean Leftovers" : "Uninstall",
+                    title: viewModel.uninstallBatch?.cleansOnlyLeftovers == true ? "Clean Leftovers" : "Uninstall",
                     systemImage: "trash",
                     isLoading: viewModel.uninstallState == .uninstalling,
                     style: .compact,

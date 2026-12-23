@@ -115,7 +115,7 @@ LaunchAgents/LaunchDaemons are report-only; a running app is refused; a leftover
 `tail -f` is skipped with "In use by tail"; History lists the uninstall and Undo restores it.
 Also: a running app offers "Quit and Continue". Run a program from inside that app's bundle in Terminal at the same time: the sheet
 says "… is using …. Quit … first.", and both the program and the app keep running. An App Store or pkg app says "Needs an administrator", and after moving it to the
-Trash in Finder the sheet offers "Clean Leftovers" (while Spotlight still indexes it says it can't tell, and moves nothing); a small cask offers "Remove From Homebrew" and `brew list --cask` no longer has it.
+Trash in Finder the sheet asks "Clean leftovers of …?" and offers "Clean Leftovers", also when other apps in the sheet still need an administrator (while Spotlight still indexes it says it can't tell, and moves nothing); a small cask offers "Remove From Homebrew" and `brew list --cask` no longer has it.
 Update: `brew install --cask` an app, then Check Updates in Apps. On a row marked "brew" with an update, **Update** either says
 "Homebrew has no newer version of … yet." and the row stays, or opens the Upgrade sheet with "Homebrew may quit open apps." After an
 upgrade the row shows the new version; "Upgraded" never appears while the version is still the old one.

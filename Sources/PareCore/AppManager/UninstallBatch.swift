@@ -164,6 +164,24 @@ public struct UninstallBatch: Identifiable, Sendable {
     public var canUninstall: Bool { isChecked && items.contains(where: \.canProceed) }
     public var totalBytes: Int64 { items.reduce(0) { $0 + $1.totalBytes } }
 
+    /// True when every app that could move is already gone, so only data is left to remove.
+    public var cleansOnlyLeftovers: Bool {
+        let open = items.filter { $0.blockedReason == nil }
+        return !open.contains { $0.bundleState == .movable } && open.contains { $0.bundleState == .gone }
+    }
+
+    /// What the sheet asks before anything moves.
+    public var question: String {
+        guard cleansOnlyLeftovers else { return "Uninstall \(Self.names(items))?" }
+        let gone = items.filter { $0.blockedReason == nil && $0.bundleState == .gone }
+        let ready = gone.filter(\.canProceed)
+        return "Clean leftovers of \(Self.names(ready.isEmpty ? gone : ready))?"
+    }
+
+    private static func names(_ items: [AppUninstallItem]) -> String {
+        items.count == 1 ? items[0].app.name : "\(items.count) apps"
+    }
+
     /// Label for the "All apps" control.
     public var choiceTitle: String {
         let titles = Set(items.map(\.choiceTitle))
