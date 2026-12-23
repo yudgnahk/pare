@@ -109,24 +109,17 @@ struct DiskReviewTray: View {
 enum DiskReviewTrayConfirmation {
     static func config(
         count: Int,
-        totalBytes: Int64,
+        totals: CleanupRouteTotals,
         reviewRiskCount: Int,
-        paths: [String],
-        formatBytes: (Int64) -> String
+        paths: [String]
     ) -> CleanConfirmationSheet.Config {
         let itemWord = count == 1 ? "Smart Scan finding" : "Smart Scan findings"
-        var infoLines: [CleanConfirmationSheet.InfoLine] = [
-            .init(
-                icon: "tray.and.arrow.down.fill",
-                color: AppTheme.accent,
-                text: "\(count) \(count == 1 ? "item" : "items") (\(formatBytes(totalBytes))) → Trash, restorable."
-            ),
-            .init(
-                icon: "folder",
-                color: AppTheme.accent,
-                text: "Each finding is cleaned whole, unselected parts too."
-            )
-        ]
+        var infoLines = CleanConfirmationSheet.InfoLine.routeLines(for: totals)
+        infoLines.append(.init(
+            icon: "folder",
+            color: AppTheme.accent,
+            text: "Each finding is cleaned whole, unselected parts too."
+        ))
         let hasReviewRisk = reviewRiskCount > 0
         if hasReviewRisk {
             infoLines.append(
@@ -159,6 +152,7 @@ enum DiskReviewTrayConfirmation {
             infoLines: infoLines,
             confirmTint: hasReviewRisk ? AppTheme.review : AppTheme.success
         )
+        .confirming(totals)
     }
 }
 

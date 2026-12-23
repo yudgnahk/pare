@@ -1,6 +1,7 @@
+import Darwin
 import Foundation
 
-// MARK: - Review-only site data
+// MARK: - Review-only site data and installed tools
 
 extension ScanPolicy {
 
@@ -17,6 +18,27 @@ extension ScanPolicy {
         let components = url.standardizedFileURL.pathComponents.map { $0.lowercased() }
         return components.contains { reviewOnlyComponentNames.contains($0) }
             || isReviewRequiredUserCacheFolder(components: components)
+            || holdsInstalledTools(url)
+    }
+
+    /// True for npx and `pnpm dlx` installs, and for pnpm's cache while it holds any: tools run from there, and some
+    /// (an MCP memory server) keep the user's only copy of their data beside their own code.
+    public static func holdsInstalledTools(_ url: URL) -> Bool {
+        let components = url.standardizedFileURL.pathComponents.map { $0.lowercased() }
+        if containsRun([".npm", "_npx"], in: components) || containsRun(pnpmCacheComponents + ["dlx"], in: components) {
+            return true
+        }
+        return components.suffix(pnpmCacheComponents.count).elementsEqual(pnpmCacheComponents)
+            && !isMissingOrEmptyFolder(url.appending(path: "dlx"))
+    }
+
+    private static let pnpmCacheComponents = ["library", "caches", "pnpm"]
+
+    /// A folder that exists but cannot be listed counts as not empty.
+    private static func isMissingOrEmptyFolder(_ url: URL) -> Bool {
+        var info = stat()
+        if lstat(url.path, &info) != 0 && errno == ENOENT { return true }
+        return (try? FileManager.default.contentsOfDirectory(atPath: url.path))?.isEmpty ?? false
     }
 
     /// True for `Library/Caches/<test-browser folder>` or anything inside it; a bare `cypress` elsewhere never matches.

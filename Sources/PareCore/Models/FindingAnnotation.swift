@@ -6,6 +6,8 @@ public enum FindingAnnotation: Sendable, Equatable {
     case workingSet(selfTrimDays: Int?)
     /// Nothing for Pare to delete; `action` tells the user how to reclaim the space themselves.
     case explainOnly(action: String)
+    /// Came back within `days` of the last clean; `originalRisk` is the label the scan rule gave it.
+    case regrew(days: Int, originalRisk: RiskLevel)
     /// A process keeping deleted files open; lets the app fold every holder into one note.
     case deletedFilesHolder(DeletedFilesHolder)
     /// The one place a diagnostic note's button takes the user.

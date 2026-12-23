@@ -834,7 +834,7 @@ final class JetBrainsStaleVersionTests: XCTestCase {
                       "Older GoLand version should be flagged, got: \(findings[0].path)")
         XCTAssertTrue(findings[0].reason.contains("2025.1"),
                       "Reason should mention the newer version, got: \(findings[0].reason)")
-        XCTAssertEqual(findings[0].riskLevel, .safe)
+        XCTAssertEqual(findings[0].riskLevel, .review, "a settings folder can hold the user's scratch files")
     }
 
     func testSingleVersionProducesNoFindings() async throws {

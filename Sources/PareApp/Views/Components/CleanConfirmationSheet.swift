@@ -162,7 +162,7 @@ struct CleanConfirmationSheet: View {
             .buttonStyle(PressableButtonStyle())
             .keyboardShortcut(.cancelAction)
 
-            // No default-key shortcut: moving files must always be a deliberate click.
+            // No default-key shortcut: cleaning must always be a deliberate click.
             Button(action: onConfirm) {
                 Label(config.confirmTitle, systemImage: config.confirmIcon)
                     .font(scale.font(14, weight: .bold))
@@ -188,22 +188,22 @@ struct CleanConfirmationSheet: View {
 
 #if DEBUG
 struct CleanConfirmationSheet_Previews: PreviewProvider {
+    private static let permanentOnly = CleanupRouteTotals(permanent: .init(count: 128, bytes: 4_200_000_000), trash: .zero)
+    private static let mixed = CleanupRouteTotals(
+        permanent: .init(count: 178, bytes: 4_200_000_000), trash: .init(count: 34, bytes: 1_100_000_000)
+    )
+
     static var previews: some View {
         Group {
             CleanConfirmationSheet(
                 config: .init(
                     title: "Quick Clean",
-                    subtitle: "Safe items only",
-                    headerIcon: "trash.fill",
+                    subtitle: "128 items, Safe only",
+                    headerIcon: "checkmark.shield.fill",
                     headerTint: AppTheme.success,
-                    infoLines: [
-                        .init(
-                            icon: "checkmark.shield.fill",
-                            color: AppTheme.success,
-                            text: "128 files → Trash · Undo available"
-                        )
-                    ]
-                ),
+                    infoLines: CleanConfirmationSheet.InfoLine.routeLines(for: permanentOnly)
+                )
+                .confirming(permanentOnly),
                 onCancel: {},
                 onConfirm: {}
             )
@@ -212,18 +212,12 @@ struct CleanConfirmationSheet_Previews: PreviewProvider {
             CleanConfirmationSheet(
                 config: .init(
                     title: "Deep Clean",
-                    subtitle: "Safe + Review items",
+                    subtitle: "212 items, 34 Review",
                     subtitleColor: AppTheme.review,
                     headerIcon: "bolt.fill",
                     headerTint: AppTheme.review,
                     warningText: "Includes Review items. Check them first.",
-                    infoLines: [
-                        .init(
-                            icon: "bolt.fill",
-                            color: AppTheme.review,
-                            text: "212 files (34 Review) → Trash · Undo available"
-                        )
-                    ],
+                    infoLines: CleanConfirmationSheet.InfoLine.routeLines(for: mixed),
                     confirmTint: AppTheme.review,
                     confirmForeground: AppTheme.onAccent,
                     size: .init(
@@ -234,7 +228,8 @@ struct CleanConfirmationSheet_Previews: PreviewProvider {
                         idealHeight: 420,
                         maxHeight: 560
                     )
-                ),
+                )
+                .confirming(mixed),
                 onCancel: {},
                 onConfirm: {}
             )

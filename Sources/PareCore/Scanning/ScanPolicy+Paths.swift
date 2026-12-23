@@ -90,10 +90,11 @@ extension ScanPolicy {
         root: URL,
         caseSensitive: Bool = false
     ) -> Bool {
-        isEqualToOrDescendant(
-            candidate: canonicalPathURL(candidate),
-            root: canonicalPathURL(root),
-            caseSensitive: caseSensitive
+        // Never standardized again: Foundation drops `/private` only from paths that exist, so the two could differ.
+        let fold: (String) -> String = caseSensitive ? { $0 } : { $0.lowercased() }
+        return isEqualToOrDescendant(
+            candidateComponents: canonicalPathURL(candidate).pathComponents.map(fold),
+            rootComponents: canonicalPathURL(root).pathComponents.map(fold)
         )
     }
 
@@ -110,6 +111,11 @@ extension ScanPolicy {
             guard parent.path != url.path else { return true }
             url = parent
         }
+    }
+
+    /// False when `path` holds a `.` or `..` component, which a gate and the file system can resolve differently.
+    public static func hasNoRelativeComponent(_ path: String) -> Bool {
+        !path.split(separator: "/").contains { $0 == "." || $0 == ".." }
     }
 
     /// macOS-owned `/private` alias roots — exempt so every temp or `/var/folders` path is not blocked.

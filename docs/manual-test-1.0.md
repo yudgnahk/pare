@@ -19,8 +19,9 @@ Record for each step: pass/fail, scan time, Pare's memory, finding count, and a 
   file inside `build/`, and `.cache/go-build/` holding one file. Age it past the 7-day gate:
   `find .build .build/* -maxdepth 0 -exec touch -t 202610010000 {} +`.
 - **Throwaway process:** `cp /bin/sleep /tmp/qtest-sleep && /tmp/qtest-sleep 3000 &`
-- Step 6 trashes every Safe item on the Mac. That is reversible (Undo, History → Restore), but don't
-  empty the Trash until the run is over.
+- Step 6 cleans every Safe item on the Mac. Rebuildable caches (npm, Cargo, Homebrew and similar) are
+  deleted for good and download again when needed; the rest goes to the Trash (Undo, History → Restore).
+  Don't empty the Trash until the run is over.
 
 ## Steps
 
@@ -60,8 +61,9 @@ confirmation sheet doesn't include it. Idle-project dependency folders (`node_mo
 Review, never pre-ticked, and a project whose only recent git activity is a `git fetch` counts as idle.
 
 **6. Quick Clean smoke test (#101).** Make sure `com.example.pare-test` is listed as Safe, then open
-the menu next to **Move … to Trash** → **Quick Clean**, read the sheet and confirm.
-*Expected:* the test folder and the other Safe cache rows go to the Trash; the result card shows
+the menu next to **Clean …** → **Quick Clean**, read the sheet and confirm. The sheet shows what frees
+space now and what moves to the Trash; a line with nothing in it is left out.
+*Expected:* the test folder goes to the Trash (it is not on the permanent list); the result card shows
 the space freed and **Undo**. The card does **not** say "Couldn't check open files".
 `log show --last 15m --predicate 'subsystem == "Pare" AND category == "cleanup"' | grep -c 'snapshot unavailable'`
 prints `0`. **Undo** puts the folder back.

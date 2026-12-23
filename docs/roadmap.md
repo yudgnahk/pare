@@ -106,7 +106,7 @@ Also wordy: Maintenance (descriptions in PareCore), History, Settings, and the P
 
 ### Signing
 
-Decided 2026-12-08: 1.0 ships ad-hoc signed, like Mole; no Apple Developer account. Gatekeeper blocks the
+Decided 2026-12-08: 1.0 ships ad-hoc signed; no Apple Developer account. Gatekeeper blocks the
 first launch ("Open Anyway" in System Settings → Privacy & Security); Homebrew tap users need `brew trust` (#99).
 
 Post-1.0 idea: a stable self-signed code-signing certificate so Full Disk Access survives updates (`docs/distribution-selfsigned.md`). Status: script and release wiring ready (`scripts/create-signing-cert.sh`, `SIGN_IDENTITY=… make release-adhoc`), untested live; needs Kelvin to create and install the certificate, then verify on macOS 27.
@@ -180,7 +180,7 @@ slice 1 (#69, registered in the developer profile) are done. Duplicate Chrome `I
 - [x] A `ScanFinding` copy helper that keeps every field. `GoCachesRule.annotated(with:)` drops `isSizeComplete`, so a cut-short Go cache loses its "at least".
 - [x] `FindingDeduplicator` should pass `.diagnostics` findings through untouched; today a diagnostics path can raise or swallow a cleanable finding.
 - [x] `isReclaimableVersionSibling` should also check `isNeverCleanPath`, and give a clearer skip reason ("kept: fewer than 2 newer versions").
-- [ ] `CrashLoopRule` and `RegrowthDetector` keep their facts only in `reason`; move them to `FindingAnnotation` (e.g. `.regrew(days:)`).
+- [ ] `CrashLoopRule` keeps its facts only in `reason`; move them to `FindingAnnotation`, as `RegrowthDetector` does with `.regrew(days:originalRisk:)`.
 - [ ] `RegrowthDetector`: a restored (undone) item looks 100 % regrown. Restores are not recorded.
 - [x] `Tests/PareAppTests/DiskAnalyzerViewModelTests.swift` still builds a real `CleanupEngine()` (5 sites); switch to the hermetic fixture. Done 2026-12-11, plus the 3 `CleanupCoordinator()` sites in `ScanDashboardViewModelTests`.
 - [x] The discovery-timeout notice shows only on the scan that ran discovery. Already correct: notice only when discovery ran (971dd7f).

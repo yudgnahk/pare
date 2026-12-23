@@ -12,6 +12,8 @@ public enum VersionSiblingRefusal: Sendable, Equatable {
     case fewerNewerVersions
     case pinnedByAlias
     case runningFrom
+    case linkedCommand
+    case commandLinksUnreadable
 
     public var reason: String {
         switch self {
@@ -21,6 +23,8 @@ public enum VersionSiblingRefusal: Sendable, Equatable {
         case .fewerNewerVersions: return "fewer than \(ScanPolicy.versionSiblingKeepCount) newer versions"
         case .pinnedByAlias: return "an alias pins this version group"
         case .runningFrom: return "a running program uses this version"
+        case .linkedCommand: return "a command or launch agent uses this version"
+        case .commandLinksUnreadable: return "command folders or launch agents could not be read"
         }
     }
 }
@@ -69,20 +73,23 @@ extension ScanPolicy {
     }
 
     /// Cleanup-time gate: an app install, still at least two newer live siblings (one for a staged copy), no alias pins the
-    /// group, and no running process executes from it. Fail-closed: no process snapshot means not reclaimable.
+    /// group, no running process executes from it, and no command or launch agent points into it. Unknown means not reclaimable.
     public static func isReclaimableVersionSibling(
         _ url: URL,
         runningExecutables: [String]?,
-        customRoots: [URL] = GoCacheLocations.shared.resolvedRoots
+        customRoots: [URL] = GoCacheLocations.shared.resolvedRoots,
+        commandLinks: CommandLinkSources = .current()
     ) -> Bool {
-        versionSiblingRefusal(url, runningExecutables: runningExecutables, customRoots: customRoots) == nil
+        versionSiblingRefusal(
+            url, runningExecutables: runningExecutables, customRoots: customRoots, commandLinks: commandLinks) == nil
     }
 
     /// Why `url` must stay at cleanup time, or nil when `isReclaimableVersionSibling` would pass it.
     public static func versionSiblingRefusal(
         _ url: URL,
         runningExecutables: [String]?,
-        customRoots: [URL] = GoCacheLocations.shared.resolvedRoots
+        customRoots: [URL] = GoCacheLocations.shared.resolvedRoots,
+        commandLinks: CommandLinkSources = .current()
     ) -> VersionSiblingRefusal? {
         guard isVersionSiblingLocation(url), isVersionSiblingMember(url),
               !isNeverCleanPath(url, customRoots: customRoots),
@@ -103,7 +110,9 @@ extension ScanPolicy {
               let liveTargets = versionSiblingLiveLinkTargets(siblings.map(\.url)),
               !liveTargets.contains(url.lastPathComponent) else { return .pinnedByAlias }
         guard !isExecutedFrom(url, runningExecutables: runningExecutables) else { return .runningFrom }
-        return nil
+        guard let targets = commandLinks.targets(),
+              let ownTargets = CommandLinkSources.ownBinTargets(for: url) else { return .commandLinksUnreadable }
+        return targets.pointInto(url) || ownTargets.pointInto(url) ? .linkedCommand : nil
     }
 
     /// Inside the rule's own roots and nowhere protected: a dot directory directly in a home folder (one

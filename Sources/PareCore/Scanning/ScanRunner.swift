@@ -4,20 +4,24 @@ public struct ScanRunner: Sendable {
     private let environment: ScanEnvironment
     private let traversal: any FileTraversing
     private let exclusionList: ExclusionList
+    /// An excluded path cannot be recognised then, so no finding may stay `.safe` and pre-ticked.
+    private let isExclusionListUnreadable: Bool
     private let cache: ScanMetadataCache?
     /// Nil by default so tests never read the real cleanup history; the app and CLI pass one in.
     private let regrowth: RegrowthDetector?
 
+    /// `exclusionList` is nil when the user's list exists but could not be read.
     public init(
         environment: ScanEnvironment = .current(),
         traversal: any FileTraversing = FileSystemTraversal(),
-        exclusionList: ExclusionList = .empty,
+        exclusionList: ExclusionList? = .empty,
         cache: ScanMetadataCache? = nil,
         regrowth: RegrowthDetector? = nil
     ) {
         self.environment = environment
         self.traversal = traversal
-        self.exclusionList = exclusionList
+        self.exclusionList = exclusionList ?? .empty
+        self.isExclusionListUnreadable = exclusionList == nil
         self.cache = cache
         self.regrowth = regrowth
     }
@@ -86,8 +90,9 @@ public struct ScanRunner: Sendable {
             }
             .sorted { $0.reclaimableBytes > $1.reclaimableBytes }
 
-        // Post-pass on the deduped findings: only risk and reason change, so the summaries above stay valid.
-        let finalFindings = regrowth?.apply(to: findings) ?? findings
+        // Post-pass on the deduped findings: only risk, reason and annotations change, so the summaries above stay valid.
+        let regrown = regrowth?.apply(to: findings) ?? findings
+        let finalFindings = isExclusionListUnreadable ? regrown.map(Self.heldForUnreadableExclusions) : regrown
 
         return ScanReport(
             findings: finalFindings,
@@ -96,6 +101,11 @@ public struct ScanRunner: Sendable {
             unreadableLocations: unreadable.sorted(),
             incompleteRules: incompleteRules
         )
+    }
+
+    private static func heldForUnreadableExclusions(_ finding: ScanFinding) -> ScanFinding {
+        guard finding.riskLevel == .safe else { return finding }
+        return finding.copy(riskLevel: .review, reason: finding.reason + " — your exclusion list couldn't be read")
     }
 
     private struct RuleOutcome {

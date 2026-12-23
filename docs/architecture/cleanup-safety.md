@@ -3,7 +3,13 @@
 `CleanupEngine.clean` re-checks every finding at cleanup time, whatever the scan said. The first
 gate that refuses wins. Order matters: an early refusal must never be undone by a later allow-list.
 
+Before any item, an exclusion list that exists but cannot be read stops the whole run with an error
+(`CleanupError.exclusionsUnreadable`); a missing list means no exclusions. A scan with an unreadable list leaves nothing
+`.safe`.
+
 ## Gate order (per item)
+
+A path with a `.` or `..` component is refused first: the gates resolve it on paper, the disk through symlinks.
 
 1. **User exclusions** (`ExclusionList.blocksRemoval`). Exclusions added after the scan still apply.
 2. **Docker VM data** (`isDockerNeverDeletePath`): `Docker.raw` and `…/data/vms/…`. See `docs/features/docker-safety.md`.
@@ -15,35 +21,66 @@ gate that refuses wins. Order matters: an early refusal must never be undone by 
 5. **`.advanced` risk or the `.diagnostics` category**: report-only, whatever the label.
 6. **Exclusive routing.** The first class that matches decides. Each class passes only through its own
    fail-closed predicate, never through the generic allow-lists:
-   1. backup-named paths → `isReclaimableUpgradeBackup`
-   2. version-sibling members → `isReclaimableVersionSibling` (one `ps` snapshot per batch; none = refuse)
-   3. pnpm store or pnpm home → `isReclaimableOldPnpmStore` (active store re-resolved per batch) or wrong-platform
-   4. dependency folders (`node_modules`, `venv`, `.venv`, `.bundle`) → `isReclaimableProjectDependency`
+   1. an `.app` directly in `/Applications` or `~/Applications` → `oldAppCopyRefusal`: a copy with the same
+      bundle ID, higher in both version numbers, is installed right now and proven to run on this Mac (minimum macOS, CPU
+      type, intact code signature; unknown = refuse); never Apple's apps, symlinks, a running app or a linked one (see 3)
+   2. backup-named paths → `isReclaimableUpgradeBackup`
+   3. version-sibling members → `isReclaimableVersionSibling` (one process snapshot per batch, shared with 1; none = refuse). A
+      version that a symlink in the usual command folders or a user LaunchAgent leads to is in use; unreadable = refuse
+   4. pnpm store or pnpm home → `isReclaimableOldPnpmStore` (active store re-resolved per batch) or wrong-platform
+   5. dependency folders (`node_modules`, `venv`, `.venv`, `.bundle`) → `isReclaimableProjectDependency`
       with the tier re-read from free space, then git evidence (ignored and untracked, or not in a repo)
-   5. Codex staging leftovers → allowed only while Codex and ChatGPT are not running
-   6. everything else → `policyRejection`: project artifacts need a registered root and, for
+   6. Codex staging leftovers → allowed only while Codex and ChatGPT are not running
+   7. everything else → `policyRejection`: project artifacts need a registered root and, for
       `build`/`dist`/`target`/`coverage`, git-ignore evidence; other paths must match a low-impact,
       persona, wrong-platform or installer allow-list.
 7. **Still exists, no symlink component.**
 8. **Minimum age** for the category. Unreadable dates refuse. Dependency folders skip it (project
    activity already decided) and so do wrong-platform paths (inert on macOS).
-9. **In use** (one `lsof` snapshot per batch, re-taken after 30 s). Any open file at or under the path
-   blocks it. Dependency folders check the whole project and refuse when no snapshot exists. Without a
-   snapshot, other items fail closed only for `*.incomplete`, SQLite files under `Library/Caches` and
-   caches of a running app; the result card then says the check was unavailable.
-10. Symlink re-check, then Trash. The undo record is saved incrementally.
+9. **Route** (`ScanPolicy.deletionRoute`, only when the caller opted in): permanent for listed caches, else Trash.
+10. **Folder contents** (`directorySensitiveContent`). A folder is refused when anything inside has a sign-in, history
+    or app-state name, or is a Go cache or VM bundle, and, as "too large to check", past 10,000 entries or 2 s.
+    Exception, on both routes: at or under `ScanPolicy.sourceNamedCachePaths` (package and toolchain downloads, Xcode
+    DerivedData) only exact store names count (`Cookies`, `Login Data`, `*.keychain-db`, …), because library source is
+    full of names like `keychain.rs`; the limits there are 250,000 entries and 30 s. An installed app that
+    just passed `oldAppCopyRefusal` gets the same exact-name check (apps ship files like `login.html`), with limits of
+    50,000 entries and 10 s. On the permanent route, and for an old app copy, any read error refuses too.
+11. **In use** (one `lsof` snapshot per batch, re-taken after 30 s, and before every folder deleted for good). Any open
+    file at or under the path blocks it. Dependency folders check the whole project. Without a snapshot, folders,
+    dependency folders, version siblings, persona paths, Application Support and permanent deletes are refused; other
+    files fail closed only for `*.incomplete`, SQLite files under `Library/Caches` and caches of a running app. The
+    result card then says the check was unavailable.
+12. **Trash route:** symlink re-check, then Trash. The undo record is saved every 20 items.
+13. **Permanent route:** the record names a folder, or a group of up to 20 files, before the first one is deleted; no
+    record, no delete. A waiting file is checked for open files again. Then mount points and symlinks are checked, and
+    the item is deleted once, with no retry and no fallback to the Trash. An item already gone is "not found"; a folder
+    that failed part-way stays in the record as unfinished.
 
 ## Decisions behind the gates
 
+- **Old versions of binaries and installs are `.safe`** (maintainer, 2026-12-23): `VersionSiblingsRule` and
+  `StaleAppVersionRule`. The label only pre-ticks the row. The proof above runs again at cleanup, and the route is always
+  the Trash. An app copy that fails the proof is reported as `.advanced` with the reason:
+  the engine always refuses it, so it must not be counted or tickable.
+- **Both version numbers decide.** `CFBundleVersion` alone may be a git hash, a counter that restarts, or the same in every
+  release. A copy whose two numbers disagree, are equal or are not plain numbers is never an old copy.
 - **Shape, not origin.** Version-sibling, backup, pnpm and dependency routing match on the path, not
   on which rule reported it. A mislabelled finding can only be refused, never widened.
 - **Google and Mozilla cache prefixes are scan-time only.** `userCacheProtectedFolderPrefixes` keeps
   `com.google.*` / `org.mozilla.*` out of `UserCachesRule`. Promoting them to never-clean would break
   `ProductivityCachesRule`'s deliberate `com.google.drivefs.finderext` cleanup. The real hazards
   (`GIPPseudonymousID`, `CCTClearcutLogger`, rewritten at about 50 MB/s) are never-clean.
-- **Disk Analyzer stays inside the findings, and Trash-only** (maintainer, 2026-10-13). "Add to Review"
+- **Disk Analyzer stays inside the findings** (maintainer, 2026-10-13). Its review tray takes the same route as Smart
+  Scan: listed rebuildable caches are deleted for good, the rest goes to the Trash (maintainer, 2026-12-23). "Add to Review"
   accepts only paths a Smart Scan finding covers; a user-chosen file outside every finding would need
-  its own `ScanPolicy` gate and a security review. There is no permanent delete.
-- **Native commands delete directly.** `CleanupEngine` always uses the Trash. Maintenance and Homebrew
+  its own `ScanPolicy` gate and a security review. There is no direct delete from the analyzer.
+- **Installed tools are never deleted for good.** npx and `pnpm dlx` run tools in place, and an MCP server can keep the
+  user's only copy of its data there, with nothing open while it runs. `ScanPolicy.holdsInstalledTools` makes them
+  `.review`, refuses a `.safe` label and leaves them on the Trash route. Xcode DerivedData (programs run from Xcode
+  write there) and the OpenCode, Continue and Copilot for Xcode caches (contents unconfirmed) are Trash-only too.
+- **Native commands delete directly.** `CleanupEngine` uses the Trash unless a caller opts into
+  permanent cache deletion (`ScanPolicy.deletionRoute`); the app does, through `CleanupRouter`. `.review` items always go to the Trash,
+  except a `.safe` cache that only `RegrowthDetector` demoted (`.regrew(days:originalRisk: .safe)`): once the user
+  ticks it, it takes the route it had as `.safe`. Maintenance and Homebrew
   actions (`docker system prune -f`, `brew cleanup`) run the tool's own
   command behind a fresh preview and a confirmation, with no Undo.

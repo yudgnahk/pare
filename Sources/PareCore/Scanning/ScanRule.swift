@@ -70,21 +70,38 @@ public struct ScanEnvironment: Sendable {
     /// `StaleAppVersionRule` legitimately reported them and the suite failed there).
     /// Rules must take system roots from here, never from a literal.
     public let systemApplicationDirectories: [URL]
+    /// Machine-wide folders of command-line tools, whose symlinks can point into an old version.
+    public let systemCommandDirectories: [URL]
 
     public static let defaultSystemApplicationDirectories: [URL] = [
         URL(fileURLWithPath: "/Applications")
     ]
 
+    public static let defaultSystemCommandDirectories: [URL] = [
+        URL(fileURLWithPath: "/usr/local/bin"), URL(fileURLWithPath: "/opt/homebrew/bin"),
+    ]
+
+    public var commandLinkSources: CommandLinkSources {
+        CommandLinkSources(home: homeDirectory, systemCommandDirectories: systemCommandDirectories)
+    }
+
+    /// Where a user's apps live: the machine-wide folders plus `~/Applications`.
+    public var applicationDirectories: [URL] {
+        systemApplicationDirectories + [homeDirectory.appending(path: "Applications")]
+    }
+
     public init(
         homeDirectory: URL,
         tempDirectory: URL = FileManager.default.temporaryDirectory,
         sizeIndex: DirectorySizeIndex = DirectorySizeIndex(),
-        systemApplicationDirectories: [URL] = ScanEnvironment.defaultSystemApplicationDirectories
+        systemApplicationDirectories: [URL] = ScanEnvironment.defaultSystemApplicationDirectories,
+        systemCommandDirectories: [URL] = ScanEnvironment.defaultSystemCommandDirectories
     ) {
         self.homeDirectory = homeDirectory
         self.tempDirectory = tempDirectory
         self.sizeIndex = sizeIndex
         self.systemApplicationDirectories = systemApplicationDirectories
+        self.systemCommandDirectories = systemCommandDirectories
     }
 
     public static func current() -> ScanEnvironment {
@@ -97,7 +114,8 @@ public struct ScanEnvironment: Sendable {
             homeDirectory: homeDirectory,
             tempDirectory: tempDirectory,
             sizeIndex: DirectorySizeIndex(),
-            systemApplicationDirectories: systemApplicationDirectories
+            systemApplicationDirectories: systemApplicationDirectories,
+            systemCommandDirectories: systemCommandDirectories
         )
     }
 }

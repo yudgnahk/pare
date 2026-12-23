@@ -18,11 +18,12 @@ final class SnapshotFixturesTests: XCTestCase {
     }
 
     func testHistoryOriginalAndTrashedPathsLiveUnderTheFakeRoot() {
-        let items = SnapshotFixtures.historyTransactions().flatMap(\.items)
+        let items = SnapshotFixtures.historyTransactions().flatMap { $0.items + $0.unfinishedDeletions }
 
         XCTAssertFalse(items.isEmpty)
         for item in items {
             XCTAssertTrue(item.originalPath.hasPrefix(fakeRoot), item.originalPath)
+            guard item.route == .trash else { continue }
             XCTAssertTrue(item.trashedPath?.hasPrefix(fakeRoot) == true, item.trashedPath ?? "nil")
         }
     }

@@ -1,0 +1,62 @@
+#if DEBUG
+import Foundation
+import PareCore
+
+/// Canned apps and leftovers for the uninstall scenes; no path exists on disk.
+extension SnapshotFixtures {
+    private static let megabyte: Int64 = 1_048_576
+
+    static let uninstallApps: [InstalledApp] = [
+        uninstallApp("Whisper", bundleID: "com.acme.whisper", megabytes: 420),
+        uninstallApp("Sketchpad", bundleID: "com.acme.sketchpad", megabytes: 1_310),
+        uninstallApp("Tiny Notes", bundleID: "com.acme.notes", megabytes: 38),
+    ]
+
+    static var uninstallSelection: Set<String> { Set(uninstallApps.prefix(2).map(\.id)) }
+
+    /// Whisper reads "Custom", Sketchpad keeps its data.
+    static var uninstallBatch: UninstallBatch {
+        let empty = UninstallBatch(apps: Array(uninstallApps.prefix(2)))
+        let filled = empty.items.reduce(empty) { batch, item in
+            batch.receiving(uninstallLeftovers(for: item.app), forApp: item.id, batchID: empty.id)
+        }
+        let whisper = uninstallApps[0]
+        return filled.settingLeftover(
+            uninstallPath("Preferences/com.acme.whisper.plist"), ticked: true, forApp: whisper.id
+        )
+    }
+
+    static var uninstallOutcomes: [AppUninstallOutcome] {
+        uninstallApps.prefix(2).map {
+            AppUninstallOutcome(app: $0, status: .refused("Quit \($0.name) before uninstalling it."))
+        }
+    }
+
+    private static func uninstallPath(_ relative: String) -> String { root + "/home/Library/" + relative }
+
+    private static func uninstallApp(_ name: String, bundleID: String, megabytes: Int64) -> InstalledApp {
+        InstalledApp(
+            name: name, bundleID: bundleID, version: "2.1", buildVersion: "210",
+            path: root + "/Applications/\(name).app", sizeBytes: megabytes * megabyte,
+            installDate: nil, lastUsed: nil, isMAS: false, isSystemApp: false
+        )
+    }
+
+    private static func uninstallLeftovers(for app: InstalledApp) -> [AppLeftover] {
+        guard let id = app.bundleID else { return [] }
+        return [
+            AppLeftover(path: uninstallPath("Application Support/\(id)"), sizeBytes: 640 * megabyte, category: .support),
+            AppLeftover(path: uninstallPath("Caches/\(id)"), sizeBytes: 212 * megabyte, category: .caches),
+            AppLeftover(
+                path: uninstallPath("Group Containers/TEAM123456.\(id)"), sizeBytes: 54 * megabyte,
+                category: .groupContainers, isGroupContainer: true
+            ),
+            AppLeftover(
+                path: uninstallPath("Containers/\(id)"), sizeBytes: 9_200 * megabyte, category: .containers,
+                reportOnlyReason: "Holds VM disks; delete them yourself once you no longer need them"
+            ),
+            AppLeftover(path: uninstallPath("Preferences/\(id).plist"), sizeBytes: megabyte, category: .preferences),
+        ]
+    }
+}
+#endif

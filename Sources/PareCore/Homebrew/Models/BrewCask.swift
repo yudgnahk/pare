@@ -15,6 +15,15 @@ public struct BrewCask: Identifiable, Sendable {
     /// when the app was removed manually (Trash / third-party uninstaller)
     /// without running `brew uninstall --cask`.
     public let isOrphaned: Bool
+    /// Where Homebrew put each app; empty when it didn't say.
+    public let installedAppPaths: [String]
+    /// True only when apps are all the cask installed and every one of them was found.
+    public let canLeaveHomebrew: Bool
+
+    /// True when an app this row calls gone is on disk now, so removing "only the record" would delete it.
+    public var hasReturned: Bool {
+        isOrphaned && installedAppPaths.contains { FileManager.default.fileExists(atPath: $0) }
+    }
 
     public init(
         token: String,
@@ -23,7 +32,9 @@ public struct BrewCask: Identifiable, Sendable {
         installedAppNames: [String],
         installDate: Date?,
         lastUsed: Date? = nil,
-        isOrphaned: Bool = false
+        isOrphaned: Bool = false,
+        installedAppPaths: [String] = [],
+        canLeaveHomebrew: Bool = false
     ) {
         self.id = token
         self.token = token
@@ -33,5 +44,7 @@ public struct BrewCask: Identifiable, Sendable {
         self.installDate = installDate
         self.lastUsed = lastUsed
         self.isOrphaned = isOrphaned
+        self.installedAppPaths = installedAppPaths
+        self.canLeaveHomebrew = canLeaveHomebrew
     }
 }

@@ -186,29 +186,28 @@ struct ScanDashboardView: View {
             EmptyView()
 
         case .cleaning:
-            StatusBanner(kind: .progress, title: "Moving files to Trash…")
+            StatusBanner(kind: .progress, title: CleanupProgressText.cleaning)
 
-        case .done(let bytesFreed, let skippedCount):
+        case .done:
             CleanResultCard(
-                bytesFreed: bytesFreed,
-                skippedCount: skippedCount,
+                outcome: viewModel.cleanup.lastOutcome ?? .empty,
                 canUndo: viewModel.canUndo,
                 onUndo: { viewModel.undoLastCleanup() },
+                onOpenTrash: { TrashOpener().openTrash() },
                 skipExplanation: viewModel.cleanup.resultExplanation,
+                historySaveFailed: viewModel.cleanup.transactionSaveError != nil,
                 reclaim: viewModel.cleanup.lastReclaim,
                 onDismiss: { viewModel.dismissCleanupResult() }
             )
             .transition(.scale(scale: 0.96).combined(with: .opacity))
 
         case .undoing:
-            StatusBanner(kind: .progress, title: "Restoring files from Trash…")
+            StatusBanner(kind: .progress, title: CleanupProgressText.undoing)
 
         case .undone(let restoredCount, let failedCount):
             StatusBanner(
                 kind: failedCount > 0 ? .error : .warning,
-                title: failedCount > 0
-                    ? "Restored \(restoredCount) of \(restoredCount + failedCount) files — \(failedCount) could not be restored (check the Trash)."
-                    : "\(restoredCount) file\(restoredCount == 1 ? "" : "s") restored.",
+                title: CleanupProgressText.undone(restored: restoredCount, failed: failedCount),
                 icon: "arrow.uturn.backward.circle.fill",
                 onDismiss: { viewModel.dismissCleanupResult() }
             )

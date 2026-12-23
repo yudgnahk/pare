@@ -1,10 +1,10 @@
 import Foundation
 
-/// Spots findings that grew straight back after Pare trashed them (a tool's working set, e.g. a build cache)
+/// Spots findings that grew straight back after Pare removed them (a tool's working set, e.g. a build cache)
 /// and demotes them to `.review`, so Quick Clean and preselection stop proposing them.
 public struct RegrowthDetector: Sendable {
     public static let regrowthWindowDays = 14
-    /// Share of the trashed size that counts as "came back" (go-build: 6.93 GB trashed, 1.3 GB three hours later).
+    /// Share of the removed size that counts as "came back" (go-build: 6.93 GB trashed, 1.3 GB three hours later).
     public static let regrowthSizeRatio = 0.15
     /// This many cleans inside the window mark a working set regardless of current size.
     public static let repeatCleanCount = 2
@@ -54,7 +54,8 @@ public struct RegrowthDetector: Sendable {
         return finding.copy(
             riskLevel: .review,
             reason: finding.reason + " — came back to \(size) within \(days) day\(days == 1 ? "" : "s") "
-                + "of the last clean; likely an active working set"
+                + "of the last clean; likely an active working set",
+            annotations: finding.annotations + [.regrew(days: days, originalRisk: finding.riskLevel)]
         )
     }
 }

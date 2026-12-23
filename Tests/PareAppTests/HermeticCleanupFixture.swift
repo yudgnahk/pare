@@ -10,12 +10,15 @@ struct HermeticCleanupFixture {
     /// Contains `/Library/Caches/` so `ScanPolicy.isLowImpactPath` accepts it, like `CleanupEngineTests`.
     let cacheDirectory: URL
     let trashDirectory: URL
+    /// Home the engine and router anchor the permanent-delete list to.
+    let homeDirectory: URL
     let store: CleanupTransactionStore
 
     init(name: String) throws {
         root = URL(fileURLWithPath: "/private/tmp/\(name)-\(UUID().uuidString)")
         cacheDirectory = root.appending(path: "Library/Caches/com.pare.test")
         trashDirectory = root.appending(path: "Trash")
+        homeDirectory = root.appending(path: "home")
         store = CleanupTransactionStore(directory: root.appending(path: "transactions"))
         try FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: trashDirectory, withIntermediateDirectories: true)
@@ -25,6 +28,19 @@ struct HermeticCleanupFixture {
         let url = cacheDirectory.appending(path: name)
         try Data(contents.utf8).write(to: url)
         return url
+    }
+
+    /// A folder cache on the permanent list, inside the fixture's home.
+    func makePermanentCache() throws -> URL {
+        let folder = homeDirectory.appending(path: ".npm/_cacache")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("test".utf8).write(to: folder.appending(path: "payload.bin"))
+        return URL(fileURLWithPath: folder.path)
+    }
+
+    @MainActor
+    func makeRoutedCoordinator() -> CleanupCoordinator {
+        CleanupCoordinator(engine: makeEngine(), router: CleanupRouter(homeDirectory: homeDirectory))
     }
 
     func makeEngine() -> CleanupEngine {
@@ -40,7 +56,9 @@ struct HermeticCleanupFixture {
                 return destination
             },
             openFiles: NothingOpenProvider(),
-            runningApps: NothingRunningProvider()
+            runningApps: NothingRunningProvider(),
+            permanentDeletion: PermanentCacheDeletion(mountPoints: { [] }),
+            homeDirectory: homeDirectory
         )
     }
 

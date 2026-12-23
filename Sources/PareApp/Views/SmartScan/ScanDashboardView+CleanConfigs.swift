@@ -14,13 +14,8 @@ private enum CleanConfirmationSpotlightWarning {
 
 extension ScanDashboardView {
     var quickCleanConfig: CleanConfirmationSheet.Config {
-        var lines: [CleanConfirmationSheet.InfoLine] = [
-            .init(
-                icon: "checkmark.shield.fill",
-                color: AppTheme.success,
-                text: "\(viewModel.quickCleanCandidatesCount) file\(viewModel.quickCleanCandidatesCount == 1 ? "" : "s") → Trash · Undo available"
-            )
-        ]
+        let totals = viewModel.cleanTotals(for: .quick)
+        var lines = CleanConfirmationSheet.InfoLine.routeLines(for: totals)
         if let notice = viewModel.heldOutHotNotice(includeReview: false) {
             lines.append(.init(icon: "clock.arrow.circlepath", color: AppTheme.textSecondary, text: notice))
         }
@@ -34,29 +29,21 @@ extension ScanDashboardView {
                 text: CleanConfirmationSpotlightWarning.message
             ))
         }
-        lines.append(.init(
-            icon: "externaldrive",
-            color: AppTheme.textSecondary,
-            text: "Estimated space: \(viewModel.formattedBytes(viewModel.quickCleanCandidatesBytes))"
-        ))
 
         return .init(
             title: "Quick Clean",
-            subtitle: "Safe items only",
-            headerIcon: "trash.fill",
+            subtitle: "\(Self.itemCount(totals.count)), Safe only",
+            headerIcon: "checkmark.shield.fill",
             headerTint: AppTheme.success,
             infoLines: lines,
             size: .init(minHeight: 320, idealHeight: 360)
         )
+        .confirming(totals)
     }
 
     var deepCleanConfig: CleanConfirmationSheet.Config {
-        var lines: [CleanConfirmationSheet.InfoLine] = [
-            .init(
-                icon: "bolt.fill",
-                color: AppTheme.review,
-                text: "\(viewModel.deepCleanCandidatesCount) file\(viewModel.deepCleanCandidatesCount == 1 ? "" : "s") (\(viewModel.reviewRiskCandidatesCount) Review) → Trash · Undo available"
-            ),
+        let totals = viewModel.cleanTotals(for: .deep)
+        let notes: [CleanConfirmationSheet.InfoLine] = [
             .init(
                 icon: "checklist",
                 color: AppTheme.review,
@@ -70,6 +57,7 @@ extension ScanDashboardView {
                 text: "Advanced items are never cleaned."
             )
         ]
+        var lines = CleanConfirmationSheet.InfoLine.routeLines(for: totals) + notes
         if let notice = viewModel.heldOutHotNotice(includeReview: true) {
             lines.append(.init(icon: "clock.arrow.circlepath", color: AppTheme.textSecondary, text: notice))
         }
@@ -83,15 +71,10 @@ extension ScanDashboardView {
                 text: CleanConfirmationSpotlightWarning.message
             ))
         }
-        lines.append(.init(
-            icon: "externaldrive",
-            color: AppTheme.textSecondary,
-            text: "Estimated space: \(viewModel.formattedBytes(viewModel.deepCleanCandidatesBytes))"
-        ))
 
         return .init(
             title: "Deep Clean",
-            subtitle: "Safe + Review items",
+            subtitle: "\(Self.itemCount(totals.count)), \(viewModel.reviewRiskCandidatesCount) Review",
             subtitleColor: AppTheme.review,
             headerIcon: "bolt.fill",
             headerTint: AppTheme.review,
@@ -108,16 +91,12 @@ extension ScanDashboardView {
                 maxHeight: 560
             )
         )
+        .confirming(totals)
     }
 
     var selectedCleanConfig: CleanConfirmationSheet.Config {
-        var lines: [CleanConfirmationSheet.InfoLine] = [
-            .init(
-                icon: "checkmark.circle",
-                color: AppTheme.success,
-                text: "\(viewModel.selectedCandidatesCount) item(s) · \(viewModel.formattedBytes(viewModel.selectedCandidatesBytes)) → Trash · Undo available"
-            )
-        ]
+        let totals = viewModel.cleanTotals(for: .selected)
+        var lines = CleanConfirmationSheet.InfoLine.routeLines(for: totals)
         if viewModel.selectedReviewCount > 0 {
             lines.append(.init(
                 icon: "exclamationmark.triangle",
@@ -137,11 +116,16 @@ extension ScanDashboardView {
         }
 
         return .init(
-            title: "Move to Trash",
-            subtitle: "Only items you checked",
+            title: "Clean Selected",
+            subtitle: "\(Self.itemCount(totals.count)) you ticked",
             headerIcon: "checkmark.circle.fill",
             headerTint: AppTheme.accent,
             infoLines: lines
         )
+        .confirming(totals)
+    }
+
+    private static func itemCount(_ count: Int) -> String {
+        "\(count) item\(count == 1 ? "" : "s")"
     }
 }

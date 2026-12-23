@@ -1,7 +1,7 @@
 import XCTest
 @testable import PareCore
 
-/// Old app versions kept side by side: offered for review, newest two and running ones always kept.
+/// Old app versions kept side by side: offered as `.safe`, newest two and running ones always kept.
 final class VersionSiblingTests: XCTestCase {
 
     private var root: URL!
@@ -91,7 +91,7 @@ final class VersionSiblingTests: XCTestCase {
         ])
         let older = try XCTUnwrap(findings.first { $0.path.hasSuffix("0.9.0-aarch64-apple-darwin") })
         XCTAssertEqual(older.reason, "Older app-server-daemon version 0.9.0; newest 0.10.1 and 0.10.0 are kept")
-        XCTAssertEqual(older.riskLevel, .review)
+        XCTAssertEqual(older.riskLevel, .safe)
         XCTAssertEqual(older.category, .applications)
         XCTAssertGreaterThan(older.sizeBytes, 0)
         XCTAssertEqual(executables.calls, 1)
@@ -228,7 +228,8 @@ final class VersionSiblingTests: XCTestCase {
             XCTAssertEqual(ScanPolicy.isPinnedVersionSiblingGroup(members), testCase.pinned, testCase.name)
             XCTAssertEqual(ScanPolicy.isReclaimableVersionSibling(oldest, runningExecutables: []), !testCase.pinned, testCase.name)
             let scan = ScanEnvironment(homeDirectory: manager.deletingLastPathComponent(),
-                                       tempDirectory: root.appending(path: "tmp"), systemApplicationDirectories: [])
+                                       tempDirectory: root.appending(path: "tmp"),
+                        systemApplicationDirectories: [], systemCommandDirectories: [])
             let findings = await rule(StubExecutables([])).customScan(environment: scan) ?? []
             XCTAssertEqual(findings.map(\.path), testCase.pinned ? [] : [oldest.path], testCase.name)
         }
@@ -351,7 +352,7 @@ final class VersionSiblingTests: XCTestCase {
             let findings = await rule(StubExecutables(running)).customScan(environment: environment()) ?? []
 
             XCTAssertEqual(Set(findings.map(\.path)), Set(testCase.offered.map { versions.appending(path: $0).path }), testCase.name)
-            XCTAssertTrue(findings.allSatisfy { $0.riskLevel == .review }, testCase.name)
+            XCTAssertTrue(findings.allSatisfy { $0.riskLevel == .safe }, testCase.name)
         }
     }
 
@@ -756,7 +757,7 @@ final class VersionSiblingTests: XCTestCase {
     }
 
     private func finding(_ url: URL) -> ScanFinding {
-        ScanFinding(category: .applications, riskLevel: .review, reason: "old version", path: url.path,
+        ScanFinding(category: .applications, riskLevel: .safe, reason: "old version", path: url.path,
                     sizeBytes: 4096, lastUsed: nil, confidence: 1.0)
     }
 
@@ -805,9 +806,11 @@ private final class StubExecutables: RunningExecutablesProviding, @unchecked Sen
 
 /// Mach-O headers for fixtures: a thin arm64 image of any file type, or a universal wrapper around one.
 enum MachOFixture {
-    static func header(fileType: UInt32) -> Data {
-        var data = Data([0xCF, 0xFA, 0xED, 0xFE, 0x0C, 0x00, 0x00, 0x01, 0, 0, 0, 0])
-        withUnsafeBytes(of: fileType.littleEndian) { data.append(contentsOf: $0) }
+    static func header(fileType: UInt32, cpuType: UInt32 = 0x0100_000C, cpuSubtype: UInt32 = 0) -> Data {
+        var data = Data([0xCF, 0xFA, 0xED, 0xFE])
+        for word in [cpuType, cpuSubtype, fileType] {
+            withUnsafeBytes(of: word.littleEndian) { data.append(contentsOf: $0) }
+        }
         return data + Data(count: 4096 - data.count)
     }
 

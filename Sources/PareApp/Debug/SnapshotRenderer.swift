@@ -16,6 +16,8 @@ enum SnapshotRenderer {
         /// Long enough for appear springs and count-ups to settle before capture.
         var settleSeconds: Double = 2.4
         var height: CGFloat = 800
+        /// Sheets open in their own window, so the uninstall sheet is rendered in place of the shell.
+        var showsUninstallSheet = false
         let prepare: @MainActor (AppModelStore) -> Void
     }
 
@@ -49,7 +51,9 @@ enum SnapshotRenderer {
         to url: URL
     ) async {
         let size = CGSize(width: Self.size.width, height: scene.height)
-        let root = MainShellView(selection: .constant(scene.destination), models: store)
+        let root = scene.showsUninstallSheet
+            ? AnyView(AppUninstallSheet(viewModel: store.apps))
+            : AnyView(MainShellView(selection: .constant(scene.destination), models: store))
         let wrapped = DisplayScaleReader { root }
             .environmentObject(TextZoomController())
             .environment(\.isSnapshotRendering, true)
@@ -118,7 +122,9 @@ extension SnapshotRenderer {
             },
             Scene(name: "04-smart-scan-cleaned", destination: .smartScan) { store in
                 store.scan.applySnapshotResults(SnapshotFixtures.scanReport, owners: SnapshotFixtures.ownerInputs)
-                store.scan.cleanup.applySnapshotState(.done(bytesFreed: 12_884_901_888, skippedCount: 0))
+                store.scan.cleanup.applySnapshotState(
+                    .done(bytesFreed: 12_884_901_888, skippedCount: 0), outcome: SnapshotFixtures.cleanupOutcome
+                )
             },
             Scene(name: "03d-smart-scan-categories", destination: .smartScan, height: 2800) { store in
                 store.scan.applySnapshotResults(
@@ -134,6 +140,23 @@ extension SnapshotRenderer {
                 store.disk.open(root: URL(fileURLWithPath: FileManager.default.currentDirectoryPath))
             },
             Scene(name: "06-apps", destination: .apps, settleSeconds: 10) { _ in },
+            Scene(name: "06b-apps-selected", destination: .apps) { store in
+                store.apps.applySnapshotUninstall(
+                    apps: SnapshotFixtures.uninstallApps, selected: SnapshotFixtures.uninstallSelection
+                )
+            },
+            Scene(name: "06c-uninstall-sheet", destination: .apps, showsUninstallSheet: true) { store in
+                store.apps.applySnapshotUninstall(
+                    apps: SnapshotFixtures.uninstallApps, selected: SnapshotFixtures.uninstallSelection,
+                    batch: SnapshotFixtures.uninstallBatch
+                )
+            },
+            Scene(name: "06d-uninstall-refused", destination: .apps, showsUninstallSheet: true) { store in
+                store.apps.applySnapshotUninstall(
+                    apps: SnapshotFixtures.uninstallApps, selected: SnapshotFixtures.uninstallSelection,
+                    batch: SnapshotFixtures.uninstallBatch, outcomes: SnapshotFixtures.uninstallOutcomes
+                )
+            },
             Scene(name: "07-maintenance", destination: .maintenance) { _ in },
             Scene(name: "08-history", destination: .history) { store in
                 store.history.applySnapshotTransactions(SnapshotFixtures.historyTransactions())

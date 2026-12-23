@@ -6,15 +6,14 @@ All notable changes to Pare are documented here.
 
 ## [Unreleased]
 
-### Changed
-- **Old app versions** now include hidden staged copies (e.g. `.2026.10.05-…` beside `2026.09.18-…` in `~/.local/share/cursor-agent/versions`) for review; a staged copy is never one of the two versions kept, and a folder with no live version offers none.
-- **Old app versions** with a `current`/`latest` symlink beside them (e.g. `~/.local/share/devin/cli/_versions`) are now offered instead of skipped: the link's target is kept in addition to the newest two, and a link that resolves to no version offers nothing.
-
 ## [1.0.0] — TODO(Kelvin): YYYY-MM-DD, fill in at tag time
 
-Changes since `v1.0.0-rc.2`: #99–#132 and #141, except #123 and #124. Ad-hoc signed, not notarized (`docs/distribution-adhoc.md`).
+Changes since `v1.0.0-rc.2`: #99–#145, except #123. Ad-hoc signed, not notarized (`docs/distribution-adhoc.md`).
 
 ### Added
+- **Several apps can be uninstalled together**, each with Keep data (the default) or Remove found data, and one control for all. The result lists every leftover that was kept, and known data folders of common apps are shown. Shared or uncertain leftovers always need their own tick, one refused app doesn't stop the rest, and everything goes to the Trash (#145).
+- Diagnostics also explain large files and database dumps, unfinished downloads, old browser versions, extra Go toolchains, AI models, idle home folders, large npm dependency folders and Docker's memory, each with one button. Pare never deletes them (#144).
+- Disk Analyzer shows volumes it can't measure and unaccounted space at the disk root (#144).
 - **Processes tab.** Your processes as a tree with Memory, Resident and CPU. Cards for CPU, GPU, Memory, Swap, Free space, Network and Thermals, plus a one-line status. "Many copies" chips total repeated processes. Paseo agents show their project, idle time and "Open in Paseo". Tick a process and choose Quit…; anything still running after 5 s gets a Force Quit sheet. System processes and Pare itself can't be quit, and Paseo agents close in Paseo (#106–#109).
 - Smart Scan lists results in familiar categories (App caches, Communication, Developer tools, Projects, AI tools, Site data, Old versions, System) with owner chips under a one-line hero. Diagnostics sit under the hero (#100).
 - Diagnostic: warns when iCloud uploads have been stuck on a full quota for 3+ days (#105).
@@ -26,11 +25,17 @@ Changes since `v1.0.0-rc.2`: #99–#132 and #141, except #123 and #124. Ad-hoc s
 - Releases can be signed with a stable self-signed certificate, so Full Disk Access survives updates (`docs/distribution-selfsigned.md`). Off until a certificate is installed (#129).
 
 ### Changed
+- **Rebuildable caches are deleted for good**, so the space comes back at once. Only a fixed list of package, toolchain, AI tool and browser component caches; everything else still goes to the Trash. The confirmation, the result card and History say which is which, and Undo covers what is in the Trash (#143, #145).
+- Package caches with tens of thousands of files, or with source files named like `keychain.rs`, are no longer refused (#143).
+- **Old app versions** now include hidden staged copies (e.g. `.2026.10.05-…` beside `2026.09.18-…` in `~/.local/share/cursor-agent/versions`); a staged copy is never one of the two versions kept, and a folder with no live version offers none.
+- **Old app versions** with a `current`/`latest` symlink beside them (e.g. `~/.local/share/devin/cli/_versions`) are now offered instead of skipped: the link's target is kept in addition to the newest two, and a link that resolves to no version offers nothing.
+- **Old versions are Safe.** Old app versions kept side by side, and older copies of an app also installed in a newer version, are marked Safe and go to the Trash. Older app copies could not be cleaned before. Files inside an app that are only named like sign-in data no longer hold it back; real cookies, passwords and keychains still do. An older app copy counts only when the newer one is proven to work on this Mac: its minimum macOS, its processor type, an intact signature and, if downloaded, your approval to open it. A beta never replaces the stable app when its name says beta. A version that a command link or a launch agent uses is kept. Apple's apps, running apps and copies without that proof are only listed, never counted or ticked.
 - Cleanup fails closed when the open-file check (`lsof`) is unavailable: folders, App Support and risky cache items are held back instead of trashed. A folder holding sign-in or app-state files is skipped whole (#101).
 - Chromium `Service Worker` data (Chrome, Edge, Brave, Arc, Opera) is Review with a 3-day age gate; no clean path trashes it while it is labelled Safe, and the skip says why (#104, #118).
 - iCloud Drive (`~/Library/Mobile Documents`, `CloudDocs`) is never cleaned and no longer searched for installers (#105).
 - Smart Scan: categories start collapsed; the Largest items card is gone (activity labels, Exclude from Scans and reveal feedback moved to the rows); one "Move X to Trash" button, with Quick Clean and Deep Clean in its menu (#120).
 - Flush DNS clears only the directory service cache. The system resolver needs admin rights, so Pare leaves it alone and says so; the old step always failed (#119).
+- Settings folders of older JetBrains versions are Review, not Safe: they can hold scratch files (#145).
 - Shorter text on every screen (#110–#115, #119).
 - Playwright, Cypress and Selenium browser downloads in `~/Library/Caches` are Review, not Safe; Quick Clean skips them (#122).
 - Docker System Prune asks first and shows the exact command; it is hidden while Docker is not running (#129).
@@ -56,6 +61,10 @@ Changes since `v1.0.0-rc.2`: #99–#132 and #141, except #123 and #124. Ad-hoc s
 - A Podman disk is no longer matched by name to a machine whose config records a different disk, so its advice never names a live machine (#141).
 
 ### Safety
+- Leave Homebrew could delete the app it promised to keep when Homebrew had renamed it, and Clean up could delete a live app shown as orphaned. Pare now follows Homebrew's install receipt, refuses unless every app is found and nothing else would be deleted, and keeps the staged copy when it can't be put back (#145).
+- npx and `pnpm dlx` folders are Review and never deleted for good: a tool can keep your only copy of its data there (#143).
+- An exclusion list that can't be read stops the cleanup instead of counting as empty (#143).
+- Each permanent delete is written to History before it starts, and one that stops half-way is shown as unfinished (#143).
 - Cleanup re-checks match cache locations as whole path components: a project's `tmp/`, a `GPUCache` or `ShaderCache` outside a browser profile, or a lookalike such as `pnpm-old` or `opencode-backup` is no longer cleanable (#128).
 - Maintenance runs `docker` only from the copy confirmed in Settings → Developer tools; an unconfirmed or changed docker is never launched (#130).
 - Maintenance runs no Docker plugin or alias: it detects Docker with `docker context inspect` and `docker version` under a 3 s timeout, never `docker info` (#141).
