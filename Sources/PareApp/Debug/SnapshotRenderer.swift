@@ -157,6 +157,18 @@ extension SnapshotRenderer {
         )
     }
 
+    /// One row per state, docker being the longest name.
+    private static func developerToolsCard(_: AppModelStore) -> AnyView {
+        let model = DeveloperToolsViewModel(registry: ConfirmedToolRegistry(store: NoConfirmedToolStore()))
+        model.applySnapshot(rows: [
+            .init(tool: .go, state: .confirmed(path: "/usr/local/go/bin/go")),
+            .init(tool: .uv, state: .notFound(changed: false)),
+            .init(tool: .pnpm, state: .rejected(path: "/opt/homebrew/bin/pnpm", reason: .notThisTool)),
+            .init(tool: .docker, state: .available(path: "/usr/local/bin/docker", changed: false)),
+        ])
+        return AnyView(DeveloperToolsCard(model: model).padding(24))
+    }
+
     static var scenes: [Scene] {
         [
             Scene(name: "01-smart-scan-idle", destination: .smartScan) { _ in },
@@ -293,6 +305,7 @@ extension SnapshotRenderer {
             },
             Scene(name: "08b-history-expanded", destination: .history, sheet: expandedHistoryRecord) { _ in },
             Scene(name: "04b-skip-reasons", destination: .smartScan, sheet: skipReasonsAndUndo) { _ in },
+            Scene(name: "09b-developer-tools", destination: .settings, width: 620, height: 360, sheet: developerToolsCard) { _ in },
             Scene(name: "09-settings", destination: .settings) { _ in },
             Scene(name: "11-processes", destination: .processes) { store in
                 store.processes.applySnapshotTree(SnapshotFixtures.processTree, expanded: SnapshotFixtures.processSnapshotExpanded)

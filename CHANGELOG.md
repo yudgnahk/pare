@@ -60,6 +60,7 @@ Changes since `v1.0.0-rc.2`: #99–#145, except #123. Ad-hoc signed, not notariz
 - Playwright, Cypress and Selenium browser downloads in `~/Library/Caches` are Review, not Safe; Quick Clean skips them (#122).
 - Restart Finder asks first, because it stops any copy in progress.
 - **A Maintenance action that did nothing says "Nothing done" and why**, for example when Mail and Safari are open or Pare lacks Full Disk Access. "Partly done" names what was skipped.
+- Settings → Developer tools says "Not the real pnpm" when a file is another program, and "docker" no longer breaks over two lines.
 - Memory and swap use memory units, as Activity Monitor does: a 16 GB Mac reads 16 GB, not 17.18. Disk sizes are unchanged.
 - Smart Scan and Processes agree on heavy swap: both speak up from 4 GB. Smart Scan used to warn from 1 GB while Processes said "All normal."
 - Docker System Prune names everything it deletes (stopped containers, unused networks, dangling images and build cache; never volumes), asks first and shows the exact command; it is hidden while Docker is not running (#129).

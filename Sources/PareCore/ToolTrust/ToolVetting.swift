@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 
-/// Why a candidate cannot be confirmed; `message` is the short Settings copy.
+/// Why a candidate cannot be confirmed; `message(for:)` is the short Settings copy.
 public enum ToolRejection: Error, Equatable, Sendable {
     case notFound
     case notExecutable
@@ -13,7 +13,7 @@ public enum ToolRejection: Error, Equatable, Sendable {
     case notFirstOnSearchPath
     case notThisTool
 
-    public var message: String {
+    public func message(for tool: ConfirmableTool) -> String {
         switch self {
         case .notFound: return "Not found"
         case .notExecutable: return "Not an executable file"
@@ -25,7 +25,7 @@ public enum ToolRejection: Error, Equatable, Sendable {
             return "Loads \(URL(fileURLWithPath: library).lastPathComponent) from outside macOS"
         case .setsDyldEnvironment: return "Changes how macOS loads its libraries"
         case .notFirstOnSearchPath: return "Another copy comes first on your PATH"
-        case .notThisTool: return "This file is a different program"
+        case .notThisTool: return "Not the real \(tool.executableName)"
         }
     }
 }

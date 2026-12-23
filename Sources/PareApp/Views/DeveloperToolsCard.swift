@@ -13,7 +13,7 @@ struct DeveloperToolsCard: View {
                     Label("Developer tools", systemImage: "hammer")
                         .font(scale.font(14, weight: .semibold))
                         .foregroundStyle(AppTheme.textPrimary)
-                    Text("Runs only after you confirm.")
+                    Text("Pare runs these only after you confirm.")
                         .font(scale.caption)
                         .foregroundStyle(AppTheme.textSecondary)
                 }
@@ -35,9 +35,11 @@ struct DeveloperToolsCard: View {
             Text(row.tool.executableName)
                 .font(scale.font(13, weight: .semibold, design: .monospaced))
                 .foregroundStyle(AppTheme.textPrimary)
-                .frame(width: 48, alignment: .leading)
+                .lineLimit(1)
+                .fixedSize()
+                .frame(minWidth: scale.scaled(64), alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
-                Text(status(row.state))
+                Text(status(row))
                     .font(scale.caption)
                     .foregroundStyle(statusColor(row.state))
                 if let path = path(row.state) {
@@ -71,11 +73,11 @@ struct DeveloperToolsCard: View {
         }
     }
 
-    private func status(_ state: ToolTrustState) -> String {
-        switch state {
+    private func status(_ row: DeveloperToolsViewModel.Row) -> String {
+        switch row.state {
         case .confirmed: return "Confirmed"
         case .available(_, let changed): return changed ? "Changed since confirmed" : "Not confirmed"
-        case .rejected(_, let reason): return reason.message
+        case .rejected(_, let reason): return reason.message(for: row.tool)
         case .notFound: return "Not found"
         }
     }

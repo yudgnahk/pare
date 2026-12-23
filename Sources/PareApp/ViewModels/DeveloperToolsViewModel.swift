@@ -29,6 +29,9 @@ final class DeveloperToolsViewModel: ObservableObject {
     }
 
     func refresh() async {
+        #if DEBUG
+        guard !isSnapshotPinned else { return }
+        #endif
         var loaded: [Row] = []
         for tool in ConfirmableTool.allCases {
             let state = await registry.state(for: tool, environment: environment, timeout: Self.loadTimeoutSeconds)
@@ -36,6 +39,16 @@ final class DeveloperToolsViewModel: ObservableObject {
         }
         rows = loaded
     }
+
+    #if DEBUG
+    private var isSnapshotPinned = false
+
+    /// Snapshot renderer pins canned rows so appearing never reads the Keychain.
+    func applySnapshot(rows: [Row]) {
+        isSnapshotPinned = true
+        self.rows = rows
+    }
+    #endif
 
     func confirm(_ tool: ConfirmableTool, path: String) async {
         await perform(tool) { registry in _ = try registry.confirm(tool, path: path) }
@@ -53,7 +66,7 @@ final class DeveloperToolsViewModel: ObservableObject {
         let result = await Task.detached { Result { try change(registry) } }.value
         switch result {
         case .success: errorMessage = nil
-        case .failure(let rejection as ToolRejection): errorMessage = rejection.message
+        case .failure(let rejection as ToolRejection): errorMessage = rejection.message(for: tool)
         case .failure: errorMessage = "Couldn't save to Keychain."
         }
         await refresh()
