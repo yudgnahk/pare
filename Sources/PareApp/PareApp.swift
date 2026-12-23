@@ -38,6 +38,10 @@ private final class PareAppDelegate: NSObject, NSApplicationDelegate {
         _ = SnapshotRenderer.runIfRequested()
         #endif
     }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        HomebrewQuitGuard().reply { sender.reply(toApplicationShouldTerminate: $0) }
+    }
 }
 
 

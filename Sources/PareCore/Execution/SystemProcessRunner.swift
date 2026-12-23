@@ -10,7 +10,24 @@ import Foundation
 /// intercept keystrokes before macOS routes them to the GUI window.
 public struct SystemProcessRunner: ProcessRunning {
 
-    public init() {}
+    /// How a cancelled child is asked to stop.
+    enum StopSignal {
+        case terminate
+        /// Ctrl-C for the whole process group.
+        case interrupt
+    }
+
+    private let stopSignal: StopSignal
+    private let activity: HomebrewActivity?
+
+    public init() {
+        self.init(stopSignal: .terminate, activity: nil)
+    }
+
+    init(stopSignal: StopSignal, activity: HomebrewActivity?) {
+        self.stopSignal = stopSignal
+        self.activity = activity
+    }
 
     // MARK: - Run to completion
 
@@ -19,7 +36,7 @@ public struct SystemProcessRunner: ProcessRunning {
         arguments: [String],
         environment: [String: String]?
     ) async throws -> ProcessResult {
-        let handle = CancellableProcess()
+        let handle = CancellableProcess(stopSignal: stopSignal)
         return try await withTaskCancellationHandler {
             try await runToCompletion(executablePath: executablePath, arguments: arguments,
                                       environment: environment, handle: handle)
@@ -55,8 +72,10 @@ public struct SystemProcessRunner: ProcessRunning {
             let stdoutBuffer = LockedDataBuffer()
             let stderrBuffer = LockedDataBuffer()
             drainGroup.enter()
+            let activityID = activity?.beginCommand(arguments: arguments, stop: handle.cancel)
 
-            process.terminationHandler = { proc in
+            process.terminationHandler = { [activity] proc in
+                activityID.map { activity?.end($0) }
                 drainGroup.wait()
                 continuation.resume(returning: ProcessResult(
                     standardOutput: String(data: stdoutBuffer.data, encoding: .utf8) ?? "",
@@ -69,6 +88,7 @@ public struct SystemProcessRunner: ProcessRunning {
                 try process.run()
             } catch {
                 process.terminationHandler = nil
+                activityID.map { activity?.end($0) }
                 drainGroup.leave()
                 continuation.resume(throwing: error)
                 return
@@ -98,9 +118,21 @@ public struct SystemProcessRunner: ProcessRunning {
         arguments: [String],
         environment: [String: String]?
     ) -> AsyncThrowingStream<ProcessOutputLine, Error> {
-        AsyncThrowingStream { continuation in
+        // Registered before the launch, so a stop in between is neither lost nor missed by whoever waits.
+        let handle = CancellableProcess(stopSignal: stopSignal)
+        let activityID = activity?.beginCommand(arguments: arguments, stop: handle.cancel)
+        let ended: @Sendable () -> Void = { [activity] in activityID.map { activity?.end($0) } }
+        return AsyncThrowingStream { continuation in
+            // A consumer that stops listening (cancelled, timed out) must not leave the child running.
+            continuation.onTermination = { _ in handle.cancel() }
             Task {
+                guard !handle.isCancelled else {
+                    ended()
+                    continuation.finish(throwing: CancellationError())
+                    return
+                }
                 guard FileManager.default.fileExists(atPath: executablePath) else {
+                    ended()
                     continuation.finish(throwing: ProcessRunnerError.executableNotFound(executablePath))
                     return
                 }
@@ -118,14 +150,13 @@ public struct SystemProcessRunner: ProcessRunning {
                 process.standardOutput = stdoutPipe
                 process.standardError = stderrPipe
 
+                process.terminationHandler = { _ in ended() }
                 do { try process.run() } catch {
+                    ended()
                     continuation.finish(throwing: error)
                     return
                 }
-                // A consumer that stops listening (cancelled, timed out) must not leave the child running.
-                let handle = CancellableProcess()
                 handle.attach(process)
-                continuation.onTermination = { _ in handle.cancel() }
 
                 // Collect stderr text so a non-zero exit can report it even when
                 // callers ignore the interleaved `.stderr` lines.
@@ -164,30 +195,46 @@ public struct SystemProcessRunner: ProcessRunning {
 
 // MARK: - Cancellation
 
-/// Terminates a child once cancelled, whether cancellation arrives before or after launch.
+/// Stops a child once cancelled, whether cancellation arrives before or after launch.
 private final class CancellableProcess: @unchecked Sendable {
+    private let stopSignal: SystemProcessRunner.StopSignal
     private let lock = NSLock()
     private var process: Process?
     private var cancelled = false
 
+    init(stopSignal: SystemProcessRunner.StopSignal) {
+        self.stopSignal = stopSignal
+    }
+
+    var isCancelled: Bool { lock.withLock { cancelled } }
+
     func attach(_ process: Process) {
-        let terminateNow = lock.withLock { () -> Bool in
+        let stopNow = lock.withLock { () -> Bool in
             self.process = process
             return cancelled
         }
-        if terminateNow { terminate(process) }
+        if stopNow { stop(process) }
     }
 
-    func cancel() {
+    /// Once only: a second Ctrl-C would cut short Homebrew's own cleanup.
+    @Sendable func cancel() {
         let target = lock.withLock { () -> Process? in
+            guard !cancelled else { return nil }
             cancelled = true
             return process
         }
-        if let target { terminate(target) }
+        if let target { stop(target) }
     }
 
-    private func terminate(_ process: Process) {
-        if process.isRunning { process.terminate() }
+    private func stop(_ process: Process) {
+        guard process.isRunning else { return }
+        switch stopSignal {
+        case .terminate:
+            process.terminate()
+        case .interrupt:
+            // Foundation makes the child a group leader, so this reaches its helpers as well.
+            if kill(-process.processIdentifier, SIGINT) != 0 { process.interrupt() }
+        }
     }
 }
 

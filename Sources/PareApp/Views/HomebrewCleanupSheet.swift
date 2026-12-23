@@ -17,10 +17,12 @@ final class HomebrewCleanupModel: ObservableObject {
     @Published private(set) var log: [String] = []
 
     private let action: BrewCleanupAction
+    private let activity: HomebrewActivity
     private var cleanUpTask: Task<Void, Never>?
 
-    init(action: BrewCleanupAction = BrewCleanupAction()) {
+    init(action: BrewCleanupAction = BrewCleanupAction(), activity: HomebrewActivity = .shared) {
         self.action = action
+        self.activity = activity
     }
 
     func loadPreview() async {
@@ -55,11 +57,18 @@ final class HomebrewCleanupModel: ObservableObject {
             phase = .finished("Homebrew cleanup finished — about \(ScanReportPresenter.formatBytes(actedOn.totalBytes)) freed.")
         } catch BrewCleanupError.nothingToClean {
             phase = .nothingToClean
-        } catch is CancellationError {
-            phase = .failed("Homebrew cleanup was stopped. Anything it already removed is gone; the rest is untouched.")
         } catch {
-            phase = .failed("Homebrew cleanup failed: \(error.localizedDescription)")
+            let hasExited = await activity.waitForCommands(seconds: Self.stopTimeoutSeconds)
+            phase = .failed(hasExited ? Self.message(for: error) : "Homebrew has not stopped yet. It may still be working.")
         }
+    }
+
+    private static let stopTimeoutSeconds: TimeInterval = 15
+
+    private static func message(for error: Error) -> String {
+        error is CancellationError
+            ? "Stopped. What Homebrew already removed is gone; the rest is untouched."
+            : "Homebrew cleanup failed: \(error.localizedDescription)"
     }
 }
 
@@ -80,6 +89,7 @@ struct HomebrewCleanupSheet: View {
         }
         .padding(20)
         .frame(width: 560)
+        .interactiveDismissDisabled(model.phase == .running)
         .task { await model.loadPreview() }
         .confirmationDialog("Clean up with Homebrew?", isPresented: $confirming) {
             Button("Clean Up", role: .destructive) { model.startCleanUp() }

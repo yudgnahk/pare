@@ -16,6 +16,7 @@ struct BrewOperationSheet: View {
         }
         .frame(width: AppTheme.Sheet.operationWidth, height: AppTheme.Sheet.operationHeight)
         .background(.regularMaterial)
+        .interactiveDismissDisabled(isRunning)
     }
 
     private var header: some View {
@@ -33,6 +34,9 @@ struct BrewOperationSheet: View {
                     Text("Completed with Errors")
                         .font(scale.font(17, weight: .semibold))
                         .foregroundStyle(AppTheme.warning)
+                case .stopped:
+                    Text("Stopped")
+                        .font(scale.font(17, weight: .semibold))
                 case .failed:
                     Text("Operation Failed")
                         .font(scale.font(17, weight: .semibold))
@@ -63,7 +67,7 @@ struct BrewOperationSheet: View {
             Image(systemName: "checkmark.circle.fill")
                 .font(scale.font(28))
                 .foregroundStyle(AppTheme.success)
-        case .partiallySucceeded:
+        case .partiallySucceeded, .stopped:
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(scale.font(28))
                 .foregroundStyle(AppTheme.warning)
@@ -125,11 +129,12 @@ struct BrewOperationSheet: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button(isRunning ? "Running…" : "Done") {
-                viewModel.dismissOperation()
+            if isRunning {
+                SecondaryActionButton(title: "Stop", isEnabled: viewModel.canStopOperation) { viewModel.stopOperation() }
+            } else {
+                Button("Done") { viewModel.dismissOperation() }
+                    .keyboardShortcut(.return)
             }
-            .disabled(isRunning)
-            .keyboardShortcut(.return)
         }
         .padding(20)
     }
@@ -144,7 +149,7 @@ struct BrewOperationSheet: View {
         switch viewModel.operationState {
         case .succeeded: return AppTheme.success
         case .failed: return AppTheme.review
-        case .idle, .running, .partiallySucceeded: return AppTheme.warning
+        case .idle, .running, .partiallySucceeded, .stopped: return AppTheme.warning
         }
     }
 

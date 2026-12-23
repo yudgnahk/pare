@@ -25,10 +25,13 @@ public struct BrewRunner: Sendable {
 
     public static let shared = BrewRunner()
 
+    /// Homebrew passes Ctrl-C on to curl, cp and installers; SIGTERM would leave them running.
+    public static let systemRunner: any ProcessRunning = SystemProcessRunner(stopSignal: .interrupt, activity: .shared)
+
     public let brewPath: String?
     private let processRunner: any ProcessRunning
 
-    public init(processRunner: any ProcessRunning = SystemProcessRunner()) {
+    public init(processRunner: any ProcessRunning = BrewRunner.systemRunner) {
         let detected: String?
         if FileManager.default.fileExists(atPath: "/opt/homebrew/bin/brew") {
             detected = "/opt/homebrew/bin/brew"
@@ -42,7 +45,7 @@ public struct BrewRunner: Sendable {
 
     /// Test seam: explicit brew path (`nil` = treated as not installed) plus an
     /// injected process runner.
-    public init(brewPath: String?, processRunner: any ProcessRunning = SystemProcessRunner()) {
+    public init(brewPath: String?, processRunner: any ProcessRunning = BrewRunner.systemRunner) {
         self.brewPath = brewPath
         self.processRunner = processRunner
     }
@@ -68,19 +71,13 @@ public struct BrewRunner: Sendable {
     /// Runs a brew subcommand and streams output lines as they arrive.
     /// Yields both stdout and stderr lines interleaved.
     public func stream(_ args: [String]) -> AsyncThrowingStream<String, Error> {
-        AsyncThrowingStream { continuation in
+        guard let brewPath else {
+            return AsyncThrowingStream { $0.finish(throwing: BrewError.notInstalled) }
+        }
+        let lines = processRunner.streamLines(executablePath: brewPath, arguments: args, environment: makeEnvironment())
+        return AsyncThrowingStream { continuation in
             let task = Task {
-                guard let brewPath else {
-                    continuation.finish(throwing: BrewError.notInstalled)
-                    return
-                }
-
                 do {
-                    let lines = processRunner.streamLines(
-                        executablePath: brewPath,
-                        arguments: args,
-                        environment: makeEnvironment()
-                    )
                     for try await line in lines {
                         continuation.yield(line.text)
                     }

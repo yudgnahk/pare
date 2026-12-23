@@ -18,12 +18,16 @@ struct HomebrewConfirmationSheet: View {
         return remainder > 0 ? "\(preview), and \(remainder) more" : preview
     }
 
+    private static let maxVisibleCommands = 5
+
     private var commandLines: [String] {
-        BrewBulkPlanning.commandPreviewLines(commands: pending.commands, maxVisible: 5)
+        BrewBulkPlanning.commandPreviewLines(commands: pending.commands, maxVisible: Self.maxVisibleCommands)
     }
 
+    /// Only when the lines below don't show every command.
     private var patternSummary: String? {
-        BrewBulkPlanning.commandPatternSummary(commands: pending.commands)
+        guard pending.commands.count > Self.maxVisibleCommands else { return nil }
+        return BrewBulkPlanning.commandPatternSummary(commands: pending.commands)
     }
 
     var body: some View {

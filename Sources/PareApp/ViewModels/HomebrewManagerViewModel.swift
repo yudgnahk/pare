@@ -20,6 +20,7 @@ final class HomebrewManagerViewModel: ObservableObject {
         case succeeded
         /// Some items succeeded and some failed in a multi-item batch.
         case partiallySucceeded
+        case stopped
         case failed(String)
     }
 
@@ -132,6 +133,8 @@ final class HomebrewManagerViewModel: ObservableObject {
 
     @Published var operationState: OperationState = .idle
     @Published var operationLog: [String] = []
+    /// False once stopping has begun or only the result check is left.
+    @Published private(set) var canStopOperation = false
     @Published var showOperationSheet = false
 
     /// Cask pending confirmation for Leave Homebrew.
@@ -211,7 +214,12 @@ final class HomebrewManagerViewModel: ObservableObject {
 
     // MARK: - Private
 
+    /// Homebrew undoes its current step on Ctrl-C, which can take a few seconds.
+    private static let stopTimeoutSeconds: TimeInterval = 15
+
     private let runner: BrewRunner
+    private let activity: HomebrewActivity
+    private var operationTask: Task<Void, Never>?
     private let migrationAdvisor = MigrationAdvisor()
     private let appInventory = AppInventory()
     /// Streamed brew output pending publication (batched to avoid one
@@ -219,8 +227,9 @@ final class HomebrewManagerViewModel: ObservableObject {
     private var pendingLogLines: [String] = []
     private var logFlushScheduled = false
 
-    init(runner: BrewRunner = .shared) {
+    init(runner: BrewRunner = .shared, activity: HomebrewActivity = .shared) {
         self.runner = runner
+        self.activity = activity
     }
 
     // MARK: - Actions
@@ -313,30 +322,36 @@ final class HomebrewManagerViewModel: ObservableObject {
         leaveConfirmCask = nil
         leaveForceQuit = false
 
-        beginOperation(label: "Leaving Homebrew: \(cask.token)…")
-
-        Task {
-            let leaver = CaskLeaveHomebrew()
-            do {
-                let result = try await leaver.leave(
-                    cask: cask,
-                    forceQuitRunning: forceQuit
-                ) { [self] line in
-                    Task { @MainActor in
-                        self.appendLog(line)
-                    }
-                }
-                self.casks.removeAll { $0.token == result.token }
-                self.flushLogNow()
-                self.operationSummary = ["\(result.token) left Homebrew. The app stays."]
-                self.operationState = .succeeded
-            } catch {
-                self.appendLog(error.localizedDescription)
-                self.flushLogNow()
-                self.operationState = .failed(error.localizedDescription)
-            }
-            self.finishedReload = .everything
+        startOperation(label: "Leaving Homebrew: \(cask.token)…") { [self] in
+            await leave(cask, forceQuit: forceQuit)
         }
+    }
+
+    private func leave(_ cask: BrewCask, forceQuit: Bool) async {
+        do {
+            let result = try await CaskLeaveHomebrew().leave(cask: cask, forceQuitRunning: forceQuit) { [self] line in
+                Task { @MainActor in self.appendLog(line) }
+            }
+            casks.removeAll { $0.token == result.token }
+            operationSummary = ["\(result.token) left Homebrew. The app stays."]
+            operationState = .succeeded
+        } catch {
+            appendLog(error.localizedDescription)
+            // A failed restore is the one case where the app is not back in its place.
+            if Task.isCancelled, !Self.isRestoreFailure(error) {
+                operationSummary = ["Stopped. The app stays installed."]
+                operationState = .stopped
+            } else {
+                operationState = .failed(error.localizedDescription)
+            }
+        }
+        flushLogNow()
+        finishedReload = .everything
+    }
+
+    private static func isRestoreFailure(_ error: Error) -> Bool {
+        if case .restoreFailed = error as? CaskLeaveError { return true }
+        return false
     }
 
     func migrate(candidate: MigrationCandidate) {
@@ -436,21 +451,44 @@ final class HomebrewManagerViewModel: ObservableObject {
         pendingConfirmation = PendingConfirmation(action: action, steps: steps, casks: casks)
     }
 
+    /// Asks brew to stop; the operation then waits for it, reports and reloads as usual.
+    func stopOperation() {
+        guard canStopOperation else { return }
+        canStopOperation = false
+        operationState = .running(label: "Stopping…")
+        operationTask?.cancel()
+    }
+
     private func runBatch(_ pending: PendingConfirmation) {
-        beginOperation(label: "\(pending.action.title)…")
         let outdatedBefore = outdated
-        Task {
+        startOperation(label: "\(pending.action.title)…") { [self] in
             var exitedCleanly: Set<BrewTarget> = []
-            for step in pending.steps where await run(step, of: pending) {
-                exitedCleanly.formUnion(step.targets)
+            for step in pending.steps where !Task.isCancelled {
+                if await run(step, of: pending) { exitedCleanly.formUnion(step.targets) }
             }
+            let wasStopped = Task.isCancelled
+            guard await activity.waitForCommands(seconds: Self.stopTimeoutSeconds) else { return finishStillRunning() }
+            endActivity()
             operationState = .running(label: "Checking the result…")
-            let after = try? await BrewState.read(runner: runner, showAllFormulae: showAllFormulae)
+            let after = await readState()
             finish(BrewBatchReport(
                 kind: pending.action.batchKind, targets: pending.targets, exitedCleanly: exitedCleanly,
-                outdatedBefore: outdatedBefore, after: after, wasStopped: false
+                outdatedBefore: outdatedBefore, after: after, wasStopped: wasStopped
             ), after: after)
         }
+    }
+
+    /// In its own task, because a stopped operation is cancelled and would stop this read too.
+    private func readState() async -> BrewState? {
+        let (runner, showAll) = (runner, showAllFormulae)
+        return await Task { try? await BrewState.read(runner: runner, showAllFormulae: showAll) }.value
+    }
+
+    private func finishStillRunning() {
+        flushLogNow()
+        finishedReload = .everything
+        operationSummary = ["Homebrew has not stopped yet.", "It may still be working."]
+        operationState = .stopped
     }
 
     /// Streams one command into the log; true when brew exited cleanly.
@@ -462,7 +500,8 @@ final class HomebrewManagerViewModel: ObservableObject {
         appendLog("==> brew \(step.command.joined(separator: " "))")
         do {
             for try await line in runner.stream(step.command) { appendLog(line) }
-            return true
+            // A stopped stream just ends; that is not a finished command.
+            return !Task.isCancelled
         } catch {
             appendLog("Failed: \(error.localizedDescription)")
             return false
@@ -476,18 +515,37 @@ final class HomebrewManagerViewModel: ObservableObject {
         operationSummary = report.lines
         switch report.outcome {
         case .succeeded: operationState = .succeeded
-        case .partiallySucceeded, .stopped: operationState = .partiallySucceeded
+        case .partiallySucceeded: operationState = .partiallySucceeded
+        case .stopped: operationState = .stopped
         case .failed: operationState = .failed(report.lines[0])
         }
     }
 
-    private func beginOperation(label: String) {
+    private var activityID: UUID?
+
+    /// Runs `work` behind the operation sheet, where Stop cancels it and quitting asks first.
+    private func startOperation(label: String, _ work: @escaping @MainActor () async -> Void) {
         operationLog = []
         operationSummary = []
         pendingLogLines = []
         finishedReload = nil
         operationState = .running(label: label)
+        canStopOperation = true
         showOperationSheet = true
+        let task = Task {
+            await work()
+            endActivity()
+            operationTask = nil
+        }
+        operationTask = task
+        activityID = activity.beginOperation { task.cancel() }
+    }
+
+    /// From here on nothing is left that quitting could cut short.
+    private func endActivity() {
+        canStopOperation = false
+        activityID.map(activity.end)
+        activityID = nil
     }
 
     // MARK: - Batched operation log

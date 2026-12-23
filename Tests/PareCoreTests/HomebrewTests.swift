@@ -878,6 +878,38 @@ final class HomebrewTests: XCTestCase {
         XCTAssertTrue(fm.fileExists(atPath: original.path))
     }
 
+    /// Stopped while copying: Homebrew must not be asked to delete the app any more.
+    func testLeaveStoppedBeforeUninstallChangesNothing() async throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("LeaveStop-\(UUID().uuidString)")
+        let app = root.appendingPathComponent("Applications/Keep.app")
+        try fm.createDirectory(at: app, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let uninstalled = Recorder(false)
+        let leaver = CaskLeaveHomebrew(
+            applicationSearchPaths: [app.deletingLastPathComponent().path],
+            fileManager: fm,
+            uninstall: { _ in uninstalled.mutate { $0 = true } },
+            runningAppPaths: {
+                withUnsafeCurrentTask { $0?.cancel() }
+                return []
+            }
+        )
+        let cask = BrewCask(
+            token: "keep", version: "1.0", autoUpdates: false, installedAppNames: ["Keep.app"], installDate: nil, canLeaveHomebrew: true
+        )
+
+        do {
+            _ = try await Task { try await leaver.leave(cask: cask) }.value
+            XCTFail("a stopped leave must not report success")
+        } catch {
+            XCTAssertTrue(error is CancellationError, "\(error)")
+        }
+
+        XCTAssertFalse(uninstalled.value)
+        XCTAssertTrue(fm.fileExists(atPath: app.path))
+    }
+
     func testLeaveRestoresOnUninstallFailure() async {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent("LeaveFail-\(UUID().uuidString)")

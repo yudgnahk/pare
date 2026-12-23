@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 import PareCore
 @testable import PareApp
@@ -319,6 +320,75 @@ final class HomebrewManagerViewModelTests: XCTestCase {
         XCTAssertEqual(vm.operationSummary, ["Upgraded 1 of 2.", "Not upgraded: vlc."])
         XCTAssertEqual(vm.outdated.map(\.name), ["vlc"], "the list shows what is left")
         XCTAssertEqual(brew.commands.filter { $0.first == "upgrade" }, [["upgrade", "--formula", "wget"], ["upgrade", "--cask", "vlc"]])
+    }
+
+    // MARK: - Stop
+
+    /// `first` finishes, `second` hangs until it is stopped, `third` must never start.
+    func testStopEndsTheBatchReportsAndReloads() async throws {
+        let brew = ScriptedBrew { arguments in
+            switch arguments.first {
+            case "info": return ScriptedBrew.emptyInfo
+            case "outdated": return ScriptedBrew.outdated(casks: ["second", "third"])
+            default: return arguments.contains("second") ? nil : ScriptedBrew.ok("==> Upgrading")
+            }
+        }
+        let activity = HomebrewActivity()
+        let vm = HomebrewManagerViewModel(runner: brew.runner, activity: activity)
+        vm.outdated = ["first", "second", "third"].map { makeOutdated(name: $0, isFormula: false) }
+        vm.selectedTab = .outdated
+        vm.selectAllVisible()
+
+        vm.requestBulkAction()
+        vm.confirmPendingOperation()
+        try await waitUntil { brew.commands.contains(["upgrade", "--cask", "second"]) }
+        XCTAssertTrue(vm.canStopOperation)
+        XCTAssertTrue(activity.isChanging)
+        vm.dismissOperation()
+        XCTAssertTrue(vm.showOperationSheet, "a running operation can't be dismissed")
+
+        vm.stopOperation()
+        XCTAssertFalse(vm.canStopOperation)
+        try await waitUntil { !vm.isOperationRunning }
+
+        XCTAssertEqual(vm.operationSummary, ["Stopped. Upgraded 1 of 3.", "Not upgraded: second, third."])
+        guard case .stopped = vm.operationState else { return XCTFail("\(vm.operationState)") }
+        XCTAssertFalse(brew.commands.contains(["upgrade", "--cask", "third"]))
+        XCTAssertEqual(vm.outdated.map(\.name), ["second", "third"])
+        XCTAssertFalse(activity.isChanging)
+    }
+
+    @MainActor
+    private final class Answers {
+        var values: [Bool] = []
+    }
+
+    func testQuittingWhileHomebrewWorksAsksStopsAndWaits() async throws {
+        let brew = ScriptedBrew { arguments in
+            switch arguments.first {
+            case "info": return ScriptedBrew.emptyInfo
+            case "outdated": return ScriptedBrew.outdated(casks: [])
+            default: return nil
+            }
+        }
+        let activity = HomebrewActivity()
+        let vm = HomebrewManagerViewModel(runner: brew.runner, activity: activity)
+        let answers = Answers()
+        func reply(stop: Bool) -> NSApplication.TerminateReply {
+            HomebrewQuitGuard(activity: activity, confirmStop: { stop }, confirmLeavingItRunning: { false }).reply { answers.values.append($0) }
+        }
+        XCTAssertEqual(reply(stop: false), .terminateNow, "nothing runs, nothing to ask")
+
+        vm.uninstall(formula: makeFormula(name: "wget"))
+        vm.confirmPendingOperation()
+        try await waitUntil { brew.commands.contains(["uninstall", "wget"]) }
+
+        XCTAssertEqual(reply(stop: false), .terminateCancel)
+        XCTAssertTrue(activity.isChanging, "Keep Working must not stop anything")
+        XCTAssertEqual(reply(stop: true), .terminateLater)
+        try await waitUntil { !answers.values.isEmpty }
+        XCTAssertEqual(answers.values, [true])
+        XCTAssertFalse(activity.isChanging)
     }
 
     private func waitUntil(_ condition: () -> Bool) async throws {

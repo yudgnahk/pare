@@ -245,6 +245,7 @@ public struct CaskLeaveHomebrew {
             if forceQuitRunning {
                 onProgress("Force-quitting: \(running.joined(separator: ", "))…")
                 await Self.quitApps(at: appPaths)
+                try Task.checkCancellation()
                 // Re-check after quit attempt.
                 let stillRunning = Self.runningApps(
                     among: appPaths,
@@ -278,6 +279,11 @@ public struct CaskLeaveHomebrew {
         for pair in pairs {
             onProgress("Staged \(pair.original.lastPathComponent)")
             messages.append("Staged \(pair.original.path)")
+        }
+
+        guard !Task.isCancelled else {
+            try? fileManager.removeItem(at: stagingRoot)
+            throw CancellationError()
         }
 
         onProgress("Running brew uninstall --cask \(cask.token) (no zap)…")
@@ -337,6 +343,7 @@ public struct CaskLeaveHomebrew {
         }
         // Brief wait for graceful quit.
         try? await Task.sleep(nanoseconds: 800_000_000)
+        guard !Task.isCancelled else { return }
         for app in apps where !app.isTerminated {
             app.forceTerminate()
         }
