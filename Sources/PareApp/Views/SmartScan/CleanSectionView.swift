@@ -89,7 +89,7 @@ struct CleanSectionView: View {
             sizeText: viewModel.formattedFolderSize(folder),
             selectionState: viewModel.folderSelectionState(folder),
             canReveal: viewModel.canReveal(path: row.record.folderPath),
-            isReview: row.record.riskLevel == .review,
+            reviewHelp: row.record.riskLevel == .review ? ScanDashboardViewModel.reviewHelp(row.group) : nil,
             actions: viewModel.rowActions(folderId: row.id),
             onToggle: { viewModel.toggleFolder(folder) },
             onReveal: { viewModel.revealInFinder(path: row.record.folderPath) }

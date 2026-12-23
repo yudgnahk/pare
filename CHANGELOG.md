@@ -32,6 +32,7 @@ Changes since `v1.0.0-rc.2`: #99–#145, except #123. Ad-hoc signed, not notariz
 - Each Xcode archive is its own Review item, and its row says it may be your only copy of that build. Projects and archives with names like `LoginDemo` are listed too.
 - **Deep Clean never takes a possible only copy**: Xcode archives and a device's last (or last encrypted) backup need their own tick and Clean Selected.
 - **The Disk Analyzer names every possible only copy before a clean**, with the reason. Adding a parent folder leaves them out. Clean Selected repeats the reason too.
+- Browser disk caches are listed under App caches & logs, still Review. "May sign you out" is only said of site data, where it is true.
 - The Quick Clean and Deep Clean sheets say how many unticked items they take.
 - A folder holding a path you excluded is no longer offered, because Pare always refused to clean it.
 - Caches of Arc, Vivaldi, Chromium and Opera GX are kept while that browser runs, and a browser started by automation is recognised by its open profile.

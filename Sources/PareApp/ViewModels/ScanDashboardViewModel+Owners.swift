@@ -21,7 +21,7 @@ struct OwnerInputs: Sendable {
     }
 }
 
-/// Owner-derived scan output: the relabeled aggregate, sections, clean-list rows, donut feed and owner cache.
+/// Owner-derived scan output: the relabeled aggregate, sections, clean-list rows and owner cache.
 struct OwnerResults: Sendable {
     let aggregate: FolderAggregate
     let sections: [OwnerSection]
@@ -79,11 +79,12 @@ extension ScanDashboardViewModel {
         return OwnerResolver(homeDirectory: inputs.homeDirectory, installedApps: inputs.installedApps, projects: projects)
     }
 
-    /// A nil resolver keeps legacy labels and the per-finding donut.
+    /// A nil resolver keeps legacy labels. `home` anchors the browser cache folders.
     nonisolated static func ownerResults(
         aggregate: FolderAggregate,
         findings: [ScanFinding],
-        resolver: (any OwnerResolving)?
+        resolver: (any OwnerResolving)?,
+        home: URL = FileManager.default.homeDirectoryForCurrentUser
     ) -> OwnerResults {
         guard let resolver else {
             return OwnerResults(
@@ -107,7 +108,10 @@ extension ScanDashboardViewModel {
         return OwnerResults(
             aggregate: FolderRollup.relabelingTools(aggregate, ownerByFolderId: byId),
             sections: sections,
-            cleanRows: CleanListing.rows(records: records, owners: rowOwners),
+            cleanRows: CleanListing.rows(
+                records: records, owners: rowOwners,
+                rebuildableIds: CleanListing.rebuildableBrowserIds(in: aggregate, home: home)
+            ),
             ownerByFolderPath: byPath,
             toolRollups: FolderRollup.makeToolRollups(owners: byId, records: aggregate.recordsByFolderId)
         )

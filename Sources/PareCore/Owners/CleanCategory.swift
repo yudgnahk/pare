@@ -10,7 +10,10 @@ public enum CleanCategory: Int, CaseIterable, Comparable, Sendable {
 
     /// Where a folder is listed. Nil for diagnostics, which are explained elsewhere.
     /// Order: size only, then projects, then category-fixed domains, then owner traits, then the scan category.
-    public static func classify(category: ScanCategory, risk: RiskLevel, owner: FolderOwner) -> CleanCategory? {
+    /// `isRebuildableCache` keeps Review browser caches out of Site data: clearing them signs nobody out.
+    public static func classify(
+        category: ScanCategory, risk: RiskLevel, owner: FolderOwner, isRebuildableCache: Bool = false
+    ) -> CleanCategory? {
         guard let domain = Domain(category) else { return nil }
         switch risk {
         case .advanced: return .sizeOnly
@@ -20,7 +23,7 @@ public enum CleanCategory: Int, CaseIterable, Comparable, Sendable {
         switch domain {
         case .leftovers: return .oldVersions
         case .ai: return .aiTools
-        case .browser where risk == .review: return .siteData
+        case .browser where risk == .review && !isRebuildableCache: return .siteData
         case .browser, .app, .logs, .temp, .developer: break
         }
         if owner.traits.contains(.ai) { return .aiTools }

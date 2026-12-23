@@ -40,7 +40,7 @@ extension ScanDashboardViewModel {
         let findings = report.findings
         let base = FolderRollup.buildAggregate(from: findings)
         let resolver = owners.map { ownerResolver(for: base, inputs: $0) }
-        let owned = ownerResults(aggregate: base, findings: findings, resolver: resolver)
+        let owned = ownerResults(aggregate: base, findings: findings, resolver: resolver, home: router.homeDirectory)
         let aggregate = owned.aggregate
         let pathIndex = Dictionary(findings.map { ($0.path, $0) }, uniquingKeysWith: { _, last in last })
         let partialCategories = ScanReport.categoriesWithPartialSizes(in: findings)

@@ -845,7 +845,8 @@ final class ScanDashboardViewModel: ObservableObject {
         // Rebuild private maps + lightweight rows (not on scroll hot path).
         let resolver = SmartScanFeatures.ownerView ? CachedOwnerResolver(owners: ownerByFolderPath) : nil
         let owned = Self.ownerResults(
-            aggregate: FolderRollup.buildAggregate(from: latestFindings), findings: latestFindings, resolver: resolver
+            aggregate: FolderRollup.buildAggregate(from: latestFindings), findings: latestFindings, resolver: resolver,
+            home: cleanup.router.homeDirectory
         )
         let aggregate = owned.aggregate
         pathsByFolderId = aggregate.pathsByFolderId

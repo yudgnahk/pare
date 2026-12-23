@@ -106,6 +106,25 @@ final class CleanListBrowseTests: XCTestCase {
         XCTAssertFalse(vm.cleanRows.contains { $0.record.folderPath.hasPrefix(swap) })
     }
 
+    /// The production label is Review; the row stays unticked but is a cache, not site data.
+    func testAReviewDiskCacheSitsWithAppCachesAndDoesNotWarnAboutSignIn() throws {
+        let vm = ScanDashboardViewModel(
+            cleanup: CleanupCoordinator(router: CleanupRouter(homeDirectory: URL(fileURLWithPath: Self.home)))
+        )
+        let cache = Self.home + "/Library/Caches/Google/Chrome/Default/Cache"
+        vm.applySnapshotResults(ScanReport(findings: [
+            finding(.browserCaches, .review, cache, 200 * Self.mb),
+            finding(.browserCaches, .review, chromeSite, 3_000 * Self.mb),
+        ], summaries: []), owners: inputs)
+
+        XCTAssertEqual(try row(cache, in: vm).group, .appCaches)
+        XCTAssertEqual(ScanDashboardViewModel.rowTitle(try row(cache, in: vm)), "Chrome · cache")
+        XCTAssertEqual(try row(chromeSite, in: vm).group, .siteData)
+        XCTAssertFalse(ScanDashboardViewModel.reviewHelp(.appCaches).contains("sign you out"))
+        XCTAssertTrue(ScanDashboardViewModel.reviewHelp(.siteData).contains("sign you out"))
+        XCTAssertFalse(vm.isSelected(path: cache))
+    }
+
     func testTotalsCoverEveryFolderIncludingFoldedOnes() throws {
         let vm = loaded()
         let aggregate = FolderRollup.buildAggregate(from: findings)

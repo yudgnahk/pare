@@ -12,7 +12,8 @@ struct CleanRowView: View, Equatable {
     let sizeText: String
     let selectionState: CategorySelectState
     let canReveal: Bool
-    let isReview: Bool
+    /// Tooltip of the Review tag; nil for a Safe row, which has no tag.
+    let reviewHelp: String?
     var actions = RowActions()
     let onToggle: () -> Void
     let onReveal: () -> Void
@@ -21,7 +22,7 @@ struct CleanRowView: View, Equatable {
     nonisolated static func == (lhs: CleanRowView, rhs: CleanRowView) -> Bool {
         lhs.row == rhs.row && lhs.owner == rhs.owner && lhs.appPath == rhs.appPath
             && lhs.title == rhs.title && lhs.subtitle == rhs.subtitle && lhs.sizeText == rhs.sizeText
-            && lhs.selectionState == rhs.selectionState && lhs.canReveal == rhs.canReveal && lhs.isReview == rhs.isReview
+            && lhs.selectionState == rhs.selectionState && lhs.canReveal == rhs.canReveal && lhs.reviewHelp == rhs.reviewHelp
             && lhs.actions == rhs.actions
     }
 
@@ -51,7 +52,7 @@ struct CleanRowView: View, Equatable {
                         .foregroundStyle(AppTheme.textPrimary)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    if isReview {
+                    if let reviewHelp {
                         Text("Review")
                             .font(scale.badge)
                             .foregroundStyle(AppTheme.warning)
@@ -59,7 +60,7 @@ struct CleanRowView: View, Equatable {
                             .padding(.vertical, 2)
                             .background(AppTheme.warning.opacity(0.16), in: Capsule())
                             .fixedSize()
-                            .help("Starts unticked. May sign you out or remove data.")
+                            .help(reviewHelp)
                     }
                 }
                 Text(subtitle)

@@ -165,6 +165,7 @@ extension ScanDashboardViewModel {
 
     private nonisolated static func rowKind(_ row: CleanRow) -> String {
         let path = row.record.folderPath
+        if row.record.category == .browserCaches { return row.group == .siteData ? "site data" : "cache" }
         guard ScanPolicy.xcodeOnlyCopyNote(forPath: path) != nil else {
             return CategoryStyle.kindLabel(for: row.record.category, risk: row.record.riskLevel)
         }
@@ -179,6 +180,11 @@ extension ScanDashboardViewModel {
                 ?? holdReason(forFolderId: row.id) ?? projectActivityText(for: row.owner),
         ]
         return parts.compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// Tooltip of the Review tag; only site data can sign the user out.
+    nonisolated static func reviewHelp(_ group: CleanCategory) -> String {
+        "Starts unticked. " + (group == .siteData ? "May sign you out." : "Check it first.")
     }
 
     func appIconPath(for owner: FolderOwner) -> String? {
