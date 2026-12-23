@@ -13,6 +13,8 @@ public enum OldAppCopyRefusal: Sendable, Equatable {
     case newerCopyNotIntact
     case processListUnavailable
     case running
+    case linkedCommand
+    case commandLinksUnreadable
 
     public var reason: String {
         switch self {
@@ -25,6 +27,8 @@ public enum OldAppCopyRefusal: Sendable, Equatable {
         case .newerCopyNotIntact: return "the newer copy's signature could not be confirmed"
         case .processListUnavailable: return "running programs could not be listed"
         case .running: return "the app is running"
+        case .linkedCommand: return "a command or launch agent uses this copy"
+        case .commandLinksUnreadable: return "command folders or launch agents could not be read"
         }
     }
 }
@@ -43,13 +47,14 @@ extension ScanPolicy {
     }
 
     /// Why the app at `url` must stay, or nil when a strictly newer, intact copy that runs on this Mac is installed
-    /// right now and this one is not running. Reads everything from disk again; anything unknown refuses.
+    /// right now and nothing uses this one. Reads everything from disk again; anything unknown refuses.
     public static func oldAppCopyRefusal(
         _ url: URL,
         applicationDirectories: [URL],
         runningExecutables: [String]?,
         customRoots: [URL] = GoCacheLocations.shared.resolvedRoots,
-        newerCopyCheck: NewerAppCopyCheck = .system
+        newerCopyCheck: NewerAppCopyCheck = .system,
+        commandLinks: CommandLinkSources = .current()
     ) async -> OldAppCopyRefusal? {
         let copies = InstalledAppCopy.all(in: applicationDirectories)
         // Exact case: on a case-sensitive volume `Foo.app` and `foo.app` are two apps.
@@ -66,6 +71,8 @@ extension ScanPolicy {
         guard let runningExecutables else { return .processListUnavailable }
         guard !isExecutedFrom(url, runningExecutables: runningExecutables),
               !isRunningTranslocated(url, runningExecutables: runningExecutables) else { return .running }
+        guard let targets = commandLinks.targets() else { return .commandLinksUnreadable }
+        guard !targets.pointInto(url) else { return .linkedCommand }
         // Last, because the signature check is the only slow one.
         return await newerCopyCheck.refusal(forAnyOf: newer)
     }

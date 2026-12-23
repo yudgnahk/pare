@@ -39,7 +39,7 @@ public struct StaleAppVersionRule: ScanRule {
             guard !Task.isCancelled else { break }
             let refusal = await ScanPolicy.oldAppCopyRefusal(
                 older.url, applicationDirectories: directories, runningExecutables: executables,
-                newerCopyCheck: newerCopyCheck
+                newerCopyCheck: newerCopyCheck, commandLinks: environment.commandLinkSources
             )
             findings.append(finding(older, newest: newest, refusal: refusal, sizeIndex: environment.sizeIndex))
         }

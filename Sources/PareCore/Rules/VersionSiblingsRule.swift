@@ -1,7 +1,7 @@
 import Foundation
 
 /// Old app versions kept side by side (e.g. `releases/0.9.0-…`, `0.10.0-…`, `0.10.1-…`): offered as `.safe`,
-/// keeping the newest two and any version a running process executes from. Only app installs are offered,
+/// keeping the newest two and any version a running process, a command link or a launch agent uses. Only app installs are offered,
 /// never versioned user data (launcher instances, saves); no process snapshot, no findings.
 public struct VersionSiblingsRule: ScanRule {
     public let id = "version-siblings"
@@ -38,7 +38,10 @@ public struct VersionSiblingsRule: ScanRule {
         guard !groups.isEmpty else { return [] }
         // Fail closed: without knowing what runs, no version is offered.
         guard let executables = await runningExecutables.runningExecutablePaths() else { return [] }
-        return groups.flatMap { findings(for: $0, executables: executables, sizeIndex: environment.sizeIndex) }
+        guard let commandTargets = environment.commandLinkSources.targets() else { return [] }
+        return groups.flatMap {
+            findings(for: $0, executables: executables, commandTargets: commandTargets, sizeIndex: environment.sizeIndex)
+        }
     }
 
     // MARK: - Private
@@ -102,6 +105,7 @@ public struct VersionSiblingsRule: ScanRule {
     private func findings(
         for group: [(url: URL, name: VersionedName)],
         executables: [String],
+        commandTargets: CommandLinkTargets,
         sizeIndex: DirectorySizeIndex
     ) -> [ScanFinding] {
         // The newest real installs are kept; a newer folder with no program must not push the working one into the offer.
@@ -118,6 +122,7 @@ public struct VersionSiblingsRule: ScanRule {
         let offered = newestFirst.filter { !keptPaths.contains($0.url.path) && !liveTargets.contains($0.url.lastPathComponent) }
         return offered.compactMap { (candidate: (url: URL, name: VersionedName)) -> ScanFinding? in
             guard !ScanPolicy.isExecutedFrom(candidate.url, runningExecutables: executables),
+                  !commandTargets.pointInto(candidate.url),
                   !ScanPolicy.containsSensitiveDataMarker(candidate.url) else { return nil }
             let size = sizeIndex.directorySize(url: candidate.url)
             guard size > 0 else { return nil }

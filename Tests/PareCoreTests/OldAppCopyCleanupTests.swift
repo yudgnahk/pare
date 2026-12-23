@@ -53,7 +53,8 @@ final class OldAppCopyCleanupTests: XCTestCase {
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
         }
         let findings = await VersionSiblingsRule(runningExecutables: FixedRunningExecutables(paths: []))
-            .customScan(environment: ScanEnvironment(homeDirectory: home, systemApplicationDirectories: [])) ?? []
+            .customScan(environment: ScanEnvironment(homeDirectory: home, systemApplicationDirectories: [],
+                                                     systemCommandDirectories: [])) ?? []
 
         let result = try await engine().quickClean(findings: findings, profileName: "test", deletesCachesPermanently: true)
 
@@ -211,6 +212,19 @@ final class OldAppCopyCleanupTests: XCTestCase {
         XCTAssertEqual(MachOArchitectures.executableSlices(atPath: file.path), [], "a library is not a program")
     }
 
+    func testACommandLinkIntoTheOldCopyKeepsIt() async throws {
+        let old = try AppBundleFixture.make(in: apps, name: "Old", version: "1.0")
+        try AppBundleFixture.make(in: apps, name: "New", version: "2.0")
+        let bin = root.appending(path: "home/bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+            at: bin.appending(path: "tool"), withDestinationURL: old.appending(path: "Contents/MacOS/tool"))
+
+        let result = try await engine().clean(findings: [finding(old)], profileName: "test")
+
+        assertKept(result, .linkedCommand, "linked command")
+    }
+
     // MARK: - Contents of the bundle
 
     func testAppFilesNamedLikeSignInsDoNotKeepAProvenOldCopy() async throws {
@@ -295,7 +309,8 @@ final class OldAppCopyCleanupTests: XCTestCase {
         try AppBundleFixture.make(in: apps, name: "New", version: "2.0")
         for (roots, expected) in [([old], OldAppCopyRefusal.notAnInstalledApp), ([], nil)] {
             let refusal = await ScanPolicy.oldAppCopyRefusal(
-                old, applicationDirectories: [apps], runningExecutables: [], customRoots: roots, newerCopyCheck: .fixture()
+                old, applicationDirectories: [apps], runningExecutables: [], customRoots: roots, newerCopyCheck: .fixture(),
+                commandLinks: CommandLinkSources(home: root.appending(path: "home"), systemCommandDirectories: [])
             )
             XCTAssertEqual(refusal, expected)
         }

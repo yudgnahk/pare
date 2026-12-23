@@ -23,9 +23,10 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
    fail-closed predicate, never through the generic allow-lists:
    1. an `.app` directly in `/Applications` or `~/Applications` → `oldAppCopyRefusal`: a copy with the same
       bundle ID, higher in both version numbers, is installed right now and proven to run on this Mac (minimum macOS, CPU
-      type, intact code signature; unknown = refuse); never Apple's apps, symlinks or a running app
+      type, intact code signature; unknown = refuse); never Apple's apps, symlinks, a running app or a linked one (see 3)
    2. backup-named paths → `isReclaimableUpgradeBackup`
-   3. version-sibling members → `isReclaimableVersionSibling` (one process snapshot per batch, shared with 1; none = refuse)
+   3. version-sibling members → `isReclaimableVersionSibling` (one process snapshot per batch, shared with 1; none = refuse). A
+      version that a symlink in the usual command folders or a user LaunchAgent leads to is in use; unreadable = refuse
    4. pnpm store or pnpm home → `isReclaimableOldPnpmStore` (active store re-resolved per batch) or wrong-platform
    5. dependency folders (`node_modules`, `venv`, `.venv`, `.bundle`) → `isReclaimableProjectDependency`
       with the tier re-read from free space, then git evidence (ignored and untracked, or not in a repo)

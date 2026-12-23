@@ -38,7 +38,7 @@ final class StaleAppVersionRuleTests: XCTestCase {
     private var homeApps: URL { home.appending(path: "Applications") }
     // Never the real `/Applications`: it would make the result depend on the host.
     private var environment: ScanEnvironment {
-        ScanEnvironment(homeDirectory: home, systemApplicationDirectories: [systemApps])
+        ScanEnvironment(homeDirectory: home, systemApplicationDirectories: [systemApps], systemCommandDirectories: [])
     }
 
     override func setUpWithError() throws {

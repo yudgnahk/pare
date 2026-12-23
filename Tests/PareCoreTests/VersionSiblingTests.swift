@@ -228,7 +228,8 @@ final class VersionSiblingTests: XCTestCase {
             XCTAssertEqual(ScanPolicy.isPinnedVersionSiblingGroup(members), testCase.pinned, testCase.name)
             XCTAssertEqual(ScanPolicy.isReclaimableVersionSibling(oldest, runningExecutables: []), !testCase.pinned, testCase.name)
             let scan = ScanEnvironment(homeDirectory: manager.deletingLastPathComponent(),
-                                       tempDirectory: root.appending(path: "tmp"), systemApplicationDirectories: [])
+                                       tempDirectory: root.appending(path: "tmp"),
+                        systemApplicationDirectories: [], systemCommandDirectories: [])
             let findings = await rule(StubExecutables([])).customScan(environment: scan) ?? []
             XCTAssertEqual(findings.map(\.path), testCase.pinned ? [] : [oldest.path], testCase.name)
         }

@@ -72,8 +72,9 @@ public actor CleanupEngine {
     private let homeDirectory: URL
     /// Folders whose `.app` entries pass only `ScanPolicy.oldAppCopyRefusal`; injectable so tests never see real apps.
     private let applicationDirectories: [URL]
-    /// Proof that a newer app copy runs here; injectable for tests.
+    /// Proof that a newer app copy runs here, and the commands that may use an old version; injectable for tests.
     private let newerCopyCheck: NewerAppCopyCheck
+    private let commandLinks: CommandLinkSources
     /// Re-checks git ignore evidence for `build`/`dist`/`target` at cleanup time.
     private let gitInspector: any GitArtifactInspecting
     /// Custom Go cache locations (`go env`) that are never cleaned, alongside the default spellings.
@@ -113,7 +114,8 @@ public actor CleanupEngine {
         permanentDeletion: PermanentCacheDeletion = PermanentCacheDeletion(),
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         applicationDirectories: [URL]? = nil,
-        newerCopyCheck: NewerAppCopyCheck = .system
+        newerCopyCheck: NewerAppCopyCheck = .system,
+        commandLinks: CommandLinkSources? = nil
     ) {
         self.store = store
         self.projectRootsProvider = projectRootsProvider ?? {
@@ -125,9 +127,10 @@ public actor CleanupEngine {
         self.trashItem = trashItem ?? Self.moveToSystemTrash
         self.permanentDeletion = permanentDeletion
         self.homeDirectory = homeDirectory
-        self.applicationDirectories = applicationDirectories
-            ?? ScanEnvironment(homeDirectory: homeDirectory).applicationDirectories
+        let environment = ScanEnvironment(homeDirectory: homeDirectory)
+        self.applicationDirectories = applicationDirectories ?? environment.applicationDirectories
         self.newerCopyCheck = newerCopyCheck
+        self.commandLinks = commandLinks ?? environment.commandLinkSources
         self.pnpmActiveStore = pnpmActiveStore ?? {
             await PnpmStoreLocator.activeStore(home: FileManager.default.homeDirectoryForCurrentUser)
         }
@@ -449,7 +452,7 @@ public actor CleanupEngine {
                 if let refusal = await ScanPolicy.oldAppCopyRefusal(
                     url, applicationDirectories: applicationDirectories,
                     runningExecutables: executablesSnapshot ?? nil, customRoots: goCacheRoots,
-                    newerCopyCheck: newerCopyCheck) {
+                    newerCopyCheck: newerCopyCheck, commandLinks: commandLinks) {
                     let error: CleanupError = FileManager.default.fileExists(atPath: finding.path)
                         ? .versionKept(finding.path, reason: refusal.reason) : .fileNotFound(finding.path)
                     skipped.append(CleanupSkippedItem(path: finding.path, error: error))
@@ -469,7 +472,8 @@ public actor CleanupEngine {
                     executablesSnapshot = .some(await runningExecutables.runningExecutablePaths())
                 }
                 if let refusal = ScanPolicy.versionSiblingRefusal(
-                    url, runningExecutables: executablesSnapshot ?? nil, customRoots: goCacheRoots) {
+                    url, runningExecutables: executablesSnapshot ?? nil, customRoots: goCacheRoots,
+                    commandLinks: commandLinks) {
                     let error: CleanupError = refusal == .outsidePolicy
                         ? .unsafePath(finding.path) : .versionKept(finding.path, reason: refusal.reason)
                     skipped.append(CleanupSkippedItem(path: finding.path, error: error))
