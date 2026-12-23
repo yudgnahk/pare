@@ -12,9 +12,19 @@ final class ScanDashboardViewModel: ObservableObject {
         case success
     }
 
+    /// What the Smart Scan tab shows.
+    enum Screen: Equatable {
+        case start
+        case results
+        /// The last clean's result without the rows it was made from, until a scan has replaced them.
+        case afterClean
+    }
+
     // MARK: - Published scan state
 
     @Published private(set) var state: ScanState = .idle
+    /// The rows are from before the last clean or undo; only finished scan results clear it.
+    @Published private(set) var areResultsOutdated = false
     @Published private(set) var totalReclaimableBytes: Int64 = 0
     /// The total is "at least" this much: some folder sizes stopped at their deadline.
     @Published private(set) var isTotalSizePartial = false
@@ -105,6 +115,8 @@ final class ScanDashboardViewModel: ObservableObject {
     private let projectActivityLabeler: @Sendable ([String]) async -> [String: ProjectActivityLabel]
     /// Bumped per scan so growth lines or labels computed for an older scan cannot land after a newer one started.
     private var scanGeneration = 0
+    /// The shown results have no activity labels yet; a cancelled rescan must fetch them before a clean.
+    private var needsActivityLabels = false
     private var cancellables: Set<AnyCancellable> = []
 
     init(
@@ -140,6 +152,15 @@ final class ScanDashboardViewModel: ObservableObject {
 
     var isScanning: Bool {
         state == .scanning
+    }
+
+    var screen: Screen {
+        if areResultsOutdated { return cleanup.hasResultToShow ? .afterClean : .start }
+        switch state {
+        case .idle: return .start
+        case .scanning: return summaries.isEmpty ? .start : .results
+        case .success: return .results
+        }
     }
 
     static let finalizingProgressCap = 0.95
@@ -427,12 +448,13 @@ final class ScanDashboardViewModel: ObservableObject {
 
     // MARK: - Scan lifecycle
 
+    /// Back to the previous results when they still hold; after a clean they do not, so nothing in them can be cleaned.
     func cancelScan() {
         scanGeneration += 1
         scanTask?.cancel()
         scanTask = nil
         isLabelingCacheActivity = false
-        state = .idle
+        state = lastScanDate == nil || areResultsOutdated ? .idle : .success
         scanRulesCompleted = 0
         scanRulesTotal = 0
         scanStepTitle = ""
@@ -441,6 +463,14 @@ final class ScanDashboardViewModel: ObservableObject {
         showEmptyScanCoaching = false
         emptyScanCoachingStyle = .genuinelyEmpty
         refreshPermissionCoaching()
+        if state == .success, needsActivityLabels { relabelKeptResults() }
+    }
+
+    /// The rescan dropped the labels on their way to these results; cleaning waits for new ones.
+    private func relabelKeptResults() {
+        isLabelingCacheActivity = true
+        let generation = scanGeneration
+        scanTask = Task { await publishActivityLabels(generation: generation) }
     }
 
     /// Re-probe Full Disk Access and update coaching banners.
@@ -483,6 +513,7 @@ final class ScanDashboardViewModel: ObservableObject {
 
     /// A scan in flight (e.g. during a Disk Analyzer clean) may still list what was just trashed.
     private func rescanAfterCleanup() {
+        areResultsOutdated = true
         if isScanning { cancelScan() }
         runScan()
     }
@@ -492,7 +523,6 @@ final class ScanDashboardViewModel: ObservableObject {
 
         scanGeneration += 1
         let generation = scanGeneration
-        growthSinceLastScan = nil
         isLabelingCacheActivity = false
         state = .scanning
         showEmptyScanCoaching = false
@@ -552,10 +582,17 @@ final class ScanDashboardViewModel: ObservableObject {
         cacheActivity = [:]
         projectActivity = [:]
         isLabelingCacheActivity = true
+        needsActivityLabels = true
         let store = growthStore
+        let growthJob = Task.detached(priority: .utility) { Self.recordGrowth(report: report, store: store) }
+        await publishActivityLabels(generation: generation)
+        let growth = await growthJob.value
+        if generation == scanGeneration, !Task.isCancelled { growthSinceLastScan = growth }
+    }
+
+    private func publishActivityLabels(generation: Int) async {
         // Every row is checked, not only the largest, so no hot row stays ticked for bulk cleans.
         let rows = latestFindings
-        let growthJob = Task.detached(priority: .utility) { Self.recordGrowth(report: report, store: store) }
         let labeler = cacheActivityLabeler
         let activityJob = Task.detached(priority: .utility) { await labeler(rows) }
         let projectLabeler = projectActivityLabeler
@@ -569,14 +606,13 @@ final class ScanDashboardViewModel: ObservableObject {
             applyCacheActivity(activity, generation: generation)
         }
         if generation == scanGeneration { isLabelingCacheActivity = false }
-        let growth = await growthJob.value
-        if generation == scanGeneration, !Task.isCancelled { growthSinceLastScan = growth }
     }
 
     /// Labels from an older scan are dropped so they cannot change a newer scan's selection.
     func applyCacheActivity(_ labels: [String: CacheActivityLabel], generation: Int) {
         guard generation == scanGeneration else { return }
         isLabelingCacheActivity = false
+        needsActivityLabels = false
         cacheActivity = labels
         rebuildFolderActivity()
         selection.applyHotPaths(Set(labels.filter { $0.value.activity == .hot }.keys))
@@ -681,6 +717,10 @@ final class ScanDashboardViewModel: ObservableObject {
         finishedAt: Date
     ) {
         scanTask = nil
+        areResultsOutdated = false
+        isLabelingCacheActivity = false
+        needsActivityLabels = false
+        growthSinceLastScan = nil
         latestFindings = prepared.findings
         findingsByPath = prepared.findingsByPath
         permanentPaths = prepared.permanentPaths
@@ -958,6 +998,12 @@ extension ScanDashboardViewModel {
     /// Holds results in the window between the scan finishing and its labels landing.
     func applySnapshotLabelingCacheActivity() {
         isLabelingCacheActivity = true
+        needsActivityLabels = true
+    }
+
+    /// Marks the results as older than the last clean, as its completion does before the rescan starts.
+    func applySnapshotCleaned() {
+        areResultsOutdated = true
     }
 
     /// Freezes the hero in its finalize state (all rules done, results being prepared).

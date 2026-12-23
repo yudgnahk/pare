@@ -45,6 +45,9 @@ extension ScanDashboardView {
         let totals = viewModel.cleanTotals(for: .deep)
         let reviewCount = viewModel.reviewRiskCandidatesCount
         var lines = CleanConfirmationSheet.InfoLine.routeLines(for: totals) + untickedLines(for: .deep)
+        if let notice = ScanDashboardViewModel.reviewNotice(count: reviewCount) {
+            lines.insert(.init(icon: "exclamationmark.triangle", color: AppTheme.review, text: notice), at: 0)
+        }
         if let notice = viewModel.heldOutHotNotice(includeReview: true) {
             lines.append(.init(icon: "clock.arrow.circlepath", color: AppTheme.textSecondary, text: notice))
         }
@@ -68,7 +71,6 @@ extension ScanDashboardView {
             subtitleColor: reviewCount > 0 ? AppTheme.review : AppTheme.textSecondary,
             headerIcon: "bolt.fill",
             headerTint: AppTheme.review,
-            warningText: reviewCount > 0 ? "Includes Review items. Check them first." : nil,
             infoLines: lines,
             categories: categoryLines(for: .deep),
             confirmTint: AppTheme.review,

@@ -51,7 +51,10 @@ extension ScanDashboardViewModel {
 
     /// Ticked Review items that have no warning line of their own.
     var selectedReviewNotice: String? {
-        let count = selectedReviewCount - selectedOnlyCopies.count
+        Self.reviewNotice(count: selectedReviewCount - selectedOnlyCopies.count)
+    }
+
+    static func reviewNotice(count: Int) -> String? {
         guard count > 0 else { return nil }
         return count == 1 ? "1 Review item. Check it first." : "\(count) Review items. Check them first."
     }

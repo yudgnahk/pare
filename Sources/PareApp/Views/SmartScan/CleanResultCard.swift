@@ -41,9 +41,13 @@ struct CleanResultCard: View {
                     if let reclaim, reclaim.measuredBytes != nil {
                         ReclaimSummaryText(summary: reclaim)
                     }
+                    // Below the text: beside it, the smallest window has no room for the headline.
+                    if canUndo || outcome.hasItemsInTrash { actions.padding(.top, 6) }
                 }
                 Spacer(minLength: 0)
-                actions
+            }
+            .overlay(alignment: .topTrailing) {
+                IconActionButton(systemImage: "xmark", help: "Dismiss", action: onDismiss)
             }
         }
         .background(successGlow)
@@ -62,6 +66,7 @@ struct CleanResultCard: View {
                     .font(scale.font(20, weight: .semibold, design: .rounded))
                     .foregroundStyle(AppTheme.textSecondary)
             }
+            .lineLimit(1)
         } else {
             Text(outcome.emptyHeadline)
                 .font(scale.sheetTitle)
@@ -117,7 +122,6 @@ struct CleanResultCard: View {
             if outcome.hasItemsInTrash {
                 SecondaryActionButton(title: TrashOpener.title, systemImage: "trash", action: onOpenTrash)
             }
-            IconActionButton(systemImage: "xmark", help: "Dismiss", action: onDismiss)
         }
         .fixedSize()
     }

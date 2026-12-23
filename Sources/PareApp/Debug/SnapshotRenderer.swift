@@ -15,6 +15,7 @@ enum SnapshotRenderer {
         let destination: AppDestination
         /// Long enough for appear springs and count-ups to settle before capture.
         var settleSeconds: Double = 2.4
+        var width: CGFloat = SnapshotRenderer.size.width
         var height: CGFloat = 800
         /// Sheets open in their own window, so a scene with one renders it in place of the shell.
         var sheet: (@MainActor (AppModelStore) -> AnyView)?
@@ -50,7 +51,7 @@ enum SnapshotRenderer {
         appearance: NSAppearance.Name,
         to url: URL
     ) async {
-        let size = CGSize(width: Self.size.width, height: scene.height)
+        let size = CGSize(width: scene.width, height: scene.height)
         let root = scene.sheet?(store)
             ?? AnyView(MainShellView(selection: .constant(scene.destination), models: store))
         let wrapped = DisplayScaleReader { root }
@@ -141,11 +142,19 @@ extension SnapshotRenderer {
             sheet(view.quickCleanConfig)
             sheet(view.deepCleanConfig)
             sheet(view.selectedCleanConfig)
-        })
+        }.fixedSize(horizontal: false, vertical: true))
     }
 
     private static func sheet(_ config: CleanConfirmationSheet.Config) -> AnyView {
         AnyView(CleanConfirmationSheet(config: config, onCancel: {}, onConfirm: {}))
+    }
+
+    private static func showCleaned(_ store: AppModelStore) {
+        store.scan.applySnapshotResults(SnapshotFixtures.scanReport, owners: SnapshotFixtures.ownerInputs)
+        store.cleanup.applySnapshotState(
+            .done(bytesFreed: 12_884_901_888, skippedCount: 0), outcome: SnapshotFixtures.cleanupOutcome,
+            undo: SnapshotFixtures.partlyRestoredTransaction
+        )
     }
 
     static var scenes: [Scene] {
@@ -175,11 +184,30 @@ extension SnapshotRenderer {
                 store.scan.setOwnerFilter(ScanDashboardViewModel.toolsChipId)
                 store.scan.toggleCleanExpanded(.developerTools)
             },
-            Scene(name: "04-smart-scan-cleaned", destination: .smartScan) { store in
-                store.scan.applySnapshotResults(SnapshotFixtures.scanReport, owners: SnapshotFixtures.ownerInputs)
-                store.scan.cleanup.applySnapshotState(
-                    .done(bytesFreed: 12_884_901_888, skippedCount: 0), outcome: SnapshotFixtures.cleanupOutcome
+            Scene(name: "03g-smart-scan-smallest", destination: .smartScan, width: AppTheme.Window.minWidth, height: AppTheme.Window.minHeight) { store in
+                store.scan.applySnapshotResults(
+                    SnapshotFixtures.scanReport, cacheActivity: SnapshotFixtures.cacheActivity, owners: SnapshotFixtures.ownerInputs
                 )
+                store.scan.setOwnerFilter(ScanDashboardViewModel.toolsChipId)
+            },
+            Scene(name: "03h-clean-sheets-all-categories", destination: .smartScan, width: 1400, height: 700, sheet: cleanSheets) { store in
+                store.scan.applySnapshotResults(
+                    SnapshotFixtures.scanReport, cacheActivity: SnapshotFixtures.cacheActivity, owners: SnapshotFixtures.ownerInputs
+                )
+                store.scan.cleanRows.filter { $0.record.riskLevel == .review }
+                    .forEach { store.scan.toggleFolder(ScanDashboardViewModel.folderRow($0)) }
+            },
+            Scene(name: "04-smart-scan-cleaned", destination: .smartScan, prepare: showCleaned),
+            Scene(name: "04a-smart-scan-updating", destination: .smartScan) { store in
+                showCleaned(store)
+                store.scan.applySnapshotCleaned()
+                store.scan.applySnapshotScanning(step: 2, completed: 21, total: 36, title: "Browser caches…")
+            },
+            Scene(name: "04c-smart-scan-update-cancelled", destination: .smartScan, width: AppTheme.Window.minWidth, height: AppTheme.Window.minHeight) { store in
+                showCleaned(store)
+                store.scan.applySnapshotCleaned()
+                store.scan.applySnapshotScanning(step: 2, completed: 21, total: 36, title: "Browser caches…")
+                store.scan.cancelScan()
             },
             Scene(name: "03d-smart-scan-categories", destination: .smartScan, height: 2800) { store in
                 store.scan.applySnapshotResults(
@@ -189,7 +217,7 @@ extension SnapshotRenderer {
                 CleanCategory.allCases.forEach(store.scan.toggleCleanExpanded)
                 store.scan.toggleSmallRowsExpanded(.appCaches)
             },
-            Scene(name: "03e-clean-sheets", destination: .smartScan, sheet: cleanSheets) { store in
+            Scene(name: "03e-clean-sheets", destination: .smartScan, width: 1400, sheet: cleanSheets) { store in
                 store.scan.applySnapshotResults(SnapshotFixtures.onlyCopyReport, owners: SnapshotFixtures.ownerInputs)
                 // One safe cache unticked, every Review row ticked.
                 let cache = store.scan.cleanRows.first { $0.record.riskLevel == .safe }

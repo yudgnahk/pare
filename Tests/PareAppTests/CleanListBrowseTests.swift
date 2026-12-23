@@ -532,11 +532,12 @@ final class CleanListBrowseTests: XCTestCase {
         let view = ScanDashboardView(viewModel: vm, volume: VolumeUsageModel())
         XCTAssertEqual(view.selectedCleanConfig.subtitle, "6 items selected")
         XCTAssertEqual(view.deepCleanConfig.subtitle, "9 items, 3 Review")
+        XCTAssertEqual(view.deepCleanConfig.infoLines.first?.text, "3 Review items. Check them first.")
 
         vm.applySnapshotResults(
             ScanReport(findings: [finding(.developerPackageCaches, .safe, npm, 5_000)], summaries: []), owners: inputs)
         XCTAssertEqual(view.deepCleanConfig.subtitle, "1 item")
-        XCTAssertNil(view.deepCleanConfig.warningText)
+        XCTAssertFalse(view.deepCleanConfig.infoLines.contains { $0.text.contains("Review") })
     }
 
     func testQuickAndDeepCleanCountTheUntickedItemsTheyTake() throws {

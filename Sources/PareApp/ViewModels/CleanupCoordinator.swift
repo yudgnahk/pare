@@ -69,6 +69,14 @@ final class CleanupCoordinator: ObservableObject {
         return false
     }
 
+    /// True while a result card, undo state or error is on screen.
+    var hasResultToShow: Bool {
+        switch state {
+        case .idle, .confirming: return false
+        case .cleaning, .done, .undoing, .undone, .error: return true
+        }
+    }
+
     /// Estimated vs measured reclaim for the last real cleanup; nil when nothing was cleaned.
     var lastReclaim: ReclaimSummary? {
         lastResult?.transaction.map(ReclaimSummary.init(transaction:))
@@ -165,8 +173,9 @@ final class CleanupCoordinator: ObservableObject {
 
     #if DEBUG
     /// Lets the snapshot renderer show result states without touching the filesystem.
-    func applySnapshotState(_ snapshot: CleanupState, outcome: CleanupOutcome? = nil) {
+    func applySnapshotState(_ snapshot: CleanupState, outcome: CleanupOutcome? = nil, undo: CleanupTransaction? = nil) {
         state = snapshot
+        undoTransaction = undo
         lastOutcome = outcome
     }
     #endif

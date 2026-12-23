@@ -29,7 +29,7 @@ struct CleanConfirmationSheet: View {
         var subtitleColor: Color = AppTheme.textSecondary
         var headerIcon: String
         var headerTint: Color
-        /// Prominent tinted warning banner above the info lines (Deep Clean).
+        /// Prominent tinted warning banner above the info lines (Disk Analyzer tray).
         var warningText: String? = nil
         var infoLines: [InfoLine]
         /// What the clean takes, by category; empty for the Disk Analyzer tray.
@@ -112,6 +112,7 @@ struct CleanConfirmationSheet: View {
                 .foregroundStyle(AppTheme.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(AppTheme.Spacing.cardCompact)
         .background(
             AppTheme.review.opacity(0.12),
@@ -125,6 +126,7 @@ struct CleanConfirmationSheet: View {
                 infoRow(line)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(AppTheme.Spacing.lg)
         .background(
             AppTheme.Fill.subtle,
@@ -244,7 +246,6 @@ struct CleanConfirmationSheet_Previews: PreviewProvider {
                     subtitleColor: AppTheme.review,
                     headerIcon: "bolt.fill",
                     headerTint: AppTheme.review,
-                    warningText: "Includes Review items. Check them first.",
                     infoLines: CleanConfirmationSheet.InfoLine.routeLines(for: mixed),
                     confirmTint: AppTheme.review,
                     confirmForeground: AppTheme.onAccent

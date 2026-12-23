@@ -41,7 +41,8 @@ Pare. The card is gone after a rescan and protected Library locations show up.
 **2. Smart Scan.** Run Scan; watch Pare in Activity Monitor.
 *Expected:* a warm scan takes about 12–15 s on a Mac with large Go, Node and browser caches (less with
 few developer tools, up to 20 s when busy) and memory stays under about 250 MB. Results show in categories (App caches, Developer tools, …), all collapsed; diagnostics
-sit under the hero; no Largest items card. A scan that stops early says so.
+sit under the hero; no Largest items card. The big number says "selected", with at most one line under it
+("… more to review"). A scan that stops early says so. Rescan, then Cancel: the previous results and ticks stay.
 
 **3. Rescan sees changes (#116).** Add a 10 MB file to the test cache folder and Rescan; then delete
 it and Rescan again.
@@ -62,10 +63,10 @@ Review, never pre-ticked, and a project whose only recent git activity is a `git
 
 **6. Quick Clean smoke test (#101).** Make sure `com.example.pare-test` is listed as Safe, then open
 the menu next to **Clean …** → **Quick Clean**, read the sheet and confirm. The sheet shows what frees
-space now and what moves to the Trash; a line with nothing in it is left out.
+space now and what moves to the Trash, then one line per category with its size; a line with nothing in it is left out.
 *Expected:* the test folder goes to the Trash (it is not on the permanent list); the result card shows
-the space freed and **Undo**. The card does **not** say
-"couldn't check if in use".
+the space freed and **Undo**, with "Updating results…" below it and no old rows. Cancel there keeps the
+card and its Undo. The card does **not** say "couldn't check if in use".
 `log show --last 15m --predicate 'subsystem == "Pare" AND category == "cleanup"' | grep -c 'snapshot unavailable'`
 prints `0`. **Undo** puts the folder back.
 
@@ -76,7 +77,7 @@ in Terminal and leave it running. Rescan, then Quick Clean again.
 line. If something else was cleaned, History shows the same lines on that record. Stop `tail` afterwards.
 
 **8. Never offered for Quick Clean (#104, #105, #118).** With Chrome (or Edge/Brave/Arc) used for a
-while, expand Site data.
+while, expand Site data. Browser disk caches are under App caches & logs, as Review.
 *Expected:* `Service Worker` folders appear only as Review and stay in place after Quick Clean.
 Nothing under `~/Library/Mobile Documents` (iCloud Drive) is listed. OpenCode data, Google identity
 caches and the Docker VM disk (if present) can never be ticked.

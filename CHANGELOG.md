@@ -37,6 +37,7 @@ Changes since `v1.0.0-rc.2`: #99–#145, except #123. Ad-hoc signed, not notariz
 - **The Smart Scan total says what it is**: "24,58 GB selected", with one line for what is left to review. With an owner chip active, the bottom bar counts the ticked items you do not see.
 - A category mark is a full tick only when everything in it is selected, one size replaces "3,32 GB / 3,32 GB", and a category you can only tick row by row has no empty circle.
 - **The clean sheets show one line per category with its size**, and say "selected". Deep Clean no longer says "0 Review".
+- **After a clean, only the result card shows until the new results are ready**, with "Updating results…". Cancel keeps the card and its Undo. Cancelling any other rescan keeps the previous results instead of going back to the start screen.
 - The Quick Clean and Deep Clean sheets say how many unticked items they take.
 - A folder holding a path you excluded is no longer offered, because Pare always refused to clean it.
 - Caches of Arc, Vivaldi, Chromium and Opera GX are kept while that browser runs, and a browser started by automation is recognised by its open profile.
