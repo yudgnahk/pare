@@ -26,7 +26,7 @@ final class SizeWalkHelpers: @unchecked Sendable {
 final class DirectorySizeWalk: @unchecked Sendable {
     typealias DirectoryPath = ContiguousArray<CChar>
 
-    /// Extra folders to leave out; folders on other volumes are always left out.
+    /// Extra folders to leave out; folders on other volumes or still in the cloud are always left out.
     typealias FolderFilter = @Sendable (DirectoryPath) -> Bool
 
     struct Totals {
@@ -66,7 +66,7 @@ final class DirectorySizeWalk: @unchecked Sendable {
     private var totals = Totals()
 
     init(root: String, helpers: SizeWalkHelpers = .shared, skipsFolder: FolderFilter? = nil) {
-        pending = [DirectoryPath(root.utf8CString)]
+        pending = Self.isDataless(root) ? [] : [DirectoryPath(root.utf8CString)]
         self.helpers = helpers
         self.skipsFolder = skipsFolder
     }
@@ -119,7 +119,7 @@ final class DirectorySizeWalk: @unchecked Sendable {
                 if shouldStop() { return false }
                 switch entry.kind {
                 case .regularFile: tally.add(entry)
-                case .directory where !entry.isMountPoint:
+                case .directory where !entry.isMountPoint && !entry.isDataless:
                     let path = Self.path(of: entry.name, in: folder)
                     if skipsFolder?(path) != true { subfolders.append(path) }
                 case .directory, .other: break
@@ -166,6 +166,11 @@ final class DirectorySizeWalk: @unchecked Sendable {
             activeHelpers -= 1
             state.signal()
         }
+    }
+
+    private static func isDataless(_ path: String) -> Bool {
+        var info = stat()
+        return lstat(path, &info) == 0 && info.st_flags & UInt32(SF_DATALESS) != 0
     }
 
     static func path(of name: UnsafePointer<CChar>, in folder: DirectoryPath) -> DirectoryPath {

@@ -15,6 +15,8 @@ final class BulkDirectoryReader {
         let modified: timespec
         /// Another volume is mounted here, or would be on first access.
         let isMountPoint: Bool
+        /// A cloud folder whose list is not on this Mac yet: it takes no space here, and opening it waits for the network.
+        let isDataless: Bool
 
         var nameString: String { String(cString: name) }
         var modificationDate: Date {
@@ -45,6 +47,7 @@ final class BulkDirectoryReader {
         request.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
         request.commonattr = attrgroup_t(ATTR_CMN_RETURNED_ATTRS) | attrgroup_t(bitPattern: ATTR_CMN_ERROR)
             | attrgroup_t(ATTR_CMN_NAME) | attrgroup_t(ATTR_CMN_OBJTYPE) | attrgroup_t(ATTR_CMN_MODTIME)
+            | attrgroup_t(ATTR_CMN_FLAGS)
         request.dirattr = attrgroup_t(ATTR_DIR_MOUNTSTATUS)
         request.fileattr = attrgroup_t(ATTR_FILE_ALLOCSIZE)
     }
@@ -101,13 +104,21 @@ final class BulkDirectoryReader {
             modified = cursor.loadUnaligned(as: timespec.self)
             cursor += MemoryLayout<timespec>.size
         }
+        var flags: UInt32 = 0
+        if returned.commonattr & attrgroup_t(ATTR_CMN_FLAGS) != 0 {
+            flags = cursor.loadUnaligned(as: UInt32.self)
+            cursor += unsignedSize
+        }
         var isMountPoint = false
         if returned.dirattr & attrgroup_t(ATTR_DIR_MOUNTSTATUS) != 0 {
             isMountPoint = cursor.loadUnaligned(as: UInt32.self) & mountFlags != 0
             cursor += unsignedSize
         }
         let allocated = kind == .regularFile ? cursor.loadUnaligned(as: off_t.self) : 0
-        return Entry(name: name, kind: kind, allocatedBytes: allocated, modified: modified, isMountPoint: isMountPoint)
+        return Entry(
+            name: name, kind: kind, allocatedBytes: allocated, modified: modified,
+            isMountPoint: isMountPoint, isDataless: flags & UInt32(SF_DATALESS) != 0
+        )
     }
 
     private static func kind(of type: UInt32) -> Kind {

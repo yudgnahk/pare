@@ -37,6 +37,19 @@ final class BulkDirectoryReaderTests: XCTestCase {
         XCTAssertNil(parse(packed(type: VREG, date: Self.date, size: 4096, error: UInt32(EACCES))))
     }
 
+    /// Opening such a folder would wait for its cloud provider.
+    func testACloudOnlyFolderIsFlagged() {
+        XCTAssertEqual(isDataless(packed(type: VDIR, date: Self.date, size: nil, flags: UInt32(SF_DATALESS))), true)
+        XCTAssertEqual(isDataless(packed(type: VDIR, date: Self.date, size: nil, flags: UInt32(UF_HIDDEN))), false)
+        XCTAssertEqual(isDataless(packed(type: VDIR, date: Self.date, size: nil)), false)
+    }
+
+    func testFlagsDoNotShiftTheSize() throws {
+        let entry = try XCTUnwrap(parse(packed(type: VREG, date: Self.date, size: 8192, flags: UInt32(UF_HIDDEN))))
+
+        XCTAssertEqual(entry.bytes, 8192)
+    }
+
     func testRealMountPointIsFlaggedAndAPlainFolderIsNot() {
         var mountPoints: [String: Bool] = [:]
         _ = BulkDirectoryReader().read(path: "/") { entry in
@@ -57,16 +70,22 @@ final class BulkDirectoryReaderTests: XCTestCase {
         }
     }
 
-    private func packed(type: vtype, date: timespec?, size: Int64?, error: UInt32 = 0) -> Data {
+    private func isDataless(_ record: Data) -> Bool? {
+        record.withUnsafeBytes { BulkDirectoryReader.parse($0.baseAddress!)?.isDataless }
+    }
+
+    private func packed(type: vtype, date: timespec?, size: Int64?, error: UInt32 = 0, flags: UInt32? = nil) -> Data {
         let name = Array("child".utf8) + [0]
         var returned = attribute_set_t()
         returned.commonattr = attrgroup_t(bitPattern: ATTR_CMN_ERROR) | attrgroup_t(ATTR_CMN_NAME) | attrgroup_t(ATTR_CMN_OBJTYPE)
         if date != nil { returned.commonattr |= attrgroup_t(ATTR_CMN_MODTIME) }
+        if flags != nil { returned.commonattr |= attrgroup_t(ATTR_CMN_FLAGS) }
         if size != nil { returned.fileattr = attrgroup_t(ATTR_FILE_ALLOCSIZE) }
 
         var tail = Data()
         append(type.rawValue, to: &tail)
         if let date { append(date, to: &tail) }
+        if let flags { append(flags, to: &tail) }
         if let size { append(size, to: &tail) }
         let nameOffset = MemoryLayout<attrreference_t>.size + tail.count
 
