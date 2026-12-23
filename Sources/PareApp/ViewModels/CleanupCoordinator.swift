@@ -41,13 +41,8 @@ final class CleanupCoordinator: ObservableObject {
     /// One line replacing the skip rows a shared symlinked ancestor (e.g. home) blocked.
     @Published private(set) var symlinkSkipExplanation: String?
 
-    /// Notes for the result card: shared-symlink skips, running browsers or Xcode, and an unavailable open-file check.
-    var resultExplanation: String? {
-        let unavailable = lastResult?.inUseCheckUnavailable == true ? CleanupResult.inUseCheckUnavailableNote : nil
-        let runningApps = lastResult.flatMap { RunningAppSkipSummary.message(for: $0.skipped) }
-        let notes = [symlinkSkipExplanation, runningApps, unavailable].compactMap { $0 }
-        return notes.isEmpty ? nil : notes.joined(separator: " ")
-    }
+    /// What the last Undo left behind, for the banner.
+    @Published private(set) var undoReport: RestoreReport?
 
     /// Run after every cleanup or undo; each screen sharing this coordinator registers one.
     private var completionHandlers: [() -> Void] = []
@@ -108,6 +103,7 @@ final class CleanupCoordinator: ObservableObject {
         lastResult = nil
         lastOutcome = nil
         undoTransaction = nil
+        undoReport = nil
         symlinkSkipExplanation = nil
         transactionSaveError = nil
 
@@ -154,7 +150,9 @@ final class CleanupCoordinator: ObservableObject {
 
         Task(priority: .userInitiated) {
             let result = await engine.restore(transaction: tx)
-            undoTransaction = CleanupUndoPlan.remaining(in: tx, failedPaths: Set(result.failed.map { $0.path }))
+            let retryable = result.failed.filter(\.canRetry).map(\.path)
+            undoTransaction = CleanupUndoPlan.remaining(in: tx, failedPaths: Set(retryable))
+            undoReport = RestoreReport(result: result)
             // Undo honesty (R0.7): failed restores must never be presented as success.
             state = .undone(restoredCount: result.restored.count, failedCount: result.failed.count)
             notifyCompletion()

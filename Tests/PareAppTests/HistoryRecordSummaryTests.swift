@@ -63,5 +63,34 @@ final class HistoryRecordSummaryTests: XCTestCase {
         XCTAssertEqual(summary.rows.map(\.status), [.restorable])
         XCTAssertEqual(summary.countText, "1 item")
         XCTAssertEqual(summary.sizeBytes, 10)
+        XCTAssertEqual(summary.skipLines, [])
+    }
+
+    func testRestoredAndGoneItemsOfferNoRestore() throws {
+        let summary = HistoryRecordSummary(
+            transaction: CleanupTransaction(profileName: "all", isDryRun: false, items: [
+                item("/a", trashedPath: "/Trash/a", route: .trash).restored(at: Date()),
+                item("/b", trashedPath: "/Trash/b", route: .trash),
+                item("/c", trashedPath: "/Trash/c", route: .trash),
+            ]),
+            goneTrashPaths: ["/Trash/a", "/Trash/b"]
+        )
+
+        XCTAssertEqual(summary.rows.map(\.status), [.restored, .notInTrash, .restorable])
+        XCTAssertEqual(summary.rows.map(\.status.label), ["Restored", "Not in Trash", nil])
+        XCTAssertEqual(summary.countText, "3 items · 1 restored")
+        XCTAssertFalse(summary.offersRestoreAll, "one item left has its own button")
+    }
+
+    func testSkipReasonsSurviveTheStore() throws {
+        try store.save(CleanupTransaction(
+            profileName: "all", isDryRun: false, items: [item("/a", trashedPath: "/Trash/a", route: .trash)],
+            skipped: [CleanupSkipGroup(reason: .inUse, count: 1, items: [.init(path: "/b", detail: "tail (pid 9)")])]
+        ))
+
+        let summary = HistoryRecordSummary(transaction: try XCTUnwrap(store.loadAll().first))
+
+        XCTAssertEqual(summary.skipLines.map(\.text), ["1 item skipped: in use."])
+        XCTAssertEqual(summary.skipLines.first?.items, [.init(path: "/b", detail: "tail (pid 9)")])
     }
 }

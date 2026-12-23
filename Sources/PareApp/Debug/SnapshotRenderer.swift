@@ -96,6 +96,31 @@ extension SnapshotRenderer {
         AnyView(AppUninstallSheet(viewModel: store.apps))
     }
 
+    /// An expanded record: one item back, one kept out by a new copy, one gone, and the skip reasons.
+    private static func expandedHistoryRecord(_ store: AppModelStore) -> AnyView {
+        let record = SnapshotFixtures.partlyRestoredTransaction
+        return AnyView(TransactionCard(
+            transaction: record,
+            summary: HistoryRecordSummary(transaction: record, goneTrashPaths: SnapshotFixtures.goneTrashPaths),
+            isExpanded: true, showsTrashHint: true, isRestoring: false, canRestore: true,
+            report: SnapshotFixtures.partialRestoreReport,
+            formatBytes: store.history.formattedBytes, formatDate: store.history.formattedDate,
+            onToggle: {}, onRestoreItem: { _ in }, onRestoreAll: {}
+        ).frame(width: 820).padding(24))
+    }
+
+    /// The skip reasons opened, and the banner of an Undo that left items behind.
+    private static func skipReasonsAndUndo(_: AppModelStore) -> AnyView {
+        let lines = SnapshotFixtures.cleanupOutcome.skipLines
+        return AnyView(VStack(alignment: .leading, spacing: 20) {
+            SkipReasonList(lines: lines, expanded: Set(lines.map(\.id)))
+            UndoneBanner(
+                title: SnapshotFixtures.partialRestoreReport.title, detail: SnapshotFixtures.partialRestoreReport.detail,
+                hasFailures: true, onRetry: {}, onDismiss: {}
+            )
+        }.frame(width: 820).padding(24))
+    }
+
     /// The review tray above the sheet it opens.
     private static func reviewTraySheet(_ store: AppModelStore) -> AnyView {
         let disk = store.disk
@@ -206,6 +231,8 @@ extension SnapshotRenderer {
             Scene(name: "08-history", destination: .history) { store in
                 store.history.applySnapshotTransactions(SnapshotFixtures.historyTransactions())
             },
+            Scene(name: "08b-history-expanded", destination: .history, sheet: expandedHistoryRecord) { _ in },
+            Scene(name: "04b-skip-reasons", destination: .smartScan, sheet: skipReasonsAndUndo) { _ in },
             Scene(name: "09-settings", destination: .settings) { _ in },
             Scene(name: "10-homebrew", destination: .homebrew, settleSeconds: 10) { _ in },
             Scene(name: "11-processes", destination: .processes) { store in

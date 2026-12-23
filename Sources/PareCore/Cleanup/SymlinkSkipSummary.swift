@@ -8,7 +8,7 @@ public enum SymlinkSkipSummary {
         for skipped: [CleanupSkippedItem],
         hasSymbolicLinkComponent: (String) -> Bool = ScanPolicy.hasSymbolicLinkComponent(atPath:)
     ) -> String? {
-        let linked = skipped.filter(isSymlinkBlocked)
+        let linked = skipped.filter(covers)
         guard let ancestor = sharedSymlinkedAncestor(
             of: linked.map(\.path),
             hasSymbolicLinkComponent: hasSymbolicLinkComponent
@@ -37,7 +37,8 @@ public enum SymlinkSkipSummary {
         return nil
     }
 
-    private static func isSymlinkBlocked(_ item: CleanupSkippedItem) -> Bool {
+    /// Whether a non-nil `message` already accounts for this item.
+    public static func covers(_ item: CleanupSkippedItem) -> Bool {
         if case .symbolicLinkBlocked = item.error { return true }
         return false
     }

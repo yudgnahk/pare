@@ -45,8 +45,6 @@ public enum CleanupError: Error, LocalizedError, Sendable {
     case permanentDeleteFailed(String, Error, mayBePartial: Bool)
     /// A volume is mounted at or inside the item, or the mount list was unreadable.
     case mountPointBlocked(String)
-    /// Undo failed — the associated value describes what went wrong.
-    case restoreFailed(String)
     /// Another process has a file open at or under the path.
     case inUse(String, holder: String)
     /// An old version or device backup that must stay, with the reason its `ScanPolicy` gate gave.
@@ -111,8 +109,6 @@ public enum CleanupError: Error, LocalizedError, Sendable {
                 : "Could not delete permanently, nothing was removed: \(path) — \(error.localizedDescription)"
         case .mountPointBlocked(let path):
             return "Skipped: a disk may be mounted here, so Pare won't delete it permanently: \(path)"
-        case .restoreFailed(let reason):
-            return "Cannot restore — \(reason)"
         case .inUse(let path, let holder):
             return "Skipped: in use by \(holder): \(path)"
         case .versionKept(let path, let reason):

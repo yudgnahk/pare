@@ -3,13 +3,15 @@ import PareCore
 
 /// How a History row reads and whether it offers Restore.
 enum HistoryItemStatus: Equatable, Sendable {
-    case restorable, deleted, unfinished
+    case restorable, restored, notInTrash, deleted, unfinished
     /// A dry run, or a Trash item whose location was never recorded.
     case recordedOnly
 
     /// Nil when the row needs no label.
     var label: String? {
         switch self {
+        case .restored: return "Restored"
+        case .notInTrash: return "Not in Trash"
         case .deleted: return "Deleted"
         case .unfinished: return "Delete unfinished"
         case .restorable, .recordedOnly: return nil
@@ -32,25 +34,39 @@ struct HistoryRecordSummary {
     let hasUnfinished: Bool
     /// Nil when no item finished, so a half-done delete never reads as "0 bytes".
     let sizeBytes: Int64?
+    /// Why items stayed; empty when the record does not hold it.
+    let skipLines: [SkipReasonLine]
 
-    init(transaction: CleanupTransaction) {
-        let finished = transaction.items.map { ($0, Self.status(of: $0, isDryRun: transaction.isDryRun)) }
+    /// One item has its own Restore button.
+    var offersRestoreAll: Bool { rows.filter { $0.status == .restorable }.count > 1 }
+
+    /// `goneTrashPaths`: trashed items known to have left the Trash.
+    init(transaction: CleanupTransaction, goneTrashPaths: Set<String> = []) {
+        let finished = transaction.items.map {
+            ($0, Self.status(of: $0, isDryRun: transaction.isDryRun, goneTrashPaths: goneTrashPaths))
+        }
+        skipLines = transaction.skipped.map(SkipReasonLine.init(group:))
         let unfinished = transaction.unfinishedDeletions.map { ($0, HistoryItemStatus.unfinished) }
         rows = (finished + unfinished).enumerated().map { Row(id: $0.offset, item: $0.element.0, status: $0.element.1) }
         let totals = CleanupRouteTotals(items: transaction.items)
         hasUnfinished = !unfinished.isEmpty
-        countText = Self.countText(totals: totals, unfinished: unfinished.count, isDryRun: transaction.isDryRun)
+        countText = Self.countText(
+            totals: totals, restored: finished.filter { $0.1 == .restored }.count,
+            unfinished: unfinished.count, isDryRun: transaction.isDryRun
+        )
         icon = Self.icon(totals: totals, hasUnfinished: !unfinished.isEmpty)
         sizeBytes = transaction.items.isEmpty ? nil : transaction.totalBytesCandidates
     }
 
-    static func status(of item: CleanupItem, isDryRun: Bool) -> HistoryItemStatus {
+    static func status(of item: CleanupItem, isDryRun: Bool, goneTrashPaths: Set<String> = []) -> HistoryItemStatus {
         if isDryRun { return .recordedOnly }
         if item.route == .permanent { return .deleted }
-        return item.trashedPath == nil ? .recordedOnly : .restorable
+        guard let trashedPath = item.trashedPath else { return .recordedOnly }
+        if item.wasRestored(isMissing: goneTrashPaths.contains) { return .restored }
+        return goneTrashPaths.contains(trashedPath) ? .notInTrash : .restorable
     }
 
-    private static func countText(totals: CleanupRouteTotals, unfinished: Int, isDryRun: Bool) -> String {
+    private static func countText(totals: CleanupRouteTotals, restored: Int, unfinished: Int, isDryRun: Bool) -> String {
         let items = "\(totals.count) item\(totals.count == 1 ? "" : "s")"
         let unfinishedText = unfinished == 0 ? nil : "\(unfinished) delete\(unfinished == 1 ? "" : "s") unfinished"
         let itemsText: String?
@@ -60,7 +76,8 @@ struct HistoryRecordSummary {
         case .mixed where !isDryRun: itemsText = "\(items), \(totals.permanent.count) deleted"
         default: itemsText = items
         }
-        return [itemsText, unfinishedText].compactMap { $0 }.joined(separator: " · ")
+        let restoredText = restored == 0 ? nil : "\(restored) restored"
+        return [itemsText, restoredText, unfinishedText].compactMap { $0 }.joined(separator: " · ")
     }
 
     private static func icon(totals: CleanupRouteTotals, hasUnfinished: Bool) -> String {

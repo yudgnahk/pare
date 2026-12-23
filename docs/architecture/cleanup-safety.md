@@ -86,12 +86,22 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
     listing, right before the move. Dependency folders check the whole project. Without a snapshot, folders,
     dependency folders, version siblings, persona paths, Application Support and permanent deletes are refused; other
     files fail closed only for `*.incomplete`, SQLite files under `Library/Caches` and caches of a running app. The
-    result card then says the check was unavailable.
+    result card then says "couldn't check if in use".
 12. **Trash route:** symlink re-check, then Trash. The undo record is saved every 20 items.
 13. **Permanent route:** the record names a folder, or a group of up to 20 files, before the first one is deleted; no
     record, no delete. A waiting file is checked for open files again. Then mount points and symlinks are checked, and
     the item is deleted once, with no retry and no fallback to the Trash. An item already gone is "not found"; a folder
     that failed part-way stays in the record as unfinished.
+
+## Restore
+
+Undo and History both use `CleanupEngine.restore` (`TrashRestorer`), which marks the items in the stored record.
+
+- Nothing is overwritten or merged: the move is an exclusive rename. If something is at the old path, the item stays in the Trash.
+- `restoreStartedAt` is saved before a group of up to 20 moves, `restoredAt` with the next save. Started and gone from the
+  Trash counts as restored, so a crash after the move cannot make an item look removed, or later "came back".
+- Items return in reverse order, so a folder is back before what was taken out of it earlier.
+- A record that cannot be saved does not stop a restore (unlike a clean): the file is back, and the app says History was not saved.
 
 ## Decisions behind the gates
 

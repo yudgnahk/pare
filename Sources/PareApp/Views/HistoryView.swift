@@ -37,21 +37,21 @@ struct HistoryView: View {
                             ForEach(viewModel.transactions) { transaction in
                                 TransactionCard(
                                     transaction: transaction,
+                                    summary: HistoryRecordSummary(
+                                        transaction: transaction, goneTrashPaths: viewModel.goneTrashPaths
+                                    ),
                                     isExpanded: expandedIDs.contains(transaction.id),
                                     showsTrashHint: viewModel.showsTrashHint(for: transaction),
-                                    restoringItemID: viewModel.restoringItemID,
+                                    isRestoring: viewModel.restoringRecordID == transaction.id,
+                                    canRestore: viewModel.restoringRecordID == nil,
+                                    report: viewModel.restoreReports[transaction.id],
                                     formatBytes: viewModel.formattedBytes,
                                     formatDate: viewModel.formattedDate,
-                                    onToggle: {
-                                        if expandedIDs.contains(transaction.id) {
-                                            expandedIDs.remove(transaction.id)
-                                        } else {
-                                            expandedIDs.insert(transaction.id)
-                                        }
-                                    },
+                                    onToggle: { expandedIDs = expandedIDs.symmetricDifference([transaction.id]) },
                                     onRestoreItem: { item in
-                                        Task { await viewModel.restoreItem(item) }
-                                    }
+                                        Task { await viewModel.restoreItem(item, in: transaction) }
+                                    },
+                                    onRestoreAll: { Task { await viewModel.restoreAll(in: transaction) } }
                                 )
                             }
                         }
@@ -161,152 +161,5 @@ struct HistoryView: View {
         } catch {
             exportError = "Could not export CSV: \(error.localizedDescription)"
         }
-    }
-}
-
-// MARK: - TransactionCard
-
-private struct TransactionCard: View {
-    @Environment(\.pareDisplayScale) private var scale
-    let transaction: CleanupTransaction
-    let isExpanded: Bool
-    let showsTrashHint: Bool
-    let restoringItemID: String?
-    let formatBytes: (Int64) -> String
-    let formatDate: (Date) -> String
-    let onToggle: () -> Void
-    let onRestoreItem: (CleanupItem) -> Void
-
-    var body: some View {
-        let summary = HistoryRecordSummary(transaction: transaction)
-        GlassCard {
-            VStack(alignment: .leading, spacing: 0) {
-                // Session header row
-                Button(action: onToggle) {
-                    HStack(spacing: 14) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 8) {
-                                Image(systemName: summary.icon)
-                                    .font(scale.font(13, weight: .semibold))
-                                    .foregroundStyle(summary.hasUnfinished ? AppTheme.warning : AppTheme.success)
-                                Text(formatDate(transaction.timestamp))
-                                    .font(scale.font(14, weight: .bold))
-                                    .foregroundStyle(AppTheme.textPrimary)
-                                if transaction.isDryRun {
-                                    Text("DRY RUN")
-                                        .font(scale.font(10, weight: .bold))
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(AppTheme.warning.opacity(0.2), in: Capsule())
-                                        .foregroundStyle(AppTheme.warning)
-                                }
-                            }
-                            Text(transaction.profileName == "all" ? summary.countText : "\(transaction.profileName) · \(summary.countText)")
-                                .font(scale.font(12, weight: .medium))
-                                .foregroundStyle(AppTheme.textSecondary)
-                            if transaction.measuredBytesFreed != nil {
-                                ReclaimSummaryText(
-                                    summary: ReclaimSummary(transaction: transaction),
-                                    showsTrashHint: showsTrashHint
-                                )
-                            }
-                        }
-
-                        Spacer()
-
-                        if let bytes = summary.sizeBytes {
-                            Text(formatBytes(bytes))
-                                .font(scale.font(15, weight: .bold, design: .rounded))
-                                .foregroundStyle(AppTheme.textPrimary)
-                        }
-
-                        Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                            .font(scale.font(12, weight: .semibold))
-                            .foregroundStyle(AppTheme.textSecondary)
-                    }
-                }
-                .buttonStyle(.borderless)
-
-                if isExpanded {
-                    Divider()
-                        .opacity(0.15)
-                        .padding(.vertical, 10)
-
-                    VStack(spacing: 8) {
-                        ForEach(summary.rows) { row in
-                            CleanupItemRow(
-                                item: row.item,
-                                status: row.status,
-                                isRestoring: restoringItemID == row.item.originalPath,
-                                formatBytes: formatBytes,
-                                onRestore: { onRestoreItem(row.item) }
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        .animation(.spring(response: 0.28, dampingFraction: 0.82), value: isExpanded)
-    }
-}
-
-// MARK: - CleanupItemRow
-
-private struct CleanupItemRow: View {
-    @Environment(\.pareDisplayScale) private var scale
-    let item: CleanupItem
-    let status: HistoryItemStatus
-    let isRestoring: Bool
-    let formatBytes: (Int64) -> String
-    let onRestore: () -> Void
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "doc.fill")
-                .font(scale.font(11, weight: .medium))
-                .foregroundStyle(AppTheme.textSecondary.opacity(0.6))
-                .frame(width: 16)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text((item.originalPath as NSString).lastPathComponent)
-                    .font(scale.font(12, weight: .semibold))
-                    .foregroundStyle(AppTheme.textPrimary)
-                    .lineLimit(1)
-                Text(item.originalPath)
-                    .font(scale.font(10, weight: .medium, design: .monospaced))
-                    .foregroundStyle(AppTheme.textSecondary.opacity(0.6))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-
-            Spacer()
-
-            Text(formatBytes(item.sizeBytes))
-                .font(scale.font(11, weight: .bold, design: .rounded))
-                .foregroundStyle(AppTheme.textSecondary)
-
-            if let label = status.label {
-                Text(label)
-                    .font(scale.font(12, weight: .medium))
-                    .foregroundStyle(status == .unfinished ? AppTheme.warning : AppTheme.textSecondary)
-            }
-
-            if status == .restorable {
-                Button(action: onRestore) {
-                    if isRestoring {
-                        ProgressView().scaleEffect(0.7)
-                    } else {
-                        Text("Restore")
-                            .font(scale.font(12, weight: .semibold))
-                            .foregroundStyle(AppTheme.accent)
-                    }
-                }
-                .buttonStyle(.borderless)
-                .disabled(isRestoring)
-            }
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(AppTheme.Hairline.faint, in: RoundedRectangle(cornerRadius: AppTheme.Radius.sm, style: .continuous))
     }
 }

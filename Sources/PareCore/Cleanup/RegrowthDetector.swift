@@ -41,7 +41,8 @@ public struct RegrowthDetector: Sendable {
     private func recentCleans(since cutoff: Date) -> [String: [(date: Date, bytes: Int64)]] {
         var cleans: [String: [(date: Date, bytes: Int64)]] = [:]
         for transaction in history() where !transaction.isDryRun && transaction.timestamp >= cutoff {
-            for item in transaction.items {
+            // A restored item is at its old place because Pare put it there.
+            for item in transaction.items where !item.wasRestored() {
                 cleans[ScanPolicy.canonicalPathKey(item.originalPath), default: []].append((transaction.timestamp, item.sizeBytes))
             }
         }

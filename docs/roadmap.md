@@ -181,7 +181,7 @@ slice 1 (#69, registered in the developer profile) are done. Duplicate Chrome `I
 - [x] `FindingDeduplicator` should pass `.diagnostics` findings through untouched; today a diagnostics path can raise or swallow a cleanable finding.
 - [x] `isReclaimableVersionSibling` should also check `isNeverCleanPath`, and give a clearer skip reason ("kept: fewer than 2 newer versions").
 - [ ] `CrashLoopRule` keeps its facts only in `reason`; move them to `FindingAnnotation`, as `RegrowthDetector` does with `.regrew(days:originalRisk:)`.
-- [ ] `RegrowthDetector`: a restored (undone) item looks 100 % regrown. Restores are not recorded.
+- [x] `RegrowthDetector`: a restored (undone) item looks 100 % regrown. Restores are now marked in the undo record (`CleanupItem.wasRestored`) and ignored.
 - [x] `Tests/PareAppTests/DiskAnalyzerViewModelTests.swift` still builds a real `CleanupEngine()` (5 sites); switch to the hermetic fixture. Done 2026-12-11, plus the 3 `CleanupCoordinator()` sites in `ScanDashboardViewModelTests`.
 - [x] The discovery-timeout notice shows only on the scan that ran discovery. Already correct: notice only when discovery ran (971dd7f).
 - [x] Verified reclaim measures only the first finding's volume. Fixed 2026-12-11: a batch spanning volumes records no measurement and shows only the estimate.

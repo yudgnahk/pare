@@ -34,6 +34,9 @@ public enum InUseGate {
     static let unavailableProjectHolder = "the project may be in use (open-file check unavailable)"
     static let unavailableAppSupportHolder = "application data may be in use (open-file check unavailable)"
 
+    /// True for a holder that says nobody could check, not who has the item open.
+    static func isUnverified(holder: String) -> Bool { holder.hasSuffix(" unavailable)") }
+
     /// The holder blocking `path`, or nil. With a snapshot, any open file at or under the path blocks it.
     /// Without one: incomplete downloads, SQLite under Caches, running-app cache folders, and any
     /// Application Support path fail closed; callers can also force fail-closed (directories, persona

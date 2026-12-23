@@ -534,31 +534,24 @@ final class CleanupSafetyRegressionTests: XCTestCase {
         )
         let tx = CleanupTransaction(profileName: "test", isDryRun: false, items: [item])
 
-        let (restored, failed) = await engine.restore(transaction: tx)
+        let outcome = await engine.restore(transaction: tx)
 
-        XCTAssertTrue(restored.isEmpty)
-        XCTAssertEqual(failed.count, 1)
-        XCTAssertFalse(failed[0].reason.isEmpty, "restore failure must carry a reason")
+        XCTAssertTrue(outcome.restored.isEmpty)
+        XCTAssertEqual(outcome.failed, [RestoreFailure(path: item.originalPath, reason: .notInTrash)])
+        XCTAssertEqual(outcome.failed.first?.message, "No longer in the Trash.")
     }
 
-    /// Single-item restore throws (with the real reason) instead of returning false.
-    func testRestoreItemThrowsWithoutRecordedTrashPath() async {
-        let engine = makeEngine()
+    func testRestoreFailsWithoutRecordedTrashPath() async {
         let item = CleanupItem(
-            originalPath: root.appending(path: "orphan.bin").path,
-            trashedPath: nil,
-            sizeBytes: 10,
-            reason: "test",
-            riskLevel: .safe
+            originalPath: root.appending(path: "orphan.bin").path, trashedPath: nil,
+            sizeBytes: 10, reason: "test", riskLevel: .safe
         )
 
-        do {
-            try await engine.restoreItem(item)
-            XCTFail("restoreItem must throw when no Trash path was recorded")
-        } catch {
-            XCTAssertTrue(error.localizedDescription.contains("Cannot restore"),
-                          error.localizedDescription)
-        }
+        let outcome = await makeEngine().restore(
+            transaction: CleanupTransaction(profileName: "test", isDryRun: false, items: [item])
+        )
+
+        XCTAssertEqual(outcome.failed, [RestoreFailure(path: item.originalPath, reason: .noTrashLocation)])
     }
 
     // MARK: - R0.3: fail-closed age gates

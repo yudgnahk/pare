@@ -194,7 +194,6 @@ struct ScanDashboardView: View {
                 canUndo: viewModel.canUndo,
                 onUndo: { viewModel.undoLastCleanup() },
                 onOpenTrash: { TrashOpener().openTrash() },
-                skipExplanation: viewModel.cleanup.resultExplanation,
                 historySaveFailed: viewModel.cleanup.transactionSaveError != nil,
                 reclaim: viewModel.cleanup.lastReclaim,
                 onDismiss: { viewModel.dismissCleanupResult() }
@@ -205,10 +204,11 @@ struct ScanDashboardView: View {
             StatusBanner(kind: .progress, title: CleanupProgressText.undoing)
 
         case .undone(let restoredCount, let failedCount):
-            StatusBanner(
-                kind: failedCount > 0 ? .error : .warning,
+            UndoneBanner(
                 title: CleanupProgressText.undone(restored: restoredCount, failed: failedCount),
-                icon: "arrow.uturn.backward.circle.fill",
+                detail: viewModel.cleanup.undoReport?.detail,
+                hasFailures: failedCount > 0,
+                onRetry: viewModel.canUndo ? { viewModel.undoLastCleanup() } : nil,
                 onDismiss: { viewModel.dismissCleanupResult() }
             )
 

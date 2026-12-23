@@ -875,6 +875,26 @@ final class AppUninstallerSafetyTests: XCTestCase {
         XCTAssertEqual(saved.items.map(\.originalPath), [app.path, cache.path])
     }
 
+    func testRestoringTheWholeRecordBringsBackTheAppAndItsLeftovers() async throws {
+        let app = try makeApp()
+        let cache = try makeDirectory(library.appendingPathComponent("Caches/\(chromeID)"))
+        let result = try await makeUninstaller().uninstall(app: app, leftovers: [
+            AppLeftover(path: cache.path, sizeBytes: 1, category: .caches),
+        ])
+        let store = CleanupTransactionStore(directory: transactionsDir)
+        let id = try XCTUnwrap(result.transactionID)
+        let record = try XCTUnwrap(try store.load(id: id))
+
+        let outcome = await CleanupEngineFixture.make(store: store).restore(transaction: record)
+
+        XCTAssertEqual(Set(outcome.restored), [app.path, cache.path])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: app.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: cache.path))
+        let saved = try XCTUnwrap(try store.load(id: id))
+        XCTAssertEqual(saved.profileName, record.profileName)
+        XCTAssertTrue(saved.items.allSatisfy { $0.restoredAt != nil })
+    }
+
     func testUnsavableUndoRecordRefusesBeforeAnythingMoves() async throws {
         let app = try makeApp()
         Self.breakStore(at: transactionsDir)

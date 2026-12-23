@@ -17,9 +17,6 @@ public struct CleanupResult: Sendable {
     /// databases, partial downloads and project dependency folders were held back.
     public let inUseCheckUnavailable: Bool
 
-    public static let inUseCheckUnavailableNote =
-        "Couldn't check open files, so app caches, databases, downloads and dependency folders were held back."
-
     init(
         succeeded: [CleanupItem],
         skipped: [CleanupSkippedItem],
@@ -310,6 +307,8 @@ public actor CleanupEngine {
         var dependencyActivitySpent: TimeInterval = 0
         // Permanent deletes that failed part-way; `starting` adds the ones about to run.
         var unfinishedDeletions: [CleanupItem] = []
+        // Filled for the last save only, so many skips are not written again at every save.
+        var skipGroups: [CleanupSkipGroup] = []
         // Single files that passed every gate and wait for a full group.
         var pendingFiles: [CleanupItem] = []
 
@@ -323,7 +322,8 @@ public actor CleanupEngine {
                 items: items,
                 freeBytesBefore: bytes.before,
                 freeBytesAfter: bytes.after,
-                unfinishedDeletions: unfinishedDeletions + starting
+                unfinishedDeletions: unfinishedDeletions + starting,
+                skipped: skipGroups
             )
         }
 
@@ -680,6 +680,7 @@ public actor CleanupEngine {
         deletePendingFiles(holders: await inUse.holdersFailingClosed(for: pendingFiles.map(\.originalPath)))
 
         readingAfter = volumeURL.flatMap { freeSpace.freeSpace(forVolumeContaining: $0) }
+        skipGroups = CleanupSkipGroup.groups(for: skipped)
         let transaction = makeTransaction(succeeded)
 
         var resultTransaction: CleanupTransaction? = transaction
@@ -710,73 +711,14 @@ public actor CleanupEngine {
 
     // MARK: - Undo / Restore
 
-    /// Restores all items from a previously recorded transaction by moving them
-    /// out of the Trash back to their original locations.
-    ///
-    /// Items that could not be restored are reported in `failed`, each with a reason
-    /// (undo honesty — callers must not present a failed restore as success).
-    public func restore(
-        transaction: CleanupTransaction
-    ) async -> (restored: [String], failed: [(path: String, reason: String)]) {
-        guard !transaction.isDryRun else {
-            return ([], transaction.items.map { ($0.originalPath, "Dry-run transaction — nothing was trashed") })
-        }
-
-        var restored: [String] = []
-        var failed: [(path: String, reason: String)] = []
-
-        for item in transaction.items {
-            do {
-                try restoreFromTrash(item)
-                restored.append(item.originalPath)
-            } catch {
-                failed.append((item.originalPath, error.localizedDescription))
-            }
-        }
-
-        failed += transaction.unfinishedDeletions.map { ($0.originalPath, Self.permanentlyDeletedReason($0)) }
-        return (restored, failed)
-    }
-
-    // MARK: - Single-item restore
-
-    /// Restores one item from the Trash to its original path.
-    /// Throws `CleanupError.restoreFailed` with the underlying reason on failure.
-    public func restoreItem(_ item: CleanupItem) async throws {
-        try restoreFromTrash(item)
-    }
-
-    /// Shared restore primitive — moves one trashed item back to its original path.
-    private func restoreFromTrash(_ item: CleanupItem) throws {
-        guard item.route == .trash else {
-            throw CleanupError.restoreFailed(Self.permanentlyDeletedReason(item))
-        }
-        guard let trashedPath = item.trashedPath else {
-            throw CleanupError.restoreFailed("No Trash location was recorded for \(item.originalPath)")
-        }
-        let trashURL = URL(fileURLWithPath: trashedPath)
-        let destinationURL = URL(fileURLWithPath: item.originalPath)
-
-        guard FileManager.default.fileExists(atPath: trashedPath) else {
-            throw CleanupError.restoreFailed("Trash item no longer exists for \(item.originalPath)")
-        }
-
-        // Create parent directory if needed — a failure here surfaces via the move below.
-        let parentDir = destinationURL.deletingLastPathComponent()
-        try? FileManager.default.createDirectory(at: parentDir, withIntermediateDirectories: true)
-
-        do {
-            try FileManager.default.moveItem(at: trashURL, to: destinationURL)
-        } catch {
-            throw CleanupError.restoreFailed("\(item.originalPath): \(error.localizedDescription)")
-        }
+    /// Moves the transaction's items out of the Trash back to where they were and marks them in the stored record.
+    /// Never overwrites or merges with what is at the old path; every item left behind is in `failed` with a reason.
+    /// Pass a transaction reduced to some items to restore only those.
+    public func restore(transaction: CleanupTransaction) async -> RestoreResult {
+        TrashRestorer(store: store).restore(transaction)
     }
 
     // MARK: - Private helpers
-
-    private static func permanentlyDeletedReason(_ item: CleanupItem) -> String {
-        "Deleted permanently: \(item.originalPath)"
-    }
 
     /// Re-verifies the path is still safe by policy. Fail-closed variants: wrong-platform matches only
     /// inside the scanned trees; project artifacts need project-root evidence plus, for gated names, git evidence.

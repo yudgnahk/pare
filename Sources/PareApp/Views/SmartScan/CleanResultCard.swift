@@ -7,8 +7,6 @@ struct CleanResultCard: View {
     let canUndo: Bool
     let onUndo: () -> Void
     let onOpenTrash: () -> Void
-    /// Replaces the generic skip count with why items were skipped (symlinked folders, all or N of M; no in-use check).
-    var skipExplanation: String?
     var historySaveFailed = false
     /// Estimate next to the measured free-space gain, when the cleanup was measured.
     var reclaim: ReclaimSummary?
@@ -28,12 +26,13 @@ struct CleanResultCard: View {
                         .tracking(1.1)
                         .foregroundStyle(tint)
                     headline
-                    ForEach(outcome.detailLines(skipExplanation: skipExplanation), id: \.self) { line in
+                    ForEach(outcome.detailLines, id: \.self) { line in
                         Text(line)
                             .font(scale.caption)
                             .foregroundStyle(AppTheme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    if !outcome.skipLines.isEmpty { SkipReasonList(lines: outcome.skipLines) }
                     if historySaveFailed {
                         Text(CleanupOutcome.historyWarning(canUndo: canUndo))
                             .font(scale.caption)
@@ -176,7 +175,9 @@ struct CleanResultCard_Previews: PreviewProvider {
             card(CleanupOutcome(totals: .init(permanent: .zero, trash: .init(count: 2, bytes: gb))))
             card(CleanupOutcome(
                 totals: .init(permanent: .init(count: 4, bytes: 4 * gb), trash: .init(count: 2, bytes: gb)),
-                unfinishedCount: 1, skippedCount: 2
+                unfinishedCount: 1, skippedCount: 2, skipLines: [
+                    SkipReasonLine(text: "2 items skipped: in use.", count: 2, items: [.init(path: "/a", detail: "tail (pid 9)")]),
+                ]
             ))
         }
         .padding()

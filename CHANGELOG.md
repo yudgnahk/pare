@@ -71,6 +71,10 @@ Changes since `v1.0.0-rc.2`: #99–#145, except #123. Ad-hoc signed, not notariz
 - History drops the "empty the Trash" hint once nothing from that cleanup is left in the Trash (#129).
 - Icon-only buttons have VoiceOver labels; Maintenance cards have equal height (#129).
 - A Podman disk is no longer matched by name to a machine whose config records a different disk, so its advice never names a live machine (#141).
+- **The result card says why items were skipped**, one line per reason, with the items behind it. History shows the same for that clean.
+- **History marks restored items and has Restore All**, for app uninstalls too. What stayed says why and can be tried again.
+- Undo and Restore never overwrite or merge: if a new copy is already there, the old one stays in the Trash.
+- An item put back by Undo or History no longer counts as "came back".
 
 ### Safety
 - Leave Homebrew could delete the app it promised to keep when Homebrew had renamed it, and Clean up could delete a live app shown as orphaned. Pare now follows Homebrew's install receipt, refuses unless every app is found and nothing else would be deleted, and keeps the staged copy when it can't be put back (#145).

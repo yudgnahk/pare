@@ -19,6 +19,13 @@ final class RegrowthDetectorTests: XCTestCase {
              finding(path, bytes: 1_000_000), true),
             ("never cleaned", [trashed("/Users/u/Library/Caches/other", daysAgo: 1, bytes: gb)], finding(path, bytes: gb), false),
             ("dry run ignored", [trashed(path, daysAgo: 1, bytes: gb, dryRun: true)], finding(path, bytes: gb), false),
+            ("restored", [restored(trashed(path, daysAgo: 1, bytes: gb))], finding(path, bytes: gb), false),
+            ("one of two cleans restored",
+             [restored(trashed(path, daysAgo: 3, bytes: 5 * gb)), trashed(path, daysAgo: 2, bytes: 4 * gb)],
+             finding(path, bytes: 1_000_000), false),
+            ("restored, then cleaned and grown back",
+             [restored(trashed(path, daysAgo: 3, bytes: gb)), trashed(path, daysAgo: 2, bytes: gb)],
+             finding(path, bytes: gb), true),
             ("alias and case spelling",
              [trashed("/var/folders/ab/T/Tool/Cache", daysAgo: 1, bytes: gb)],
              finding("/private/var/folders/ab/T/tool/cache", bytes: gb), true),
@@ -114,6 +121,10 @@ final class RegrowthDetectorTests: XCTestCase {
             items: [CleanupItem(originalPath: path, trashedPath: dryRun ? nil : "/Users/u/.Trash/x",
                                 sizeBytes: bytes, reason: "Go cache", riskLevel: .safe)]
         )
+    }
+
+    private func restored(_ record: CleanupTransaction) -> CleanupTransaction {
+        record.replacingItems(record.items.map { $0.restored(at: now) })
     }
 
     private func finding(_ path: String, bytes: Int64, risk: RiskLevel = .safe) -> ScanFinding {

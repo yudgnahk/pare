@@ -239,7 +239,8 @@ final class BrowserCacheFolderTests: XCTestCase {
         let file = home.appending(path: "Library/Caches/Google/Chrome/Default/Cache/f_1")
         let item = CleanupItem(finding: finding(file, risk: .review), trashedPath: trashed.path, route: .trash)
 
-        try await makeEngine().restoreItem(item)
+        let record = CleanupTransaction(profileName: "test", isDryRun: false, items: [item])
+        _ = await makeEngine().restore(transaction: record)
 
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
     }

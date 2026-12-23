@@ -124,10 +124,11 @@ struct DiskAnalyzerView: View {
             StatusBanner(kind: .progress, title: CleanupProgressText.undoing)
 
         case .undone(let restoredCount, let failedCount):
-            StatusBanner(
-                kind: failedCount > 0 ? .error : .warning,
+            UndoneBanner(
                 title: CleanupProgressText.undone(restored: restoredCount, failed: failedCount),
-                icon: "arrow.uturn.backward.circle.fill",
+                detail: viewModel.undoReport?.detail,
+                hasFailures: failedCount > 0,
+                onRetry: viewModel.canUndo ? { viewModel.undoLastCleanup() } : nil,
                 onDismiss: { viewModel.dismissCleanupResult() }
             )
 

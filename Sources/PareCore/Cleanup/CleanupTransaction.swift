@@ -16,6 +16,9 @@ public struct CleanupItem: Codable, Sendable {
     public let riskLevelRaw: String
     /// Nil means Trash: records written before permanent deletes existed lack the field.
     public let routeRaw: String?
+    /// Saved before a restore moves the item, so a crash right after the move still counts as restored.
+    public private(set) var restoreStartedAt: Date?
+    public private(set) var restoredAt: Date?
 
     public var riskLevel: RiskLevel {
         RiskLevel(rawValue: riskLevelRaw) ?? .safe
@@ -50,6 +53,29 @@ public struct CleanupItem: Codable, Sendable {
     }
 }
 
+extension CleanupItem {
+    /// True when Pare put the item back, a restore cut short right after its move included.
+    public func wasRestored(isMissing: (String) -> Bool = { EntryPresence(path: $0) == .missing }) -> Bool {
+        if restoredAt != nil { return true }
+        guard restoreStartedAt != nil, let trashedPath else { return false }
+        return isMissing(trashedPath)
+    }
+
+    func startingRestore(at date: Date) -> CleanupItem { marked(started: date, restored: nil) }
+    func cancellingRestore() -> CleanupItem { marked(started: nil, restored: nil) }
+    public func restored(at date: Date) -> CleanupItem { marked(started: nil, restored: date) }
+
+    /// Tells the items of one record apart; two of them can share an original path.
+    var restoreKey: [String] { [originalPath, trashedPath ?? ""] }
+
+    private func marked(started: Date?, restored: Date?) -> CleanupItem {
+        var copy = self
+        copy.restoreStartedAt = started
+        copy.restoredAt = restored
+        return copy
+    }
+}
+
 extension Sequence where Element == CleanupItem {
     /// Total size of the items removed (or, in a dry run, to be removed) by `route`.
     public func totalBytes(routed route: DeletionRoute) -> Int64 {
@@ -69,14 +95,18 @@ public struct CleanupTransaction: Codable, Sendable, Identifiable {
     /// Whether this was a dry-run (no actual files were moved).
     public let isDryRun: Bool
     /// All items included in this transaction.
-    public let items: [CleanupItem]
+    public private(set) var items: [CleanupItem]
     /// Volume free space just before and after the trash moves; nil for dry runs and older records.
     public let freeBytesBefore: Int64?
     public let freeBytesAfter: Int64?
     private let unfinishedDeletionsIfAny: [CleanupItem]?
+    private let skippedIfAny: [CleanupSkipGroup]?
 
     /// Permanent deletes that started and never finished (an error or a crash): part of each may be gone.
     public var unfinishedDeletions: [CleanupItem] { unfinishedDeletionsIfAny ?? [] }
+
+    /// Why items stayed, by reason; empty in older records and after a crash.
+    public var skipped: [CleanupSkipGroup] { skippedIfAny ?? [] }
 
     /// What the disk actually gained, which can differ from `totalBytesFreed` (clones, Trash on the same volume).
     public var measuredBytesFreed: Int64? {
@@ -104,7 +134,8 @@ public struct CleanupTransaction: Codable, Sendable, Identifiable {
         items: [CleanupItem],
         freeBytesBefore: Int64? = nil,
         freeBytesAfter: Int64? = nil,
-        unfinishedDeletions: [CleanupItem] = []
+        unfinishedDeletions: [CleanupItem] = [],
+        skipped: [CleanupSkipGroup] = []
     ) {
         self.id = id
         self.timestamp = timestamp
@@ -114,6 +145,13 @@ public struct CleanupTransaction: Codable, Sendable, Identifiable {
         self.freeBytesBefore = freeBytesBefore
         self.freeBytesAfter = freeBytesAfter
         self.unfinishedDeletionsIfAny = unfinishedDeletions.isEmpty ? nil : unfinishedDeletions
+        self.skippedIfAny = skipped.isEmpty ? nil : skipped
+    }
+
+    func replacingItems(_ items: [CleanupItem]) -> CleanupTransaction {
+        var copy = self
+        copy.items = items
+        return copy
     }
 }
 
@@ -125,6 +163,7 @@ public final class CleanupTransactionStore: Sendable {
     public static let shared = CleanupTransactionStore()
 
     private let transactionsDirectory: URL
+    private let restoreLock = NSLock()
 
     public init(directory: URL? = nil) {
         if let directory {
@@ -137,6 +176,11 @@ public final class CleanupTransactionStore: Sendable {
                 .appending(path: "Pare")
                 .appending(path: "transactions")
         }
+    }
+
+    /// One restore at a time: Undo and History each have an engine and may both rewrite the same record.
+    func withRestoreLock<T>(_ body: () throws -> T) rethrows -> T {
+        try restoreLock.withLock(body)
     }
 
     // MARK: Write
@@ -186,6 +230,10 @@ public final class CleanupTransactionStore: Sendable {
         for file in files {
             try FileManager.default.removeItem(at: file)
         }
+    }
+
+    func contains(id: UUID) -> Bool {
+        EntryPresence(path: transactionsDirectory.appending(path: "\(id.uuidString).json").path) == .present
     }
 
     public func load(id: UUID) throws -> CleanupTransaction? {

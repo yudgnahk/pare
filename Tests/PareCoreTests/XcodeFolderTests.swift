@@ -262,7 +262,8 @@ final class XcodeFolderTests: XCTestCase {
 
         XCTAssertEqual(result.succeeded.map(\.route), [.trash], "\(result.skipped)")
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
-        try await engine.restoreItem(try XCTUnwrap(result.succeeded.first))
+        let outcome = await engine.restore(transaction: try XCTUnwrap(result.transaction))
+        XCTAssertEqual(outcome.failed, [])
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
     }
 
@@ -271,7 +272,8 @@ final class XcodeFolderTests: XCTestCase {
         try Data("x".utf8).write(to: trashed)
         let file = home.appending(path: Self.derivedData + Self.shop + "/Build/a.o")
         let item = CleanupItem(finding: finding(file, .safe), trashedPath: trashed.path, route: .trash)
-        try await makeEngine().restoreItem(item)
+        let record = CleanupTransaction(profileName: "test", isDryRun: false, items: [item])
+        _ = await makeEngine().restore(transaction: record)
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
 
         let project = home.appending(path: Self.derivedData + Self.shop)

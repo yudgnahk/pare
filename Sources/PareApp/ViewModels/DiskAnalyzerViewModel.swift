@@ -77,6 +77,7 @@ final class DiskAnalyzerViewModel: ObservableObject {
 
     var cleanupState: CleanupCoordinator.CleanupState { coordinator.state }
     var canUndo: Bool { coordinator.canUndo }
+    var undoReport: RestoreReport? { coordinator.undoReport }
     var cleanupIsBusy: Bool { coordinator.isCleaning || coordinator.isUndoing }
     var cleanupSkippedReasons: [String] { coordinator.lastResult?.skipped.map(\.reason) ?? [] }
     var cleanupSymlinkSkipExplanation: String? { coordinator.symlinkSkipExplanation }

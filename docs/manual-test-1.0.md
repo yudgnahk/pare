@@ -64,16 +64,16 @@ Review, never pre-ticked, and a project whose only recent git activity is a `git
 the menu next to **Clean …** → **Quick Clean**, read the sheet and confirm. The sheet shows what frees
 space now and what moves to the Trash; a line with nothing in it is left out.
 *Expected:* the test folder goes to the Trash (it is not on the permanent list); the result card shows
-the space freed and **Undo**. The card does **not** say "Couldn't check open files".
+the space freed and **Undo**. The card does **not** say
+"couldn't check if in use".
 `log show --last 15m --predicate 'subsystem == "Pare" AND category == "cleanup"' | grep -c 'snapshot unavailable'`
 prints `0`. **Undo** puts the folder back.
 
 **7. Refused items show a reason.** Run `tail -f ~/Library/Caches/com.example.pare-test/blob.bin`
 in Terminal and leave it running. Rescan, then Quick Clean again.
-*Expected:* the card says 1 item (or more) was skipped by the safety check, and the folder stays.
-The Smart Scan card shows only the count. To see the reason: Disk Analyzer → `~/Library/Caches` →
-right-click the test folder → **Add to Review** → **Review & Clean** → confirm. The banner reads
-"Skipped: in use by tail: …". Stop `tail` afterwards.
+*Expected:* the folder is still listed as Safe (not "came back"), and it stays. The card says
+"1 item skipped: in use."; click the line to see the folder and `tail`. Other reasons have their own
+line. If something else was cleaned, History shows the same lines on that record. Stop `tail` afterwards.
 
 **8. Never offered for Quick Clean (#104, #105, #118).** With Chrome (or Edge/Brave/Arc) used for a
 while, expand Site data.
