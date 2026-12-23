@@ -681,6 +681,22 @@ final class HomebrewTests: XCTestCase {
         XCTAssertNil(BrewCaskApps.receiptArtifacts(token: "missing", caskrooms: [caskroom.path]))
     }
 
+    func testStrandedAppsAreFoundWhereLeavingStagesThem() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("Stranded-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: root) }
+        let staging = root.appendingPathComponent("leaving")
+        XCTAssertEqual(CaskLeaveHomebrew.strandedApps(in: staging), [], "no folder yet")
+
+        let app = root.appendingPathComponent("Paint.app")
+        try fm.createDirectory(at: app, withIntermediateDirectories: true)
+        let pairs = try CaskLeaveHomebrew.stageApps(appPaths: [app], stagingRoot: staging.appendingPathComponent("pare-leave-paint"))
+
+        XCTAssertEqual(CaskLeaveHomebrew.strandedApps(in: staging).map(\.lastPathComponent), ["Paint.app"])
+        try CaskLeaveHomebrew.restoreApps(pairs: pairs)
+        XCTAssertEqual(CaskLeaveHomebrew.strandedApps(in: staging), [])
+    }
+
     func testRestoreHandlesTheSameAppNameInTwoPlaces() throws {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent("LeaveTwin-\(UUID().uuidString)")

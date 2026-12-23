@@ -601,6 +601,31 @@ final class HomebrewManagerViewModelTests: XCTestCase {
         XCTAssertFalse(activity.isChanging)
     }
 
+    /// Quitting would leave the user's only copy of the app in Pare's own folder.
+    func testPareDoesNotQuitWhileItHoldsAnApp() async throws {
+        for holdsApp in [true, false] {
+            let activity = HomebrewActivity()
+            _ = activity.beginOperation(holdsApp: holdsApp) {}
+            let answers = Answers(), explained = Answers()
+
+            let reply = HomebrewQuitGuard(
+                activity: activity, stopTimeoutSeconds: 0.1, confirmStop: { true },
+                explainAppIsHeld: { explained.values.append(true) }, confirmLeavingItRunning: { true }
+            ).reply { answers.values.append($0) }
+            try await waitUntil { !answers.values.isEmpty }
+
+            XCTAssertEqual(reply, .terminateLater)
+            XCTAssertEqual(answers.values, [!holdsApp], "Quit Anyway is only for work Homebrew can end alone")
+            XCTAssertEqual(explained.values.count, holdsApp ? 1 : 0)
+        }
+    }
+
+    func testStrandedAppTitleNamesEveryApp() {
+        let apps = ["/x/0/Paint.app", "/x/1/Draw.app"].map { URL(fileURLWithPath: $0) }
+
+        XCTAssertEqual(StrandedAppNotice.title(for: apps), "Pare still has a copy of Paint.app, Draw.app")
+    }
+
     private func waitUntil(_ condition: () -> Bool) async throws {
         for _ in 0..<100 where !condition() {
             try await Task.sleep(nanoseconds: 50_000_000)

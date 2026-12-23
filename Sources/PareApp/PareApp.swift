@@ -35,8 +35,10 @@ private final class PareAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         PareBrandLogo.applyDockIconIfAvailable()
         #if DEBUG
-        _ = SnapshotRenderer.runIfRequested()
+        if SnapshotRenderer.runIfRequested() { return }
         #endif
+        // After launch has ended, so the window is there behind the alert.
+        Task { @MainActor in StrandedAppNotice.showIfNeeded() }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

@@ -20,6 +20,7 @@ casks, and runs `brew cleanup`. Code: `Sources/PareCore/Homebrew/`.
   such an app and gives `brew reinstall --cask --force <token>` (`CaskRepair`); the Casks row keeps saying so until it is run.
 - `HomebrewActivity` knows every running brew process. Quitting while one changes something asks first,
   then waits for it to stop (`HomebrewQuitGuard`). If it does not stop, Pare says so before quitting.
+  During Leave Homebrew Pare holds the only copy of the app, so there it refuses to quit until the app is back.
 
 ## Refresh
 
@@ -81,7 +82,8 @@ hidden otherwise. "Orphaned" needs the same receipt match, and Clean up looks fo
 (`CaskRecordCleaner`): a cask that deletes launch items or sends a signal does more. `brew uninstall` also quits by
 bundle ID, wherever that app is, so both refuse with "Quit X first." while a match runs, checked right before the command.
 Apps are staged in `~/Library/Application Support/Pare/leaving`,
-and a copy that can't be put back stays there. Per cask only, never bulk.
+and a copy that can't be put back stays there. While one is there, each start names it and offers Show in Finder
+(`StrandedAppNotice`); Pare never moves or deletes it by itself. Per cask only, never bulk.
 
 ## `brew cleanup`
 

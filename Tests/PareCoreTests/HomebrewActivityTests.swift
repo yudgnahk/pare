@@ -54,6 +54,23 @@ final class HomebrewActivityTests: XCTestCase {
         XCTAssertTrue(isQuietNow)
     }
 
+    func testAnOperationHoldingAnAppCountsAsWorkUntilItEnds() async {
+        let activity = HomebrewActivity()
+        let log = Log()
+        _ = activity.beginCommand(arguments: ["uninstall"]) { log.append("command") }
+        XCTAssertFalse(activity.isHoldingApp)
+        let leaving = activity.beginOperation(holdsApp: true) { log.append("leave") }
+        XCTAssertTrue(activity.isHoldingApp)
+
+        activity.stopAll()
+        XCTAssertEqual(log.entries, ["leave", "command"])
+        let isQuiet = await activity.waitUntilQuiet(seconds: 0.1)
+        XCTAssertFalse(isQuiet)
+
+        activity.end(leaving)
+        XCTAssertFalse(activity.isHoldingApp)
+    }
+
     /// Stop must reach the helper brew started, not only brew: here the shell's `sleep`.
     func testInterruptStopsAStreamingChildAndItsHelper() async throws {
         let activity = HomebrewActivity()

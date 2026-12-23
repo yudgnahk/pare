@@ -449,7 +449,7 @@ final class HomebrewManagerViewModel: ObservableObject {
         leaveConfirmCask = nil
         leaveForceQuit = false
 
-        startOperation(label: "Leaving Homebrew: \(cask.token)…") { [self] in
+        startOperation(label: "Leaving Homebrew: \(cask.token)…", holdsApp: true) { [self] in
             await leave(cask, forceQuit: forceQuit)
         }
     }
@@ -709,7 +709,7 @@ final class HomebrewManagerViewModel: ObservableObject {
     private var activityID: UUID?
 
     /// Runs `work` behind the operation sheet, where Stop cancels it and quitting asks first.
-    private func startOperation(label: String, _ work: @escaping @MainActor () async -> Void) {
+    private func startOperation(label: String, holdsApp: Bool = false, _ work: @escaping @MainActor () async -> Void) {
         operationLog = []
         operationSummary = []
         passwordCommands = []
@@ -725,7 +725,7 @@ final class HomebrewManagerViewModel: ObservableObject {
             operationTask = nil
         }
         operationTask = task
-        activityID = activity.beginOperation { task.cancel() }
+        activityID = activity.beginOperation(holdsApp: holdsApp) { task.cancel() }
     }
 
     /// From here on nothing is left that quitting could cut short.

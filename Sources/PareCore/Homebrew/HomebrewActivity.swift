@@ -4,7 +4,7 @@ import Foundation
 public final class HomebrewActivity: @unchecked Sendable {
     public static let shared = HomebrewActivity()
 
-    private enum Kind { case operation, changingCommand, readOnlyCommand }
+    private enum Kind { case operation, operationHoldingApp, changingCommand, readOnlyCommand }
 
     private struct Entry {
         let kind: Kind
@@ -19,11 +19,13 @@ public final class HomebrewActivity: @unchecked Sendable {
     public init() {}
 
     /// True while something runs that changes what is installed.
-    public var isChanging: Bool { has([.operation, .changingCommand]) }
+    public var isChanging: Bool { has([.operation, .operationHoldingApp, .changingCommand]) }
+    /// True while Pare may hold the only copy of an app, so it must not quit.
+    public var isHoldingApp: Bool { has([.operationHoldingApp]) }
 
     /// Registers work that spans several commands, like putting an app back after `brew uninstall`.
-    public func beginOperation(stop: @escaping @Sendable () -> Void) -> UUID {
-        add(Entry(kind: .operation, stop: stop))
+    public func beginOperation(holdsApp: Bool = false, stop: @escaping @Sendable () -> Void) -> UUID {
+        add(Entry(kind: holdsApp ? .operationHoldingApp : .operation, stop: stop))
     }
 
     func beginCommand(arguments: [String], stop: @escaping @Sendable () -> Void) -> UUID {
@@ -38,8 +40,9 @@ public final class HomebrewActivity: @unchecked Sendable {
     /// Operations first, so none of them starts its next command.
     public func stopAll() {
         let all = lock.withLock { Array(entries.values) }
-        all.filter { $0.kind == .operation }.forEach { $0.stop() }
-        all.filter { $0.kind != .operation }.forEach { $0.stop() }
+        let operations: Set<Kind> = [.operation, .operationHoldingApp]
+        all.filter { operations.contains($0.kind) }.forEach { $0.stop() }
+        all.filter { !operations.contains($0.kind) }.forEach { $0.stop() }
     }
 
     /// Waits for the brew processes only; false when one is still running after `seconds`.
@@ -49,7 +52,7 @@ public final class HomebrewActivity: @unchecked Sendable {
 
     /// Also waits for the operations around them.
     public func waitUntilQuiet(seconds: TimeInterval) async -> Bool {
-        await waitWhileRunning([.operation, .changingCommand], seconds: seconds)
+        await waitWhileRunning([.operation, .operationHoldingApp, .changingCommand], seconds: seconds)
     }
 
     private func add(_ entry: Entry) -> UUID {

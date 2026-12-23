@@ -116,6 +116,8 @@ Also: a running app offers "Quit and Continue"; an App Store or pkg app says "Ne
 Trash in Finder the sheet offers "Clean Leftovers"; a small cask offers "Remove From Homebrew" and `brew list --cask` no longer has it.
 Move the app of another small cask from `/Applications` to `~/Applications` and open it there. Homebrew → Casks calls it orphaned;
 **Clean up** then says "Quit … first." and the app stays open.
+Copy any small app to `~/Library/Application Support/Pare/leaving/test/0/` and open Pare: it says it still has a copy, and
+**Show in Finder** selects it. Delete the `test` folder and reopen Pare: no message.
 
 **13. Opened from Finder; Disk Analyzer and Settings in light and dark.** Quit Pare, open it from
 Applications and Scan. Switch appearance and visit every tab.

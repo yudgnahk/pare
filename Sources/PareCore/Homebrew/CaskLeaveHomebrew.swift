@@ -55,6 +55,10 @@ public struct CaskLeaveHomebrew {
         "\(NSHomeDirectory())/Applications"
     ]
 
+    /// macOS empties the temporary folder; after a crash this may hold the only copy of an app.
+    public static let stagingFolder = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Application Support/Pare/leaving", isDirectory: true)
+
     public typealias UninstallRunner = @Sendable (String) async throws -> Void
     public typealias RunningAppsProvider = @Sendable () -> [String]
 
@@ -71,9 +75,7 @@ public struct CaskLeaveHomebrew {
     ) {
         self.applicationSearchPaths = applicationSearchPaths
         self.fileManager = fileManager
-        // macOS empties the temporary folder; after a crash this may hold the only copy of an app.
-        self.stagingParent = fileManager.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/Pare/leaving", isDirectory: true)
+        self.stagingParent = Self.stagingFolder
         self.uninstall = { token in
             _ = try await BrewRunner.shared.run(["uninstall", "--cask", token])
         }
@@ -119,6 +121,14 @@ public struct CaskLeaveHomebrew {
             }
         }
         return found
+    }
+
+    /// Apps a crash or a failed restore left in the staging folder, which has one folder per cask and one in it per app.
+    public static func strandedApps(in folder: URL = stagingFolder) -> [URL] {
+        let list = { (url: URL) in (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)) ?? [] }
+        return list(folder).flatMap(list).flatMap(list)
+            .filter { $0.pathExtension == "app" }
+            .sorted { $0.path < $1.path }
     }
 
     /// Whether any resolved app path is currently running.
