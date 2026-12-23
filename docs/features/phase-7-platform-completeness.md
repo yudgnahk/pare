@@ -20,8 +20,12 @@ Scans `~/Library/Application Support/MobileSync/Backup/` (one folder per backup)
 readable serial number and date is not offered.
 
 - Backups are grouped by serial number. The newest backup of each device is never flagged.
-- Any older backup over 30 days old is `.review`.
-- A device's only backup is flagged once it is over 180 days old, advising a fresh backup first.
+- Any older backup over 30 days old is `.review`, when a newer backup is complete.
+- A backup is complete when `Status.plist` says `SnapshotState` = `finished` with a run date, `Manifest.plist` is readable,
+  `Manifest.db` (or `Manifest.mbdb`, iOS 9 and earlier) is not empty, and no `Snapshot` folder is left. `Info.plist` alone
+  proves nothing: it is written before any data moves. Anything unknown counts as not complete.
+- An unfinished backup is offered only beside a newer complete one: it can hold the device's only usable data.
+- A device's only complete backup is flagged once it is over 180 days old, advising a fresh backup first.
 - `CleanupEngine` applies the same decision again (`ScanPolicy.deviceBackupDecision`) and keeps a backup that was renewed
   after the scan, or that became the device's only one.
 - Category `.deviceBackups`, always `.review` (personal data), confidence 0.90.

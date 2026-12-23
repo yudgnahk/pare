@@ -1,18 +1,24 @@
+import Darwin
 import Foundation
 
-/// What one backup's own `Info.plist` says about it.
+/// What one backup's own files say about it.
 public struct DeviceBackup: Sendable, Equatable {
     public let url: URL
     public let deviceName: String
     public let osVersion: String
     public let serialNumber: String
+    /// From `Info.plist`, which is written before any data moves, so it says nothing about completion.
     public let lastBackup: Date
+    /// When the last completed run started; nil unless the backup's own files say it finished.
+    public let finishedRun: Date?
 }
 
 /// Why a device backup stays.
 public enum DeviceBackupRefusal: Sendable, Equatable {
     case notOneBackup
     case infoUnreadable
+    /// Stopped half-way or still running; it can hold the only usable data, so it goes only when a newer one is complete.
+    case unfinished
     case newestOfDevice
     case tooRecent
     case onlyBackupTooRecent
@@ -25,14 +31,15 @@ public enum DeviceBackupRefusal: Sendable, Equatable {
         switch self {
         case .notOneBackup: return "not a single device backup"
         case .infoUnreadable: return "its device or backup date can't be read"
+        case .unfinished: return "it is not a finished backup, and this device has no newer finished one"
         case .newestOfDevice: return "it is this device's newest backup"
         case .tooRecent:
             return "this backup is less than \(Self.days(ScanPolicy.deviceBackupStaleAgeSeconds)) days old"
         case .onlyBackupTooRecent:
-            return "it is this device's only backup and less than "
+            return "it is this device's only complete backup and less than "
                 + "\(Self.days(ScanPolicy.deviceBackupSingleStaleAgeSeconds)) days old"
         case .changedSinceScan: return "the device was backed up again after the scan"
-        case .onlyBackupSinceScan: return "it is now this device's only backup; scan again to review it"
+        case .onlyBackupSinceScan: return "it is now this device's only complete backup; scan again to review it"
         }
     }
 
@@ -40,7 +47,7 @@ public enum DeviceBackupRefusal: Sendable, Equatable {
 }
 
 public enum DeviceBackupDecision: Sendable, Equatable {
-    /// `isOnlyBackup`: nothing newer or older of this device is left once it goes.
+    /// `isOnlyBackup`: no complete backup of this device is left once it goes.
     case offered(isOnlyBackup: Bool)
     case kept(DeviceBackupRefusal)
 }
@@ -68,8 +75,7 @@ extension ScanPolicy {
 
     /// Nil without a readable serial number and backup date: folder dates say nothing about the backup inside.
     public static func deviceBackup(at url: URL) -> DeviceBackup? {
-        guard let data = try? Data(contentsOf: url.appending(path: "Info.plist")),
-              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+        guard let plist = propertyList(at: url.appending(path: "Info.plist")),
               let serial = plist["Serial Number"] as? String, !serial.isEmpty,
               let lastBackup = plist["Last Backup Date"] as? Date else { return nil }
         return DeviceBackup(
@@ -77,8 +83,41 @@ extension ScanPolicy {
             deviceName: plist["Display Name"] as? String ?? url.lastPathComponent,
             osVersion: plist["Product Version"] as? String ?? "Unknown",
             serialNumber: serial,
-            lastBackup: lastBackup
+            lastBackup: lastBackup,
+            finishedRun: finishedBackupRun(in: url)
         )
+    }
+
+    private static let finishedSnapshotState = "finished"
+    /// `Manifest.mbdb` is the index of iOS 9 and earlier.
+    private static let deviceBackupIndexNames = ["Manifest.db", "Manifest.mbdb"]
+    /// The device keeps new files in it during a run and removes it at the very end.
+    private static let deviceBackupStagingFolderName = "Snapshot"
+
+    /// The state alone is not enough: some tools write `finished` before any file arrives.
+    private static func finishedBackupRun(in url: URL) -> Date? {
+        guard let status = propertyList(at: url.appending(path: "Status.plist")),
+              status["SnapshotState"] as? String == finishedSnapshotState,
+              let started = status["Date"] as? Date,
+              propertyList(at: url.appending(path: "Manifest.plist")) != nil,
+              deviceBackupIndexNames.contains(where: { isFileWithContent(url.appending(path: $0)) }),
+              isMissing(url.appending(path: deviceBackupStagingFolderName)) else { return nil }
+        return started
+    }
+
+    private static func propertyList(at url: URL) -> [String: Any]? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+    }
+
+    private static func isFileWithContent(_ url: URL) -> Bool {
+        let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        return values?.isRegularFile == true && (values?.fileSize ?? 0) > 0
+    }
+
+    private static func isMissing(_ url: URL) -> Bool {
+        var info = stat()
+        return lstat(url.path, &info) != 0 && errno == ENOENT
     }
 
     /// Every readable backup directly in `root`; an unreadable one is left out, so it never counts as a newer copy.
@@ -95,13 +134,22 @@ extension ScanPolicy {
     public static func deviceBackupDecision(
         for backup: DeviceBackup, among all: [DeviceBackup], now: Date
     ) -> DeviceBackupDecision {
-        let sameDevice = all.filter { $0.serialNumber == backup.serialNumber }
-        let age = now.timeIntervalSince(backup.lastBackup)
-        guard sameDevice.count > 1 else {
-            return age >= deviceBackupSingleStaleAgeSeconds ? .offered(isOnlyBackup: true) : .kept(.onlyBackupTooRecent)
+        let finishedOthers = all.filter {
+            $0.serialNumber == backup.serialNumber && $0.url != backup.url && $0.finishedRun != nil
         }
-        guard sameDevice.contains(where: { $0.lastBackup > backup.lastBackup }) else { return .kept(.newestOfDevice) }
-        return age >= deviceBackupStaleAgeSeconds ? .offered(isOnlyBackup: false) : .kept(.tooRecent)
+        let age = now.timeIntervalSince(backup.lastBackup)
+        if finishedOthers.contains(where: { isNewerCompleteBackup($0, than: backup) }) {
+            return age >= deviceBackupStaleAgeSeconds ? .offered(isOnlyBackup: false) : .kept(.tooRecent)
+        }
+        guard backup.finishedRun != nil else { return .kept(.unfinished) }
+        guard finishedOthers.isEmpty else { return .kept(.newestOfDevice) }
+        return age >= deviceBackupSingleStaleAgeSeconds ? .offered(isOnlyBackup: true) : .kept(.onlyBackupTooRecent)
+    }
+
+    /// Both dates must be later: a failed run updates `Info.plist` and leaves the state of the run before it.
+    private static func isNewerCompleteBackup(_ other: DeviceBackup, than backup: DeviceBackup) -> Bool {
+        guard let finishedRun = other.finishedRun else { return false }
+        return min(finishedRun, other.lastBackup) > backup.lastBackup
     }
 
     /// Nil when the backup on disk is still the one `finding` described and the decision still offers it.

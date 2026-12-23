@@ -4,7 +4,7 @@ import Foundation
 /// `~/Library/Application Support/MobileSync/Backup/`.
 ///
 /// Which backups are offered is `ScanPolicy.deviceBackupDecision`, which `CleanupEngine` applies again.
-/// A backup without a readable device and date is not offered.
+/// A backup without a readable device and date is not offered, nor is an unfinished one without a newer complete one.
 public struct MobileSyncBackupsRule: ScanRule {
     public let id = "mobile-sync-backups"
     public let title = "iOS / iPadOS Device Backups"
@@ -45,7 +45,7 @@ public struct MobileSyncBackupsRule: ScanRule {
             return "\(backup.deviceName) (\(backup.osVersion)) — backup from \(formatDate(backup.lastBackup))"
         }
         let age = formatAge(from: backup.lastBackup, now: now)
-        return "Only backup of \(backup.deviceName) (\(backup.osVersion)), \(age) old. Back up again before deleting."
+        return "Only complete backup of \(backup.deviceName) (\(backup.osVersion)), \(age) old. Back up again before deleting."
     }
 
     private static func formatDate(_ date: Date) -> String {

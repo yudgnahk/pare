@@ -26,9 +26,10 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
       bundle ID, higher in both version numbers, is installed right now and proven to run on this Mac (minimum macOS, CPU
       type, intact code signature; unknown = refuse); never Apple's apps, symlinks, a running app or a linked one (see 4)
    2. anything in `MobileSync` → `deviceBackupRefusal`: one device's folder whose `Info.plist` still gives the backup date
-      the row showed, and `deviceBackupDecision` (shared with the rule) still offers it. Finder updates a backup in place
-      and a newer one can be deleted after the scan, so it is read again right before the move. A last backup goes only when
-      the row said it was the only one
+      the row showed, and `deviceBackupDecision` (shared with the rule) still offers it. Only a backup whose own files say it
+      finished counts as a newer copy; an unfinished one is kept until such a copy exists. Finder updates a backup in place
+      and a newer one can be deleted after the scan, so it is read again right before the move. A last complete backup goes
+      only when the row said it was the only one
    3. backup-named paths → `isReclaimableUpgradeBackup`
    4. version-sibling members → `isReclaimableVersionSibling` (one process snapshot per batch, shared with 1; none = refuse). A
       version that a symlink in the usual command folders or a user LaunchAgent leads to is in use; unreadable = refuse

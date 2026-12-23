@@ -71,6 +71,80 @@ final class DeviceBackupCleanupTests: XCTestCase {
         try await assertKept(findings, .onlyBackupTooRecent)
     }
 
+    // MARK: - Unfinished backups
+
+    /// `Info.plist` gets today's date before any data moves, so only the other files tell an unfinished backup apart.
+    func testAnUnfinishedNewerBackupNeverMakesTheCompleteOneDeletable() async throws {
+        let cases: [(name: String, damage: (URL) throws -> Void)] = [
+            ("no state file", { try FileManager.default.removeItem(at: $0.appending(path: "Status.plist")) }),
+            ("damaged state file", { try Data("damaged".utf8).write(to: $0.appending(path: "Status.plist")) }),
+            ("another state", { try DeviceBackupFixture.writeStatus(to: $0, state: "uploading", started: Date()) }),
+            ("no state", { try DeviceBackupFixture.writeStatus(to: $0, state: nil, started: Date()) }),
+            ("no run date", { try DeviceBackupFixture.writeStatus(to: $0, started: nil) }),
+            ("state left from an older run", { [self] in
+                try DeviceBackupFixture.writeStatus(to: $0, started: date(daysOld: 120))
+            }),
+            ("no index", { try FileManager.default.removeItem(at: $0.appending(path: "Manifest.db")) }),
+            ("empty index", { try Data().write(to: $0.appending(path: "Manifest.db")) }),
+            ("no properties", { try FileManager.default.removeItem(at: $0.appending(path: "Manifest.plist")) }),
+            ("files still staged", {
+                try FileManager.default.createDirectory(at: $0.appending(path: "Snapshot"), withIntermediateDirectories: true)
+            }),
+        ]
+        for testCase in cases {
+            let complete = try makeBackup("phone-archived", serial: "A", daysOld: 90)
+            let newer = try makeBackup("phone", serial: "A", daysOld: 0)
+            let findings = await scan()
+            XCTAssertEqual(findings.map(\.path), [complete.path], testCase.name)
+
+            try testCase.damage(newer)
+
+            let rescanned = await scan()
+            XCTAssertEqual(rescanned.map(\.path), [], testCase.name)
+            let result = try await clean(findings)
+            XCTAssertEqual(result.succeeded.map(\.originalPath), [], testCase.name)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: complete.path), testCase.name)
+            try FileManager.default.removeItem(at: newer)
+        }
+    }
+
+    func testTheOldCompleteBackupBesideAnUnfinishedOneIsOfferedAsTheOnlyOne() async throws {
+        let complete = try makeBackup("phone-archived", serial: "A", daysOld: 200)
+        let unfinished = try makeBackup("phone", serial: "A", daysOld: 0)
+        try DeviceBackupFixture.writeStatus(to: unfinished, state: "uploading", started: Date())
+
+        let findings = await scan()
+
+        XCTAssertEqual(findings.map(\.path), [complete.path])
+        XCTAssertEqual(findings.first?.annotations, [.onlyDeviceBackup])
+        XCTAssertEqual(findings.first?.reason.hasPrefix("Only complete backup of Phone"), true)
+    }
+
+    /// It can hold the only usable data, so it goes only once a newer backup is complete.
+    func testAnUnfinishedBackupIsOfferedOnlyBesideANewerCompleteOne() async throws {
+        let unfinished = try makeBackup("phone-old", serial: "A", daysOld: 400)
+        try DeviceBackupFixture.writeStatus(to: unfinished, state: "uploading", started: date(daysOld: 400))
+        let alone = await scan()
+        XCTAssertEqual(alone.map(\.path), [])
+
+        let newer = try makeBackup("phone", serial: "A", daysOld: 5)
+        let findings = await scan()
+        XCTAssertEqual(findings.map(\.path), [unfinished.path])
+        try FileManager.default.removeItem(at: newer)
+        try await assertKept(findings, .unfinished)
+    }
+
+    func testAnOldFormatBackupCountsAsComplete() async throws {
+        let older = try makeBackup("tablet-old", serial: "A", daysOld: 90)
+        let newer = try makeBackup("tablet", serial: "A", daysOld: 5)
+        try FileManager.default.moveItem(
+            at: newer.appending(path: "Manifest.db"), to: newer.appending(path: "Manifest.mbdb"))
+
+        let findings = await scan()
+
+        XCTAssertEqual(findings.map(\.path), [older.path])
+    }
+
     func testMissingOrDamagedInformationKeepsTheBackup() async throws {
         let only = try makeBackup("phone", serial: "A", daysOld: 200)
         let findings = await scan()
@@ -129,7 +203,8 @@ final class DeviceBackupCleanupTests: XCTestCase {
         let now = Date()
         func backup(_ name: String, serial: String, daysOld: Double) -> DeviceBackup {
             DeviceBackup(url: backups.appending(path: name), deviceName: "Phone", osVersion: "17.0", serialNumber: serial,
-                         lastBackup: now.addingTimeInterval(-daysOld * Self.day))
+                         lastBackup: now.addingTimeInterval(-daysOld * Self.day),
+                         finishedRun: now.addingTimeInterval(-daysOld * Self.day))
         }
         for testCase in cases {
             let own = backup("own", serial: "A", daysOld: testCase.own)
@@ -148,9 +223,7 @@ final class DeviceBackupCleanupTests: XCTestCase {
     @discardableResult
     private func makeBackup(_ name: String, serial: String, daysOld: Double) throws -> URL {
         let folder = URL(fileURLWithPath: backups.appending(path: name).path)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try Data(repeating: 0x42, count: 4096).write(to: folder.appending(path: "Manifest.db"))
-        try writeInfo(to: folder, serial: serial, daysOld: daysOld)
+        try DeviceBackupFixture.write(to: folder, serial: serial, lastBackup: date(daysOld: daysOld))
         try backdate(folder)
         return folder
     }
@@ -166,10 +239,7 @@ final class DeviceBackupCleanupTests: XCTestCase {
     }
 
     private func infoData(serial: String?, daysOld: Double?) throws -> Data {
-        var info: [String: Any] = ["Display Name": "Phone", "Product Version": "17.0"]
-        info["Serial Number"] = serial
-        info["Last Backup Date"] = daysOld.map(date(daysOld:))
-        return try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+        try DeviceBackupFixture.infoData(serial: serial, lastBackup: daysOld.map(date(daysOld:)))
     }
 
     private func scan() async -> [ScanFinding] {

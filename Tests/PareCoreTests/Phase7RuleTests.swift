@@ -97,28 +97,10 @@ final class Phase7RuleTests: XCTestCase {
         // Two backups from the same device
         let serial = "FAKE_SERIAL_123"
         let olderBackup = backupRoot.appending(path: "old-backup-uuid")
-        try FileManager.default.createDirectory(at: olderBackup, withIntermediateDirectories: true)
-        let olderPlist: [String: Any] = [
-            "Display Name": "Alice's iPhone 15",
-            "Product Name": "iPhone 15",
-            "Product Version": "17.0",
-            "Serial Number": serial,
-            "Last Backup Date": Date().addingTimeInterval(-90 * 24 * 60 * 60), // 90 days ago
-        ]
-        try PropertyListSerialization.data(fromPropertyList: olderPlist, format: .xml, options: 0)
-            .write(to: olderBackup.appending(path: "Info.plist"))
+        try DeviceBackupFixture.write(to: olderBackup, serial: serial, lastBackup: Date().addingTimeInterval(-90 * 24 * 60 * 60))
 
         let newerBackup = backupRoot.appending(path: "new-backup-uuid")
-        try FileManager.default.createDirectory(at: newerBackup, withIntermediateDirectories: true)
-        let newerPlist: [String: Any] = [
-            "Display Name": "Alice's iPhone 15",
-            "Product Name": "iPhone 15",
-            "Product Version": "17.1",
-            "Serial Number": serial,
-            "Last Backup Date": Date().addingTimeInterval(-5 * 24 * 60 * 60), // 5 days ago
-        ]
-        try PropertyListSerialization.data(fromPropertyList: newerPlist, format: .xml, options: 0)
-            .write(to: newerBackup.appending(path: "Info.plist"))
+        try DeviceBackupFixture.write(to: newerBackup, serial: serial, lastBackup: Date().addingTimeInterval(-5 * 24 * 60 * 60))
 
         let rule = MobileSyncBackupsRule()
         let env = ScanEnvironment(homeDirectory: tmp)
@@ -140,16 +122,7 @@ final class Phase7RuleTests: XCTestCase {
         let serial = "FAKE_SERIAL_456"
         for i in 0..<2 {
             let backup = backupRoot.appending(path: "backup-\(i)")
-            try FileManager.default.createDirectory(at: backup, withIntermediateDirectories: true)
-            let plist: [String: Any] = [
-                "Display Name": "Alice's iPad",
-                "Product Name": "iPad Pro",
-                "Product Version": "17.0",
-                "Serial Number": serial,
-                "Last Backup Date": Date().addingTimeInterval(-5 * 24 * 60 * 60), // same age
-            ]
-            try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
-                .write(to: backup.appending(path: "Info.plist"))
+            try DeviceBackupFixture.write(to: backup, serial: serial, lastBackup: Date().addingTimeInterval(-5 * 24 * 60 * 60))
         }
 
         let rule = MobileSyncBackupsRule()
@@ -183,17 +156,8 @@ final class Phase7RuleTests: XCTestCase {
 
         let backupRoot = tmp.appending(path: "Library/Application Support/MobileSync/Backup")
         let backupDir = backupRoot.appending(path: "old-device-uuid")
-        try FileManager.default.createDirectory(at: backupDir, withIntermediateDirectories: true)
-
-        let plist: [String: Any] = [
-            "Display Name": "Old iPhone",
-            "Product Name": "iPhone 12",
-            "Product Version": "15.0",
-            "Serial Number": "OLD_SERIAL",
-            "Last Backup Date": Date().addingTimeInterval(-200 * 24 * 60 * 60), // 200 days ago
-        ]
-        try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
-            .write(to: backupDir.appending(path: "Info.plist"))
+        try DeviceBackupFixture.write(
+            to: backupDir, serial: "OLD_SERIAL", lastBackup: Date().addingTimeInterval(-200 * 24 * 60 * 60), name: "Old iPhone")
 
         let rule = MobileSyncBackupsRule()
         let env = ScanEnvironment(homeDirectory: tmp)
@@ -202,7 +166,7 @@ final class Phase7RuleTests: XCTestCase {
         XCTAssertNotNil(findings)
         XCTAssertEqual(findings!.count, 1, "Single backup > 180 days should be flagged")
         XCTAssertEqual(findings![0].riskLevel, .review)
-        XCTAssertTrue(findings![0].reason.contains("Only backup"))
+        XCTAssertTrue(findings![0].reason.contains("Only complete backup"))
         XCTAssertTrue(findings![0].reason.contains("Old iPhone"))
     }
 

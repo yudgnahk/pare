@@ -30,7 +30,7 @@ Changes since `v1.0.0-rc.2`: #99–#145, except #123. Ad-hoc signed, not notariz
 - **Xcode DerivedData is one item per project and shared cache**, with its full size, so a clean never leaves half a project. Nothing there is cleaned while Xcode or an Xcode build runs, and the result says so. Projects built in the last 3 days start unticked.
 - Each Xcode archive is its own Review item, and its row says it may be your only copy of that build.
 - Browser history, cookies, sessions and Firefox profiles are no longer listed: Pare always refused to clean them.
-- A device backup that was renewed after the scan, or became the device's only one, is kept.
+- A device backup that was renewed after the scan, or became the device's only one, is kept. An unfinished newer backup no longer counts as a newer copy.
 - Dependency folders holding a git repository, build folders holding a git worktree, pnpm stores that installed tools run from, and a Maven repository with locally installed artifacts are kept. Coursier's cache is Review: it can hold installed JDKs.
 - Package caches with tens of thousands of files, or with source files named like `keychain.rs`, are no longer refused (#143).
 - **Old app versions** now include hidden staged copies (e.g. `.2026.10.05-…` beside `2026.09.18-…` in `~/.local/share/cursor-agent/versions`); a staged copy is never one of the two versions kept, and a folder with no live version offers none.
