@@ -5,6 +5,8 @@ public enum AdoptVerdict: Sendable, Equatable {
     case sameVersion(String)
     /// Homebrew skips its version check for self-updating casks, and a later upgrade replaces the app.
     case mayReplace(installed: String, homebrew: String)
+    /// Same, but nothing except the file name says that the cask makes this app.
+    case nameOnly(homebrew: String)
     /// Homebrew adopts any other app only when the versions match.
     case mayRefuse(installed: String, homebrew: String)
     case skipped
@@ -17,6 +19,7 @@ public enum AdoptVerdict: Sendable, Equatable {
         switch self {
         case .sameVersion(let version): return "Same version (\(version)). Your app stays."
         case .mayReplace(let installed, let homebrew): return "You have \(installed). Homebrew may replace it with \(homebrew)."
+        case .nameOnly(let homebrew): return "Matched by name only. Homebrew may replace it with \(homebrew)."
         case .mayRefuse(let installed, let homebrew): return "You have \(installed), Homebrew has \(homebrew). It may refuse."
         case .skipped: return "Skipped. Homebrew can't confirm this app."
         case .oldHomebrew: return "Update Homebrew first."
@@ -96,12 +99,14 @@ public struct AdoptChecker: Sendable {
         guard paths.contains(candidate.currentPath), paths.allSatisfy(isRealBundle) else { return .skipped }
         let app = InstalledAppCopy(url: URL(fileURLWithPath: candidate.currentPath))
         guard app.bundleID == candidate.bundleID?.lowercased() else { return .skipped }
+        let homebrew = AdoptVerdict.mainPart(of: newest)
+        let updatesItself = cask["auto_updates"] as? Bool == true
+        if updatesItself, !AdoptableCasks.names(vendorOf: candidate.bundleID, in: cask) { return .nameOnly(homebrew: homebrew) }
         if AdoptVerdict.isSame(caskVersion: newest, shortVersion: app.shortVersion, buildVersion: app.buildVersion) {
             return .sameVersion(app.shortVersion.isEmpty ? app.buildVersion : app.shortVersion)
         }
         let installed = [app.shortVersion, app.buildVersion].first { !$0.isEmpty } ?? "an unknown version"
-        let homebrew = AdoptVerdict.mainPart(of: newest)
-        return cask["auto_updates"] as? Bool == true
+        return updatesItself
             ? .mayReplace(installed: installed, homebrew: homebrew)
             : .mayRefuse(installed: installed, homebrew: homebrew)
     }

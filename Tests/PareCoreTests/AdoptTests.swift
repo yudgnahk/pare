@@ -122,7 +122,8 @@ final class AdoptTests: XCTestCase {
 
     /// `brew info --json=v2 --cask` for a cask that is not installed: `installed` is null, `auto_updates` true or null.
     private func info(
-        _ version: String, target: String, autoUpdates: Bool = true, installed: String? = nil, extra: String = ""
+        _ version: String, target: String, autoUpdates: Bool = true, installed: String? = nil,
+        extra: String = #", {"uninstall": [{"quit": "org.videolan.vlc"}]}"#
     ) -> String {
         """
         {"formulae": [], "casks": [{"token": "vlc", "version": "\(version)", "installed": \(installed.map { "\"\($0)\"" } ?? "null"),
@@ -139,7 +140,7 @@ final class AdoptTests: XCTestCase {
     func testAdoptingNeedsAHomebrewThatKeepsTheApp() async throws {
         let path = try makeBundle(version: "3.0").path
         let candidate = MigrationCandidate(caskToken: "vlc", appName: "VLC", bundleID: "org.videolan.vlc", currentPath: path)
-        let answer = info("3.0", target: path, extra: #", {"binary": ["vlc.wrapper.sh", {"target": "vlc"}]}"#)
+        let answer = info("3.0", target: path, autoUpdates: false, extra: #", {"binary": ["vlc.wrapper.sh", {"target": "vlc"}]}"#)
         let cases: [(ProcessResult, AdoptVerdict)] = [
             (ScriptedBrew.version("7.0.13"), .sameVersion("3.0")),
             (ScriptedBrew.version("7.0.13-2-gabcdef0"), .sameVersion("3.0")),
@@ -183,6 +184,25 @@ final class AdoptTests: XCTestCase {
         let answer = info("3.0", target: path)
         let changed = await AdoptChecker(runner: brew(info: answer).runner).verdict(for: other)
         XCTAssertEqual(changed, .skipped, "another app took its place")
+    }
+
+    /// Homebrew compares nothing for a self-updating cask, so the next upgrade could put another product in the app's place.
+    func testASelfUpdatingCaskWithoutProofSaysSo() async throws {
+        let path = try makeBundle(version: "3.0").path
+        let candidate = MigrationCandidate(caskToken: "vlc", appName: "VLC", bundleID: "org.videolan.vlc", currentPath: path)
+        let zap = #", {"zap": [{"trash": ["~/Library/Preferences/org.videolan.vlc.plist"]}]}"#
+        let cases: [(String, AdoptVerdict)] = [
+            (info("4.0", target: path, extra: ""), .nameOnly(homebrew: "4.0")),
+            (info("3.0", target: path, extra: ""), .nameOnly(homebrew: "3.0")),
+            (info("4.0", target: path, extra: zap), .mayReplace(installed: "3.0", homebrew: "4.0")),
+            (info("4.0", target: path, autoUpdates: false, extra: ""), .mayRefuse(installed: "3.0", homebrew: "4.0")),
+        ]
+        for (output, expected) in cases {
+            let verdict = await AdoptChecker(runner: brew(info: output).runner).verdict(for: candidate)
+            XCTAssertEqual(verdict, expected, output)
+        }
+        XCTAssertTrue(AdoptVerdict.nameOnly(homebrew: "4").canAdopt)
+        XCTAssertEqual(AdoptVerdict.nameOnly(homebrew: "4").line, "Matched by name only. Homebrew may replace it with 4.")
     }
 
     /// `brew info` fails as a whole when one cask is unknown to the local catalogue.

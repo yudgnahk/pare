@@ -67,7 +67,8 @@ command link, deleted the adopted app for good. With an older or unreadable vers
 
 Before the sheet can run, `AdoptChecker` asks the local Homebrew (`brew info`, no download) for the version
 and shows one line per app. Adopting runs `brew install --cask --adopt <token>`. For a self-updating cask
-Homebrew does not compare versions, so a later upgrade may replace the app; for others it refuses a different version.
+Homebrew does not compare versions, so a later upgrade may replace the app; for others it refuses a different version. When such a cask names no bundle ID
+of the app's maker, the sheet says "Matched by name only."
 
 ## Leave Homebrew
 

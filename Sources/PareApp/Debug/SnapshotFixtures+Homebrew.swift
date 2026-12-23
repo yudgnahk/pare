@@ -90,6 +90,7 @@ extension SnapshotFixtures {
         candidate("LibreOffice", "libreoffice", "org.libreoffice.script"),
         candidate("Thunderbird", "thunderbird", "org.mozilla.thunderbird"),
         candidate("Transmission", "transmission", "org.m0k.transmission"),
+        candidate("Wave", "wave", "com.example.wave"),
     ]
 
     private static func candidate(_ app: String, _ token: String, _ bundleID: String) -> MigrationCandidate {
@@ -101,6 +102,7 @@ extension SnapshotFixtures {
         "libreoffice": .mayRefuse(installed: "25.8.1", homebrew: "26.2.0"),
         "thunderbird": .mayReplace(installed: "150.0", homebrew: "152.0.1"),
         "transmission": .skipped,
+        "wave": .nameOnly(homebrew: "0.12.1"),
     ]
 }
 #endif

@@ -40,6 +40,12 @@ struct AdoptableCasks {
         return isVariantCopy ? nil : cask.token
     }
 
+    /// True when a bundle ID in the cask is from the maker of this app.
+    static func names(vendorOf bundleID: String?, in item: [String: Any]) -> Bool {
+        guard let vendor = bundleID.flatMap(vendor(of:)), let cask = cask(from: item) else { return false }
+        return cask.vendors.contains(vendor)
+    }
+
     /// False when the cask names bundle IDs and all belong to another vendor: a different app with the same name.
     private static func mayMake(_ bundleID: String?, _ cask: Cask) -> Bool {
         guard let bundleID, !cask.vendors.isEmpty else { return true }
