@@ -87,7 +87,8 @@ struct TransactionCard: View {
                 CleanupItemRow(
                     item: row.item,
                     status: row.status,
-                    failure: row.status == .restorable ? report?.message(for: row.item) : nil,
+                    failure: row.status.offersRestore ? report?.message(for: row.item) : nil,
+                    note: row.status == .restored ? report?.note(for: row.item) : nil,
                     canRestore: canRestore,
                     formatBytes: formatBytes,
                     onRestore: { onRestoreItem(row.item) }
@@ -135,6 +136,8 @@ private struct CleanupItemRow: View {
     let status: HistoryItemStatus
     /// Why the last restore left this item in the Trash.
     let failure: String?
+    /// What the user should know about an item that is back.
+    let note: String?
     let canRestore: Bool
     let formatBytes: (Int64) -> String
     let onRestore: () -> Void
@@ -160,7 +163,7 @@ private struct CleanupItemRow: View {
                     .foregroundStyle(status == .unfinished ? AppTheme.warning : AppTheme.textSecondary)
             }
 
-            if status == .restorable {
+            if status.offersRestore {
                 Button("Restore", action: onRestore)
                     .buttonStyle(.borderless)
                     .font(scale.font(12, weight: .semibold))
@@ -189,6 +192,11 @@ private struct CleanupItemRow: View {
                     .font(scale.font(11, weight: .medium))
                     .foregroundStyle(AppTheme.warning)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+            if let note {
+                Text(note)
+                    .font(scale.font(11, weight: .medium))
+                    .foregroundStyle(AppTheme.textSecondary)
             }
         }
     }

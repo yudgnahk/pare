@@ -12,15 +12,21 @@ struct TrashRestorer {
 
     /// `requested` may hold only some items of the stored record; the rest of that record is kept as it is.
     func restore(_ requested: CleanupTransaction) -> RestoreResult {
-        guard !requested.isDryRun else {
-            let failed = requested.items.map { RestoreFailure(path: $0.originalPath, reason: .dryRun) }
-            return RestoreResult(restored: [], failed: failed, record: requested, recordSaveError: nil)
-        }
+        guard !requested.isDryRun else { return Self.refused(requested, .dryRun) }
+        // Once a clean has ended it never writes its record again, so one look is enough.
+        guard !store.isBeingWritten(id: requested.id) else { return Self.refused(requested, .stillRunning) }
         return store.withRestoreLock { restoreLocked(requested) }
     }
 
+    private static func refused(_ requested: CleanupTransaction, _ reason: RestoreFailure.Reason) -> RestoreResult {
+        let failed = requested.items.map { RestoreFailure(path: $0.originalPath, reason: reason) }
+        return RestoreResult(restored: [], failed: failed, record: requested, recordSaveError: nil)
+    }
+
     private func restoreLocked(_ requested: CleanupTransaction) -> RestoreResult {
-        let stored = try? store.load(id: requested.id)
+        var saveError: String?
+        var stored: CleanupTransaction?
+        do { stored = try store.load(id: requested.id) } catch { saveError = error.localizedDescription }
         var items = (stored ?? requested).items
         let known = Set(items.map(\.restoreKey))
         items += requested.items.filter { !known.contains($0.restoreKey) }
@@ -30,7 +36,6 @@ struct TrashRestorer {
 
         var restored: [String] = []
         var failed: [RestoreFailure] = []
-        var saveError: String?
         func save() {
             guard let stored else { return }
             saveError = saveIfKept(stored.replacingItems(items))
@@ -85,6 +90,8 @@ struct TrashRestorer {
         case nil: return .noTrashLocation
         case .gone, .restored: return .notInTrash
         case .unreadable: return .trashUnreadable
+        case .diskMissing: return .diskNotConnected
+        case .inTrash where EntryPresence.isOnMissingDisk(item.originalPath): return .diskNotConnected
         case .inTrash: return EntryPresence(path: item.originalPath) == .present ? .replaced : nil
         }
     }

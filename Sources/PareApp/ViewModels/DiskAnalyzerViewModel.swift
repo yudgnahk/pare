@@ -254,9 +254,11 @@ final class DiskAnalyzerViewModel: ObservableObject {
             return
         }
         let latestByPath = Dictionary(findingsProvider().map { ($0.path, $0) }, uniquingKeysWith: { _, latest in latest })
-        let current = reviewTrayFindings.compactMap { latestByPath[$0.path] }
-            .filter { $0.riskLevel != .advanced }
-        reviewFindingsByPath = Dictionary(current.map { ($0.path, $0) }, uniquingKeysWith: { _, latest in latest })
+        let warned = Set(reviewTrayFindings.filter(\.mayBeOnlyCopy).map(\.path))
+        let latest = reviewTrayFindings.compactMap { latestByPath[$0.path] }.filter { $0.riskLevel != .advanced }
+        // One that became a possible only copy since the sheet opened stays in the tray, now with its warning.
+        let current = latest.filter { !$0.mayBeOnlyCopy || warned.contains($0.path) }
+        reviewFindingsByPath = Dictionary(latest.map { ($0.path, $0) }, uniquingKeysWith: { _, latest in latest })
         guard !current.isEmpty else {
             coordinator.cancelPending()
             return

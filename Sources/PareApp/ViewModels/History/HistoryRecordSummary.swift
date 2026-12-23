@@ -3,7 +3,7 @@ import PareCore
 
 /// How a History row reads and whether it offers Restore.
 enum HistoryItemStatus: Equatable, Sendable {
-    case restorable, restored, notInTrash, deleted, unfinished
+    case restorable, diskNotConnected, restored, notInTrash, deleted, unfinished
     /// A dry run, or a Trash item whose location was never recorded.
     case recordedOnly
 
@@ -12,11 +12,15 @@ enum HistoryItemStatus: Equatable, Sendable {
         switch self {
         case .restored: return "Restored"
         case .notInTrash: return "Not in Trash"
+        case .diskNotConnected: return "Disk not connected"
         case .deleted: return "Deleted"
         case .unfinished: return "Delete unfinished"
         case .restorable, .recordedOnly: return nil
         }
     }
+
+    /// A missing disk keeps the button: it can be connected again while History is open.
+    var offersRestore: Bool { self == .restorable || self == .diskNotConnected }
 }
 
 /// One history record as the card shows it.
@@ -38,7 +42,7 @@ struct HistoryRecordSummary {
     let skipLines: [SkipReasonLine]
 
     /// One item has its own Restore button.
-    var offersRestoreAll: Bool { rows.filter { $0.status == .restorable }.count > 1 }
+    var offersRestoreAll: Bool { rows.filter(\.status.offersRestore).count > 1 }
 
     /// `places`: where the trashed items are, as far as known.
     init(transaction: CleanupTransaction, places: [CleanupItem: TrashedItemPlace] = [:]) {
@@ -66,6 +70,7 @@ struct HistoryRecordSummary {
         switch place {
         case .restored: return .restored
         case .gone: return .notInTrash
+        case .diskMissing: return .diskNotConnected
         case .inTrash, .unreadable, nil: return .restorable
         }
     }

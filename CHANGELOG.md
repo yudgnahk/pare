@@ -80,6 +80,10 @@ Changes since `v1.0.0-rc.2`: #99–#145, except #123. Ad-hoc signed, not notariz
 - **The result card says why items were skipped**, one line per reason, with the items behind it. History shows the same for that clean.
 - **History marks restored items and has Restore All**, for app uninstalls too. What stayed says why and can be tried again.
 - Undo and Restore never overwrite or merge: if a new copy is already there, the old one stays in the Trash.
+- Restore only takes the item Pare put in the Trash, not a later one with the same name. It waits until a running clean is done, and says when a disk isn't connected.
+- History exported as JSON leaves out skipped items.
+- A restored launch agent says it starts again at the next login.
+- A skipped folder says "not ignored by git" only when git answered; otherwise "couldn't check with git".
 - An item put back by Undo or History no longer counts as "came back".
 - When an exclusion cannot be saved, the row stays and the app says so.
 

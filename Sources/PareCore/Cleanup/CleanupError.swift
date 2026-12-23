@@ -39,6 +39,8 @@ public enum CleanupError: Error, LocalizedError, Sendable {
     case contentsUnreadable(String)
     /// A `build`/`dist`/`target` folder git does not report as ignored and untracked.
     case notGitIgnored(String)
+    /// Git gave no answer about a folder that needs one: missing, too old, timed out or rejecting the repository.
+    case gitCheckFailed(String)
     /// The Trash move failed with an underlying system error.
     case trashFailed(String, Error)
     /// A permanent delete threw; `mayBePartial` is false only when the item is known to be untouched.
@@ -100,6 +102,8 @@ public enum CleanupError: Error, LocalizedError, Sendable {
             return "Skipped: Pare can't read everything in this folder: \(path)"
         case .notGitIgnored(let path):
             return "Skipped: git does not ignore this folder, or tracks files inside it: \(path)"
+        case .gitCheckFailed(let path):
+            return "Skipped: Pare couldn't check this folder with git: \(path)"
         case .trashFailed(let path, let error):
             return "Failed to move to Trash: \(path) — \(error.localizedDescription)"
         case .permanentDeleteFailed(let path, let error, let mayBePartial):

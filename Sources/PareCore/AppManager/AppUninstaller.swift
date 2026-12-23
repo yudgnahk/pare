@@ -307,6 +307,8 @@ public struct AppUninstaller: Sendable {
         // Read before the move too: the bundle's own names are gone afterwards.
         let names = nameEvidence(for: app, leftovers: leftovers)
         var history = UninstallHistory(appName: app.name, store: transactionStore)
+        transactionStore.beginWriting(id: history.id)
+        defer { transactionStore.endWriting(id: history.id) }
         do { try history.begin() } catch { throw AppUninstallError.undoRecordUnavailable }
 
         var items: [CleanupItem] = []

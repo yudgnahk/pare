@@ -264,6 +264,73 @@ final class TrashRestorerTests: XCTestCase {
         XCTAssertEqual(try read(file), "old")
     }
 
+    // MARK: - A disk that is not connected
+
+    func testAnItemOnAMissingDiskSaysSoAndCanBeRetried() async throws {
+        let missing = "/Volumes/PareTest-\(UUID().uuidString)"
+        let inTrash = trash.appending(path: "x")
+        try Data("old".utf8).write(to: inTrash)
+        let cases = [
+            (original: caches.appending(path: "x").path, trashed: missing + "/.Trashes/501/x"),
+            (original: missing + "/project/x", trashed: inTrash.path),
+        ]
+        for testCase in cases {
+            let item = CleanupItem(originalPath: testCase.original, trashedPath: testCase.trashed, sizeBytes: 3,
+                                   reason: "test", riskLevel: .safe)
+            let record = CleanupTransaction(profileName: "all", isDryRun: false, items: [item])
+            try store.save(record)
+
+            let outcome = await makeEngine().restore(transaction: record)
+
+            XCTAssertEqual(outcome.failed.map(\.message), ["Its disk isn't connected."], testCase.trashed)
+            XCTAssertTrue(outcome.failed.allSatisfy(\.canRetry), testCase.trashed)
+        }
+        XCTAssertEqual(EntryPresence(path: inTrash.path), .present)
+    }
+
+    // MARK: - A record that is still being written
+
+    private final class Outcomes: @unchecked Sendable {
+        private let lock = NSLock()
+        private var values: [RestoreResult] = []
+        func append(_ value: RestoreResult) { lock.withLock { values.append(value) } }
+        var all: [RestoreResult] { lock.withLock { values } }
+    }
+
+    /// The clean saves its first 20 items, then the user restores them while item 21 is on its way.
+    func testARestoreWaitsUntilTheCleanIsDone() async throws {
+        let files = try (0..<21).map { try write("f\($0)") }
+        let last = files[20].path
+        let store = try XCTUnwrap(self.store)
+        let trash = self.trash
+        let during = Outcomes()
+        let engine = CleanupEngineFixture.make(
+            store: store, projectRootsProvider: { [] }, exclusionsProvider: { .empty }, now: { .distantFuture },
+            trashItem: { url in
+                if url.path == last, let partial = try store.loadAll().first {
+                    during.append(TrashRestorer(store: store).restore(partial))
+                }
+                return try FakeTrash.move(url, into: trash)
+            }
+        )
+        let findings = files.map {
+            ScanFinding(category: .userCaches, riskLevel: .safe, reason: "test", path: $0.path, sizeBytes: 3,
+                        lastUsed: nil, confidence: 1)
+        }
+
+        let result = try await engine.clean(findings: findings, profileName: "all")
+
+        let refused = try XCTUnwrap(during.all.first)
+        XCTAssertEqual(refused.restored, [])
+        XCTAssertEqual(refused.failed.map(\.reason), Array(repeating: .stillRunning, count: 20))
+        XCTAssertTrue(refused.failed.allSatisfy(\.canRetry))
+        let record = try stored(try XCTUnwrap(result.transaction).id)
+        XCTAssertEqual(record.items.count, 21)
+        let afterwards = await engine.restore(transaction: record)
+        XCTAssertEqual(afterwards.failed, [])
+        XCTAssertEqual(afterwards.restored.count, 21)
+    }
+
     // MARK: - Interrupted restores
 
     /// The record as it is on disk during the move is what a crash right after the move leaves behind.
@@ -305,6 +372,35 @@ final class TrashRestorerTests: XCTestCase {
 
         XCTAssertEqual(outcome.restored, [file.path])
         XCTAssertEqual(try read(file), "old")
+    }
+
+    /// A mark left by a crash before the move, then an emptied Trash and a new cache at the old path.
+    func testAStartedMarkAloneNeverReadsRestored() async throws {
+        let file = try write("a")
+        let record = try await clean([file])
+        let started = record.replacingItems([record.items[0].startingRestore(at: Date())])
+        try store.save(started)
+        try FileManager.default.removeItem(atPath: try XCTUnwrap(record.items[0].trashedPath))
+        XCTAssertEqual(try stored(record.id).items[0].place(), .gone)
+
+        _ = try write("a", "new")
+        XCTAssertEqual(try stored(record.id).items[0].place(), .gone)
+        XCTAssertFalse(try stored(record.id).items[0].wasRestored())
+
+        let outcome = await makeEngine().restore(transaction: started)
+        XCTAssertEqual(outcome.failed.map(\.reason), [.notInTrash])
+        XCTAssertNil(try stored(record.id).items[0].restoredAt)
+    }
+
+    func testAnUnreadableRecordStillGivesTheFileBackAndSaysSo() async throws {
+        let file = try write("a")
+        let record = try await clean([file])
+        try Data("{".utf8).write(to: records.appending(path: "\(record.id.uuidString).json"))
+
+        let outcome = await makeEngine().restore(transaction: record)
+
+        XCTAssertEqual(outcome.restored, [file.path])
+        XCTAssertNotNil(outcome.recordSaveError)
     }
 
     func testAFailedMoveKeepsTheItemInTheTrashAndClearsTheMark() async throws {

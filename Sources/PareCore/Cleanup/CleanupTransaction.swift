@@ -59,7 +59,7 @@ public struct CleanupItem: Codable, Hashable, Sendable {
 
 /// Where an item that went to the Trash is now.
 public enum TrashedItemPlace: Sendable, Equatable {
-    case inTrash, restored, gone, unreadable
+    case inTrash, restored, gone, unreadable, diskMissing
 }
 
 extension CleanupItem {
@@ -73,9 +73,16 @@ extension CleanupItem {
         // An old record has no identity: whatever has its name in the Trash counts, so its items stay restorable.
         case .present where trashedIdentity?.matches(path: trashedPath) ?? true:
             return .inTrash
+        case .missing where EntryPresence.isOnMissingDisk(trashedPath):
+            return .diskMissing
         case .present, .missing:
-            return restoreStartedAt == nil ? .gone : .restored
+            return restoreStartedAt != nil && isAtOriginalPath ? .restored : .gone
         }
+    }
+
+    /// Without this, a mark whose move never ran would read "Restored" once the Trash is emptied.
+    private var isAtOriginalPath: Bool {
+        trashedIdentity?.matches(path: originalPath) ?? (EntryPresence(path: originalPath) == .present)
     }
 
     /// True when Pare put the item back, a restore cut short right after its move included.
@@ -129,7 +136,7 @@ public struct CleanupTransaction: Codable, Sendable, Identifiable {
     public let freeBytesBefore: Int64?
     public let freeBytesAfter: Int64?
     private let unfinishedDeletionsIfAny: [CleanupItem]?
-    private let skippedIfAny: [CleanupSkipGroup]?
+    private var skippedIfAny: [CleanupSkipGroup]?
 
     /// Permanent deletes that started and never finished (an error or a crash): part of each may be gone.
     public var unfinishedDeletions: [CleanupItem] { unfinishedDeletionsIfAny ?? [] }
@@ -182,9 +189,31 @@ public struct CleanupTransaction: Codable, Sendable, Identifiable {
         copy.items = items
         return copy
     }
+
+    /// This record with its items as `other` marks them; items `other` lacks stay as they are.
+    public func takingRestoreMarks(from other: CleanupTransaction) -> CleanupTransaction {
+        let marked = Dictionary(other.items.map { ($0.restoreKey, $0) }, uniquingKeysWith: { first, _ in first })
+        return replacingItems(items.map { marked[$0.restoreKey] ?? $0 })
+    }
+
+    /// For an export: skipped items stayed on disk, and their paths can be ones the user excluded.
+    public func withoutSkipped() -> CleanupTransaction {
+        var copy = self
+        copy.skippedIfAny = nil
+        return copy
+    }
 }
 
 // MARK: - CleanupTransactionStore
+
+private final class RecordsBeingWritten: @unchecked Sendable {
+    private let lock = NSLock()
+    private var ids: Set<UUID> = []
+
+    func insert(_ id: UUID) { lock.withLock { _ = ids.insert(id) } }
+    func remove(_ id: UUID) { lock.withLock { _ = ids.remove(id) } }
+    func contains(_ id: UUID) -> Bool { lock.withLock { ids.contains(id) } }
+}
 
 /// Persists and retrieves `CleanupTransaction` records as JSON files under
 /// `~/Library/Application Support/Pare/transactions/`.
@@ -193,6 +222,7 @@ public final class CleanupTransactionStore: Sendable {
 
     private let transactionsDirectory: URL
     private let restoreLock = NSLock()
+    private let recordsBeingWritten = RecordsBeingWritten()
 
     public init(directory: URL? = nil) {
         if let directory {
@@ -211,6 +241,11 @@ public final class CleanupTransactionStore: Sendable {
     func withRestoreLock<T>(_ body: () throws -> T) rethrows -> T {
         try restoreLock.withLock(body)
     }
+
+    /// Between these two a clean or uninstall rewrites its record from memory, so a restore must not touch it.
+    func beginWriting(id: UUID) { recordsBeingWritten.insert(id) }
+    func endWriting(id: UUID) { recordsBeingWritten.remove(id) }
+    func isBeingWritten(id: UUID) -> Bool { recordsBeingWritten.contains(id) }
 
     // MARK: Write
 
@@ -265,9 +300,11 @@ public final class CleanupTransactionStore: Sendable {
         EntryPresence(path: transactionsDirectory.appending(path: "\(id.uuidString).json").path) == .present
     }
 
+    /// Nil when there is no such record; throws when it is there but cannot be read.
     public func load(id: UUID) throws -> CleanupTransaction? {
         let file = transactionsDirectory.appending(path: "\(id.uuidString).json")
-        guard let data = try? Data(contentsOf: file) else { return nil }
+        guard EntryPresence(path: file.path) != .missing else { return nil }
+        let data = try Data(contentsOf: file)
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return try decoder.decode(CleanupTransaction.self, from: data)

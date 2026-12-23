@@ -98,7 +98,8 @@ then "Directory cache cleared. The system resolver needs admin rights and was no
 **11. History.** Open History after steps 6–7.
 *Expected:* each real cleanup from this session is listed with its items; none carries a
 **DRY RUN** tag (dry runs are no longer recorded). Expand the step 6 entry: **Restore** on an item
-puts it back if it is still in the Trash. Export as JSON and CSV both save a file.
+puts it back if it is still in the Trash. Empty the Trash and put a folder with the same name in it: the row then
+says "Not in Trash" and that folder stays. Export as JSON and CSV both save a file.
 
 **12. Homebrew and App Manager.** Homebrew: preview `brew cleanup` (don't run it on your main Mac).
 App Manager: uninstall a small throwaway app only.

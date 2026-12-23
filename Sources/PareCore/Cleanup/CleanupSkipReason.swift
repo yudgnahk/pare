@@ -3,7 +3,8 @@ import Foundation
 /// Why an item stayed, in the few kinds a user can tell apart. Raw values are stored in undo records.
 public enum CleanupSkipReason: String, Sendable, CaseIterable {
     case inUse, useUnknown, tooRecent, userFiles, tooLarge, unreadable, excluded, stillNeeded, needsReview
-    case notIgnoredByGit, noLongerSafe, neverCleaned, link, mounted, gone, noUndoRecord, removeFailed
+    case notIgnoredByGit, gitCheckFailed, protectedContent, noLongerSafe, neverCleaned
+    case link, mounted, gone, noUndoRecord, removeFailed
 
     /// Nil for a delete that stopped part-way: the item did not simply stay, and it is reported on its own.
     public init?(_ error: CleanupError) {
@@ -11,13 +12,15 @@ public enum CleanupSkipReason: String, Sendable, CaseIterable {
         case .permanentDeleteFailed(_, _, mayBePartial: true): return nil
         case .inUse(_, let holder): self = InUseGate.isUnverified(holder: holder) ? .useUnknown : .inUse
         case .tooNew: self = .tooRecent
-        case .holdsUserWork, .holdsProtectedContent: self = .userFiles
+        case .holdsUserWork: self = .userFiles
+        case .holdsProtectedContent: self = .protectedContent
         case .tooLargeToCheck: self = .tooLarge
         case .contentsUnreadable, .attributesUnreadable: self = .unreadable
         case .excludedByUser, .exclusionsUnreadable: self = .excluded
         case .versionKept: self = .stillNeeded
         case .reviewRequired: self = .needsReview
         case .notGitIgnored: self = .notIgnoredByGit
+        case .gitCheckFailed: self = .gitCheckFailed
         case .unsafePath: self = .noLongerSafe
         case .dockerNeverDelete, .workingSetProtected, .searchIndexProtected, .advancedRiskBlocked: self = .neverCleaned
         case .symbolicLinkBlocked: self = .link
@@ -41,6 +44,8 @@ public enum CleanupSkipReason: String, Sendable, CaseIterable {
         case .stillNeeded: return "still needed"
         case .needsReview: return "kept for review"
         case .notIgnoredByGit: return "not ignored by git"
+        case .gitCheckFailed: return "couldn't check with git"
+        case .protectedContent: return "holds items Pare never cleans"
         case .noLongerSafe: return "no longer safe to clean"
         case .neverCleaned: return "never cleaned by Pare"
         case .link: return "behind a symbolic link"

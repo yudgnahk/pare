@@ -34,6 +34,10 @@ final class AppModelStore: ObservableObject {
         self.processes = processes ?? ProcessMonitorViewModel()
         self.scan = ScanDashboardViewModel(cleanup: cleanup)
         self.history = history ?? HistoryViewModel()
-        cleanup.addCompletionHandler { [volume] in volume.refresh() }
+        cleanup.addCompletionHandler { [volume, history = self.history] in
+            volume.refresh()
+            // An open History would otherwise offer Restore on rows from before this clean or Undo.
+            history.load()
+        }
     }
 }

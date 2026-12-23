@@ -174,6 +174,12 @@ final class CleanupSafetyRegressionTests: XCTestCase {
 
     // MARK: - Git-ignore evidence for build/dist/target
 
+    /// "Not ignored" is said only when git answered.
+    private static func skipReason(for status: GitArtifactStatus?) -> CleanupSkipReason {
+        let answers: [GitArtifactStatus?] = [.notIgnored, .containsTrackedFiles, .notInRepository]
+        return answers.contains(status) ? .notIgnoredByGit : .gitCheckFailed
+    }
+
     /// Root evidence alone is not enough: the output must be ignored and untracked at cleanup time.
     func testGatedArtifactWithoutGitIgnoreEvidenceIsSkipped() async throws {
         for status: GitArtifactStatus? in [.notIgnored, .containsTrackedFiles, .gitUnavailable, nil] {
@@ -187,10 +193,8 @@ final class CleanupSafetyRegressionTests: XCTestCase {
             let result = try await engine.clean(findings: [finding(for: build)], profileName: "test")
 
             XCTAssertEqual(result.succeeded.count, 0, String(describing: status))
-            guard case .some(.notGitIgnored(_)) = result.skipped.first?.error else {
-                XCTFail("expected .notGitIgnored for \(String(describing: status)), got \(result.skipped)")
-                continue
-            }
+            let error = try XCTUnwrap(result.skipped.first?.error)
+            XCTAssertEqual(CleanupSkipReason(error), Self.skipReason(for: status), String(describing: status))
             XCTAssertTrue(FileManager.default.fileExists(atPath: build.path))
         }
     }
@@ -207,10 +211,8 @@ final class CleanupSafetyRegressionTests: XCTestCase {
             let result = try await engine.clean(findings: [finding(for: coverage)], profileName: "test", dryRun: true)
 
             XCTAssertEqual(result.succeeded.count, 0, String(describing: status))
-            guard case .some(.notGitIgnored(_)) = result.skipped.first?.error else {
-                XCTFail("expected .notGitIgnored for \(String(describing: status)), got \(result.skipped)")
-                continue
-            }
+            let error = try XCTUnwrap(result.skipped.first?.error)
+            XCTAssertEqual(CleanupSkipReason(error), Self.skipReason(for: status), String(describing: status))
         }
     }
 

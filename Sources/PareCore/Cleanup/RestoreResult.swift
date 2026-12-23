@@ -7,6 +7,9 @@ public struct RestoreFailure: Sendable, Equatable {
         case replaced
         case notInTrash
         case trashUnreadable
+        case diskNotConnected
+        /// The clean or uninstall that writes this record has not ended.
+        case stillRunning
         case noTrashLocation
         case deletedForGood
         case dryRun
@@ -24,7 +27,7 @@ public struct RestoreFailure: Sendable, Equatable {
     /// Whether the same restore can work later, once the user has done something about the reason.
     public var canRetry: Bool {
         switch reason {
-        case .replaced, .trashUnreadable, .moveFailed: return true
+        case .replaced, .trashUnreadable, .diskNotConnected, .stillRunning, .moveFailed: return true
         case .notInTrash, .noTrashLocation, .deletedForGood, .dryRun: return false
         }
     }
@@ -34,6 +37,8 @@ public struct RestoreFailure: Sendable, Equatable {
         case .replaced: return "A new copy is already there. The old one stays in the Trash."
         case .notInTrash: return "No longer in the Trash."
         case .trashUnreadable: return "Pare can't read the Trash. Allow Full Disk Access."
+        case .diskNotConnected: return "Its disk isn't connected."
+        case .stillRunning: return "Still running. Try again when it's done."
         case .noTrashLocation: return "Its place in the Trash wasn't saved."
         case .deletedForGood: return "Deleted for good."
         case .dryRun: return "Nothing was moved."
@@ -48,7 +53,7 @@ public struct RestoreResult: Sendable {
     public let failed: [RestoreFailure]
     /// The record as it now stands, with the restored items marked.
     public let record: CleanupTransaction
-    /// Non-nil when the marks could not be saved; the moves themselves are done.
+    /// Non-nil when the marks could not be saved or the stored record not read; the moves themselves are done.
     public let recordSaveError: String?
 
     public init(restored: [String], failed: [RestoreFailure], record: CleanupTransaction, recordSaveError: String?) {

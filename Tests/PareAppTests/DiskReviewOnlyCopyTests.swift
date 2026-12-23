@@ -94,6 +94,22 @@ final class DiskReviewOnlyCopyTests: XCTestCase {
         XCTAssertEqual(config.subtitle, "4 findings")
     }
 
+    /// A scan in another window finds, while the sheet is open, that the backup is now the last one.
+    func testAnItemThatBecameAPossibleOnlyCopyStaysInTheTrayWithItsWarning() {
+        var latest = [finding(backup, .review, .deviceBackups)]
+        let vm = makeViewModel { latest }
+        vm.addToReview(entry(backup))
+        vm.requestReviewCleanup()
+        XCTAssertEqual(vm.pendingCleanup, .diskReview)
+        latest = [finding(backup, .review, .deviceBackups, reason: onlyBackup, annotations: [.onlyDeviceBackup])]
+
+        vm.confirmReviewCleanup()
+
+        XCTAssertNil(vm.pendingCleanup)
+        XCTAssertEqual(vm.cleanupState, .idle, "nothing may be cleaned")
+        XCTAssertEqual(vm.reviewTrayFindings.map(\.mayBeOnlyCopy), [true])
+    }
+
     func testOrdinaryItemsGetNoWarning() {
         let review = finding(cache, .review, .userCaches)
 
@@ -107,11 +123,11 @@ final class DiskReviewOnlyCopyTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func makeViewModel() -> DiskAnalyzerViewModel {
+    private func makeViewModel(_ latest: (() -> [ScanFinding])? = nil) -> DiskAnalyzerViewModel {
         let engine = SnapshotFixtures.inertEngine(
             store: CleanupTransactionStore(directory: URL(fileURLWithPath: "/nonexistent/pare-only-copy/transactions")))
-        let latest = findings
-        return DiskAnalyzerViewModel(findingsProvider: { latest }, coordinator: CleanupCoordinator(engine: engine))
+        let fixed = findings
+        return DiskAnalyzerViewModel(findingsProvider: latest ?? { fixed }, coordinator: CleanupCoordinator(engine: engine))
     }
 
     private func finding(

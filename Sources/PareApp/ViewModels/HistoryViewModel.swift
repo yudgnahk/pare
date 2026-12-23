@@ -113,7 +113,7 @@ final class HistoryViewModel: ObservableObject {
         let result = await engine.restore(transaction: plan)
         let report = RestoreReport(result: result)
         restoreReports[plan.id] = report
-        transactions = transactions.map { $0.id == plan.id ? result.record : $0 }
+        transactions = transactions.map { $0.id == plan.id ? $0.takingRestoreMarks(from: result.record) : $0 }
         if report.recordSaveFailed { errorMessage = RestoreReport.saveFailed }
         restoringRecordID = nil
         scheduleTrashPresenceRefresh()

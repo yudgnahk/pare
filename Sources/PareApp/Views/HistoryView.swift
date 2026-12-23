@@ -139,10 +139,7 @@ struct HistoryView: View {
         panel.message = "Choose where to save the cleanup history"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
-            let encoder = JSONEncoder()
-            encoder.dateEncodingStrategy = .iso8601
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            let data = try encoder.encode(viewModel.transactions)
+            let data = try HistoryJSON.data(for: viewModel.transactions)
             try data.write(to: url, options: .atomicWrite)
         } catch {
             // R0.9: export failures must be visible, not silently dropped.

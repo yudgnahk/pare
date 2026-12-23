@@ -128,6 +128,15 @@ final class CleanupUndoTests: XCTestCase {
         XCTAssertEqual(lines.suffix(2), ["2 more in History.", "History could not be saved."])
     }
 
+    func testARestoredLaunchAgentSaysWhenItStartsAgain() {
+        let paths = ["/a/Library/LaunchAgents/com.acme.plist", "/a/Library/Preferences/com.acme.plist"]
+        let items = paths.map { CleanupItem(originalPath: $0, trashedPath: "/t", sizeBytes: 1, reason: "", riskLevel: .review) }
+        let record = CleanupTransaction(profileName: "Uninstall Acme", isDryRun: false, items: items)
+        let report = RestoreReport(result: RestoreResult(restored: paths, failed: [], record: record, recordSaveError: nil))
+
+        XCTAssertEqual(items.map(report.note(for:)), ["Starts again at your next login.", nil])
+    }
+
     func testRecordWithOnlyAnUnfinishedDeleteOffersNoUndo() {
         let item = CleanupItem(originalPath: "/a", trashedPath: nil, sizeBytes: 1, reason: "", riskLevel: .safe,
                                route: .permanent)

@@ -415,6 +415,8 @@ final class ProjectDependencyReclaimTests: XCTestCase {
             (.ignoredUntracked, true), (.notInRepository, true),
             (.notIgnored, false), (.containsTrackedFiles, false), (.failed, false), (.refused, false), (.gitUnavailable, false), (nil, false),
         ]
+        // Only these two are git's own word; the rest are "couldn't check".
+        let saidNo: [GitArtifactStatus?] = [.notIgnored, .containsTrackedFiles]
         for testCase in cases {
             let inspector = StubGitInspector(status: testCase.status)
             let result = try await engine(tier: .critical, gitInspector: inspector)
@@ -424,9 +426,9 @@ final class ProjectDependencyReclaimTests: XCTestCase {
             XCTAssertEqual(result.succeeded.count, testCase.allowed ? 1 : 0, "\(String(describing: testCase.status))")
             XCTAssertEqual(ScanPolicy.gitEvidenceAllows(dependency: deps, status: testCase.status), testCase.allowed)
             if !testCase.allowed {
-                guard case .some(.notGitIgnored) = result.skipped.first?.error else {
-                    return XCTFail("expected .notGitIgnored for \(String(describing: testCase.status))")
-                }
+                let expected: CleanupSkipReason = saidNo.contains(testCase.status) ? .notIgnoredByGit : .gitCheckFailed
+                let error = try XCTUnwrap(result.skipped.first?.error)
+                XCTAssertEqual(CleanupSkipReason(error), expected, "\(String(describing: testCase.status))")
             }
         }
     }

@@ -298,6 +298,8 @@ public actor CleanupEngine {
         // a durable undo record.
         let transactionID = UUID()
         let transactionTimestamp = Date()
+        if !dryRun { store.beginWriting(id: transactionID) }
+        defer { store.endWriting(id: transactionID) }
         var transactionSaveError: String?
         let volumeURL = dryRun ? nil : measurementVolume(for: findings)
         let readingBefore = volumeURL.flatMap { freeSpace.freeSpace(forVolumeContaining: $0) }
@@ -519,7 +521,8 @@ public actor CleanupEngine {
                     continue
                 }
                 if !ScanPolicy.gitEvidenceAllows(dependency: url, status: gitStatuses[url.path]) {
-                    skipped.append(CleanupSkippedItem(path: finding.path, error: .notGitIgnored(finding.path)))
+                    let error = Self.gitRejection(of: finding.path, status: gitStatuses[url.path])
+                    skipped.append(CleanupSkippedItem(path: finding.path, error: error))
                     continue
                 }
                 provenByGate = .projectDependency
@@ -735,7 +738,7 @@ public actor CleanupEngine {
                 return .unsafePath(finding.path)
             }
             return ScanPolicy.gitEvidenceAllows(artifact: url, status: gitStatuses[url.path])
-                ? nil : .notGitIgnored(finding.path)
+                ? nil : Self.gitRejection(of: finding.path, status: gitStatuses[url.path])
         }()
         // Mandatory for project artifacts: `/tmp/` is low-impact and would otherwise bypass git evidence.
         if finding.category == .projectArtifacts { return projectArtifactRejection }
@@ -745,6 +748,14 @@ public actor CleanupEngine {
             return nil
         }
         return projectArtifactRejection
+    }
+
+    /// Blames the `.gitignore` only when git answered; otherwise the user would go and edit a correct one.
+    private static func gitRejection(of path: String, status: GitArtifactStatus?) -> CleanupError {
+        switch status {
+        case .ignoredUntracked, .notIgnored, .containsTrackedFiles, .notInRepository: return .notGitIgnored(path)
+        case .gitUnavailable, .gitTooOld, .refused, .failed, nil: return .gitCheckFailed(path)
+        }
     }
 
     /// Read from disk each time: a new backup lands in the same folder, and a newer one can be deleted in Finder.

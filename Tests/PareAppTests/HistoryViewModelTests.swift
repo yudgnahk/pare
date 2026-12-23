@@ -160,6 +160,20 @@ final class HistoryViewModelTests: XCTestCase {
         XCTAssertEqual(try statuses(vm), [.notInTrash, .restorable])
     }
 
+    /// The mark cannot be saved then, so the card must say so and keep every row.
+    func testAnUnreadableRecordKeepsItsRowsAndReportsTheFailedMark() async throws {
+        let fixture = try HermeticCleanupFixture(name: "HistoryUnreadable")
+        defer { fixture.remove() }
+        let vm = try await cleanedHistory(["a.bin", "b.bin"], in: fixture)
+        let record = try XCTUnwrap(vm.transactions.first)
+        try Data("{".utf8).write(to: fixture.root.appending(path: "transactions/\(record.id.uuidString).json"))
+
+        await vm.restoreItem(record.items[0], in: record)
+
+        XCTAssertEqual(try statuses(vm), [.restored, .restorable])
+        XCTAssertEqual(vm.errorMessage, "History could not be saved.")
+    }
+
     /// Both records name the same path in the Trash; only the newer one still has its item there.
     func testARecordWhoseTrashNameWasReusedOffersNoRestore() async throws {
         let fixture = try HermeticCleanupFixture(name: "HistoryReusedName")

@@ -103,7 +103,10 @@ Undo and History both use `CleanupEngine.restore` (`TrashRestorer`), which marks
   before this have no identity and are still restored by name alone.
 - Nothing is overwritten or merged: the move is an exclusive rename. If something is at the old path, the item stays in the Trash.
 - `restoreStartedAt` is saved before a group of up to 20 moves, `restoredAt` with the next save. Started and gone from the
-  Trash counts as restored, so a crash after the move cannot make an item look removed, or later "came back".
+  Trash counts as restored when the item is at its old path, so a crash after the move cannot make it look removed, or later
+  "came back", and a mark whose move never ran does not read "Restored" once the Trash is emptied.
+- A record that a clean or uninstall is still writing is refused (`stillRunning`): both would overwrite each other's items.
+- An item on a disk under `/Volumes` that is not mounted is not "gone": it says so and can be retried.
 - Items return in reverse order, so a folder is back before what was taken out of it earlier.
 - A record that cannot be saved does not stop a restore (unlike a clean): the file is back, and the app says History was not saved.
 

@@ -93,6 +93,7 @@ final class AppUninstallerSafetyTests: XCTestCase {
         openFiles: any OpenFileSnapshotProviding = CountingSnapshotProvider(snapshot: .nothingOpen),
         appCopies: [URL] = [],
         beforeMove: (@Sendable (URL) -> Void)? = nil,
+        store: CleanupTransactionStore? = nil,
         vmWalkMaxEntries: Int = ScanPolicy.vmBundleWalkMaxEntries
     ) -> AppUninstaller {
         let trashDir = self.trashDir
@@ -108,7 +109,7 @@ final class AppUninstallerSafetyTests: XCTestCase {
                 beforeMove?(url)
                 return try FakeTrash.move(url, into: trashDir)
             },
-            transactionStore: CleanupTransactionStore(directory: transactionsDir),
+            transactionStore: store ?? CleanupTransactionStore(directory: transactionsDir),
             vmWalkMaxEntries: vmWalkMaxEntries
         )
     }
@@ -850,8 +851,11 @@ final class AppUninstallerSafetyTests: XCTestCase {
     private final class StoreProbe: @unchecked Sendable {
         private let lock = NSLock()
         private var counts: [Int?] = []
+        private var reasons: [RestoreFailure.Reason] = []
         func note(_ count: Int?) { lock.withLock { counts.append(count) } }
+        func note(reasons new: [RestoreFailure.Reason]) { lock.withLock { reasons += new } }
         var seen: [Int?] { lock.withLock { counts } }
+        var seenReasons: [RestoreFailure.Reason] { lock.withLock { reasons } }
     }
 
     func testUndoRecordIsOnDiskBeforeEachMove() async throws {
@@ -891,6 +895,26 @@ final class AppUninstallerSafetyTests: XCTestCase {
         let saved = try XCTUnwrap(try store.load(id: id))
         XCTAssertEqual(saved.profileName, record.profileName)
         XCTAssertTrue(saved.items.allSatisfy { $0.restoredAt != nil })
+    }
+
+    func testARestoreWaitsUntilTheUninstallIsDone() async throws {
+        let app = try makeApp()
+        let cache = try makeDirectory(library.appendingPathComponent("Caches/\(chromeID)"))
+        let store = CleanupTransactionStore(directory: transactionsDir)
+        let probe = StoreProbe()
+        let uninstaller = makeUninstaller(beforeMove: { _ in
+            guard let record = (try? store.loadAll())?.first else { return }
+            probe.note(reasons: TrashRestorer(store: store).restore(record).failed.map(\.reason))
+        }, store: store)
+
+        let result = try await uninstaller.uninstall(app: app, leftovers: [
+            AppLeftover(path: cache.path, sizeBytes: 1, category: .caches),
+        ])
+
+        XCTAssertEqual(probe.seenReasons, [.stillRunning], "the app, while its cache is about to move")
+        let record = try XCTUnwrap(try store.load(id: XCTUnwrap(result.transactionID)))
+        let outcome = await CleanupEngineFixture.make(store: store).restore(transaction: record)
+        XCTAssertEqual(Set(outcome.restored), [app.path, cache.path])
     }
 
     func testRestoringAnUninstallNeverTakesALaterAppWithTheSameNameFromTheTrash() async throws {
