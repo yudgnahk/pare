@@ -29,6 +29,10 @@ because removing one breaks the project until a reinstall, so they return only b
   `actions-runner/externals/node20/lib/node_modules`) carry their own dependency folders.
 - **Git evidence at cleanup.** A tracked or unignored folder may be vendored on purpose, so only
   ignored-and-untracked or not-in-a-repo folders are trashed.
+- **Package file names don't count as sign-in data.** Most `node_modules` folders hold a `session.js` or `login.html`, so
+  after the gates above only exact store names refuse a folder (`cleanup-safety.md`, step 10).
+- **The 30 s activity budget covers activity checks only.** Time spent checking contents or moving folders does not
+  count, or a long batch would refuse its last folders.
 - **Pare never writes into a user's project.** A venv with no manifest or lockfile is not
   reported (fail closed); there is no "Save package list" export (maintainer, 2026-10-13).
 - **In-use check on the whole project.** A dev server's cwd sits in the project, not in the

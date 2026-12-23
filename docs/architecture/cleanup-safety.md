@@ -41,11 +41,19 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
 9. **Route** (`ScanPolicy.deletionRoute`, only when the caller opted in): permanent for listed caches, else Trash.
 10. **Folder contents** (`directorySensitiveContent`). A folder is refused when anything inside has a sign-in, history
     or app-state name, or is a Go cache or VM bundle, and, as "too large to check", past 10,000 entries or 2 s.
-    Exception, on both routes: at or under `ScanPolicy.sourceNamedCachePaths` (package and toolchain downloads, Xcode
-    DerivedData) only exact store names count (`Cookies`, `Login Data`, `*.keychain-db`, …), because library source is
-    full of names like `keychain.rs`; the limits there are 250,000 entries and 30 s. An installed app that
-    just passed `oldAppCopyRefusal` gets the same exact-name check (apps ship files like `login.html`), with limits of
-    50,000 entries and 10 s. On the permanent route, and for an old app copy, any read error refuses too.
+    Some folders are judged by exact store names instead (`Cookies`, `Login Data`, `*.keychain-db`, …; real files, not
+    folders or links), because packages are full of names like `keychain.rs` and `login.html`. Go caches and VM bundles
+    still refuse there. Two things unlock it:
+    - **Exact location**, on both routes: at or under `ScanPolicy.sourceNamedCachePaths` (package and toolchain
+      downloads, DerivedData, `~/.m2/repository`), 250,000 entries and 30 s; one device's folder directly in
+      `MobileSync/Backup`, 1,000,000 entries and 120 s.
+    - **A `FolderProof`**, on the Trash route only, set in the branch whose gate just passed for that folder: an old app
+      copy (50,000 entries, 10 s), a dependency folder after its git evidence, an old pnpm store, or a project artifact
+      (all 250,000 entries, 30 s). An artifact needs `provesProjectArtifact`: ignored and untracked in a repository of
+      the project's own (a dotfiles repo at home does not count), or, outside git, the manifest that regenerates it
+      beside it (`.build` and `Package.swift`). Without that it is still offered, with the full check.
+
+    On the permanent route, and with a proof, any read error refuses too.
 11. **In use** (one `lsof` snapshot per batch, re-taken after 30 s, and before every folder deleted for good). Any open
     file at or under the path blocks it. Dependency folders check the whole project. Without a snapshot, folders,
     dependency folders, version siblings, persona paths, Application Support and permanent deletes are refused; other
@@ -65,6 +73,11 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
   the engine always refuses it, so it must not be counted or tickable.
 - **Both version numbers decide.** `CFBundleVersion` alone may be a git hash, a counter that restarts, or the same in every
   release. A copy whose two numbers disagree, are equal or are not plain numbers is never an old copy.
+- **Files a user put in a build or dependency folder by hand are not recognised.** No walk here looks for `.env`, a
+  SQLite file or notes. Git's ignore evidence and the Trash are the protection, so a proof never applies to the permanent
+  route.
+- **Always refused means not offered.** `~/Library/Caches/JetBrains` (Local History) and `ms-playwright-mcp` (signed-in
+  profiles) are size-only rows, and `UserCachesRule` skips names the path gate refuses.
 - **Shape, not origin.** Version-sibling, backup, pnpm and dependency routing match on the path, not
   on which rule reported it. A mislabelled finding can only be refused, never widened.
 - **Google and Mozilla cache prefixes are scan-time only.** `userCacheProtectedFolderPrefixes` keeps

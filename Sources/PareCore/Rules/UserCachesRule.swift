@@ -64,6 +64,8 @@ public struct UserCachesRule: ScanRule {
             // Name checks run before the file branch so protected top-level files are skipped too.
             let name = child.lastPathComponent.lowercased()
             if Self.excludedTopLevelNames.contains(name) || ScanPolicy.isUserCacheFolderProtected(name: name) { continue }
+            // The engine refuses these names (`com.apple.nsurlsessiond`), so offering them is a dead end.
+            if ScanPolicy.containsSensitiveDataMarker(child) { continue }
             let res = try? child.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
             if res?.isSymbolicLink == true { continue }
             guard res?.isDirectory == true else {
@@ -86,7 +88,7 @@ public struct UserCachesRule: ScanRule {
             findings += ScanFindingBuilder.directoryFindings(
                 at: child,
                 category: category,
-                riskLevel: reviewContent == nil ? riskLevel : .review,
+                riskLevel: reviewContent?.riskLevel ?? riskLevel,
                 reason: reviewContent?.reason(folderName: child.lastPathComponent)
                     ?? "User app cache (\(child.lastPathComponent)) — reconstructible",
                 confidence: confidence,

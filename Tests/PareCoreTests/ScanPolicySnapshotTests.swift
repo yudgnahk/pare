@@ -158,7 +158,7 @@ final class ScanPolicySnapshotTests: XCTestCase {
         "temporaryFolderNames": "594a1e83df8de7f1:3",
         "permanentlyDeletableCachePaths": "d410e809f4ffbd52:27",
         "permanentlyDeletableCategories": "86215cedbd0313e3:4",
-        "sourceNamedCachePaths": "50d2a1b6b58d4008:17",
+        "sourceNamedCachePaths": "75ceb064fa821624:18",
         "userStoreFileNames": "4ca3c95cac0e8202:28",
         "keychainFileExtensions": "f964baa4975c898a:2",
     ]

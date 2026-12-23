@@ -10,7 +10,15 @@ extension ScanPolicy {
 
     /// What a review-required `Library/Caches` folder holds.
     public enum ReviewRequiredCacheContent: Sendable {
-        case testBrowsers, downloadedModels, installedPackages, savedData
+        case testBrowsers, downloadedModels, installedPackages, savedData, localHistory, signedInProfiles
+
+        /// `.advanced` when the folder always holds something the engine refuses to remove, so it is never offered.
+        public var riskLevel: RiskLevel {
+            switch self {
+            case .testBrowsers, .downloadedModels, .installedPackages, .savedData: return .review
+            case .localHistory, .signedInProfiles: return .advanced
+            }
+        }
 
         /// The scan row's text for the folder `name`.
         public func reason(folderName name: String) -> String {
@@ -19,6 +27,8 @@ extension ScanPolicy {
             case .downloadedModels: return "Downloaded AI models (\(name)); slow to re-download"
             case .installedPackages: return "Installed packages (\(name)); projects may link to them"
             case .savedData: return "Cache with saved data (\(name)); may not be rebuildable"
+            case .localHistory: return "Size only: holds your IDEs' Local History (\(name))"
+            case .signedInProfiles: return "Size only: holds signed-in browser profiles (\(name))"
             }
         }
     }
@@ -37,9 +47,9 @@ extension ScanPolicy {
         // Deno KV and localStorage databases (`location_data`).
         "deno": .savedData,
         // The IDEs' Local History.
-        "jetbrains": .savedData,
+        "jetbrains": .localHistory,
         // Playwright MCP's signed-in browser profiles.
-        "ms-playwright-mcp": .savedData,
+        "ms-playwright-mcp": .signedInProfiles,
     ]
 
     public static let reviewRequiredUserCacheFolderNames = Set(reviewRequiredUserCacheFolders.keys)

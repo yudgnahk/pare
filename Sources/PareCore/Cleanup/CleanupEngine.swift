@@ -281,11 +281,7 @@ public actor CleanupEngine {
         guard let exclusions = exclusionsProvider() else { throw CleanupError.exclusionsUnreadable }
         let projectRootPaths = await projectRootsProvider()
         // The .gitignore can change, or files be force-added, between scan and clean.
-        let gitStatuses = await gitInspector.statuses(
-            for: findings.map { URL(fileURLWithPath: $0.path) }.filter {
-                ScanPolicy.requiresGitIgnoreEvidence($0) || ScanPolicy.isProjectDependencyDirectory($0.lastPathComponent)
-            }
-        )
+        let gitStatuses = await gitInspector.cleanupEvidence(for: findings)
         let goCacheRoots = await goCacheLocations.resolveIfNeeded().all
         let inUse = InUseBatchCheck(openFiles: openFiles, runningApps: runningApps, now: now)
         // Checked once per batch, and only when it contains Codex staging paths.
@@ -308,8 +304,8 @@ public actor CleanupEngine {
         let readingBefore = volumeURL.flatMap { freeSpace.freeSpace(forVolumeContaining: $0) }
         var readingAfter: VolumeFreeSpace?
         var executablesSnapshot: [String]??
-        // Started at the first dependency folder; activity walks past it fail closed.
-        var dependencyActivityDeadline: Date?
+        // Counts activity walks only, or content walks and moves would use up the later folders' share. Past it: refuse.
+        var dependencyActivitySpent: TimeInterval = 0
         // Permanent deletes that failed part-way; `starting` adds the ones about to run.
         var unfinishedDeletions: [CleanupItem] = []
         // Single files that passed every gate and wait for a full group.
@@ -450,8 +446,8 @@ public actor CleanupEngine {
             var isProjectDependency = false
             // A version a process runs from must not go when the open-file check cannot see it.
             var isVersionSibling = false
-            // Set only once `oldAppCopyRefusal` found nothing: real apps ship files named like `login.html`.
-            var isProvenOldAppCopy = false
+            // Set only in the branch whose gate just passed: packages and apps ship files named like `login.html`.
+            var provenByGate: ScanPolicy.FolderProof?
 
             if ScanPolicy.isApplicationDirectoryEntry(url, applicationDirectories: applicationDirectories) {
                 // First, so an app named like a backup or a version folder still needs its own proof.
@@ -467,7 +463,7 @@ public actor CleanupEngine {
                     skipped.append(CleanupSkippedItem(path: finding.path, error: error))
                     continue
                 }
-                isProvenOldAppCopy = true
+                provenByGate = .oldAppCopy
             } else if ScanPolicy.hasUpgradeBackupSignal(url.lastPathComponent) {
                 // Backup-named paths pass only through the upgrade-backup gate, never the generic allow-lists.
                 if !ScanPolicy.isReclaimableUpgradeBackup(url, now: now()) {
@@ -491,20 +487,23 @@ public actor CleanupEngine {
             } else if ScanPolicy.isPnpmGuardedPath(url) {
                 // Anything in a pnpm store or pnpm home passes only the old-store or wrong-platform check,
                 // never the broad pnpm persona marker.
-                if !ScanPolicy.isReclaimableOldPnpmStore(url, activeStore: activePnpmStore, now: now()),
-                   !ScanPolicy.isCleanableWrongPlatformPath(url) {
+                if ScanPolicy.isReclaimableOldPnpmStore(url, activeStore: activePnpmStore, now: now()) {
+                    provenByGate = .oldPnpmStore
+                } else if !ScanPolicy.isCleanableWrongPlatformPath(url) {
                     skipped.append(CleanupSkippedItem(path: finding.path, error: .unsafePath(finding.path)))
                     continue
                 }
             } else if ScanPolicy.isProjectDependencyDirectory(url.lastPathComponent) {
                 // Dependency folders pass only their own gate, even under a low-impact or persona path.
                 isProjectDependency = true
-                let activityDeadline = dependencyActivityDeadline
-                    ?? now().addingTimeInterval(ScanPolicy.projectActivityBatchTimeBudget)
-                dependencyActivityDeadline = activityDeadline
-                if !ScanPolicy.isReclaimableProjectDependency(
-                    url, registeredRootPaths: projectRootPaths, tier: dependencyTier(for: url), now: now(),
-                    activityDeadline: activityDeadline, clock: now) {
+                let started = now()
+                let isReclaimable = ScanPolicy.isReclaimableProjectDependency(
+                    url, registeredRootPaths: projectRootPaths, tier: dependencyTier(for: url), now: started,
+                    activityDeadline: started.addingTimeInterval(
+                        ScanPolicy.projectActivityBatchTimeBudget - dependencyActivitySpent),
+                    clock: now)
+                dependencyActivitySpent += now().timeIntervalSince(started)
+                guard isReclaimable else {
                     skipped.append(CleanupSkippedItem(path: finding.path, error: .unsafePath(finding.path)))
                     continue
                 }
@@ -512,6 +511,7 @@ public actor CleanupEngine {
                     skipped.append(CleanupSkippedItem(path: finding.path, error: .notGitIgnored(finding.path)))
                     continue
                 }
+                provenByGate = .projectDependency
             } else if codexIdle, ScanPolicy.isReclaimableCodexStagingEntry(url, now: now()) {
                 // Extra allow route: Codex staging leftovers, only while Codex and ChatGPT are not running.
             } else if let rejection = policyRejection(
@@ -526,6 +526,10 @@ public actor CleanupEngine {
                 }
                 skipped.append(CleanupSkippedItem(path: finding.path, error: error))
                 continue
+            } else if finding.category == .projectArtifacts, ScanPolicy.provesProjectArtifact(
+                url, status: gitStatuses[url.path], home: homeDirectory) {
+                // `policyRejection` lets this category through only as a project artifact.
+                provenByGate = .projectArtifact
             }
 
             // Verify the file still exists.
@@ -572,9 +576,10 @@ public actor CleanupEngine {
             // for nested sensitive content (bounded; budget exhausted = refuse).
             let isDirectoryFinding = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
             if isDirectoryFinding {
+                // Without the Trash as a way back, a proof does not relax the names.
+                let proof = route == .trash ? provenByGate : nil
                 switch ScanPolicy.directorySensitiveContent(
-                    under: url, home: homeDirectory,
-                    refusesReadErrors: route == .permanent || isProvenOldAppCopy, isProvenOldAppCopy: isProvenOldAppCopy
+                    under: url, home: homeDirectory, refusesReadErrors: route == .permanent || proof != nil, proof: proof
                 ) {
                 case .clear:
                     break

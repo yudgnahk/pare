@@ -7,9 +7,8 @@ final class CachesFolderLiveDataTests: XCTestCase {
     private static let systemStateNames = [
         "com.apple.HomeKit", "com.apple.homed", "com.apple.containermanagerd", "CloudKit", "com.apple.bird",
     ]
-    private static let reviewNames = [
-        "llama.cpp", "Buzz", "pdm", "org.R-project.R", "deno", "JetBrains", "ms-playwright-mcp",
-    ]
+    private static let reviewNames = ["llama.cpp", "Buzz", "pdm", "org.R-project.R", "deno"]
+    private static let sizeOnlyNames = ["JetBrains", "ms-playwright-mcp"]
 
     private var tmp: URL!
 
@@ -152,6 +151,35 @@ final class CachesFolderLiveDataTests: XCTestCase {
             XCTAssertEqual(found.riskLevel, .review, name)
             XCTAssertTrue(found.reason.contains("(\(name))"), found.reason)
             XCTAssertFalse(found.reason.contains("reconstructible"), found.reason)
+        }
+    }
+
+    /// The engine always refuses Local History and signed-in profiles, so the rows must not count or be tickable.
+    func testFoldersTheEngineAlwaysRefusesAreSizeOnly() async throws {
+        for name in Self.sizeOnlyNames {
+            try makeFolder(name)
+        }
+        try makeFolder("com.apple.nsurlsessiond")
+
+        let findings = await UserCachesRule().customScan(environment: ScanEnvironment(homeDirectory: tmp)) ?? []
+
+        XCTAssertEqual(Set(findings.map(\.path)), Set(Self.sizeOnlyNames.map { caches.appending(path: $0).path }))
+        for found in findings {
+            XCTAssertEqual(found.riskLevel, .advanced, found.path)
+            XCTAssertTrue(found.reason.hasPrefix("Size only"), found.reason)
+        }
+    }
+
+    func testEngineRefusesTheirContentUnderAReviewLabelToo() async throws {
+        try makeFolder("JetBrains/GoLand2026.1/LocalHistory")
+        try makeFolder("ms-playwright-mcp/profile/Default/Cookies")
+        for name in Self.sizeOnlyNames {
+            let folder = URL(fileURLWithPath: caches.appending(path: name).path)
+            let result = try await makeEngine().deepClean(
+                findings: [finding(folder, risk: .review, category: .userCaches)],
+                profileName: "test", dryRun: true, confirmed: true
+            )
+            XCTAssertTrue(result.succeeded.isEmpty, name)
         }
     }
 
