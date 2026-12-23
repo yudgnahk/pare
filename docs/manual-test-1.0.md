@@ -114,6 +114,8 @@ LaunchAgents/LaunchDaemons are report-only; a running app is refused; a leftover
 `tail -f` is skipped with "In use by tail"; History lists the uninstall and Undo restores it.
 Also: a running app offers "Quit and Continue"; an App Store or pkg app says "Needs an administrator", and after moving it to the
 Trash in Finder the sheet offers "Clean Leftovers"; a small cask offers "Remove From Homebrew" and `brew list --cask` no longer has it.
+Move the app of another small cask from `/Applications` to `~/Applications` and open it there. Homebrew → Casks calls it orphaned;
+**Clean up** then says "Quit … first." and the app stays open.
 
 **13. Opened from Finder; Disk Analyzer and Settings in light and dark.** Quit Pare, open it from
 Applications and Scan. Switch appearance and visit every tab.

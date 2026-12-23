@@ -230,10 +230,14 @@ final class UninstallWaysOutTests: XCTestCase {
 
     // MARK: - Homebrew's record
 
-    private func cask(orphaned: Bool = true, launchItems: Bool = false, path: String) -> BrewCask {
+    private func cask(
+        orphaned: Bool = true, launchItems: Bool = false, closes: [String] = [], signals: Bool = false,
+        leftovers: Set<String> = [], path: String
+    ) -> BrewCask {
         BrewCask(
             token: "paint", version: "1", autoUpdates: false, installedAppNames: ["Paint.app"], installDate: nil,
-            isOrphaned: orphaned, installedAppPaths: [path], removesLaunchItems: launchItems
+            isOrphaned: orphaned, installedAppPaths: [path], removesLaunchItems: launchItems,
+            closedAppIDs: closes, sendsSignals: signals, upgradeLeftovers: leftovers
         )
     }
 
@@ -252,8 +256,41 @@ final class UninstallWaysOutTests: XCTestCase {
         let unrelated = try await state(cask(path: "/Applications/Other.app"))
         XCTAssertEqual(gone, .removable(token: "paint"))
         XCTAssertEqual(agents, .listed(token: "paint"))
+        let signals = try await state(cask(closes: ["com.example.paint"], signals: true, path: app.path))
+        let unfinished = try await state(cask(leftovers: ["1.upgrading"], path: app.path))
+        let quits = try await state(cask(closes: ["com.example.paint"], path: app.path))
+        XCTAssertEqual(signals, .listed(token: "paint"))
+        XCTAssertEqual(unfinished, .listed(token: "paint"), "Caskroom may hold the last copy")
+        XCTAssertEqual(quits, .removable(token: "paint"), "nothing else goes while the app is not running")
         XCTAssertEqual(unproven, .listed(token: "paint"))
         XCTAssertEqual(unrelated, .none)
+    }
+
+    private struct FixedRunningApps: RunningAppsProviding {
+        let apps: [RunningApp]
+        func runningApps() -> [RunningApp] { apps }
+    }
+
+    /// `brew uninstall` quits by bundle ID, so it reaches a copy of the app in any folder.
+    func testARunningCopyStopsTheCleanUp() async throws {
+        let app = try makeApp()
+        try FileManager.default.removeItem(atPath: app.path)
+        let open = FixedRunningApps(apps: [RunningApp(bundleIdentifier: "com.example.Paint", name: "Paint")])
+        let cases: [([String], CaskRecordError?)] = [
+            (["COM.example.paint"], .appRunning("Paint")), (["com.example.*"], .appRunning("Paint")), (["com.example.pain"], nil), ([], nil),
+        ]
+        for (closes, refusal) in cases {
+            let row = cask(closes: closes, path: app.path)
+            // No brew path: getting as far as the command throws `BrewError` instead.
+            let cleaner = CaskRecordCleaner(runner: BrewRunner(brewPath: nil), runningApps: open, readCasks: { [row] })
+            do {
+                try await cleaner.removeRecord(token: "paint", forRemovedApp: app.path)
+                XCTFail("Expected an error")
+            } catch {
+                XCTAssertEqual(error as? CaskRecordError, refusal, "\(closes)")
+            }
+        }
+        XCTAssertEqual(CaskRecordError.appRunning("Paint").localizedDescription, "Quit Paint first.")
     }
 
     func testARestoredAppStopsTheCleanUp() async throws {

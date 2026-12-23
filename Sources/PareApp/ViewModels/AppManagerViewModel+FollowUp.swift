@@ -147,6 +147,8 @@ extension AppManagerViewModel {
             do {
                 try await caskRecords.removeRecord(token: token, forRemovedApp: app.path)
                 step = .removed
+            } catch let CaskRecordError.appRunning(name) {
+                step = .failed(CaskRecordError.appRunning(name).localizedDescription, token: token)
             } catch let error as CaskRecordError {
                 step = .failed(error.localizedDescription, token: nil)
             } catch {

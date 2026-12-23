@@ -13,11 +13,14 @@ public enum CaskRecordState: Sendable, Equatable {
 public enum CaskRecordError: Error, LocalizedError, Equatable {
     case changed
     case stillListed
+    /// Homebrew would close this app, which is another copy or another product.
+    case appRunning(String)
 
     public var errorDescription: String? {
         switch self {
         case .changed: return "Something changed, so Homebrew's record stays."
         case .stillListed: return "Homebrew did not remove its record."
+        case .appRunning(let name): return "Quit \(name) first."
         }
     }
 }
@@ -31,26 +34,38 @@ public protocol CaskRecordCleaning: Sendable {
 /// Removes the record of a cask whose apps are all gone, by the install receipt and the disk.
 public struct CaskRecordCleaner: CaskRecordCleaning {
     private let runner: BrewRunner
+    private let runningApps: any RunningAppsProviding
     private let readCasks: @Sendable () async throws -> [BrewCask]
 
-    public init(runner: BrewRunner = .shared, readCasks: (@Sendable () async throws -> [BrewCask])? = nil) {
+    public init(
+        runner: BrewRunner = .shared, runningApps: any RunningAppsProviding = WorkspaceRunningAppsProvider(),
+        readCasks: (@Sendable () async throws -> [BrewCask])? = nil
+    ) {
         self.runner = runner
+        self.runningApps = runningApps
         self.readCasks = readCasks ?? { try await BrewInventory(runner: runner).scan().casks }
     }
 
     public func state(forRemovedApp path: String) async throws -> CaskRecordState {
-        guard let cask = try await readCasks().first(where: { Self.cask($0, installed: path) }) else { return .none }
-        let isOnlyARecord = cask.isOrphaned && !cask.hasReturned && !cask.removesLaunchItems
-            && EntryPresence(path: path) == .missing
-        return isOnlyARecord ? .removable(token: cask.token) : .listed(token: cask.token)
+        guard let cask = try await listedCask(forRemovedApp: path) else { return .none }
+        return Self.isOnlyARecord(cask, of: path) ? .removable(token: cask.token) : .listed(token: cask.token)
     }
 
     public func removeRecord(token: String, forRemovedApp path: String) async throws {
-        guard try await state(forRemovedApp: path) == .removable(token: token) else { throw CaskRecordError.changed }
-        // The read above takes a second or two, long enough for Undo to bring the app back.
-        guard EntryPresence(path: path) == .missing else { throw CaskRecordError.changed }
+        let listed = try await listedCask(forRemovedApp: path)
+        // Checked after that read, which takes long enough for Undo to bring the app back.
+        guard let cask = listed, cask.token == token, Self.isOnlyARecord(cask, of: path) else { throw CaskRecordError.changed }
+        if let app = cask.appToQuit(among: runningApps.runningApps()) { throw CaskRecordError.appRunning(app.name) }
         _ = try await runner.run(["uninstall", "--cask", token])
         if try await readCasks().contains(where: { $0.token == token }) { throw CaskRecordError.stillListed }
+    }
+
+    private func listedCask(forRemovedApp path: String) async throws -> BrewCask? {
+        try await readCasks().first { Self.cask($0, installed: path) }
+    }
+
+    private static func isOnlyARecord(_ cask: BrewCask, of path: String) -> Bool {
+        cask.removesOnlyRecord && EntryPresence(path: path) == .missing
     }
 
     /// Without paths from Homebrew only the name can match, and such a cask is never `isOrphaned`.

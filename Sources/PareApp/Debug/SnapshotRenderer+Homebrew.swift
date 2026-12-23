@@ -14,7 +14,7 @@ extension SnapshotRenderer {
             tab("10e-homebrew-old-list", .outdated, width: AppTheme.Window.minWidth) {
                 $0.reloadError = "Could not update Homebrew. " + HomebrewManagerViewModel.oldListText(date: $0.listDate)
             },
-            Scene(name: "10f-homebrew-uninstall-sheets", destination: .homebrew, width: 1640, height: 460, sheet: uninstallSheets) { _ in },
+            Scene(name: "10f-homebrew-uninstall-sheets", destination: .homebrew, width: 2180, height: 460, sheet: uninstallSheets) { _ in },
             Scene(name: "10g-homebrew-upgrade-sheets", destination: .homebrew, width: 1100, height: 460, sheet: upgradeSheets) { _ in },
             Scene(name: "10h-homebrew-adopt-sheets", destination: .homebrew, width: 1100, height: 600, sheet: adoptSheets) { _ in },
             Scene(name: "10i-homebrew-operation-sheets", destination: .homebrew, width: 1300, height: 1000, sheet: operationSheets) { _ in },
@@ -56,7 +56,8 @@ extension SnapshotRenderer {
                 ["vlc", "audacity"].forEach(model.toggleSelection(id:))
                 model.requestBulkAction()
             },
-            { model in model.casks.first(where: \.isOrphaned).map(model.uninstall(cask:)) },
+            { model in model.casks.first(where: \.removesOnlyRecord).map(model.uninstall(cask:)) },
+            { model in model.casks.first(where: \.sendsSignals).map(model.uninstall(cask:)) },
         ])
     }
 

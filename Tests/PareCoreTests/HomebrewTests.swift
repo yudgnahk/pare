@@ -632,6 +632,25 @@ final class HomebrewTests: XCTestCase {
         XCTAssertFalse(BrewCaskApps(artifacts: nil, receipt: nil).isAppsOnly)
     }
 
+    /// Homebrew follows the receipt; the current cask only adds what a newer receipt would hold.
+    func testAppsHomebrewWouldCloseComeFromBothLists() {
+        let tool: [String: Any] = ["app": ["Tool.app"], "target": "/Applications/Tool.app"]
+        let quits = BrewCaskApps(
+            artifacts: [tool, ["uninstall": [["quit": ["com.example.tool", "com.example.helper"]]]]],
+            receipt: [["app": ["Tool.app"]], ["uninstall": [["quit": "com.example.old"]]]]
+        )
+        XCTAssertEqual(quits.closedAppIDs, ["com.example.helper", "com.example.old", "com.example.tool"])
+        XCTAssertFalse(quits.sendsSignals)
+        XCTAssertFalse(quits.removesLaunchItems)
+
+        for signal in [["TERM", "com.example.tool"] as Any, [["TERM", "com.example.tool"], ["KILL", "com.example.tool"]] as Any] {
+            let signals = BrewCaskApps(artifacts: [tool], receipt: [["app": ["Tool.app"]], ["uninstall": [["signal": signal]]]])
+            XCTAssertEqual(signals.closedAppIDs, ["com.example.tool"])
+            XCTAssertTrue(signals.sendsSignals)
+            XCTAssertTrue(signals.isAppsOnly, "a signal deletes no file")
+        }
+    }
+
     /// The cask now ships version 6, but Homebrew would delete the version 5 it installed.
     func testAReceiptThatNamesAnotherAppIsNotConfirmed() {
         let apps = BrewCaskApps(

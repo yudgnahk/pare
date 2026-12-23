@@ -121,6 +121,8 @@ public actor BrewInventory {
                 installedAppPaths: apps.paths,
                 canLeaveHomebrew: apps.isAppsOnly && apps.isConfirmed && matchedAppURLs.count == apps.names.count,
                 removesLaunchItems: apps.removesLaunchItems,
+                closedAppIDs: apps.closedAppIDs,
+                sendsSignals: apps.sendsSignals,
                 upgradeLeftovers: HomebrewCaskroom.upgradeLeftovers(token: token)
             )
         }

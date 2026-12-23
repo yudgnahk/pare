@@ -21,6 +21,10 @@ public struct BrewCask: Identifiable, Sendable {
     public let canLeaveHomebrew: Bool
     /// `brew uninstall` also deletes this cask's launch agents and daemons.
     public let removesLaunchItems: Bool
+    /// Bundle IDs, some with `*`, of the apps `brew uninstall` quits or signals wherever they are.
+    public let closedAppIDs: [String]
+    /// `brew uninstall` ends an app with a signal, so it can't ask about unsaved work.
+    public let sendsSignals: Bool
     /// What an upgrade that never finished left in Caskroom.
     public let upgradeLeftovers: Set<String>
 
@@ -36,6 +40,22 @@ public struct BrewCask: Identifiable, Sendable {
         isOrphaned && installedAppPaths.contains { FileManager.default.fileExists(atPath: $0) }
     }
 
+    /// The one answer to "does only Homebrew's record go?"; an app in `closedAppIDs` must not run either.
+    public var removesOnlyRecord: Bool {
+        isOrphaned && !hasReturned && !removesLaunchItems && !sendsSignals && upgradeLeftovers.isEmpty
+    }
+
+    /// The first of `apps` that `brew uninstall` would close.
+    public func appToQuit(among apps: [RunningApp]) -> RunningApp? {
+        apps.first { app in closedAppIDs.contains { Self.matches(app.bundleIdentifier, pattern: $0) } }
+    }
+
+    /// As Homebrew matches: the whole ID, any case, `*` for anything.
+    private static func matches(_ bundleID: String, pattern: String) -> Bool {
+        let regex = NSRegularExpression.escapedPattern(for: pattern).replacingOccurrences(of: "\\*", with: ".*")
+        return bundleID.range(of: "^(?:\(regex))$", options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
     public init(
         token: String,
         version: String,
@@ -47,6 +67,8 @@ public struct BrewCask: Identifiable, Sendable {
         installedAppPaths: [String] = [],
         canLeaveHomebrew: Bool = false,
         removesLaunchItems: Bool = false,
+        closedAppIDs: [String] = [],
+        sendsSignals: Bool = false,
         upgradeLeftovers: Set<String> = []
     ) {
         self.id = token
@@ -60,6 +82,8 @@ public struct BrewCask: Identifiable, Sendable {
         self.installedAppPaths = installedAppPaths
         self.canLeaveHomebrew = canLeaveHomebrew
         self.removesLaunchItems = removesLaunchItems
+        self.closedAppIDs = closedAppIDs
+        self.sendsSignals = sendsSignals
         self.upgradeLeftovers = upgradeLeftovers
     }
 }

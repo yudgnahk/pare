@@ -40,7 +40,7 @@ When the update fails, the old list stays and a banner gives its date (`BrewCata
 - Self-updating casks are listed apart, badged "auto", with their own "Upgrade These".
 - brew exits 0 even when it upgraded nothing, so the result comes from reading Homebrew again (`BrewBatchReport`).
   A cask also needs its apps on disk and no new upgrade leftovers, because Homebrew calls a missing app "not outdated".
-- Uninstall never passes `--zap`. The sheet says it skips the Trash and can't be undone.
+- Uninstall never passes `--zap`. The sheet says it skips the Trash and can't be undone, and warns when it may quit open apps.
 
 ## Review before mutations
 
@@ -73,7 +73,11 @@ force-quits after confirmation), stages the `.app` aside, runs `brew uninstall -
 and puts the app back. `brew uninstall` deletes for good whatever was not staged, so it refuses unless apps are
 all the cask installed (`BrewCaskApps`), every one is found at the path Homebrew reports, and the install receipt
 (`INSTALL_RECEIPT.json`, which `brew uninstall` follows) names the same apps and deletes nothing else; the button is
-hidden otherwise. "Orphaned" needs the same receipt match, and Clean up looks for the app once more right before it runs. Apps are staged in `~/Library/Application Support/Pare/leaving`,
+hidden otherwise. "Orphaned" needs the same receipt match, and Clean up looks for the app once more right before it runs.
+`BrewCask.removesOnlyRecord` alone decides whether only the record goes, for the Homebrew sheet and for Apps
+(`CaskRecordCleaner`): a cask that deletes launch items or sends a signal does more. `brew uninstall` also quits by
+bundle ID, wherever that app is, so both refuse with "Quit X first." while a match runs, checked right before the command.
+Apps are staged in `~/Library/Application Support/Pare/leaving`,
 and a copy that can't be put back stays there. Per cask only, never bulk.
 
 ## `brew cleanup`

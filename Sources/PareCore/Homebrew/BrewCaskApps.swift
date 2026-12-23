@@ -13,6 +13,10 @@ struct BrewCaskApps: Equatable {
     let isConfirmed: Bool
     /// True when the receipt or the current cask tells Homebrew to delete launch agents or daemons.
     let removesLaunchItems: Bool
+    /// Bundle IDs, some with `*`, of the apps `brew uninstall` quits or signals wherever they are.
+    let closedAppIDs: [String]
+    /// True when it sends a signal, which ends an app without asking about unsaved work.
+    let sendsSignals: Bool
 
     /// Settings, links and scripts; every other artifact is an installed file or package.
     private static let artifactsBesideApps: Set<String> = [
@@ -21,8 +25,8 @@ struct BrewCaskApps: Equatable {
         "preflight", "postflight", "preflight_steps", "postflight_steps",
     ]
 
-    /// Every other `uninstall` directive deletes files or runs a script.
-    private static let harmlessUninstallDirectives: Set<String> = ["quit", "signal", "launchctl", "login_item", "on_upgrade"]
+    /// These delete none of the user's files; every other `uninstall` directive deletes files or runs a script.
+    private static let directivesThatKeepFiles: Set<String> = ["quit", "signal", "launchctl", "login_item", "on_upgrade"]
 
     /// What `brew uninstall` will really act on; nil when it can't be read or includes scripts it doesn't list.
     static func receiptArtifacts(token: String, caskrooms: [String] = HomebrewCaskroom.searchPaths) -> [[String: Any]]? {
@@ -54,7 +58,13 @@ struct BrewCaskApps: Equatable {
             if let target { paths.append(target) }
         }
         self.names = names
-        removesLaunchItems = Self.removesLaunchItems(artifacts) || Self.removesLaunchItems(receipt)
+        let steps = Self.uninstallSteps(artifacts) + Self.uninstallSteps(receipt)
+        removesLaunchItems = steps.contains { $0["launchctl"] != nil }
+        let signals = steps.compactMap { $0["signal"] }.map(Self.strings(in:))
+        sendsSignals = !signals.isEmpty
+        // Signals come as pairs of a signal name and a bundle ID.
+        let signalledIDs = signals.flatMap { list in list.indices.filter { $0 % 2 == 1 }.map { list[$0] } }
+        closedAppIDs = Set(steps.compactMap { $0["quit"] }.flatMap(Self.strings(in:)) + signalledIDs).sorted()
         self.paths = paths.count == names.count ? paths : []
         self.isAppsOnly = isAppsOnly && !names.isEmpty
         isConfirmed = !self.paths.isEmpty && receipt != nil && Self.appEntries(artifacts) == Self.appEntries(receipt)
@@ -69,14 +79,17 @@ struct BrewCaskApps: Equatable {
         return artifacts.allSatisfy { artifact in
             guard let uninstall = artifact["uninstall"] else { return true }
             guard let steps = uninstall as? [[String: Any]] else { return false }
-            return steps.allSatisfy { Set($0.keys).isSubset(of: harmlessUninstallDirectives) }
+            return steps.allSatisfy { Set($0.keys).isSubset(of: directivesThatKeepFiles) }
         }
     }
 
-    private static func removesLaunchItems(_ artifacts: [[String: Any]]?) -> Bool {
-        (artifacts ?? []).contains { artifact in
-            (artifact["uninstall"] as? [[String: Any]] ?? []).contains { $0["launchctl"] != nil }
-        }
+    private static func uninstallSteps(_ artifacts: [[String: Any]]?) -> [[String: Any]] {
+        (artifacts ?? []).flatMap { $0["uninstall"] as? [[String: Any]] ?? [] }
+    }
+
+    /// Every string in a value that can be one string or nested lists, in order.
+    private static func strings(in value: Any) -> [String] {
+        (value as? String).map { [$0] } ?? (value as? [Any] ?? []).flatMap(strings(in:))
     }
 
     /// Source and new name of every app, in a form that can be compared.

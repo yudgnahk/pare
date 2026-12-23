@@ -322,6 +322,54 @@ final class HomebrewManagerViewModelTests: XCTestCase {
         XCTAssertEqual(vm.pendingConfirmation?.warnings, [], "only the record goes")
     }
 
+    private struct FixedRunningApps: RunningAppsProviding {
+        let apps: [RunningApp]
+        func runningApps() -> [RunningApp] { apps }
+    }
+
+    private func makeGoneCask(launchItems: Bool = false, signals: Bool = false) -> BrewCask {
+        BrewCask(
+            token: "paint", version: "1.0", autoUpdates: false, installedAppNames: ["Paint.app"], installDate: nil, isOrphaned: true,
+            installedAppPaths: ["/Applications/Gone-\(UUID().uuidString).app"], removesLaunchItems: launchItems,
+            closedAppIDs: ["com.example.paint"], sendsSignals: signals
+        )
+    }
+
+    func testCleanUpNamesEverythingThatGoes() {
+        let vm = HomebrewManagerViewModel()
+        let permanent = "Skips the Trash. Can't be undone.", quits = "Homebrew may quit open apps. Save your work first."
+        let cases: [(BrewCask, String, [String])] = [
+            (makeGoneCask(), "Removes only Homebrew's record. The app is gone already.", []),
+            (makeGoneCask(signals: true), "The app is gone already.", [permanent, quits]),
+            (makeGoneCask(launchItems: true), "The app is gone already. Also removes its background items.", [permanent, quits]),
+        ]
+        for (cask, fact, warnings) in cases {
+            vm.uninstall(cask: cask)
+            XCTAssertEqual(vm.pendingConfirmation?.facts, [fact])
+            XCTAssertEqual(vm.pendingConfirmation?.warnings, warnings, fact)
+        }
+    }
+
+    /// The app is "gone" from its place, but a copy elsewhere is open.
+    func testCleanUpLeavesARunningCopyAlone() async throws {
+        let brew = ScriptedBrew { arguments in
+            switch arguments.first {
+            case "info": return ScriptedBrew.info(casks: ["paint"])
+            case "outdated": return ScriptedBrew.outdated(casks: [])
+            default: return ScriptedBrew.ok("")
+            }
+        }
+        let open = FixedRunningApps(apps: [RunningApp(bundleIdentifier: "com.example.paint", name: "Paint")])
+        let vm = HomebrewManagerViewModel(runner: brew.runner, activity: HomebrewActivity(), runningApps: open)
+
+        vm.uninstall(cask: makeGoneCask())
+        vm.confirmPendingOperation()
+        try await waitUntil { !vm.isOperationRunning && !vm.operationSummary.isEmpty }
+
+        XCTAssertEqual(vm.operationSummary, ["Nothing was uninstalled.", "Quit Paint first."])
+        XCTAssertFalse(brew.commands.contains { $0.first == "uninstall" })
+    }
+
     func testAPasswordFailureOffersOnlyWhatIsLeftForTerminal() async throws {
         let brew = ScriptedBrew { arguments in
             switch arguments.first {

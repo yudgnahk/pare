@@ -60,6 +60,11 @@ final class HomebrewManagerViewModel: ObservableObject {
             casks.contains { $0.token == target.token && $0.hasReturned }
         }
 
+        /// Another copy of an app that is gone, or another product, that `brew uninstall` would close.
+        func appToQuit(for target: BrewTarget, among apps: [RunningApp]) -> RunningApp? {
+            casks.first { $0.token == target.token && $0.isOrphaned }?.appToQuit(among: apps)
+        }
+
         init(action: ConfirmationAction, steps: [BrewStep], casks: [BrewCask] = []) {
             self.action = action
             self.steps = steps
@@ -72,22 +77,37 @@ final class HomebrewManagerViewModel: ObservableObject {
         }
 
         private var isUninstall: Bool { action.batchKind == .uninstall }
-        private var removesRecordsOnly: Bool { !casks.isEmpty && casks.allSatisfy(\.isOrphaned) }
+        private var removesRecordsOnly: Bool { !casks.isEmpty && casks.allSatisfy(\.removesOnlyRecord) }
 
         /// What the title does not say, one line per fact.
         var facts: [String] {
             switch action {
             case .uninstallFormulae, .upgradePackages: return []
-            case .uninstallCasks: return [removesRecordsOnly ? "Removes only Homebrew's record. The app is gone already." : "Also removes their apps."]
+            case .uninstallCasks: return [uninstallCasksFact]
             case .adoptApps: return ["Homebrew will manage these apps."]
             }
         }
 
+        private var uninstallCasksFact: String {
+            if removesRecordsOnly { return "Removes only Homebrew's record. The app is gone already." }
+            let removesLaunchItems = casks.contains(where: \.removesLaunchItems)
+            guard !casks.isEmpty, casks.allSatisfy({ $0.isOrphaned && !$0.hasReturned }) else {
+                return removesLaunchItems ? "Also removes their apps and background items." : "Also removes their apps."
+            }
+            return "The app is gone already." + (removesLaunchItems ? " Also removes its background items." : "")
+        }
+
+        private static let quitWarning = "Homebrew may quit open apps. Save your work first."
+
         var warnings: [String] {
-            if isUninstall { return removesRecordsOnly ? [] : ["Skips the Trash. Can't be undone."] }
+            if isUninstall {
+                guard !removesRecordsOnly else { return [] }
+                let quitsApps = casks.contains { !$0.closedAppIDs.isEmpty }
+                return ["Skips the Trash. Can't be undone."] + (quitsApps ? [Self.quitWarning] : [])
+            }
             // Homebrew quits a cask's running app before it upgrades it.
             let upgradesCask = action == .upgradePackages && targets.contains { !$0.isFormula }
-            return upgradesCask ? ["Homebrew may quit open apps. Save your work first."] : []
+            return upgradesCask ? [Self.quitWarning] : []
         }
 
         var isChecking: Bool { !candidates.isEmpty && verdicts == nil }
@@ -256,6 +276,7 @@ final class HomebrewManagerViewModel: ObservableObject {
 
     private let runner: BrewRunner
     private let activity: HomebrewActivity
+    private let runningApps: any RunningAppsProviding
     private var operationTask: Task<Void, Never>?
     private var adoptCheck: Task<Void, Never>?
     private let migrationAdvisor = MigrationAdvisor()
@@ -280,9 +301,13 @@ final class HomebrewManagerViewModel: ObservableObject {
         load()
     }
 
-    init(runner: BrewRunner = .shared, activity: HomebrewActivity = .shared, updater: BrewCatalogUpdater? = nil) {
+    init(
+        runner: BrewRunner = .shared, activity: HomebrewActivity = .shared, updater: BrewCatalogUpdater? = nil,
+        runningApps: any RunningAppsProviding = WorkspaceRunningAppsProvider()
+    ) {
         self.runner = runner
         self.activity = activity
+        self.runningApps = runningApps
         self.updater = updater ?? BrewCatalogUpdater(runner: runner)
     }
 
@@ -567,6 +592,7 @@ final class HomebrewManagerViewModel: ObservableObject {
 
     private var finishedReload: FinishedReload?
     private var stepsNeedingPassword: [BrewStep] = []
+    private var appsToQuit: [String] = []
 
     private func requestConfirmation(action: ConfirmationAction, steps: [BrewStep], casks: [BrewCask] = []) {
         guard !isOperationRunning, !isUpdatingList, !steps.isEmpty else { return }
@@ -586,6 +612,7 @@ final class HomebrewManagerViewModel: ObservableObject {
         startOperation(label: "\(pending.action.title)…") { [self] in
             var exitedCleanly: Set<BrewTarget> = []
             stepsNeedingPassword = []
+            appsToQuit = []
             for step in pending.steps where !Task.isCancelled {
                 if await run(step, of: pending) { exitedCleanly.formUnion(step.targets) }
             }
@@ -620,6 +647,11 @@ final class HomebrewManagerViewModel: ObservableObject {
             appendLog("Kept \(returned.name): its app is installed again.")
             return false
         }
+        if let app = appToQuit(for: step, of: pending) {
+            appendLog("Skipped \(step.targets.map(\.name).joined(separator: ", ")): \(app.name) is open.")
+            appsToQuit = appsToQuit.filter { $0 != app.name } + [app.name]
+            return false
+        }
         if let changed = await changedCandidate(in: step, of: pending) {
             appendLog("Skipped \(changed.appName): it changed after you confirmed.")
             return false
@@ -639,6 +671,12 @@ final class HomebrewManagerViewModel: ObservableObject {
         }
     }
 
+    private func appToQuit(for step: BrewStep, of pending: PendingConfirmation) -> RunningApp? {
+        guard pending.action == .uninstallCasks else { return nil }
+        let open = runningApps.runningApps()
+        return step.targets.lazy.compactMap { pending.appToQuit(for: $0, among: open) }.first
+    }
+
     /// Asked again right before the command: the app or the cask may no longer be what the sheet showed.
     private func changedCandidate(in step: BrewStep, of pending: PendingConfirmation) async -> MigrationCandidate? {
         for candidate in pending.candidates where step.targets.contains(where: { $0.token == candidate.caskToken }) {
@@ -652,7 +690,7 @@ final class HomebrewManagerViewModel: ObservableObject {
         flushLogNow()
         if let after { apply(after) }
         finishedReload = after == nil ? .everything : .candidatesOnly
-        operationSummary = report.lines
+        operationSummary = report.lines + (appsToQuit.isEmpty ? [] : ["Quit \(appsToQuit.joined(separator: ", ")) first."])
         repairs = report.repairs
         // Upgrading a cask again fails while its app is missing.
         let broken = Set(report.repairs.map(\.token))
