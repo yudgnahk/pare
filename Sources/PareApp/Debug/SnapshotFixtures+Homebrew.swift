@@ -53,17 +53,19 @@ extension SnapshotFixtures {
         cask("audacity", "3.7.5", app: "Audacity.app", lastUsed: listDate),
         cask("keka", "1.6.0", app: "Keka.app", autoUpdates: true, lastUsed: listDate, isOrphaned: true),
         cask("blender", "4.5.1", app: "Blender.app", lastUsed: nil, isOrphaned: true, leftovers: ["4.5.1.upgrading"]),
+        cask("rectangle", "0.91", app: "Rectangle.app", lastUsed: nil, isOrphaned: true, hasLoginItem: true),
         cask("dbeaver-community", "26.2.0", app: "DBeaver.app", lastUsed: nil, isOrphaned: true, closes: ["org.jkiss.dbeaver.core.product"]),
     ]
 
     private static func cask(
         _ token: String, _ version: String, app: String, autoUpdates: Bool = false, lastUsed: Date?, isOrphaned: Bool = false,
-        leftovers: Set<String> = [], closes: [String] = []
+        leftovers: Set<String> = [], closes: [String] = [], hasLoginItem: Bool = false
     ) -> BrewCask {
         BrewCask(
             token: token, version: version, autoUpdates: autoUpdates, installedAppNames: [app], installDate: listDate,
             lastUsed: lastUsed, isOrphaned: isOrphaned, installedAppPaths: [root + "/Applications/" + app], canLeaveHomebrew: !isOrphaned,
-            removesLaunchItems: !closes.isEmpty, closedAppIDs: closes, sendsSignals: !closes.isEmpty, upgradeLeftovers: leftovers
+            removesLaunchItems: !closes.isEmpty, removesLoginItems: hasLoginItem, closedAppIDs: closes,
+            sendsSignals: !closes.isEmpty, upgradeLeftovers: leftovers
         )
     }
 

@@ -62,7 +62,8 @@ public enum AppUninstallError: Error, LocalizedError, Equatable {
         case .appStillThere(let name):
             return "\(name) is still installed, so nothing was removed."
         case .appListUnavailable(let name):
-            return "Pare can't tell whether \(name) was only moved, so nothing was removed."
+            return "Pare can't tell whether \(name) was only moved, so nothing was removed. "
+                + "Turn on Spotlight, or put the app back and uninstall it here."
         case .undoRecordUnavailable:
             return "Pare couldn't save an Undo record, so nothing was removed."
         case .appExcluded(let name):

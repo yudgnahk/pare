@@ -47,7 +47,7 @@ public struct BrewCask: Identifiable, Sendable {
         isOrphaned && installedAppPaths.contains { FileManager.default.fileExists(atPath: $0) }
     }
 
-    /// The one answer to "does only Homebrew's record go?"; an app in `closedAppIDs` must not run either.
+    /// The one answer to "does only Homebrew's record go?", besides a login item; an app in `closedAppIDs` must not run either.
     public var removesOnlyRecord: Bool {
         isOrphaned && !hasReturned && !removesLaunchItems && !sendsSignals && upgradeLeftovers.isEmpty
     }

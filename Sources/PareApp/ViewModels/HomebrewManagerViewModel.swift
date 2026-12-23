@@ -92,12 +92,16 @@ final class HomebrewManagerViewModel: ObservableObject {
         }
 
         private var uninstallCasksFact: String {
-            if removesRecordsOnly { return "Removes only Homebrew's record. The app is gone already." }
-            let removesLaunchItems = casks.contains(where: \.removesLaunchItems)
-            guard !casks.isEmpty, casks.allSatisfy({ $0.isOrphaned && !$0.hasReturned }) else {
-                return removesLaunchItems ? "Also removes their apps and background items." : "Also removes their apps."
+            let removesLoginItems = casks.contains(where: \.removesLoginItems)
+            if removesRecordsOnly {
+                return (removesLoginItems ? "Removes Homebrew's record and the app's login item." : "Removes only Homebrew's record.")
+                    + " The app is gone already."
             }
-            return "The app is gone already." + (removesLaunchItems ? " Also removes its background items." : "")
+            let removesItems = removesLoginItems || casks.contains(where: \.removesLaunchItems)
+            guard !casks.isEmpty, casks.allSatisfy({ $0.isOrphaned && !$0.hasReturned }) else {
+                return removesItems ? "Also removes their apps and background items." : "Also removes their apps."
+            }
+            return "The app is gone already." + (removesItems ? " Also removes its background items." : "")
         }
 
         private static let quitWarning = "Homebrew may quit open apps. Save your work first."
@@ -701,7 +705,7 @@ final class HomebrewManagerViewModel: ObservableObject {
         operationSummary = report.lines + (appsToQuit.isEmpty ? [] : ["Quit \(appsToQuit.joined(separator: ", ")) first."])
         repairs = report.repairs
         // Upgrading a cask again fails while its app is missing.
-        let broken = Set(report.repairs.map(\.token))
+        let broken = Set(report.repairs.map(\.token) + report.goneBefore.map(\.token))
         let retryable = report.notDone.filter { $0.isFormula || !broken.contains($0.token) }
         passwordCommands = stepsNeedingPassword
             .compactMap { $0.limited(to: Set(retryable))?.command }

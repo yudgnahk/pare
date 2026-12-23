@@ -337,11 +337,11 @@ final class HomebrewManagerViewModelTests: XCTestCase {
         func runningApps() -> [RunningApp] { apps }
     }
 
-    private func makeGoneCask(launchItems: Bool = false, signals: Bool = false) -> BrewCask {
+    private func makeGoneCask(launchItems: Bool = false, loginItems: Bool = false, signals: Bool = false) -> BrewCask {
         BrewCask(
             token: "paint", version: "1.0", autoUpdates: false, installedAppNames: ["Paint.app"], installDate: nil, isOrphaned: true,
             installedAppPaths: ["/Applications/Gone-\(UUID().uuidString).app"], removesLaunchItems: launchItems,
-            closedAppIDs: ["com.example.paint"], sendsSignals: signals
+            removesLoginItems: loginItems, closedAppIDs: ["com.example.paint"], sendsSignals: signals
         )
     }
 
@@ -350,7 +350,9 @@ final class HomebrewManagerViewModelTests: XCTestCase {
         let permanent = "Skips the Trash. Can't be undone.", quits = "Homebrew may quit open apps. Save your work first."
         let cases: [(BrewCask, String, [String])] = [
             (makeGoneCask(), "Removes only Homebrew's record. The app is gone already.", []),
+            (makeGoneCask(loginItems: true), "Removes Homebrew's record and the app's login item. The app is gone already.", []),
             (makeGoneCask(signals: true), "The app is gone already.", [permanent, quits]),
+            (makeGoneCask(loginItems: true, signals: true), "The app is gone already. Also removes its background items.", [permanent, quits]),
             (makeGoneCask(launchItems: true), "The app is gone already. Also removes its background items.", [permanent, quits]),
         ]
         for (cask, fact, warnings) in cases {
@@ -358,6 +360,14 @@ final class HomebrewManagerViewModelTests: XCTestCase {
             XCTAssertEqual(vm.pendingConfirmation?.facts, [fact])
             XCTAssertEqual(vm.pendingConfirmation?.warnings, warnings, fact)
         }
+    }
+
+    func testAppsNamesTheLoginItemThatGoesToo() {
+        XCTAssertEqual(HomebrewRecordStep.removable(token: "paint").text, "Homebrew still lists this app.")
+        XCTAssertEqual(
+            HomebrewRecordStep.removable(token: "paint", removesLoginItem: true).text,
+            "Homebrew still lists this app. Removing it also removes its login item."
+        )
     }
 
     /// The app is "gone" from its place, but a copy elsewhere is open.

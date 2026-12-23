@@ -229,14 +229,35 @@ final class BrewStateTests: XCTestCase {
         XCTAssertEqual(unread.outcome, .failed, "the disk is checked even when Homebrew can't be read")
     }
 
+    func testAnAppThatWasGoneBeforeIsNotCalledLost() throws {
+        let gone = try makeFolder().appendingPathComponent("Paint.app")
+        let before = BrewCask(
+            token: "paint", version: "1", autoUpdates: true, installedAppNames: ["Paint.app"], installDate: nil,
+            isOrphaned: true, installedAppPaths: [gone.path]
+        )
+        let report = upgradeReport(before: before, after: before)
+
+        XCTAssertEqual(report.repairs, [], "a reinstall would bring back an app the user removed")
+        XCTAssertEqual(report.goneBefore, [target("paint")])
+        XCTAssertEqual(report.lines, ["Nothing was upgraded.", "App already gone: paint. Use Clean up in Casks."])
+        XCTAssertEqual(report.outcome, .failed)
+
+        let contents = gone.appendingPathComponent("Contents")
+        try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+        try Data().write(to: contents.appendingPathComponent("Info.plist"))
+        let back = upgradeReport(before: before, after: before)
+        XCTAssertEqual(back.outcome, .succeeded)
+        XCTAssertEqual(back.goneBefore, [])
+    }
+
     func testAnUnfinishedUpgradeIsNotDone() throws {
         let app = try makeFolder("Paint.app/Contents").deletingLastPathComponent()
         try Data().write(to: app.appendingPathComponent("Contents/Info.plist"))
         let whole = cask("paint", apps: [app])
         let cases: [(BrewCask, BrewCask?, [String]?)] = [
             (whole, whole, nil),
-            (whole, cask("paint", apps: [app], leftovers: ["1.upgrading"]), ["paint is only half installed."]),
-            (whole, cask("paint", version: "1.upgrading", apps: [app]), ["paint is only half installed."]),
+            (whole, cask("paint", apps: [app], leftovers: ["1.upgrading"]), ["The upgrade of paint did not finish."]),
+            (whole, cask("paint", version: "1.upgrading", apps: [app]), ["The upgrade of paint did not finish."]),
             (cask("paint", leftovers: ["0.upgrading"]), cask("paint", apps: [app], leftovers: ["0.upgrading"]), nil),
             (whole, nil, []),
         ]

@@ -1,6 +1,6 @@
 import Foundation
 
-/// A cask whose upgrade left its app missing or half installed. Homebrew does not put it back by itself.
+/// A cask whose upgrade lost its app or did not finish. Homebrew does not repair it by itself.
 public struct CaskRepair: Sendable, Equatable {
     public let token: String
     /// One short sentence on what is wrong.
@@ -12,7 +12,7 @@ public struct CaskRepair: Sendable, Equatable {
         if !missing.isEmpty {
             text = Self.missingText(missing)
         } else if cask.version.hasSuffix(HomebrewCaskroom.upgradeSuffix) || !cask.upgradeLeftovers.isSubset(of: leftoversBefore) {
-            text = "\(cask.token) is only half installed."
+            text = "The upgrade of \(cask.token) did not finish."
         } else {
             return nil
         }

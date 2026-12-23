@@ -35,6 +35,14 @@ extension SnapshotFixtures {
         }
     }
 
+    /// Clean Leftovers without a list of installed apps.
+    static var unlistedOutcomes: [AppUninstallOutcome] {
+        uninstallApps.prefix(1).map { app in
+            let refusal = AppUninstallError.appListUnavailable(app.name)
+            return AppUninstallOutcome(app: app, status: .refused(refusal.localizedDescription), refusal: refusal)
+        }
+    }
+
     /// One app only an administrator can move, one the user already moved in Finder.
     static var finderUninstallBatch: UninstallBatch {
         let first = uninstallApps[0].id

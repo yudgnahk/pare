@@ -4,8 +4,8 @@ import Foundation
 public enum CaskRecordState: Sendable, Equatable {
     /// Homebrew doesn't list it.
     case none
-    /// Only the record is left, and removing it can't delete anything else.
-    case removable(token: String)
+    /// Only the record is left, and removing it deletes no other file.
+    case removable(token: String, removesLoginItem: Bool = false)
     /// Listed, but `brew uninstall` could delete more than the record.
     case listed(token: String)
 }
@@ -51,7 +51,8 @@ public struct CaskRecordCleaner: CaskRecordCleaning {
 
     public func state(forRemovedApp path: String) async throws -> CaskRecordState {
         guard let cask = try await listedCask(forRemovedApp: path) else { return .none }
-        return Self.isOnlyARecord(cask, of: path) ? .removable(token: cask.token) : .listed(token: cask.token)
+        return Self.isOnlyARecord(cask, of: path)
+            ? .removable(token: cask.token, removesLoginItem: cask.removesLoginItems) : .listed(token: cask.token)
     }
 
     public func removeRecord(token: String, forRemovedApp path: String) async throws {

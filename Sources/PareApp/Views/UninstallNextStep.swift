@@ -30,7 +30,7 @@ struct UninstallNextStep: View {
                 line(homebrew.text, color: AppTheme.textSecondary)
                 if homebrew.token != nil {
                     SecondaryActionButton(title: "Remove From Homebrew", action: onRemoveRecord)
-                        .help("Removes only Homebrew's record")
+                        .help("Removes Homebrew's record")
                 }
             }
         }

@@ -80,17 +80,17 @@ Changes since `v1.0.0-rc.2`: #99–#145, except #123. Ad-hoc signed, not notariz
 - **The Disk Analyzer no longer counts the whole disk twice** when it measures the startup disk: macOS has a hidden folder there that leads back to the disk itself.
 - Sizing a folder no longer waits for cloud folders whose contents are not on this Mac.
 - **Every Homebrew operation has a Stop button.** Stop ends the current command the way Ctrl-C does, says what was done and reloads the list. Quitting while Homebrew works asks first and waits for it to stop.
-- **An upgrade that loses an app is never called a success.** Stopping Homebrew, or a failed rollback, can leave a cask's app missing or half installed. Pare checks the disk, names the app and gives the command that brings it back.
+- **An upgrade that loses an app is never called a success.** Stopping Homebrew, or a failed rollback, can leave a cask's app missing or its upgrade unfinished. Pare checks the disk, says which and gives the command that repairs it. For an app that was gone before the upgrade it points to Clean up instead.
 - **Update in Apps no longer says "Updated" when nothing changed.** For an app from Homebrew it now asks Homebrew first, says when Homebrew has no newer version yet, and otherwise opens the same sheet as the Homebrew screen, which warns that open apps may be closed. An upgrade counts only when the app on disk was really replaced.
 - **Quit and Continue ends only the app.** A program from inside the app that something else started, such as a `python3` job in Terminal that runs from Xcode, is left running, and Pare names it.
 - Leftovers of an app that is gone stay when Pare can't read the list of installed apps, because the app may only have been moved.
 - Check Updates no longer compares an App Store app with its iPhone version, or offers one that needs a newer macOS.
-- Leave Homebrew says when Homebrew also quits open apps or removes the app's background items.
+- Leave Homebrew says when Homebrew also quits open apps or removes the app's background items, and stops with "Quit X first." when Homebrew would end a running copy without asking.
 - **Adopt offers only the cask that installs that app.** It used to match Chrome to another product, and Slack and Firefox to their beta and ESR casks. App Store apps and unclear matches are left out. The sheet names the cask and says when Homebrew may replace the app, or when only the name matched.
 - **Adopt needs Homebrew 7.0.13 or newer.** Older versions could delete the app for good when adopting it failed; Pare then says "Update Homebrew first."
 - **Refresh on the Homebrew screen runs `brew update` first**, with a 3-minute limit and Stop. The screen shows when the list was last updated, and says so when it could not be. Opening the screen never runs it.
 - Uninstalling from the Homebrew screen says that it skips the Trash and can't be undone, and when it may quit open apps or remove background items.
-- **Removing Homebrew's record of a gone app never closes another copy of it.** Homebrew quits by app ID, wherever the app is, so Pare says "Quit X first." while one runs. "Removes only Homebrew's record" is said only where nothing else can go. Restore and Undo refuse to bring an app back while Homebrew works, because Homebrew could delete it for good.
+- **Removing Homebrew's record of a gone app never closes another copy of it.** Homebrew quits by app ID, wherever the app is, so Pare says "Quit X first." while one runs. "Removes only Homebrew's record" is said only where nothing else can go; when the app's login item goes too, Pare says so. Restore and Undo refuse to bring an app back while Homebrew works, because Homebrew could delete it for good.
 - A cask that needs your password shows the command to run in Terminal, with Copy Command.
 - Homebrew's bottom bar shows only with a selection, and an unknown last use is "—", not "Never".
 - The Casks tab shows the installed version, not the newest one.

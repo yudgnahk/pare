@@ -81,6 +81,8 @@ public struct BrewBatchReport: Sendable, Equatable {
     public let alsoDone: [BrewTarget]
     /// Casks the upgrade left without a working app.
     public let repairs: [CaskRepair]
+    /// Casks that had no app before the upgrade either.
+    public let goneBefore: [BrewTarget]
     /// Casks Homebrew calls current although their apps are the same files as before.
     public let alreadyNewest: [BrewTarget]
     public let wasStopped: Bool
@@ -99,13 +101,15 @@ public struct BrewBatchReport: Sendable, Equatable {
         let repairs = kind == .upgrade
             ? Self.repairs(targets, before: casksBefore, after: after?.casks ?? casksBefore, changes: changes) : []
         let broken = Set(repairs.map(\.token))
+        let orphaned = Set(casksBefore.filter { $0.isOrphaned && !$0.hasReturned }.map(\.token)).intersection(broken)
         let saysDone = { (target: BrewTarget) in
             (target.isFormula || !broken.contains(target.token))
                 && (after.map { kind.isDone(target, in: $0) } ?? exitedCleanly.contains(target))
         }
         let isUntouched = { (target: BrewTarget) in !target.isFormula && changes[target.token] == .untouched }
         let isDone = { (target: BrewTarget) in saysDone(target) && !isUntouched(target) }
-        self.repairs = repairs
+        self.repairs = repairs.filter { !orphaned.contains($0.token) }
+        goneBefore = targets.filter { !$0.isFormula && orphaned.contains($0.token) }
         alreadyNewest = targets.filter { saysDone($0) && isUntouched($0) }
         self.kind = kind
         done = targets.filter(isDone)
@@ -141,6 +145,7 @@ public struct BrewBatchReport: Sendable, Equatable {
         var lines = [(outcome == .stopped ? "Stopped. " : "") + headline]
         if !done.isEmpty, !notDone.isEmpty { lines.append("Not \(verb): \(Self.list(notDone)).") }
         if !alreadyNewest.isEmpty { lines.append("Homebrew has no newer version of \(Self.list(alreadyNewest)) yet.") }
+        if !goneBefore.isEmpty { lines.append("App already gone: \(Self.list(goneBefore)). Use Clean up in Casks.") }
         if !alsoDone.isEmpty { lines.append("Also \(verb): \(Self.list(alsoDone)).") }
         if !isVerified { lines.append("Pare could not check the result.") }
         return lines

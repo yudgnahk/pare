@@ -319,12 +319,18 @@ extension SnapshotRenderer {
                     apps: SnapshotFixtures.uninstallApps, selected: [], batch: SnapshotFixtures.finderUninstallBatch
                 )
             },
+            Scene(name: "06h-uninstall-no-app-list", destination: .apps, sheet: uninstallSheet) { store in
+                store.apps.applySnapshotUninstall(
+                    apps: SnapshotFixtures.uninstallApps, selected: [], batch: SnapshotFixtures.uninstallBatch,
+                    outcomes: SnapshotFixtures.unlistedOutcomes
+                )
+            },
             Scene(name: "06f-uninstall-homebrew", destination: .apps, sheet: uninstallSheet) { store in
                 let ids = SnapshotFixtures.uninstallApps.map(\.id)
                 store.apps.applySnapshotUninstall(
                     apps: SnapshotFixtures.uninstallApps, selected: [], batch: SnapshotFixtures.uninstallBatch,
                     outcomes: SnapshotFixtures.removedOutcomes,
-                    homebrew: [ids[0]: .removable(token: "whisper"), ids[1]: .removed]
+                    homebrew: [ids[0]: .removable(token: "whisper", removesLoginItem: true), ids[1]: .removed]
                 )
             },
             Scene(name: "07-maintenance", destination: .maintenance) { $0.maintenance.applySnapshot() },

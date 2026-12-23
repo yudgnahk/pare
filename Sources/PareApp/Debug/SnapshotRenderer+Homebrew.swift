@@ -14,7 +14,7 @@ extension SnapshotRenderer {
             tab("10e-homebrew-old-list", .outdated, width: AppTheme.Window.minWidth) {
                 $0.reloadError = "Could not update Homebrew. " + HomebrewManagerViewModel.oldListText(date: $0.listDate)
             },
-            Scene(name: "10f-homebrew-uninstall-sheets", destination: .homebrew, width: 2180, height: 460, sheet: uninstallSheets) { _ in },
+            Scene(name: "10f-homebrew-uninstall-sheets", destination: .homebrew, width: 2720, height: 460, sheet: uninstallSheets) { _ in },
             Scene(name: "10g-homebrew-upgrade-sheets", destination: .homebrew, width: 1100, height: 460, sheet: upgradeSheets) { _ in },
             Scene(name: "10h-homebrew-adopt-sheets", destination: .homebrew, width: 1640, height: 600, sheet: adoptSheets) { _ in },
             Scene(name: "10i-homebrew-operation-sheets", destination: .homebrew, width: 1300, height: 1500, sheet: operationSheets) { _ in },
@@ -58,6 +58,7 @@ extension SnapshotRenderer {
                 model.requestBulkAction()
             },
             { model in model.casks.first(where: \.removesOnlyRecord).map(model.uninstall(cask:)) },
+            { model in model.casks.first(where: \.removesLoginItems).map(model.uninstall(cask:)) },
             { model in model.casks.first(where: \.sendsSignals).map(model.uninstall(cask:)) },
         ])
     }
@@ -97,7 +98,7 @@ extension SnapshotRenderer {
                 operation(.succeeded, log: log, summary: ["Upgraded 3.", "Also upgraded: pandoc."])
             }
             HStack(spacing: 12) {
-                operation(.stopped, log: log, summary: ["Stopped. Upgraded 1 of 3.", "Not upgraded: wget, audacity."], repairs: lostApp)
+                operation(.stopped, log: log, summary: stopped.lines, repairs: stopped.repairs)
                 operation(
                     .partiallySucceeded, log: log + sudo, summary: ["Upgraded 2 of 3.", "Not upgraded: audacity."],
                     passwordCommands: ["brew upgrade --cask audacity"]
@@ -119,12 +120,17 @@ extension SnapshotRenderer {
         ).lines
     }
 
-    /// The canned app paths do not exist, so the real check calls the app missing.
-    private static var lostApp: [CaskRepair] {
-        BrewBatchReport(
-            kind: .upgrade, targets: [BrewTarget(token: "audacity", isFormula: false)], exitedCleanly: [], outdatedBefore: [],
-            casksBefore: SnapshotFixtures.brewCasks, after: nil, wasStopped: true
-        ).repairs
+    /// One lost app, one unfinished upgrade and one app that was gone before; no canned app path exists.
+    private static var stopped: BrewBatchReport {
+        let unfinished = BrewCask(token: "vlc", version: "3.0.23.upgrading", autoUpdates: false, installedAppNames: [], installDate: nil)
+        return BrewBatchReport(
+            kind: .upgrade, targets: ["audacity", "vlc", "keka"].map { BrewTarget(token: $0, isFormula: false) }, exitedCleanly: [],
+            outdatedBefore: [], casksBefore: SnapshotFixtures.brewCasks,
+            after: BrewState(
+                formulae: [], casks: SnapshotFixtures.brewCasks.filter { $0.token != "vlc" } + [unfinished], outdated: []
+            ),
+            wasStopped: true
+        )
     }
 
     private static func operation(

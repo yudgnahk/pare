@@ -681,7 +681,7 @@ private struct CaskRow: View {
                 }
                 .buttonStyle(.borderless)
                 .help(cask.removesOnlyRecord
-                      ? "Remove \(cask.token) from Homebrew records (app already deleted)"
+                      ? "Remove \(cask.token) from Homebrew records\(cask.removesLoginItems ? " and its login item" : "") (app already deleted)"
                       : "Uninstall \(cask.token)" + (cask.isOrphaned ? "" : " (removes the app)"))
                 .accessibilityLabel(cask.isOrphaned ? "Clean up \(cask.token)" : "Uninstall \(cask.token)")
             }

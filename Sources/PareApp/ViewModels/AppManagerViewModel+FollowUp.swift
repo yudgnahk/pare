@@ -5,7 +5,7 @@ import PareCore
 /// Homebrew's record of an app that was just removed.
 enum HomebrewRecordStep: Equatable {
     case checking
-    case removable(token: String)
+    case removable(token: String, removesLoginItem: Bool = false)
     /// Homebrew could delete more than its record, so the user decides in the Homebrew tab.
     case listed
     case removing
@@ -14,7 +14,7 @@ enum HomebrewRecordStep: Equatable {
 
     var token: String? {
         switch self {
-        case .removable(let token): return token
+        case .removable(let token, _): return token
         case .failed(_, let token): return token
         default: return nil
         }
@@ -23,7 +23,8 @@ enum HomebrewRecordStep: Equatable {
     var text: String {
         switch self {
         case .checking: return "Asking Homebrew…"
-        case .removable: return "Homebrew still lists this app."
+        case .removable(_, let removesLoginItem):
+            return "Homebrew still lists this app." + (removesLoginItem ? " Removing it also removes its login item." : "")
         case .listed: return "Homebrew still lists this app. See the Homebrew tab."
         case .removing: return "Removing Homebrew's record…"
         case .removed: return "Homebrew's record is gone. If you restore the app, Homebrew won't update it."
@@ -134,7 +135,7 @@ extension AppManagerViewModel {
         do {
             switch try await caskRecords.state(forRemovedApp: app.path) {
             case .none: return nil
-            case .removable(let token): return .removable(token: token)
+            case .removable(let token, let removesLoginItem): return .removable(token: token, removesLoginItem: removesLoginItem)
             case .listed: return .listed
             }
         } catch {

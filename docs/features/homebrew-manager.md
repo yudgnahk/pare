@@ -18,6 +18,8 @@ casks, and runs `brew cleanup`. Code: `Sources/PareCore/Homebrew/`.
 - Homebrew does **not** undo a stopped cask upgrade: its rollback does not run on Ctrl-C, and can fail by itself.
   The app can then be missing, with the old version left in `Caskroom/<token>/<version>.upgrading`. The sheet names
   such an app and gives `brew reinstall --cask --force <token>` (`CaskRepair`); the Casks row keeps saying so until it is run.
+  Stopped while Homebrew still copies the old app, the app is whole, so the sheet says only that the upgrade did not finish.
+  A cask that had no app before the upgrade gets no command; the sheet points to Clean up.
 - `HomebrewActivity` knows every running brew process. Quitting while one changes something asks first,
   then waits for it to stop (`HomebrewQuitGuard`). If it does not stop, Pare says so before quitting.
   During Leave Homebrew Pare holds the only copy of the app, so there it refuses to quit until the app is back.
@@ -86,8 +88,9 @@ all the cask installed (`BrewCaskApps`), every one is found at the path Homebrew
 (`INSTALL_RECEIPT.json`, which `brew uninstall` follows) names the same apps and deletes nothing else; the button is
 hidden otherwise. "Orphaned" needs the same receipt match, and Clean up looks for the app once more right before it runs.
 `BrewCask.removesOnlyRecord` alone decides whether only the record goes, for the Homebrew sheet and for Apps
-(`CaskRecordCleaner`): a cask that deletes launch items or sends a signal does more. `brew uninstall` also quits by
+(`CaskRecordCleaner`): a cask that deletes launch items or sends a signal does more. A login item may go with the record; both places say so. `brew uninstall` also quits by
 bundle ID, wherever that app is, so both refuse with "Quit X first." while a match runs, checked right before the command.
+Leave Homebrew does the same for a cask that sends signals; the app has not moved by then, so only the staged copy goes.
 While any changing brew command runs, Restore and Undo refuse `.app` items ("Homebrew is busy."), because `brew uninstall`
 would delete an app that came back.
 Apps are staged in `~/Library/Application Support/Pare/leaving`,

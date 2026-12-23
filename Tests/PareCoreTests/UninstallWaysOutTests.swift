@@ -313,12 +313,12 @@ final class UninstallWaysOutTests: XCTestCase {
 
     private func cask(
         orphaned: Bool = true, launchItems: Bool = false, closes: [String] = [], signals: Bool = false,
-        leftovers: Set<String> = [], path: String
+        leftovers: Set<String> = [], loginItem: Bool = false, path: String
     ) -> BrewCask {
         BrewCask(
             token: "paint", version: "1", autoUpdates: false, installedAppNames: ["Paint.app"], installDate: nil,
             isOrphaned: orphaned, installedAppPaths: [path], removesLaunchItems: launchItems,
-            closedAppIDs: closes, sendsSignals: signals, upgradeLeftovers: leftovers
+            removesLoginItems: loginItem, closedAppIDs: closes, sendsSignals: signals, upgradeLeftovers: leftovers
         )
     }
 
@@ -343,6 +343,8 @@ final class UninstallWaysOutTests: XCTestCase {
         XCTAssertEqual(signals, .listed(token: "paint"))
         XCTAssertEqual(unfinished, .listed(token: "paint"), "Caskroom may hold the last copy")
         XCTAssertEqual(quits, .removable(token: "paint"), "nothing else goes while the app is not running")
+        let loginItem = try await state(cask(loginItem: true, path: app.path))
+        XCTAssertEqual(loginItem, .removable(token: "paint", removesLoginItem: true))
         XCTAssertEqual(unproven, .listed(token: "paint"))
         XCTAssertEqual(unrelated, .none)
     }
