@@ -9,6 +9,8 @@ public enum OldAppCopyRefusal: Sendable, Equatable {
     case appleApp
     case versionUnreadable
     case noNewerCopy
+    case newerCopyCannotRun
+    case newerCopyNotIntact
     case processListUnavailable
     case running
 
@@ -19,6 +21,8 @@ public enum OldAppCopyRefusal: Sendable, Equatable {
         case .appleApp: return "Apple app, often kept in several versions on purpose"
         case .versionUnreadable: return "its version numbers can't be compared"
         case .noNewerCopy: return "no complete copy is newer by both version numbers"
+        case .newerCopyCannotRun: return "the newer copy may not run on this Mac"
+        case .newerCopyNotIntact: return "the newer copy's signature could not be confirmed"
         case .processListUnavailable: return "running programs could not be listed"
         case .running: return "the app is running"
         }
@@ -38,14 +42,15 @@ extension ScanPolicy {
             && applicationDirectories.contains { canonicalPathKey($0.path) == parent }
     }
 
-    /// Why the app at `url` must stay, or nil when a complete, strictly newer copy of it is installed right now and
-    /// this one is not running. Reads everything from disk again; anything unknown refuses.
+    /// Why the app at `url` must stay, or nil when a strictly newer, intact copy that runs on this Mac is installed
+    /// right now and this one is not running. Reads everything from disk again; anything unknown refuses.
     public static func oldAppCopyRefusal(
         _ url: URL,
         applicationDirectories: [URL],
         runningExecutables: [String]?,
-        customRoots: [URL] = GoCacheLocations.shared.resolvedRoots
-    ) -> OldAppCopyRefusal? {
+        customRoots: [URL] = GoCacheLocations.shared.resolvedRoots,
+        newerCopyCheck: NewerAppCopyCheck = .system
+    ) async -> OldAppCopyRefusal? {
         let copies = InstalledAppCopy.all(in: applicationDirectories)
         // Exact case: on a case-sensitive volume `Foo.app` and `foo.app` are two apps.
         let path = canonicalPathURL(url).path
@@ -54,13 +59,15 @@ extension ScanPolicy {
         guard let bundleID = own.bundleID else { return .noBundleID }
         guard !isAppleBundleID(bundleID) else { return .appleApp }
         guard own.hasReadableVersions else { return .versionUnreadable }
-        guard copies.contains(where: {
+        let newer = copies.filter {
             $0.bundleID == bundleID && own.isStrictlyOlder(than: $0) && $0.hasMainExecutable
-        }) else { return .noNewerCopy }
+        }
+        guard !newer.isEmpty else { return .noNewerCopy }
         guard let runningExecutables else { return .processListUnavailable }
         guard !isExecutedFrom(url, runningExecutables: runningExecutables),
               !isRunningTranslocated(url, runningExecutables: runningExecutables) else { return .running }
-        return nil
+        // Last, because the signature check is the only slow one.
+        return await newerCopyCheck.refusal(forAnyOf: newer)
     }
 
     private static func isAppleBundleID(_ lowercasedID: String) -> Bool {

@@ -72,6 +72,8 @@ public actor CleanupEngine {
     private let homeDirectory: URL
     /// Folders whose `.app` entries pass only `ScanPolicy.oldAppCopyRefusal`; injectable so tests never see real apps.
     private let applicationDirectories: [URL]
+    /// Proof that a newer app copy runs here; injectable for tests.
+    private let newerCopyCheck: NewerAppCopyCheck
     /// Re-checks git ignore evidence for `build`/`dist`/`target` at cleanup time.
     private let gitInspector: any GitArtifactInspecting
     /// Custom Go cache locations (`go env`) that are never cleaned, alongside the default spellings.
@@ -110,7 +112,8 @@ public actor CleanupEngine {
         pnpmActiveStore: (@Sendable () async -> URL?)? = nil,
         permanentDeletion: PermanentCacheDeletion = PermanentCacheDeletion(),
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
-        applicationDirectories: [URL]? = nil
+        applicationDirectories: [URL]? = nil,
+        newerCopyCheck: NewerAppCopyCheck = .system
     ) {
         self.store = store
         self.projectRootsProvider = projectRootsProvider ?? {
@@ -124,6 +127,7 @@ public actor CleanupEngine {
         self.homeDirectory = homeDirectory
         self.applicationDirectories = applicationDirectories
             ?? ScanEnvironment(homeDirectory: homeDirectory).applicationDirectories
+        self.newerCopyCheck = newerCopyCheck
         self.pnpmActiveStore = pnpmActiveStore ?? {
             await PnpmStoreLocator.activeStore(home: FileManager.default.homeDirectoryForCurrentUser)
         }
@@ -434,20 +438,24 @@ public actor CleanupEngine {
             var isProjectDependency = false
             // A version a process runs from must not go when the open-file check cannot see it.
             var isVersionSibling = false
+            // Set only once `oldAppCopyRefusal` found nothing: real apps ship files named like `login.html`.
+            var isProvenOldAppCopy = false
 
             if ScanPolicy.isApplicationDirectoryEntry(url, applicationDirectories: applicationDirectories) {
                 // First, so an app named like a backup or a version folder still needs its own proof.
                 if executablesSnapshot == nil {
                     executablesSnapshot = .some(await runningExecutables.runningExecutablePaths())
                 }
-                if let refusal = ScanPolicy.oldAppCopyRefusal(
+                if let refusal = await ScanPolicy.oldAppCopyRefusal(
                     url, applicationDirectories: applicationDirectories,
-                    runningExecutables: executablesSnapshot ?? nil, customRoots: goCacheRoots) {
+                    runningExecutables: executablesSnapshot ?? nil, customRoots: goCacheRoots,
+                    newerCopyCheck: newerCopyCheck) {
                     let error: CleanupError = FileManager.default.fileExists(atPath: finding.path)
                         ? .versionKept(finding.path, reason: refusal.reason) : .fileNotFound(finding.path)
                     skipped.append(CleanupSkippedItem(path: finding.path, error: error))
                     continue
                 }
+                isProvenOldAppCopy = true
             } else if ScanPolicy.hasUpgradeBackupSignal(url.lastPathComponent) {
                 // Backup-named paths pass only through the upgrade-backup gate, never the generic allow-lists.
                 if !ScanPolicy.isReclaimableUpgradeBackup(url, now: now()) {
@@ -552,7 +560,8 @@ public actor CleanupEngine {
             let isDirectoryFinding = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
             if isDirectoryFinding {
                 switch ScanPolicy.directorySensitiveContent(
-                    under: url, home: homeDirectory, refusesReadErrors: route == .permanent
+                    under: url, home: homeDirectory,
+                    refusesReadErrors: route == .permanent || isProvenOldAppCopy, isProvenOldAppCopy: isProvenOldAppCopy
                 ) {
                 case .clear:
                     break

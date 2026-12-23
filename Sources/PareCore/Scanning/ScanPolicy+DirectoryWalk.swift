@@ -12,6 +12,10 @@ extension ScanPolicy {
     public static let sourceNamedCacheWalkEntryBudget = 250_000
     public static let sourceNamedCacheWalkTimeBudget: TimeInterval = 30.0
 
+    /// Budgets for a proven old app copy: six times the largest of 30 real apps (7,700 entries).
+    public static let oldAppCopyWalkEntryBudget = 50_000
+    public static let oldAppCopyWalkTimeBudget: TimeInterval = 10.0
+
     /// Home-relative package and toolchain downloads. `~/.npm/_npx` and pnpm's cache stay out: both hold installed
     /// tools that can save the user's data beside their own code.
     public static let packageDownloadCachePaths: [String] = [
@@ -79,8 +83,24 @@ extension ScanPolicy {
         case unreadable
     }
 
+    /// How a folder's contents are judged, and the limits that go with it.
+    private struct WalkRules {
+        /// Exact user-store names instead of the name markers.
+        let matchesExactStoreNames: Bool
+        let entryBudget: Int
+        let timeBudget: TimeInterval
+
+        static let standard = WalkRules(matchesExactStoreNames: false, entryBudget: directorySensitiveWalkEntryBudget,
+                                        timeBudget: directorySensitiveWalkTimeBudget)
+        static let sourceNamedCache = WalkRules(matchesExactStoreNames: true, entryBudget: sourceNamedCacheWalkEntryBudget,
+                                                timeBudget: sourceNamedCacheWalkTimeBudget)
+        static let oldAppCopy = WalkRules(matchesExactStoreNames: true, entryBudget: oldAppCopyWalkEntryBudget,
+                                          timeBudget: oldAppCopyWalkTimeBudget)
+    }
+
     /// Walks `root` (no symlink following) looking for sensitive/app-state markers, a Go cache or a VM bundle.
     /// In a source-named cache under `home`, only exact user-store names count and the budgets are larger.
+    /// `isProvenOldAppCopy` does the same for an app bundle; pass true only after `oldAppCopyRefusal` returned nil.
     /// `refusesReadErrors` is for permanent deletes, which would stop half-way at a subfolder they cannot read.
     public static func directorySensitiveContent(
         under root: URL,
@@ -88,20 +108,18 @@ extension ScanPolicy {
         entryBudget: Int? = nil,
         timeBudget: TimeInterval? = nil,
         refusesReadErrors: Bool = false,
+        isProvenOldAppCopy: Bool = false,
         now: () -> Date = Date.init
     ) -> DirectorySensitiveContent {
-        let isSourceNamed = isSourceNamedCache(root, home: home)
-        let maxEntries = entryBudget
-            ?? (isSourceNamed ? sourceNamedCacheWalkEntryBudget : directorySensitiveWalkEntryBudget)
-        let maxTime = timeBudget
-            ?? (isSourceNamed ? sourceNamedCacheWalkTimeBudget : directorySensitiveWalkTimeBudget)
+        let rules: WalkRules = isProvenOldAppCopy ? .oldAppCopy
+            : isSourceNamedCache(root, home: home) ? .sourceNamedCache : .standard
         let keys: [URLResourceKey] = [.isSymbolicLinkKey, .isDirectoryKey]
         var hasReadError = false
         guard let enumerator = FileManager.default.enumerator(
             at: root,
             includingPropertiesForKeys: keys,
             // The relaxed name check and a permanent delete must see everything, app and other packages included.
-            options: isSourceNamed || refusesReadErrors ? [] : [.skipsPackageDescendants],
+            options: rules.matchesExactStoreNames || refusesReadErrors ? [] : [.skipsPackageDescendants],
             errorHandler: { _, _ in
                 hasReadError = true
                 return !refusesReadErrors
@@ -110,20 +128,16 @@ extension ScanPolicy {
             return .unreadable
         }
 
+        let maxEntries = entryBudget ?? rules.entryBudget
         var visited = 0
-        let deadline = now().addingTimeInterval(maxTime)
+        let deadline = now().addingTimeInterval(timeBudget ?? rules.timeBudget)
         while let entry = enumerator.nextObject() as? URL {
             visited += 1
             if visited > maxEntries || now() >= deadline {
                 return .budgetExhausted
             }
             let values = try? entry.resourceValues(forKeys: Set(keys))
-            let hasSensitiveName = isSourceNamed
-                ? isUserStoreFile(entry, isDirectory: values?.isDirectory == true)
-                : containsSensitiveDataMarker(entry)
-            if hasSensitiveName || containsAppStateSensitiveMarker(entry)
-                || isGoBuildCacheRoot(entry) || marksGoCacheLayout(entry)
-                || isVMBundleComponent(entry.lastPathComponent.lowercased()) {
+            if holdsProtectedName(entry, isDirectory: values?.isDirectory == true, rules: rules) {
                 return .found
             }
             if values?.isSymbolicLink == true {
@@ -131,6 +145,14 @@ extension ScanPolicy {
             }
         }
         return refusesReadErrors && hasReadError ? .unreadable : .clear
+    }
+
+    private static func holdsProtectedName(_ entry: URL, isDirectory: Bool, rules: WalkRules) -> Bool {
+        let hasSensitiveName = rules.matchesExactStoreNames
+            ? isUserStoreFile(entry, isDirectory: isDirectory) : containsSensitiveDataMarker(entry)
+        return hasSensitiveName || containsAppStateSensitiveMarker(entry)
+            || isGoBuildCacheRoot(entry) || marksGoCacheLayout(entry)
+            || isVMBundleComponent(entry.lastPathComponent.lowercased())
     }
 
     /// Files only: `history` and `cookies` are also ordinary package folder names.

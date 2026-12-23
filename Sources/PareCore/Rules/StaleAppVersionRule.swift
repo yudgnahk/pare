@@ -11,9 +11,14 @@ public struct StaleAppVersionRule: ScanRule {
     public let confidence: Double = 0.85
 
     private let runningExecutables: any RunningExecutablesProviding
+    private let newerCopyCheck: NewerAppCopyCheck
 
-    public init(runningExecutables: any RunningExecutablesProviding = LibprocRunningExecutablesProvider()) {
+    public init(
+        runningExecutables: any RunningExecutablesProviding = LibprocRunningExecutablesProvider(),
+        newerCopyCheck: NewerAppCopyCheck = .system
+    ) {
         self.runningExecutables = runningExecutables
+        self.newerCopyCheck = newerCopyCheck
     }
 
     public func targetDirectories(environment: ScanEnvironment) -> [URL] { [] }
@@ -29,12 +34,16 @@ public struct StaleAppVersionRule: ScanRule {
         let pairs = Self.olderCopies(in: InstalledAppCopy.all(in: directories))
         guard !pairs.isEmpty else { return [] }
         let executables = await runningExecutables.runningExecutablePaths()
-        return pairs.map { (older, newest) -> ScanFinding in
-            let refusal = ScanPolicy.oldAppCopyRefusal(
-                older.url, applicationDirectories: directories, runningExecutables: executables
+        var findings: [ScanFinding] = []
+        for (older, newest) in pairs {
+            guard !Task.isCancelled else { break }
+            let refusal = await ScanPolicy.oldAppCopyRefusal(
+                older.url, applicationDirectories: directories, runningExecutables: executables,
+                newerCopyCheck: newerCopyCheck
             )
-            return finding(older, newest: newest, refusal: refusal, sizeIndex: environment.sizeIndex)
+            findings.append(finding(older, newest: newest, refusal: refusal, sizeIndex: environment.sizeIndex))
         }
+        return findings
     }
 
     /// Every copy whose build number sorts below the newest of its bundle ID. Copies without an ID are left out:

@@ -10,6 +10,8 @@ struct InstalledAppCopy: Sendable {
     let buildVersion: String
     /// `CFBundleShortVersionString`, as written.
     let shortVersion: String
+    /// Every minimum macOS the app names, as written; empty when it names none.
+    let minimumSystemVersions: [String]
     private let executableName: String
 
     init(url: URL) {
@@ -23,6 +25,8 @@ struct InstalledAppCopy: Sendable {
         bundleID = identifier.isEmpty ? nil : identifier
         buildVersion = text("CFBundleVersion")
         shortVersion = text("CFBundleShortVersionString")
+        let perCPU = (plist["LSMinimumSystemVersionByArchitecture"] as? [String: Any] ?? [:]).values.map { $0 as? String ?? "" }
+        minimumSystemVersions = plist["LSMinimumSystemVersion"] == nil ? perCPU : perCPU + [text("LSMinimumSystemVersion")]
         executableName = text("CFBundleExecutable")
     }
 
@@ -39,11 +43,14 @@ struct InstalledAppCopy: Sendable {
     }
 
     /// The program Info.plist names is really there, so a half-copied bundle never stands in for a working app.
-    var hasMainExecutable: Bool {
-        guard !executableName.isEmpty, !executableName.contains("/") else { return false }
+    var hasMainExecutable: Bool { mainExecutablePath != nil }
+
+    var mainExecutablePath: String? {
+        guard !executableName.isEmpty, !executableName.contains("/") else { return nil }
         let path = url.appending(path: "Contents/MacOS/\(executableName)").path
-        return !ScanPolicy.hasSymbolicLinkComponent(atPath: path)
-            && access(path, X_OK) == 0 && ScanPolicy.isMachOExecutable(atPath: path)
+        guard !ScanPolicy.hasSymbolicLinkComponent(atPath: path),
+              access(path, X_OK) == 0, ScanPolicy.isMachOExecutable(atPath: path) else { return nil }
+        return path
     }
 
     /// Dot-separated numbers only; nil for anything else, e.g. a git hash or `2.0-beta`.

@@ -49,7 +49,8 @@ Homebrew-managed apps are detected from the caskroom receipt (`HomebrewCaskroom`
 
 Groups bundles in `/Applications` and `~/Applications` by `CFBundleIdentifier` and reports every copy whose build number is
 below the newest. A copy is `.safe` when `ScanPolicy.oldAppCopyRefusal` finds a complete copy that is newer by both version
-numbers and nothing runs from the old one. Otherwise it is `.review` with the reason, and cleanup refuses it. Apple's apps
+numbers and nothing runs from the old one. The newer copy must also be proven to run on this Mac: minimum macOS, CPU
+type and an intact signature. Otherwise it is `.review` with the reason, and cleanup refuses it. Apple's apps
 always stay `.review`: keeping an older Xcode next to a new one is often intentional. Bundles without an ID, equal or missing
 build numbers, symlinks and `/System/Applications` are skipped. See `docs/architecture/cleanup-safety.md`.
 

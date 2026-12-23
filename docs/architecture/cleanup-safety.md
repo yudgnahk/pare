@@ -21,8 +21,9 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
 5. **`.advanced` risk or the `.diagnostics` category**: report-only, whatever the label.
 6. **Exclusive routing.** The first class that matches decides. Each class passes only through its own
    fail-closed predicate, never through the generic allow-lists:
-   1. an `.app` directly in `/Applications` or `~/Applications` → `oldAppCopyRefusal`: a complete copy with the same
-      bundle ID, higher in both version numbers, is installed right now; never Apple's apps, symlinks or a running app
+   1. an `.app` directly in `/Applications` or `~/Applications` → `oldAppCopyRefusal`: a copy with the same
+      bundle ID, higher in both version numbers, is installed right now and proven to run on this Mac (minimum macOS, CPU
+      type, intact code signature; unknown = refuse); never Apple's apps, symlinks or a running app
    2. backup-named paths → `isReclaimableUpgradeBackup`
    3. version-sibling members → `isReclaimableVersionSibling` (one process snapshot per batch, shared with 1; none = refuse)
    4. pnpm store or pnpm home → `isReclaimableOldPnpmStore` (active store re-resolved per batch) or wrong-platform
@@ -40,8 +41,9 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
     or app-state name, or is a Go cache or VM bundle, and, as "too large to check", past 10,000 entries or 2 s.
     Exception, on both routes: at or under `ScanPolicy.sourceNamedCachePaths` (package and toolchain downloads, Xcode
     DerivedData) only exact store names count (`Cookies`, `Login Data`, `*.keychain-db`, …), because library source is
-    full of names like `keychain.rs`; the limits there are 250,000 entries and 30 s. On the permanent route any read
-    error refuses too.
+    full of names like `keychain.rs`; the limits there are 250,000 entries and 30 s. An installed app that
+    just passed `oldAppCopyRefusal` gets the same exact-name check (apps ship files like `login.html`), with limits of
+    50,000 entries and 10 s. On the permanent route, and for an old app copy, any read error refuses too.
 11. **In use** (one `lsof` snapshot per batch, re-taken after 30 s, and before every folder deleted for good). Any open
     file at or under the path blocks it. Dependency folders check the whole project. Without a snapshot, folders,
     dependency folders, version siblings, persona paths, Application Support and permanent deletes are refused; other

@@ -805,9 +805,11 @@ private final class StubExecutables: RunningExecutablesProviding, @unchecked Sen
 
 /// Mach-O headers for fixtures: a thin arm64 image of any file type, or a universal wrapper around one.
 enum MachOFixture {
-    static func header(fileType: UInt32) -> Data {
-        var data = Data([0xCF, 0xFA, 0xED, 0xFE, 0x0C, 0x00, 0x00, 0x01, 0, 0, 0, 0])
-        withUnsafeBytes(of: fileType.littleEndian) { data.append(contentsOf: $0) }
+    static func header(fileType: UInt32, cpuType: UInt32 = 0x0100_000C, cpuSubtype: UInt32 = 0) -> Data {
+        var data = Data([0xCF, 0xFA, 0xED, 0xFE])
+        for word in [cpuType, cpuSubtype, fileType] {
+            withUnsafeBytes(of: word.littleEndian) { data.append(contentsOf: $0) }
+        }
         return data + Data(count: 4096 - data.count)
     }
 

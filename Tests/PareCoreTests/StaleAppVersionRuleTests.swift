@@ -54,7 +54,7 @@ final class StaleAppVersionRuleTests: XCTestCase {
     }
 
     private func scan(running: [String]? = []) async -> [ScanFinding] {
-        await StaleAppVersionRule(runningExecutables: FixedRunningExecutables(paths: running))
+        await StaleAppVersionRule(runningExecutables: FixedRunningExecutables(paths: running), newerCopyCheck: .fixture())
             .customScan(environment: environment) ?? []
     }
 
@@ -96,6 +96,7 @@ final class StaleAppVersionRuleTests: XCTestCase {
             ("no short version", .init(short: nil, build: "1"), .init(short: "2.0", build: "2"), [], .versionUnreadable),
             ("prerelease", .init(short: "1.0-beta", build: "1"), .init(short: "2.0", build: "2"), [], .versionUnreadable),
             ("newer copy has no program", .init(build: "1"), .init(build: "2", hasExecutable: false), [], .noNewerCopy),
+            ("newer copy needs a later macOS", .init(build: "1"), .init(build: "2", minimumSystem: "26.0"), [], .newerCopyCannotRun),
             ("no process list", .init(build: "1"), .init(build: "2"), nil, .processListUnavailable),
             ("running", .init(build: "1"), .init(build: "2"), [systemApps.path + "/Old.app/Contents/MacOS/tool"], .running),
         ]

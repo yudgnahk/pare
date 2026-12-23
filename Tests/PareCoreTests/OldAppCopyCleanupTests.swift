@@ -153,6 +153,115 @@ final class OldAppCopyCleanupTests: XCTestCase {
         }
     }
 
+    // MARK: - The newer copy must run here
+
+    func testANewerCopyThatMayNotRunHereKeepsTheOldOne() async throws {
+        let intel: (UInt32, UInt32) = (0x0100_0007, 3)
+        let arm: (UInt32, UInt32) = (0x0100_000C, 0)
+        let cases: [(name: String, minimum: String?, cpu: (UInt32, UInt32), check: NewerAppCopyCheck, refusal: OldAppCopyRefusal?)] = [
+            ("same macOS", "15.1", arm, .fixture(), nil),
+            ("later macOS", "15.2", arm, .fixture(), .newerCopyCannotRun),
+            ("no minimum macOS", nil, arm, .fixture(), .newerCopyCannotRun),
+            ("unreadable minimum macOS", "15.x", arm, .fixture(), .newerCopyCannotRun),
+            ("Intel without Rosetta", "13.0", intel, .fixture(), .newerCopyCannotRun),
+            ("Intel with Rosetta", "13.0", intel, .fixture(hasRosetta: true), nil),
+            ("Intel on Intel", "13.0", intel, .fixture(cpu: .intel), nil),
+            ("Apple silicon on Intel", "13.0", arm, .fixture(cpu: .intel), .newerCopyCannotRun),
+            ("arm64e", "13.0", (0x0100_000C, 0x8000_0002), .fixture(), .newerCopyCannotRun),
+            ("unknown CPU", "13.0", arm, .fixture(cpu: nil), .newerCopyCannotRun),
+            ("signature broken or unknown", "13.0", arm, .fixture(isSignatureIntact: { _ in false }), .newerCopyNotIntact),
+        ]
+        for testCase in cases {
+            let old = try AppBundleFixture.make(in: apps, name: "Old", version: "1.0")
+            var info = AppBundleFixture.Info(build: "2.0", minimumSystem: testCase.minimum)
+            info.cpu = testCase.cpu
+            let new = try AppBundleFixture.make(in: homeApps, name: "New", info: info)
+
+            let result = try await engine(check: testCase.check).clean(findings: [finding(old)], profileName: "test")
+
+            if let refusal = testCase.refusal {
+                assertKept(result, refusal, testCase.name)
+                try FileManager.default.removeItem(at: old)
+            } else {
+                XCTAssertEqual(result.succeeded.map(\.originalPath), [old.path], "\(testCase.name): \(result.skipped.map(\.reason))")
+            }
+            try FileManager.default.removeItem(at: new)
+        }
+    }
+
+    func testTheSignatureCheckRefusesBrokenBundlesAndTimeouts() async throws {
+        let app = try AppBundleFixture.make(in: apps, name: "Unsigned", version: "1.0")
+        let unsigned = await AppSignatureCheck().isIntact(app)
+        XCTAssertFalse(unsigned, "no valid signature")
+        let system = await AppSignatureCheck().isIntact(URL(fileURLWithPath: "/System/Applications/Calculator.app"))
+        XCTAssertTrue(system, "control: an intact app")
+
+        let slow = root.appending(path: "slow")
+        try Data("#!/bin/sh\nsleep 5\n".utf8).write(to: slow)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: slow.path)
+        let timedOut = await AppSignatureCheck(runner: ToolCommandRunner(timeoutSeconds: 0.2), executable: slow).isIntact(app)
+        XCTAssertFalse(timedOut)
+    }
+
+    func testAUniversalProgramNamesEverySlice() throws {
+        let file = root.appending(path: "tool")
+        try MachOFixture.universal(slice: MachOFixture.header(fileType: 2)).write(to: file)
+        XCTAssertEqual(MachOArchitectures.executableSlices(atPath: file.path), [.init(cpuType: 0x0100_000C, cpuSubtype: 0)])
+        try MachOFixture.universal(slice: MachOFixture.header(fileType: 6)).write(to: file)
+        XCTAssertEqual(MachOArchitectures.executableSlices(atPath: file.path), [], "a library is not a program")
+    }
+
+    // MARK: - Contents of the bundle
+
+    func testAppFilesNamedLikeSignInsDoNotKeepAProvenOldCopy() async throws {
+        let old = try AppBundleFixture.make(in: apps, name: "Old", version: "1.0")
+        for file in ["login.html", "session.js", "Helper.app/Contents/Resources/history.js", "cookies/index.js"] {
+            try add(file, to: old)
+        }
+
+        let alone = try await engine().clean(findings: [finding(old)], profileName: "test")
+        assertKept(alone, .noNewerCopy, "no newer copy")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: old.path))
+
+        try AppBundleFixture.make(in: apps, name: "New", version: "2.0")
+        let result = try await engine().clean(findings: [finding(old)], profileName: "test", deletesCachesPermanently: true)
+        XCTAssertEqual(result.succeeded.map(\.originalPath), [old.path], "\(result.skipped.map(\.reason))")
+        XCTAssertEqual(result.succeeded.map(\.route), [.trash])
+    }
+
+    func testProtectedContentKeepsAProvenOldCopy() async throws {
+        try AppBundleFixture.make(in: apps, name: "New", version: "2.0")
+        let stores = [
+            "Cookies", "Data/login.keychain-db", "Helper.app/Contents/Login Data", "vm/dev.utm/config.plist",
+            "go/cache/download/x", "home/.ssh/id_ed25519",
+        ]
+        for store in stores {
+            let old = try AppBundleFixture.make(in: apps, name: "Old", version: "1.0")
+            try add(store, to: old)
+            let result = try await engine().clean(findings: [finding(old)], profileName: "test")
+            guard case .some(.holdsProtectedContent) = result.skipped.first?.error else {
+                return XCTFail("\(store): expected .holdsProtectedContent, got \(result.skipped.map(\.reason))")
+            }
+            XCTAssertTrue(FileManager.default.fileExists(atPath: old.path), store)
+            try FileManager.default.removeItem(at: old)
+        }
+    }
+
+    func testAnUnreadableFolderKeepsAProvenOldCopy() async throws {
+        let old = try AppBundleFixture.make(in: apps, name: "Old", version: "1.0")
+        try AppBundleFixture.make(in: apps, name: "New", version: "2.0")
+        try add("locked/x", to: old)
+        let locked = old.appending(path: "Contents/Resources/locked").path
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked) }
+
+        let result = try await engine().clean(findings: [finding(old)], profileName: "test")
+
+        guard case .some(.contentsUnreadable) = result.skipped.first?.error else {
+            return XCTFail("expected .contentsUnreadable, got \(result.skipped.map(\.reason))")
+        }
+    }
+
     // MARK: - Gates shared with every finding
 
     func testAnOpenFileOrNoOpenFileListKeepsTheCopy() async throws {
@@ -181,17 +290,24 @@ final class OldAppCopyCleanupTests: XCTestCase {
         }
     }
 
-    func testANeverCleanLocationIsRefused() throws {
+    func testANeverCleanLocationIsRefused() async throws {
         let old = try AppBundleFixture.make(in: apps, name: "Old", version: "1.0")
         try AppBundleFixture.make(in: apps, name: "New", version: "2.0")
-        XCTAssertEqual(
-            ScanPolicy.oldAppCopyRefusal(old, applicationDirectories: [apps], runningExecutables: [], customRoots: [old]),
-            .notAnInstalledApp
-        )
-        XCTAssertNil(ScanPolicy.oldAppCopyRefusal(old, applicationDirectories: [apps], runningExecutables: [], customRoots: []))
+        for (roots, expected) in [([old], OldAppCopyRefusal.notAnInstalledApp), ([], nil)] {
+            let refusal = await ScanPolicy.oldAppCopyRefusal(
+                old, applicationDirectories: [apps], runningExecutables: [], customRoots: roots, newerCopyCheck: .fixture()
+            )
+            XCTAssertEqual(refusal, expected)
+        }
     }
 
     // MARK: - Helpers
+
+    private func add(_ file: String, to app: URL) throws {
+        let target = app.appending(path: "Contents/Resources/\(file)")
+        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: target)
+    }
 
     private func keptReason(_ item: CleanupSkippedItem) -> String? {
         guard case .versionKept(_, let reason) = item.error else { return nil }
@@ -210,7 +326,8 @@ final class OldAppCopyCleanupTests: XCTestCase {
     private func engine(
         running: [String]? = [],
         openFiles: OpenFileSnapshot? = .nothingOpen,
-        exclusions: ExclusionList = .empty
+        exclusions: ExclusionList = .empty,
+        check: NewerAppCopyCheck = .fixture()
     ) -> CleanupEngine {
         let trash = root.appending(path: "Trash")
         return CleanupEngineFixture.make(
@@ -227,7 +344,8 @@ final class OldAppCopyCleanupTests: XCTestCase {
             openFiles: CountingSnapshotProvider(snapshot: openFiles),
             runningExecutables: FixedRunningExecutables(paths: running),
             homeDirectory: root.appending(path: "home"),
-            applicationDirectories: [apps, homeApps]
+            applicationDirectories: [apps, homeApps],
+            newerCopyCheck: check
         )
     }
 }
