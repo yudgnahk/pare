@@ -10,6 +10,8 @@ public struct RestoreFailure: Sendable, Equatable {
         case diskNotConnected
         /// The clean or uninstall that writes this record has not ended.
         case stillRunning
+        /// `brew uninstall` deletes for good an app that comes back while it runs.
+        case homebrewBusy
         case noTrashLocation
         case deletedForGood
         case dryRun
@@ -27,7 +29,7 @@ public struct RestoreFailure: Sendable, Equatable {
     /// Whether the same restore can work later, once the user has done something about the reason.
     public var canRetry: Bool {
         switch reason {
-        case .replaced, .trashUnreadable, .diskNotConnected, .stillRunning, .moveFailed: return true
+        case .replaced, .trashUnreadable, .diskNotConnected, .stillRunning, .homebrewBusy, .moveFailed: return true
         case .notInTrash, .noTrashLocation, .deletedForGood, .dryRun: return false
         }
     }
@@ -39,6 +41,7 @@ public struct RestoreFailure: Sendable, Equatable {
         case .trashUnreadable: return "Pare can't read the Trash. Allow Full Disk Access."
         case .diskNotConnected: return "Its disk isn't connected."
         case .stillRunning: return "Still running. Try again when it's done."
+        case .homebrewBusy: return "Homebrew is busy. Try again in a moment."
         case .noTrashLocation: return "Its place in the Trash wasn't saved."
         case .deletedForGood: return "Deleted for good."
         case .dryRun: return "Nothing was moved."

@@ -77,7 +77,7 @@ Changes since `v1.0.0-rc.2`: #99–#145, except #123. Ad-hoc signed, not notariz
 - **Adopt needs Homebrew 7.0.13 or newer.** Older versions could delete the app for good when adopting it failed; Pare then says "Update Homebrew first."
 - **Refresh on the Homebrew screen runs `brew update` first**, with a 3-minute limit and Stop. The screen shows when the list was last updated, and says so when it could not be. Opening the screen never runs it.
 - Uninstalling from the Homebrew screen says that it skips the Trash and can't be undone, and when it may quit open apps or remove background items.
-- **Removing Homebrew's record of a gone app never closes another copy of it.** Homebrew quits by app ID, wherever the app is, so Pare says "Quit X first." while one runs. "Removes only Homebrew's record" is said only where nothing else can go.
+- **Removing Homebrew's record of a gone app never closes another copy of it.** Homebrew quits by app ID, wherever the app is, so Pare says "Quit X first." while one runs. "Removes only Homebrew's record" is said only where nothing else can go. Restore and Undo refuse to bring an app back while Homebrew works, because Homebrew could delete it for good.
 - A cask that needs your password shows the command to run in Terminal, with Copy Command.
 - Homebrew's bottom bar shows only with a selection, and an unknown last use is "—", not "Never".
 - The Casks tab shows the installed version, not the newest one.

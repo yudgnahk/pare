@@ -917,6 +917,31 @@ final class AppUninstallerSafetyTests: XCTestCase {
         XCTAssertEqual(Set(outcome.restored), [app.path, cache.path])
     }
 
+    /// `brew uninstall` deletes for good an app that comes back after it was found missing.
+    func testAnAppIsNotRestoredWhileHomebrewWorks() async throws {
+        let app = try makeApp()
+        let cache = try makeDirectory(library.appendingPathComponent("Caches/\(chromeID)"))
+        let result = try await makeUninstaller().uninstall(app: app, leftovers: [
+            AppLeftover(path: cache.path, sizeBytes: 1, category: .caches),
+        ])
+        let store = CleanupTransactionStore(directory: transactionsDir)
+        let id = try XCTUnwrap(result.transactionID)
+        let activity = HomebrewActivity()
+        let command = activity.beginCommand(arguments: ["uninstall", "--cask", "foo"]) {}
+        let restorer = TrashRestorer(store: store, homebrewIsBusy: { activity.isChanging })
+
+        let busy = restorer.restore(try XCTUnwrap(try store.load(id: id)))
+        XCTAssertEqual(busy.failed, [RestoreFailure(path: app.path, reason: .homebrewBusy)])
+        XCTAssertEqual(busy.failed.map(\.canRetry), [true])
+        XCTAssertEqual(busy.restored, [cache.path], "only the app has to wait")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: app.path))
+
+        activity.end(command)
+        let quiet = restorer.restore(try XCTUnwrap(try store.load(id: id)))
+        XCTAssertEqual(Set(quiet.restored), [app.path, cache.path])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: app.path))
+    }
+
     func testRestoringAnUninstallNeverTakesALaterAppWithTheSameNameFromTheTrash() async throws {
         let app = try makeApp()
         let result = try await makeUninstaller().uninstall(app: app, leftovers: [])

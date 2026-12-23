@@ -7,6 +7,7 @@ struct TrashRestorer {
     static let groupSize = 20
 
     let store: CleanupTransactionStore
+    var homebrewIsBusy: @Sendable () -> Bool = { HomebrewActivity.shared.isChanging }
     var now: @Sendable () -> Date = { Date() }
     var move: @Sendable (URL, URL) throws -> Void = { try TrashRestorer.moveWithoutOverwriting(from: $0, to: $1) }
 
@@ -86,6 +87,8 @@ struct TrashRestorer {
     /// Why the item cannot go back now; asked again right before its move.
     private func refusal(for item: CleanupItem) -> RestoreFailure.Reason? {
         guard item.route == .trash else { return .deletedForGood }
+        let isApp = (item.originalPath as NSString).pathExtension.lowercased() == "app"
+        if isApp, homebrewIsBusy() { return .homebrewBusy }
         switch item.place() {
         case nil: return .noTrashLocation
         case .gone, .restored: return .notInTrash

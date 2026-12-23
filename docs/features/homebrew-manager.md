@@ -81,6 +81,8 @@ hidden otherwise. "Orphaned" needs the same receipt match, and Clean up looks fo
 `BrewCask.removesOnlyRecord` alone decides whether only the record goes, for the Homebrew sheet and for Apps
 (`CaskRecordCleaner`): a cask that deletes launch items or sends a signal does more. `brew uninstall` also quits by
 bundle ID, wherever that app is, so both refuse with "Quit X first." while a match runs, checked right before the command.
+While any changing brew command runs, Restore and Undo refuse `.app` items ("Homebrew is busy."), because `brew uninstall`
+would delete an app that came back.
 Apps are staged in `~/Library/Application Support/Pare/leaving`,
 and a copy that can't be put back stays there. While one is there, each start names it and offers Show in Finder
 (`StrandedAppNotice`); Pare never moves or deletes it by itself. Per cask only, never bulk.

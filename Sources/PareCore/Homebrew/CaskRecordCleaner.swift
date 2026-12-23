@@ -35,14 +35,17 @@ public protocol CaskRecordCleaning: Sendable {
 public struct CaskRecordCleaner: CaskRecordCleaning {
     private let runner: BrewRunner
     private let runningApps: any RunningAppsProviding
+    private let activity: HomebrewActivity
     private let readCasks: @Sendable () async throws -> [BrewCask]
 
     public init(
         runner: BrewRunner = .shared, runningApps: any RunningAppsProviding = WorkspaceRunningAppsProvider(),
+        activity: HomebrewActivity = .shared,
         readCasks: (@Sendable () async throws -> [BrewCask])? = nil
     ) {
         self.runner = runner
         self.runningApps = runningApps
+        self.activity = activity
         self.readCasks = readCasks ?? { try await BrewInventory(runner: runner).scan().casks }
     }
 
@@ -53,6 +56,9 @@ public struct CaskRecordCleaner: CaskRecordCleaning {
 
     public func removeRecord(token: String, forRemovedApp path: String) async throws {
         let listed = try await listedCask(forRemovedApp: path)
+        // From here on no Restore may bring the app back before Homebrew is done.
+        let operation = activity.beginOperation {}
+        defer { activity.end(operation) }
         // Checked after that read, which takes long enough for Undo to bring the app back.
         guard let cask = listed, cask.token == token, Self.isOnlyARecord(cask, of: path) else { throw CaskRecordError.changed }
         if let app = cask.appToQuit(among: runningApps.runningApps()) { throw CaskRecordError.appRunning(app.name) }

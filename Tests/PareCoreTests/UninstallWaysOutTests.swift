@@ -293,6 +293,27 @@ final class UninstallWaysOutTests: XCTestCase {
         XCTAssertEqual(CaskRecordError.appRunning("Paint").localizedDescription, "Quit Paint first.")
     }
 
+    /// Registered before brew starts, so a Restore can't slip in after the last look at the app.
+    func testTheCleanUpCountsAsHomebrewWorkFromItsLastCheckOn() async throws {
+        let app = try makeApp()
+        try FileManager.default.removeItem(atPath: app.path)
+        let row = cask(path: app.path)
+        let activity = HomebrewActivity()
+        let brew = ScriptedBrew { _ in
+            XCTAssertTrue(activity.isChanging)
+            return ScriptedBrew.ok("")
+        }
+        let cleaner = CaskRecordCleaner(
+            runner: brew.runner, runningApps: FixedRunningApps(apps: []), activity: activity,
+            readCasks: { brew.commands.isEmpty ? [row] : [] }
+        )
+
+        try await cleaner.removeRecord(token: "paint", forRemovedApp: app.path)
+
+        XCTAssertEqual(brew.commands, [["uninstall", "--cask", "paint"]])
+        XCTAssertFalse(activity.isChanging)
+    }
+
     func testARestoredAppStopsTheCleanUp() async throws {
         let app = try makeApp()
         let row = cask(path: app.path)
