@@ -111,7 +111,7 @@ final class HistoryViewModelTests: XCTestCase {
     }
 
     func testRestoreAllSaysWhatStayedAndRetriesOnlyThat() async throws {
-        let fixture = try HermeticCleanupFixture(name: "HistoryRestoreAll")
+        let fixture = try HermeticCleanupFixture(name: "RestoreAll")
         defer { fixture.remove() }
         let vm = try await cleanedHistory(["a.bin", "b.bin"], in: fixture)
         let remade = try fixture.makeFile(named: "b.bin", contents: "new")
@@ -136,7 +136,7 @@ final class HistoryViewModelTests: XCTestCase {
     }
 
     func testRestoringOneItemLeavesTheOthersRestorable() async throws {
-        let fixture = try HermeticCleanupFixture(name: "HistoryRestoreOne")
+        let fixture = try HermeticCleanupFixture(name: "RestoreOne")
         defer { fixture.remove() }
         let vm = try await cleanedHistory(["a.bin", "b.bin"], in: fixture)
         let record = try XCTUnwrap(vm.transactions.first)
@@ -149,7 +149,7 @@ final class HistoryViewModelTests: XCTestCase {
     }
 
     func testAnItemGoneFromTheTrashOffersNoRestore() async throws {
-        let fixture = try HermeticCleanupFixture(name: "HistoryGone")
+        let fixture = try HermeticCleanupFixture(name: "TrashGone")
         defer { fixture.remove() }
         let vm = try await cleanedHistory(["a.bin", "b.bin"], in: fixture)
         let trashed = try XCTUnwrap(vm.transactions.first?.items.first?.trashedPath)
@@ -162,7 +162,7 @@ final class HistoryViewModelTests: XCTestCase {
 
     /// The mark cannot be saved then, so the card must say so and keep every row.
     func testAnUnreadableRecordKeepsItsRowsAndReportsTheFailedMark() async throws {
-        let fixture = try HermeticCleanupFixture(name: "HistoryUnreadable")
+        let fixture = try HermeticCleanupFixture(name: "UnreadableRecord")
         defer { fixture.remove() }
         let vm = try await cleanedHistory(["a.bin", "b.bin"], in: fixture)
         let record = try XCTUnwrap(vm.transactions.first)
@@ -176,7 +176,7 @@ final class HistoryViewModelTests: XCTestCase {
 
     /// Both records name the same path in the Trash; only the newer one still has its item there.
     func testARecordWhoseTrashNameWasReusedOffersNoRestore() async throws {
-        let fixture = try HermeticCleanupFixture(name: "HistoryReusedName")
+        let fixture = try HermeticCleanupFixture(name: "ReusedTrashName")
         defer { fixture.remove() }
         let old = try await cleanedHistory(["dist"], in: fixture)
         let oldRecord = try XCTUnwrap(old.transactions.first)

@@ -179,34 +179,40 @@ final class GitArtifactInspectorFailureTests: XCTestCase {
         XCTAssertEqual(statuses, Dictionary(uniqueKeysWithValues: dirs.map { ($0.path, .failed) }))
     }
 
-    func testUnexpectedExitCodeReportsRefused() async {
+    func testUnexpectedExitCodeReportsRefused() async throws {
+        let project = try GitProjectFolders()
+        defer { project.remove() }
+        let checkIgnoreCalls = LockedCounter()
         let inspector = SystemGitArtifactInspector(
             locateGit: { URL(fileURLWithPath: "/opt/homebrew/bin/git") },
-            run: { _, arguments, _ in
-                arguments.contains("rev-parse")
-                    ? (exitCode: 0, stdout: Data("/Users/u/Projects/app\n\n".utf8))
-                    : (exitCode: 2, stdout: Data())
+            run: { [toplevel = project.toplevelOutput] _, arguments, _ in
+                if arguments.contains("rev-parse") { return (exitCode: 0, stdout: toplevel) }
+                if arguments.contains("check-ignore") { checkIgnoreCalls.increment() }
+                return (exitCode: 2, stdout: Data())
             }
         )
 
-        let statuses = await inspector.statuses(for: dirs)
+        let statuses = await inspector.statuses(for: project.dirs)
 
-        XCTAssertEqual(statuses, Dictionary(uniqueKeysWithValues: dirs.map { ($0.path, .refused) }))
+        XCTAssertEqual(checkIgnoreCalls.value, 1)
+        XCTAssertEqual(statuses, Dictionary(uniqueKeysWithValues: project.dirs.map { ($0.path, .refused) }))
     }
 
-    func testTimeoutAfterTheRepositoryIsKnownReportsFailed() async {
+    func testTimeoutAfterTheRepositoryIsKnownReportsFailed() async throws {
+        let project = try GitProjectFolders()
+        defer { project.remove() }
         for unanswered in ["check-ignore", "ls-files"] {
             let inspector = SystemGitArtifactInspector(
                 locateGit: { URL(fileURLWithPath: "/opt/homebrew/bin/git") },
-                run: { _, arguments, _ in
+                run: { [toplevel = project.toplevelOutput] _, arguments, _ in
                     if arguments.contains(unanswered) { return nil }
-                    return (exitCode: 0, stdout: arguments.contains("rev-parse") ? Data("/Users/u/Projects/app\n\n".utf8) : Data())
+                    return (exitCode: 0, stdout: arguments.contains("rev-parse") ? toplevel : Data())
                 }
             )
 
-            let statuses = await inspector.statuses(for: dirs)
+            let statuses = await inspector.statuses(for: project.dirs)
 
-            XCTAssertEqual(statuses, Dictionary(uniqueKeysWithValues: dirs.map { ($0.path, .failed) }), unanswered)
+            XCTAssertEqual(statuses, Dictionary(uniqueKeysWithValues: project.dirs.map { ($0.path, .failed) }), unanswered)
         }
     }
 
@@ -421,6 +427,24 @@ final class ToolCommandRunnerRunTests: XCTestCase {
 
         XCTAssertNil(result)
     }
+}
+
+/// Real folders: the inspector compares real paths, so an answer about a missing folder is refused before any check.
+struct GitProjectFolders {
+    let top: URL
+    let dirs: [URL]
+
+    /// What `rev-parse --show-toplevel --show-prefix` prints in `top`.
+    var toplevelOutput: Data { Data("\(top.path)\n\n".utf8) }
+
+    init() throws {
+        let top = URL(fileURLWithPath: NSTemporaryDirectory() + "pare_gitproject_\(UUID().uuidString)")
+        self.top = top
+        dirs = ["build", "dist"].map { URL(fileURLWithPath: top.path + "/" + $0) }
+        for dir in dirs { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
+    }
+
+    func remove() { try? FileManager.default.removeItem(at: top) }
 }
 
 final class LockedCounter: @unchecked Sendable {

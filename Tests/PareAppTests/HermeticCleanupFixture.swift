@@ -14,6 +14,7 @@ struct HermeticCleanupFixture {
     let homeDirectory: URL
     let store: CleanupTransactionStore
 
+    /// `name` is part of every path, so it must not contain a `ScanPolicy.sensitiveDataMarkers` word such as "history".
     init(name: String) throws {
         root = URL(fileURLWithPath: "/private/tmp/\(name)-\(UUID().uuidString)")
         cacheDirectory = root.appending(path: "Library/Caches/com.pare.test")

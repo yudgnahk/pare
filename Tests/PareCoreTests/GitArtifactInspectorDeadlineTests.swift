@@ -35,20 +35,22 @@ final class GitArtifactInspectorDeadlineTests: XCTestCase {
         XCTAssertEqual(Set(dirs.dropFirst(7).map { statuses[$0.path] }), [.failed])
     }
 
-    func testDeadlinePassedDuringLookupSkipsCheckIgnore() async {
+    func testDeadlinePassedDuringLookupSkipsCheckIgnore() async throws {
+        let project = try GitProjectFolders()
+        defer { project.remove() }
         let clock = GitClock()
         let calls = LockedCounter()
         let inspector = SystemGitArtifactInspector(
             locateGit: { [git] in git },
-            run: { _, _, _ in
+            run: { [toplevel = project.toplevelOutput] _, _, _ in
                 calls.increment()
                 clock.advance(by: 3)
-                return (exitCode: 0, stdout: Data("/Users/u/Projects/app\n\n".utf8))
+                return (exitCode: 0, stdout: toplevel)
             },
             totalDeadline: 2,
             now: clock.now
         )
-        let build = URL(fileURLWithPath: "/Users/u/Projects/app/build")
+        let build = project.dirs[0]
 
         let statuses = await inspector.statuses(for: [build])
 
