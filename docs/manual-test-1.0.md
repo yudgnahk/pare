@@ -39,8 +39,8 @@ Access: remove any old Pare entry (**−**), add `/Applications/Pare.app`, turn 
 Pare. The card is gone after a rescan and protected Library locations show up.
 
 **2. Smart Scan.** Run Scan; watch Pare in Activity Monitor.
-*Expected:* a warm scan takes about 5–8 s on an idle Mac (10–20 s when busy) and memory stays under
-about 250 MB. Results show in categories (App caches, Developer tools, …), all collapsed; diagnostics
+*Expected:* a warm scan takes about 12–15 s on a Mac with large Go, Node and browser caches (less with
+few developer tools, up to 20 s when busy) and memory stays under about 250 MB. Results show in categories (App caches, Developer tools, …), all collapsed; diagnostics
 sit under the hero; no Largest items card. A scan that stops early says so.
 
 **3. Rescan sees changes (#116).** Add a 10 MB file to the test cache folder and Rescan; then delete
