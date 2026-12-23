@@ -154,7 +154,7 @@ final class GitHostileRepositoryTests: XCTestCase {
             let statuses = await SystemGitArtifactInspector().statuses(for: dependencies)
 
             for dependency in dependencies {
-                XCTAssertEqual(statuses[dependency.path], .failed, "\(name): \(dependency.path)")
+                XCTAssertEqual(statuses[dependency.path], .refused, "\(name): \(dependency.path)")
                 XCTAssertFalse(ScanPolicy.gitEvidenceAllows(dependency: dependency, status: statuses[dependency.path]), name)
             }
         }
@@ -170,7 +170,7 @@ final class GitHostileRepositoryTests: XCTestCase {
         let statuses = await SystemGitArtifactInspector().statuses(for: dependencies)
 
         for dependency in dependencies {
-            XCTAssertEqual(statuses[dependency.path], .failed, dependency.path)
+            XCTAssertEqual(statuses[dependency.path], .refused, dependency.path)
         }
     }
 
@@ -182,7 +182,7 @@ final class GitHostileRepositoryTests: XCTestCase {
 
         let statuses = await SystemGitArtifactInspector().statuses(for: [dependency])
 
-        XCTAssertEqual(statuses[dependency.path], .failed)
+        XCTAssertEqual(statuses[dependency.path], .refused)
     }
 
     func testInsideBareRepositoryOrGitDirectoryIsNotNoRepository() async throws {
@@ -195,8 +195,8 @@ final class GitHostileRepositoryTests: XCTestCase {
 
         let statuses = await SystemGitArtifactInspector().statuses(for: [inBare, inGit])
 
-        XCTAssertEqual(statuses[inBare.path], .failed)
-        XCTAssertEqual(statuses[inGit.path], .failed)
+        XCTAssertEqual(statuses[inBare.path], .refused)
+        XCTAssertEqual(statuses[inGit.path], .refused)
     }
 
     func testMissingDirectoryIsNotNoRepository() async {
@@ -204,7 +204,7 @@ final class GitHostileRepositoryTests: XCTestCase {
 
         let statuses = await SystemGitArtifactInspector().statuses(for: [gone])
 
-        XCTAssertEqual(statuses[gone.path], .failed)
+        XCTAssertEqual(statuses[gone.path], .refused)
     }
 
     func testSymlinkIntoDamagedRepositoryIsNotNoRepository() async throws {
@@ -218,7 +218,7 @@ final class GitHostileRepositoryTests: XCTestCase {
 
         let statuses = await SystemGitArtifactInspector().statuses(for: [dependency])
 
-        XCTAssertEqual(statuses[dependency.path], .failed)
+        XCTAssertEqual(statuses[dependency.path], .refused)
     }
 
     func testFolderThatIsItselfARepositoryIsNeverAdmitted() async throws {
@@ -230,8 +230,8 @@ final class GitHostileRepositoryTests: XCTestCase {
 
         let statuses = await SystemGitArtifactInspector().statuses(for: [outsideRepo, insideRepo])
 
-        XCTAssertEqual(statuses[outsideRepo.path], .failed, "a nested .git is not 'no repository'")
-        XCTAssertEqual(statuses[insideRepo.path], .failed, "ignored by the outer repo, but it is its own repository")
+        XCTAssertEqual(statuses[outsideRepo.path], .refused, "a nested .git is not 'no repository'")
+        XCTAssertEqual(statuses[insideRepo.path], .refused, "ignored by the outer repo, but it is its own repository")
         XCTAssertFalse(ScanPolicy.gitEvidenceAllows(dependency: insideRepo, status: statuses[insideRepo.path]))
     }
 
@@ -244,7 +244,7 @@ final class GitHostileRepositoryTests: XCTestCase {
 
         let statuses = await SystemGitArtifactInspector().statuses(for: [dependency])
 
-        XCTAssertEqual(statuses[dependency.path], .failed, "the other repo's ignore rules say nothing about this folder")
+        XCTAssertEqual(statuses[dependency.path], .refused, "the other repo's ignore rules say nothing about this folder")
     }
 
     func testPlainFolderIsStillNotInRepository() async throws {
@@ -371,11 +371,15 @@ final class OldGitTests: XCTestCase {
         XCTAssertEqual(calls.value, 1)
     }
 
-    func testExit129FromACurrentOrUnknownGitStaysFailed() async {
+    func testExit129FromACurrentOrUnknownGitIsRefusedAndNoVersionAnswerIsFailed() async {
         let dirs = [base.appending(path: "a/node_modules")]
-        for version in ["git version 2.54.0 (Apple Git-157)\n", "git version 3.0.0\n", "garbage", nil] {
-            let statuses = await inspector(version: version, versionCalls: LockedCounter()).statuses(for: dirs)
-            XCTAssertEqual(statuses[dirs[0].path], .failed, String(describing: version))
+        let cases: [(version: String?, status: GitArtifactStatus)] = [
+            ("git version 2.54.0 (Apple Git-157)\n", .refused), ("git version 3.0.0\n", .refused), ("garbage", .refused),
+            (nil, .failed),
+        ]
+        for testCase in cases {
+            let statuses = await inspector(version: testCase.version, versionCalls: LockedCounter()).statuses(for: dirs)
+            XCTAssertEqual(statuses[dirs[0].path], testCase.status, String(describing: testCase.version))
         }
     }
 

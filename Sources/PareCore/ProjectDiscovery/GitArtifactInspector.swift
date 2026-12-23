@@ -7,8 +7,11 @@ public enum GitArtifactStatus: Sendable, Equatable {
     case containsTrackedFiles
     case notInRepository
     case gitUnavailable
-    /// Git predates `--no-lazy-fetch` (2.45), so nothing could be checked safely; fails closed like `.failed`.
+    /// Git predates `--no-lazy-fetch` (2.45), so nothing could be checked safely; fails closed like `.refused`.
     case gitTooOld
+    /// Git answered, but not about this folder (corrupt repository, stale worktree, own `.git`): the same in every scan.
+    case refused
+    /// A git call timed out or could not run, so a later scan may get an answer.
     case failed
 }
 
@@ -56,7 +59,17 @@ public struct SystemGitArtifactInspector: GitArtifactInspecting {
         case repository(top: String, prefix: String)
         case notInRepository
         case gitTooOld
+        case refused
         case failed
+    }
+
+    private enum PathListing {
+        case paths([String]), refused, noAnswer
+
+        var failureStatus: GitArtifactStatus {
+            if case .noAnswer = self { return .failed }
+            return .refused
+        }
     }
 
     private let locateGit: @Sendable () async -> URL?
@@ -118,14 +131,16 @@ public struct SystemGitArtifactInspector: GitArtifactInspecting {
                 let candidate = Candidate(key: directory.path, relative: prefix + directory.lastPathComponent)
                 if GitCandidateChecks.holdsOwnGitEntry(directory.path)
                     || !GitCandidateChecks.isInside(top: top, relative: candidate.relative, directory: directory.path) {
-                    result[directory.path] = .failed
+                    result[directory.path] = .refused
                 } else {
                     candidatesByRepository[top, default: []].append(candidate)
                 }
             case .notInRepository:
-                result[directory.path] = GitCandidateChecks.holdsOwnGitEntry(directory.path) ? .failed : .notInRepository
+                result[directory.path] = GitCandidateChecks.holdsOwnGitEntry(directory.path) ? .refused : .notInRepository
             case .gitTooOld:
                 result[directory.path] = .gitTooOld
+            case .refused:
+                result[directory.path] = .refused
             case .failed:
                 result[directory.path] = .failed
             }
@@ -155,20 +170,24 @@ public struct SystemGitArtifactInspector: GitArtifactInspecting {
         let arguments = Self.baseArguments(directory: parent) + ["rev-parse", "--show-toplevel", "--show-prefix"]
         guard let output = await runGit(git, arguments, deadline: deadline) else { return .failed }
         guard output.exitCode == 0 else {
-            if output.exitCode == Self.usageErrorExitCode, await isTooOld(git, support: support, deadline: deadline) { return .gitTooOld }
-            return output.exitCode == 128 && GitRepositoryAbsence.isProven(at: parent) ? .notInRepository : .failed
+            if output.exitCode == Self.usageErrorExitCode {
+                guard let tooOld = await isTooOld(git, support: support, deadline: deadline) else { return .failed }
+                return tooOld ? .gitTooOld : .refused
+            }
+            return output.exitCode == 128 && GitRepositoryAbsence.isProven(at: parent) ? .notInRepository : .refused
         }
         let lines = String(decoding: output.stdout, as: UTF8.self)
             .split(separator: "\n", omittingEmptySubsequences: false)
             .map(String.init)
-        guard let top = lines.first, !top.isEmpty else { return .failed }
+        guard let top = lines.first, !top.isEmpty else { return .refused }
         return .repository(top: top, prefix: lines.count > 1 ? lines[1] : "")
     }
 
-    /// Exit 129 is git rejecting an option; only a version below 2.45 makes it ours, anything else stays `.failed`.
-    private func isTooOld(_ git: URL, support: GitSupportCache, deadline: Date) async -> Bool {
+    /// Exit 129 is git rejecting an option; only a version below 2.45 makes it ours. Nil when git did not answer.
+    private func isTooOld(_ git: URL, support: GitSupportCache, deadline: Date) async -> Bool? {
         if let known = support.value(for: git.path) { return known }
-        guard let output = await runGit(git, ["--version"], deadline: deadline), output.exitCode == 0,
+        guard let output = await runGit(git, ["--version"], deadline: deadline) else { return nil }
+        guard output.exitCode == 0,
               let version = GitVersion(output: String(decoding: output.stdout, as: UTF8.self)) else { return false }
         let tooOld = version < GitVersion.noLazyFetchSupport
         support.store(tooOld, for: git.path)
@@ -183,15 +202,20 @@ public struct SystemGitArtifactInspector: GitArtifactInspecting {
     ) async -> [String: GitArtifactStatus] {
         let relatives = candidates.map(\.relative)
         // check-ignore only allows -z with --stdin and rejects literal pathspecs; a quoted path never matches → fails closed.
-        guard let ignored = await collectPaths(
-                  git: git, top: top, command: ["check-ignore", "--"], relatives: relatives,
-                  acceptedExitCodes: [0, 1], separator: "\n", deadline: deadline
-              ),
-              let tracked = await collectPaths(
-                  git: git, top: top, command: ["--literal-pathspecs", "ls-files", "-z", "--cached", "--"], relatives: relatives,
-                  acceptedExitCodes: [0], separator: "\0", deadline: deadline
-              )
-        else { return Self.uniform(candidates.map(\.key), .failed) }
+        let ignoredListing = await collectPaths(
+            git: git, top: top, command: ["check-ignore", "--"], relatives: relatives,
+            acceptedExitCodes: [0, 1], separator: "\n", deadline: deadline
+        )
+        guard case .paths(let ignored) = ignoredListing else {
+            return Self.uniform(candidates.map(\.key), ignoredListing.failureStatus)
+        }
+        let trackedListing = await collectPaths(
+            git: git, top: top, command: ["--literal-pathspecs", "ls-files", "-z", "--cached", "--"], relatives: relatives,
+            acceptedExitCodes: [0], separator: "\0", deadline: deadline
+        )
+        guard case .paths(let tracked) = trackedListing else {
+            return Self.uniform(candidates.map(\.key), trackedListing.failureStatus)
+        }
 
         let ignoredSet = Set(ignored)
         let trackedPaths = tracked.map(Self.comparable)
@@ -215,17 +239,17 @@ public struct SystemGitArtifactInspector: GitArtifactInspecting {
         acceptedExitCodes: Set<Int32>,
         separator: Character,
         deadline: Date
-    ) async -> [String]? {
+    ) async -> PathListing {
         var paths: [String] = []
         for chunk in Self.chunks(relatives, maxBytes: maxArgumentBytesPerCall) {
             let arguments = Self.baseArguments(directory: top) + command + chunk
-            guard let output = await runGit(git, arguments, deadline: deadline),
-                  acceptedExitCodes.contains(output.exitCode) else { return nil }
+            guard let output = await runGit(git, arguments, deadline: deadline) else { return .noAnswer }
+            guard acceptedExitCodes.contains(output.exitCode) else { return .refused }
             paths += String(decoding: output.stdout, as: UTF8.self)
                 .split(separator: separator)
                 .map(String.init)
         }
-        return paths
+        return .paths(paths)
     }
 
     // MARK: - Helpers

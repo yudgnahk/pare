@@ -6,7 +6,7 @@ final class ProjectArtifactsGitGateTests: XCTestCase {
 
     private static let allStatuses: [GitArtifactStatus?] = [
         .ignoredUntracked, .notIgnored, .containsTrackedFiles,
-        .notInRepository, .gitUnavailable, .gitTooOld, .failed, nil,
+        .notInRepository, .gitUnavailable, .gitTooOld, .refused, .failed, nil,
     ]
 
     private var tmp: URL!
@@ -89,6 +89,7 @@ final class ProjectArtifactsGitGateTests: XCTestCase {
         XCTAssertEqual(two.findings.map { URL(fileURLWithPath: $0.path).lastPathComponent }, [".cache"])
     }
 
+    /// `.refused` is the same in every scan, so a notice would keep the scan from ever being the growth baseline.
     func testAnswersThatAreNotFailuresKeepTheScanComplete() async throws {
         try makeArtifacts(["build"])
 
@@ -96,21 +97,6 @@ final class ProjectArtifactsGitGateTests: XCTestCase {
             let result = try await scanResult(with: StubGitInspector(status: status))
             XCTAssertNil(result.incompleteMessage, String(describing: status))
         }
-    }
-
-    /// Refused in every scan, so a notice would keep that scan from ever being the growth baseline.
-    func testBuildFolderWithItsOwnRepositoryIsNotAFailedCheck() async throws {
-        try FileManager.default.createDirectory(
-            at: tmp.appending(path: "myapp/build/.git"), withIntermediateDirectories: true
-        )
-        try makeArtifacts(["build"])
-        let inspector = StubGitInspector(status: .failed)
-
-        let result = try await scanResult(with: inspector)
-
-        XCTAssertEqual(inspector.calls.first?.count, 1, "the folder did reach the git check")
-        XCTAssertTrue(result.findings.isEmpty)
-        XCTAssertNil(result.incompleteMessage)
     }
 
     func testInspectorCalledOnceWithGatedCandidatesOnly() async throws {

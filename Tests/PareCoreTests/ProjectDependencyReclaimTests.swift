@@ -413,7 +413,7 @@ final class ProjectDependencyReclaimTests: XCTestCase {
                                   sizeBytes: 1024, lastUsed: nil, confidence: 0.8)
         let cases: [(status: GitArtifactStatus?, allowed: Bool)] = [
             (.ignoredUntracked, true), (.notInRepository, true),
-            (.notIgnored, false), (.containsTrackedFiles, false), (.failed, false), (.gitUnavailable, false), (nil, false),
+            (.notIgnored, false), (.containsTrackedFiles, false), (.failed, false), (.refused, false), (.gitUnavailable, false), (nil, false),
         ]
         for testCase in cases {
             let inspector = StubGitInspector(status: testCase.status)

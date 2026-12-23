@@ -197,7 +197,7 @@ final class CleanupSafetyRegressionTests: XCTestCase {
 
     /// `coverage` is gated like `build`: only an ignored, untracked folder may be trashed.
     func testCoverageWithoutGitIgnoreEvidenceIsSkipped() async throws {
-        let statuses: [GitArtifactStatus?] = [.notIgnored, .containsTrackedFiles, .notInRepository, .gitUnavailable, .failed, nil]
+        let statuses: [GitArtifactStatus?] = [.notIgnored, .containsTrackedFiles, .notInRepository, .gitUnavailable, .refused, .failed, nil]
         for status in statuses {
             let project = root.appending(path: "Documents/proj-\(UUID().uuidString)")
             try FileManager.default.createDirectory(at: project.appending(path: ".git"), withIntermediateDirectories: true)

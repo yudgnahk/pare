@@ -179,7 +179,7 @@ final class GitArtifactInspectorFailureTests: XCTestCase {
         XCTAssertEqual(statuses, Dictionary(uniqueKeysWithValues: dirs.map { ($0.path, .failed) }))
     }
 
-    func testUnexpectedExitCodeReportsFailed() async {
+    func testUnexpectedExitCodeReportsRefused() async {
         let inspector = SystemGitArtifactInspector(
             locateGit: { URL(fileURLWithPath: "/opt/homebrew/bin/git") },
             run: { _, arguments, _ in
@@ -191,7 +191,23 @@ final class GitArtifactInspectorFailureTests: XCTestCase {
 
         let statuses = await inspector.statuses(for: dirs)
 
-        XCTAssertEqual(statuses, Dictionary(uniqueKeysWithValues: dirs.map { ($0.path, .failed) }))
+        XCTAssertEqual(statuses, Dictionary(uniqueKeysWithValues: dirs.map { ($0.path, .refused) }))
+    }
+
+    func testTimeoutAfterTheRepositoryIsKnownReportsFailed() async {
+        for unanswered in ["check-ignore", "ls-files"] {
+            let inspector = SystemGitArtifactInspector(
+                locateGit: { URL(fileURLWithPath: "/opt/homebrew/bin/git") },
+                run: { _, arguments, _ in
+                    if arguments.contains(unanswered) { return nil }
+                    return (exitCode: 0, stdout: arguments.contains("rev-parse") ? Data("/Users/u/Projects/app\n\n".utf8) : Data())
+                }
+            )
+
+            let statuses = await inspector.statuses(for: dirs)
+
+            XCTAssertEqual(statuses, Dictionary(uniqueKeysWithValues: dirs.map { ($0.path, .failed) }), unanswered)
+        }
     }
 
     /// Production gets exit 128 and empty stdout here: stderr is discarded, so the code alone can't say why.
@@ -215,8 +231,8 @@ final class GitArtifactInspectorFailureTests: XCTestCase {
         let statuses = await inspector.statuses(for: [inPlain, inOwned, missing])
 
         XCTAssertEqual(statuses[inPlain.path], .notInRepository)
-        XCTAssertEqual(statuses[inOwned.path], .failed, "dubious ownership and corrupt repos answer 128 too")
-        XCTAssertEqual(statuses[missing.path], .failed)
+        XCTAssertEqual(statuses[inOwned.path], .refused, "dubious ownership and corrupt repos answer 128 too")
+        XCTAssertEqual(statuses[missing.path], .refused)
     }
 
     func testEmptyInputNeverLocatesGit() async {

@@ -38,7 +38,7 @@ extension ScanPolicy {
         case .notInRepository:
             return projectArtifactRequiredSiblingMarkers[url.lastPathComponent.lowercased()] != nil
                 && hasRequiredSiblingMarker(url)
-        case .notIgnored, .containsTrackedFiles, .gitUnavailable, .gitTooOld, .failed, nil:
+        case .notIgnored, .containsTrackedFiles, .gitUnavailable, .gitTooOld, .refused, .failed, nil:
             return false
         }
     }

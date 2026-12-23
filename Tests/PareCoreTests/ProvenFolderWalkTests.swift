@@ -173,6 +173,7 @@ final class ProvenFolderWalkTests: XCTestCase {
             (".cache", true, nil, .notIgnored, false),
             (".cache", true, nil, .containsTrackedFiles, false),
             (".cache", true, nil, .failed, false),
+            (".cache", true, nil, .refused, false),
             // No single tool owns it, so scripts may keep sign-ins there.
             (".cache", true, nil, .ignoredUntracked, false),
         ]

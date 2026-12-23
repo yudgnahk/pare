@@ -134,14 +134,14 @@ public struct ProjectArtifactsRule: ScanRule {
         )
     }
 
-    /// A cancelled scan is discarded, and git refuses a folder with its own `.git` in every scan, so neither is reported.
+    /// Cancelled scans are discarded. A `.refused` folder is left out of every scan, so reporting it would block the growth baseline for good.
     private static func gitNotices(for statuses: [String: GitArtifactStatus]) -> [String] {
         guard !Task.isCancelled else { return [] }
         var notices: [String] = []
         if statuses.values.contains(.gitTooOld) {
             notices.append("Git is older than 2.45, so build folders can't be checked and aren't listed. Update the Command Line Tools.")
         }
-        let unchecked = statuses.filter { $0.value == .failed && !GitCandidateChecks.holdsOwnGitEntry($0.key) }.count
+        let unchecked = statuses.values.filter { $0 == .failed }.count
         if unchecked > 0 {
             notices.append(unchecked == 1
                 ? "Git couldn't check 1 build folder, so it isn't listed."
