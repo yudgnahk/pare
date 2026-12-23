@@ -1,6 +1,6 @@
 # Homebrew Manager
 
-Lists formulae and casks, upgrades, uninstalls, migrates manually installed apps to Homebrew, detaches
+Lists formulae and casks, upgrades, uninstalls, adopts manually installed apps into Homebrew, detaches
 casks, and runs `brew cleanup`. Code: `Sources/PareCore/Homebrew/`.
 
 ## Running `brew`
@@ -11,38 +11,55 @@ casks, and runs `brew cleanup`. Code: `Sources/PareCore/Homebrew/`.
 - stdout and stderr are read concurrently: `brew info --json=v2 --installed` exceeds the 64 KB pipe
   buffer and deadlocks a sequential read.
 
+## Stop and quit
+
+- Stop sends SIGINT to brew's process group, as Ctrl-C does. SIGTERM would leave its downloads and
+  installers running. The sheet then reads Homebrew again and says what was done.
+- `HomebrewActivity` knows every running brew process. Quitting while one changes something asks first,
+  then waits for it to stop (`HomebrewQuitGuard`). If it does not stop, Pare says so before quitting.
+
+## Refresh
+
+Refresh runs `brew update` (3-minute limit, can be stopped), then reloads. Opening the screen never does.
+When the update fails, the old list stays and a banner gives its date (`BrewCatalogUpdater`).
+
 ## Inventory and outdated
 
 - One `brew info --json=v2 --installed` call. Formulae default to user-requested only
   (`installed_on_request`), with a toggle for dependencies.
-- Outdated uses `brew outdated --json=v2 --greedy` so self-updating casks (`auto_updates: true`) stay
-  visible, badged "(auto)". Pinned packages are never offered.
+- Outdated uses `brew outdated --json=v2 --greedy`. That output has no `auto_updates`, so the flag comes
+  from the inventory call. A cask missing there counts as self-updating. Pinned packages are never offered.
 
 ## Upgrade policy
 
-- **Upgrade All runs plain `brew upgrade`, not `--greedy`.** Upgrading a self-updating cask swaps the
-  bundle under a running app and can break its session. "Self-updating too" (`--greedy`) is opt-in
-  behind a confirmation. Upgrade All counts only what plain `brew upgrade` touches.
-- Uninstall never passes `--zap`.
+- **Upgrade All names every package it upgrades** (`brew upgrade --formula a b`, `brew upgrade --cask c`),
+  so the count, the commands and the report are one set. Plain `brew upgrade` also takes some self-updating casks.
+- Self-updating casks are listed apart, badged "auto", with their own "Upgrade These".
+- brew exits 0 even when it upgraded nothing, so the result comes from reading Homebrew again (`BrewBatchReport`).
+- Uninstall never passes `--zap`. The sheet says it skips the Trash and can't be undone.
 
 ## Review before mutations
 
 Every mutating action, single row or bulk, opens a review sheet first: operation, packages, command,
-and the restart warning for self-updating casks. Bulk runs go one item at a time and keep a
-success/failure summary. Selection survives filtering and clears only when the inventory refreshes.
+and a warning that Homebrew may quit open apps. When a cask needs a password, the sheet offers the command
+for Terminal, naming only what is left to do. Selection survives filtering and clears only when the inventory refreshes.
 
 ## Last Used
 
-Casks show `kMDItemLastUsedDate` of the matched app: "Never" when missing, "Orphaned" when no app is
+Casks show `kMDItemLastUsedDate` of the matched app: "—" when unknown, "Orphaned" when no app is
 matched. Formulae have no Last Used on purpose: Homebrew keeps no reliable execution history, and Pare
 does not guess from shell history or file dates.
 
-## Migrate to Homebrew
+## Adopt
 
-`MigrationAdvisor` matches installed apps against `https://formulae.brew.sh/api/cask.json` (24-hour
-disk cache) by artifact app name, then by bundle IDs in `uninstall[].quit`, skipping apps Homebrew
-already manages. Migration runs `brew install --cask --adopt <token>`, which takes over the existing
-app without reinstalling it.
+`MigrationAdvisor` reads `https://formulae.brew.sh/api/cask.json` (24-hour disk cache), and `AdoptableCasks`
+picks the one cask that installs an app to that exact path. Bundle IDs only narrow those casks: others list
+an app's ID just to quit it. Variants (`@beta`, `@esr`), App Store apps, casks that install more than apps,
+and apps two casks fit are not offered.
+
+Before the sheet can run, `AdoptChecker` asks the local Homebrew (`brew info`, no download) for the version
+and shows one line per app. Adopting runs `brew install --cask --adopt <token>`. For a self-updating cask
+Homebrew does not compare versions, so a later upgrade may replace the app; for others it refuses a different version.
 
 ## Leave Homebrew
 
