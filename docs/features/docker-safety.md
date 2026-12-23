@@ -1,7 +1,7 @@
 # Docker Safety Policy (Pare)
 
 **Status:** binding product policy  
-**Last updated:** 2026-12-16  
+**Last updated:** 2026-12-23  
 
 This document defines how Pare treats Docker Desktop storage. Implementation must match these rules.
 
@@ -31,7 +31,7 @@ This document defines how Pare treats Docker Desktop storage. Implementation mus
 4. **Safe reclaim is Docker-native only** (inside the VM, not by trashing the sparse file):
    | Command | Effect |
    |---------|--------|
-   | `docker system prune -f` | Stopped containers, unused networks, dangling images, dangling build cache |
+   | `docker system prune -f` | Stopped containers, unused networks, dangling images, build cache |
    | Docker Desktop UI disk tools | Official product controls |
 
 5. **Pare runs no Docker plugin or alias, and prunes only a local daemon.**
@@ -110,7 +110,7 @@ early was declined on 2026-10-03.
 
 - Prefer: “Docker VM disk (not a cache)… use docker system prune (never --volumes).”  
 - Avoid: “Safe to delete”, “cache”, “reclaimable” for Docker.raw.  
-- Maintenance description must state volumes are preserved.
+- The Maintenance card and its confirmation must name everything the prune deletes and state that volumes stay (`MaintenanceCatalog.dockerPruneScope`).
 
 ---
 
@@ -119,6 +119,7 @@ early was declined on 2026-10-03.
 - `Phase7RuleTests.testIsDockerNeverDeletePathCoversVMDiskOnly`  
 - `Phase7RuleTests.testDockerSystemPruneArgumentsNeverIncludeVolumes`  
 - `MaintenanceCatalogSafetyTests.testBuilderPruneIsNeverOfferedOrRun`  
+- `MaintenanceCatalogSafetyTests.testDockerTextNamesEverythingItDeletes`  
 - `MaintenanceCatalogSafetyTests.testNonLocalContextIsHiddenWithoutDialing`  
 - `MaintenanceCatalogSafetyTests.testDockerSpawnsDropPluginConfigAndLoaderVariables`  
 - `Phase7RuleTests.testDockerReviewMarkersDoNotIncludeVMsTree`  

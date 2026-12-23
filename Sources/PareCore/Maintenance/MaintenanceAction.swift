@@ -76,15 +76,18 @@ public enum MaintenanceCatalog {
         estimatedSeconds: 20
     )
 
+    /// Everything `docker system prune -f` deletes; the card and the confirmation must both name all of it.
+    static let dockerPruneScope = "stopped containers, unused networks, dangling images and build cache"
+
     public static let dockerPrune = MaintenanceAction(
         id: "docker-prune",
         title: "Docker System Prune",
-        description: "Removes stopped containers and dangling images; volumes stay.",
-        detail: "Runs `docker system prune -f` only: stopped containers, unused networks, dangling images, and dangling build cache. Never uses --volumes — named volumes and database data are left intact. Does not delete Docker.raw.",
+        description: "Deletes \(dockerPruneScope). Volumes stay.",
+        detail: "Runs `docker system prune -f` only, never with --volumes. Does not delete Docker.raw.",
         systemImage: "shippingbox.and.arrow.backward",
         estimatedSeconds: 30,
         confirmation: MaintenanceConfirmation(
-            message: "Deleted items skip the Trash and can't be restored.",
+            message: "Deletes \(dockerPruneScope) for good. Volumes stay.",
             button: "Run",
             command: dockerCommand(MaintenanceRunner.dockerSystemPruneArguments)
         )

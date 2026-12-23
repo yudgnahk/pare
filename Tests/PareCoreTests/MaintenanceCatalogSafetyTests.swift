@@ -59,6 +59,16 @@ final class MaintenanceCatalogSafetyTests: XCTestCase {
         XCTAssertEqual(MaintenanceCatalog.all.filter { $0.confirmation?.command != nil }.map(\.id), ["docker-prune"])
     }
 
+    func testDockerTextNamesEverythingItDeletes() throws {
+        let action = MaintenanceCatalog.dockerPrune
+        for text in [action.description, try XCTUnwrap(action.confirmation?.message)] {
+            for deleted in ["stopped containers", "unused networks", "dangling images", "build cache"] {
+                XCTAssertTrue(text.contains(deleted), "\(deleted) missing from: \(text)")
+            }
+            XCTAssertTrue(text.contains("Volumes stay."), text)
+        }
+    }
+
     /// A `builder` alias in config.json reroutes `docker builder prune` to any plugin, even with BuildKit off.
     func testBuilderPruneIsNeverOfferedOrRun() async throws {
         let stub = StubProcessRunner(lines: [.stdout("ok")])
