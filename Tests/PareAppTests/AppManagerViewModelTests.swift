@@ -141,8 +141,6 @@ final class AppManagerViewModelTests: XCTestCase {
 
         XCTAssertEqual(vm.totalSizeBytes, 600)
         XCTAssertEqual(vm.outdatedCount, 1)
-        // System apps are excluded from update checks.
-        XCTAssertEqual(vm.updateCheckCount, 2)
     }
 
     // MARK: - Uninstall flow

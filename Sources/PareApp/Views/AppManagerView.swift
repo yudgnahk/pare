@@ -289,7 +289,7 @@ struct AppManagerView: View {
             if !viewModel.hasCheckedUpdates {
                 return "Click “Check Updates” to find outdated apps"
             }
-            return "All apps are up to date"
+            return "No updates found"
         }
         if !viewModel.searchText.isEmpty {
             return "No apps match the current search"
@@ -394,7 +394,7 @@ private struct AppRow: View {
                         if app.isHomebrewManaged {
                             Badge(text: "brew", color: AppTheme.success)
                         }
-                        if hasUpdate, let available = app.updateInfo?.availableVersion {
+                        if hasUpdate, let available = app.updateInfo?.displayVersion {
                             Badge(text: "→ \(available)", color: AppTheme.warning)
                         }
                     }
@@ -517,13 +517,13 @@ private struct AppRow: View {
     private var updateHelpText: String {
         guard let info = app.updateInfo else { return "Update" }
         if app.isHomebrewManaged {
-            return "Upgrade \(app.name) to \(info.availableVersion) via Homebrew"
+            return "Upgrade \(app.name) to \(info.displayVersion) via Homebrew"
         }
         switch info.channel {
         case .mas:
-            return "Open Mac App Store to update \(app.name) (\(info.availableVersion))"
+            return "Open Mac App Store to update \(app.name) (\(info.displayVersion))"
         case .sparkle:
-            return "Download update for \(app.name) (\(info.availableVersion))"
+            return "Download update for \(app.name) (\(info.displayVersion))"
         }
     }
 

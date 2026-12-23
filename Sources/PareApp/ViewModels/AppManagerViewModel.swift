@@ -100,7 +100,6 @@ final class AppManagerViewModel: ObservableObject {
 
     var totalSizeBytes: Int64 { apps.reduce(0) { $0 + $1.sizeBytes } }
     var outdatedCount: Int { apps.filter { $0.updateInfo?.hasUpdate == true }.count }
-    var updateCheckCount: Int { apps.filter { !$0.isSystemApp && $0.bundleID != nil }.count }
 
     // MARK: - Actions
 
@@ -363,18 +362,19 @@ final class AppManagerViewModel: ObservableObject {
         guard !apps.isEmpty else { return }
         checkingUpdates = true
         let snapshot = apps
-        let updates = await checker.checkAll(snapshot)
+        let report = await checker.checkAll(snapshot)
         guard !Task.isCancelled else {
             checkingUpdates = false
             return
         }
         apps = apps.map { app in
-            guard let id = app.bundleID, let info = updates[id] else { return app }
+            guard let info = report.updates[app.id] else { return app }
             var updated = app
             updated.updateInfo = info
             return updated
         }
         hasCheckedUpdates = true
         checkingUpdates = false
+        updateFeedback = report.summary
     }
 }

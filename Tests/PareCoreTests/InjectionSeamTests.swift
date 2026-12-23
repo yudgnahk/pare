@@ -378,9 +378,9 @@ final class OutdatedCheckerURLStubTests: XCTestCase {
         )
 
         let checker = OutdatedChecker(session: makeStubbedSession())
-        let updates = await checker.checkAll([app])
+        let updates = await checker.checkAll([app]).updates
 
-        let info = try XCTUnwrap(updates["com.example.masapp"])
+        let info = try XCTUnwrap(updates[app.id])
         XCTAssertEqual(info.availableVersion, "2.5.0")
         XCTAssertEqual(info.installedVersion, "1.0.0")
         XCTAssertEqual(info.channel, .mas)
@@ -426,9 +426,9 @@ final class OutdatedCheckerURLStubTests: XCTestCase {
         )
 
         let checker = OutdatedChecker(session: makeStubbedSession())
-        let updates = await checker.checkAll([app])
+        let updates = await checker.checkAll([app]).updates
 
-        let info = try XCTUnwrap(updates["com.example.sparkly"])
+        let info = try XCTUnwrap(updates[app.id])
         XCTAssertEqual(info.availableVersion, "300")
         XCTAssertEqual(info.installedVersion, "200")
         XCTAssertEqual(info.channel, .sparkle)

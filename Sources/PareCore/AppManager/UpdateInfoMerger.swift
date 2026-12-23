@@ -48,9 +48,10 @@ public enum UpdateInfoMerger {
                 merged.updateInfo = nil
                 return merged
             }
-            if let id = app.bundleID, let info = previous.byBundleID[id] {
+            // Path first: two copies share a bundle ID but not a version.
+            if let info = previous.byPath[app.path] {
                 merged.updateInfo = info
-            } else if let info = previous.byPath[app.path] {
+            } else if let id = app.bundleID, let info = previous.byBundleID[id] {
                 merged.updateInfo = info
             }
             return merged
