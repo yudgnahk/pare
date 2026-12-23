@@ -107,6 +107,8 @@ App Manager: uninstall a small throwaway app only.
 Uninstall lets you untick each leftover; `<bundle-id>.*` items aren't pre-ticked; system
 LaunchAgents/LaunchDaemons are report-only; a running app is refused; a leftover held open by
 `tail -f` is skipped with "In use by tail"; History lists the uninstall and Undo restores it.
+Also: a running app offers "Quit and Continue"; an App Store or pkg app says "Needs an administrator", and after moving it to the
+Trash in Finder the sheet offers "Clean Leftovers"; a small cask offers "Remove From Homebrew" and `brew list --cask` no longer has it.
 
 **13. Opened from Finder; Disk Analyzer and Settings in light and dark.** Quit Pare, open it from
 Applications and Scan. Switch appearance and visit every tab.

@@ -11,6 +11,9 @@ All notable changes to Pare are documented here.
 Changes since `v1.0.0-rc.2`: #99–#145, except #123. Ad-hoc signed, not notarized (`docs/distribution-adhoc.md`).
 
 ### Added
+- **Apps finds apps in suite folders** (Setapp, Adobe), and Apple's own apps stay hidden until you ask for them.
+- Uninstall helps where it used to stop: an app only an administrator can move is handed to Finder and its leftovers cleaned after, a background extension can be asked to quit, and Homebrew's record of a removed app can go too. Privileged helper tools are shown, never moved.
+- Check Updates reads current Sparkle feeds, skips betas and updates for a newer macOS, and says how many apps it could check.
 - **Several apps can be uninstalled together**, each with Keep data (the default) or Remove found data, and one control for all. The result lists every leftover that was kept, and known data folders of common apps are shown. Shared or uncertain leftovers always need their own tick, one refused app doesn't stop the rest, and everything goes to the Trash (#145).
 - Diagnostics also explain large files and database dumps, unfinished downloads, old browser versions, extra Go toolchains, AI models, idle home folders, large npm dependency folders and Docker's memory, each with one button. Pare never deletes them (#144).
 - Disk Analyzer shows volumes it can't measure and unaccounted space at the disk root (#144).

@@ -5,11 +5,12 @@ updates. Code: `Sources/PareCore/AppManager/`, `StaleAppVersionRule`.
 
 ## Discovery and metadata
 
-- Depth-1 walk of `/Applications`, `/System/Applications` and `~/Applications`, plus an
-  `NSMetadataQuery` for app bundles elsewhere (e.g. Setapp).
+- `/Applications`, `/System/Applications` and `~/Applications` are walked three levels deep (`AppFolderWalk`: Setapp, Adobe),
+  never into a bundle or a linked folder, plus an `NSMetadataQuery` for app bundles elsewhere. A link is hidden when its target is listed.
+- A name without a visible character falls back to the next one, then the file name (`AppDisplayName`).
 - Size uses `totalFileAllocatedSizeKey` over the whole bundle (`kMDItemFSSize` is single-file only).
-- Last used is `kMDItemLastUsedDate`; missing means "Never". MAS apps have `Contents/_MASReceipt/receipt`.
-- Apps under `/System/` are SIP-protected (`ScanPolicy.isSystemApp`): shown, never removable.
+- Last used is `kMDItemLastUsedDate`; missing shows "—". MAS apps have `Contents/_MASReceipt/receipt`.
+- Apps under `/System/` are SIP-protected (`ScanPolicy.isSystemApp`): hidden until "Show system apps", never removable.
 
 ## Uninstall leftovers
 
@@ -24,6 +25,7 @@ name or updater suffix are weaker, so they are listed with a reason and never pr
 | `~/Library/Cookies` | `{bundleID}.binarycookies` |
 | `~/Library/Saved Application State` | `{bundleID}.savedState/` |
 | `~/Library/LaunchAgents`, `/Library/LaunchAgents`, `/Library/LaunchDaemons` | `*{bundleID}*.plist` |
+| `/Library/PrivilegedHelperTools` | `{bundleID}`, `{bundleID}.*` or named in the app's `SMPrivilegedExecutables`: shown only |
 | `~/Library/Group Containers` | `*.{bundleID}/`, listed separately, never preselected |
 | `~/Library/Application Support`, `Caches`, `Logs` | `{app name}/`, exact spelling, never preselected |
 | `~/Library/Caches` | `{bundleID}.ShipIt/`, `{app name}-updater/`, never preselected |
@@ -54,6 +56,21 @@ One sheet handles one or several apps (`UninstallBatch`, `UninstallBatchRunner`,
 - The result says "N items kept" and lists every leftover that stayed, ticked or not, with its reason. The sheet then
   stays open. "Try Again" checks leftovers again and keeps the ticks.
 
+### Ways out of a refusal
+
+- **Needs an administrator** (`AppBundleState`): the bundle or its folder isn't writable. Pare never asks for a password; the user moves
+  the app in Finder. When Pare becomes active again and the app is gone, `cleanLeftovers(ofRemoved:)` runs the same leftover
+  checks, with the names read when the app was listed. A missing disk or linked folder is not "gone", and a copy found elsewhere keeps the data.
+- **Quit and Continue** (`BundleProcessQuitter`): asks only processes running from inside that bundle, the app first, then what it left.
+  Each one is re-checked right before the signal, never forced, and the whole uninstall is checked again after it.
+- **Suite folders**: only the app moves. A folder left empty stays, because Undo puts the app back there; the result names it.
+
+### Homebrew
+
+After a removal, "Remove From Homebrew" runs `brew uninstall --cask` (`CaskRecordCleaner`) only when the install receipt proves the
+cask had nothing but apps, all of them gone, and no launch items to delete. The list and the disk are read again right before it.
+Otherwise the line points to the Homebrew tab. An app restored later works, but Homebrew no longer updates it.
+
 Homebrew-managed apps are detected from the caskroom receipt (`HomebrewCaskroom`).
 
 ## Stale app versions — `StaleAppVersionRule`
@@ -68,4 +85,6 @@ build numbers, symlinks and `/System/Applications` are skipped. See `docs/archit
 ## Update checks — `OutdatedChecker`
 
 Sparkle (`SUFeedURL` appcast) and Mac App Store (iTunes lookup, batches of 25) run in parallel with a
-network timeout. The app is never launched to check.
+network timeout. The app is never launched to check. Feeds may name the version in the enclosure or in elements; a build is compared with
+`CFBundleVersion`, a bare version with the short version. Items on a channel or for another macOS are skipped. The check always ends
+with "N of M apps could be checked".
