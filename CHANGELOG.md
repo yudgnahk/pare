@@ -61,6 +61,7 @@ Changes since `v1.0.0-rc.2`: #99–#145, except #123. Ad-hoc signed, not notariz
 - A Podman disk is no longer matched by name to a machine whose config records a different disk, so its advice never names a live machine (#141).
 
 ### Safety
+- Leave Homebrew could delete the app it promised to keep when Homebrew had renamed it, and Clean up could delete a live app shown as orphaned. Pare now follows Homebrew's install receipt, refuses unless every app is found and nothing else would be deleted, and keeps the staged copy when it can't be put back (#145).
 - npx and `pnpm dlx` folders are Review and never deleted for good: a tool can keep your only copy of its data there (#143).
 - An exclusion list that can't be read stops the cleanup instead of counting as empty (#143).
 - Each permanent delete is written to History before it starts, and one that stops half-way is shown as unfinished (#143).

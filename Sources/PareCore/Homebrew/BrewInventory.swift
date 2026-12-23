@@ -93,7 +93,10 @@ public actor BrewInventory {
 
             let autoUpdates = item["auto_updates"] as? Bool ?? false
 
-            let apps = BrewCaskApps(artifacts: item["artifacts"] as? [[String: Any]])
+            let apps = BrewCaskApps(
+                artifacts: item["artifacts"] as? [[String: Any]],
+                receipt: BrewCaskApps.receiptArtifacts(token: token)
+            )
 
             var installDate: Date?
             if let timestamp = item["installed_time"] as? TimeInterval {
@@ -103,7 +106,7 @@ public actor BrewInventory {
             let matchedAppURLs = apps.paths.isEmpty
                 ? Self.matchingAppURLs(appNames: apps.names, searchDirs: appSearchDirs)
                 : apps.paths.filter { FileManager.default.fileExists(atPath: $0) }.map { URL(fileURLWithPath: $0) }
-            let orphaned = !apps.names.isEmpty && matchedAppURLs.isEmpty
+            let orphaned = apps.isConfirmed && matchedAppURLs.isEmpty
 
             return BrewCask(
                 token: token,
@@ -114,7 +117,7 @@ public actor BrewInventory {
                 lastUsed: Self.mostRecentLastUsedDate(among: matchedAppURLs),
                 isOrphaned: orphaned,
                 installedAppPaths: apps.paths,
-                canLeaveHomebrew: apps.isAppsOnly && matchedAppURLs.count == apps.names.count
+                canLeaveHomebrew: apps.isAppsOnly && apps.isConfirmed && matchedAppURLs.count == apps.names.count
             )
         }
         .sorted { $0.token.localizedCaseInsensitiveCompare($1.token) == .orderedAscending }

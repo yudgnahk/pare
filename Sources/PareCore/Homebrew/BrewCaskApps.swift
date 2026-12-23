@@ -1,6 +1,7 @@
 import Foundation
 
-/// The apps a cask installed, read from the `artifacts` of `brew info --json=v2`.
+/// The apps a cask installed, from the `artifacts` of `brew info --json=v2` checked against the install receipt.
+/// `brew info` describes the current cask, but `brew uninstall` follows the receipt, and the two can name different apps.
 struct BrewCaskApps: Equatable {
     /// Bundle names as installed, after any rename.
     let names: [String]
@@ -8,20 +9,34 @@ struct BrewCaskApps: Equatable {
     let paths: [String]
     /// True when nothing else that `brew uninstall` deletes was installed; unknown artifacts count as something else.
     let isAppsOnly: Bool
+    /// True when every path is known and the receipt names the same apps.
+    let isConfirmed: Bool
 
     /// Settings, links and scripts; every other artifact is an installed file or package.
     private static let artifactsBesideApps: Set<String> = [
         "app", "target", "zap", "uninstall", "binary", "command_wrapper", "manpage",
         "bash_completion", "zsh_completion", "fish_completion", "generate_completions_from_executable",
-        "preflight", "postflight", "uninstall_preflight", "uninstall_postflight", "preflight_steps", "postflight_steps",
+        "preflight", "postflight", "preflight_steps", "postflight_steps",
     ]
 
-    init(artifacts: [[String: Any]]?) {
+    /// Every other `uninstall` directive deletes files or runs a script.
+    private static let harmlessUninstallDirectives: Set<String> = ["quit", "signal", "launchctl", "login_item", "on_upgrade"]
+
+    /// What `brew uninstall` will really act on; nil when it can't be read or includes scripts it doesn't list.
+    static func receiptArtifacts(token: String, caskrooms: [String] = HomebrewCaskroom.searchPaths) -> [[String: Any]]? {
+        let files = caskrooms.map { URL(fileURLWithPath: $0).appending(path: "\(token)/.metadata/INSTALL_RECEIPT.json") }
+        guard let file = files.first(where: { FileManager.default.fileExists(atPath: $0.path) }),
+              let data = try? Data(contentsOf: file),
+              let receipt = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              receipt["uninstall_flight_blocks"] as? Bool == false else { return nil }
+        return receipt["uninstall_artifacts"] as? [[String: Any]]
+    }
+
+    init(artifacts: [[String: Any]]?, receipt: [[String: Any]]?) {
         var names: [String] = []
         var paths: [String] = []
-        var isAppsOnly = artifacts != nil
+        var isAppsOnly = Self.leavesOtherFilesAlone(artifacts) && Self.leavesOtherFilesAlone(receipt)
         for artifact in artifacts ?? [] {
-            if !Set(artifact.keys).isSubset(of: Self.artifactsBesideApps) { isAppsOnly = false }
             guard let app = artifact["app"] else { continue }
             // A renamed app is `["Telegram.app", {"target": "Telegram Desktop.app"}]`.
             let entries = app as? [Any] ?? []
@@ -39,5 +54,27 @@ struct BrewCaskApps: Equatable {
         self.names = names
         self.paths = paths.count == names.count ? paths : []
         self.isAppsOnly = isAppsOnly && !names.isEmpty
+        isConfirmed = !self.paths.isEmpty && receipt != nil && Self.appEntries(artifacts) == Self.appEntries(receipt)
+    }
+
+    private static func leavesOtherFilesAlone(_ artifacts: [[String: Any]]?) -> Bool {
+        guard let artifacts else { return false }
+        return artifacts.allSatisfy { artifact in
+            guard Set(artifact.keys).isSubset(of: artifactsBesideApps) else { return false }
+            guard let uninstall = artifact["uninstall"] else { return true }
+            guard let steps = uninstall as? [[String: Any]] else { return false }
+            return steps.allSatisfy { Set($0.keys).isSubset(of: harmlessUninstallDirectives) }
+        }
+    }
+
+    /// Source and new name of every app, in a form that can be compared.
+    private static func appEntries(_ artifacts: [[String: Any]]?) -> [[String]] {
+        (artifacts ?? []).compactMap { artifact -> [String]? in
+            guard let app = artifact["app"] else { return nil }
+            return (app as? [Any] ?? []).map { entry in
+                (entry as? String) ?? "target:" + ((entry as? [String: Any])?["target"] as? String ?? "?")
+            }
+        }
+        .sorted { $0.joined(separator: "\n") < $1.joined(separator: "\n") }
     }
 }

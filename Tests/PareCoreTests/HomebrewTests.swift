@@ -858,24 +858,67 @@ final class HomebrewTests: XCTestCase {
     }
 
     func testCaskAppsFollowRenamesAndFailClosed() {
-        let renamed = BrewCaskApps(artifacts: [
-            ["app": ["Telegram.app", ["target": "Telegram Desktop.app"]], "target": "/Applications/Telegram Desktop.app"],
-            ["zap": [["trash": ["~/Library/Example"]]]],
-        ])
+        let telegram: [String: Any] = ["app": ["Telegram.app", ["target": "Telegram Desktop.app"]] as [Any]]
+        let renamed = BrewCaskApps(
+            artifacts: [
+                telegram.merging(["target": "/Applications/Telegram Desktop.app"]) { $1 },
+                ["zap": [["trash": ["~/Library/Example"]]]],
+            ],
+            receipt: [telegram, ["uninstall": [["quit": "com.example", "launchctl": "com.example.agent"]]]]
+        )
         XCTAssertEqual(renamed.names, ["Telegram Desktop.app"])
         XCTAssertEqual(renamed.paths, ["/Applications/Telegram Desktop.app"])
         XCTAssertTrue(renamed.isAppsOnly)
+        XCTAssertTrue(renamed.isConfirmed)
 
-        let withoutPath = BrewCaskApps(artifacts: [["app": ["Tool.app", ["target": "Tool 2.app"]]]])
-        XCTAssertEqual(withoutPath.names, ["Tool 2.app"])
-        XCTAssertEqual(withoutPath.paths, [])
+        let nested = BrewCaskApps(artifacts: [["app": ["Bean-3-7/Bean.app"], "target": "/Applications/Bean.app"]], receipt: nil)
+        XCTAssertEqual(nested.paths, ["/Applications/Bean.app"])
+        XCTAssertFalse(nested.isConfirmed, "no receipt")
 
-        for other in ["pkg", "suite", "font", "prefpane", "something_new"] {
-            let apps = BrewCaskApps(artifacts: [["app": ["Tool.app"], "target": "/Applications/Tool.app"], [other: ["x"]]])
+        let withoutPath = BrewCaskApps(artifacts: [["app": ["Tool.app"]]], receipt: [["app": ["Tool.app"]]])
+        XCTAssertFalse(withoutPath.isConfirmed, "no path")
+
+        let tool: [String: Any] = ["app": ["Tool.app"], "target": "/Applications/Tool.app"]
+        for other in ["pkg", "suite", "font", "prefpane", "uninstall_preflight", "something_new"] {
+            let apps = BrewCaskApps(artifacts: [tool, [other: ["x"]]], receipt: [["app": ["Tool.app"]]])
             XCTAssertFalse(apps.isAppsOnly, other)
         }
-        XCTAssertFalse(BrewCaskApps(artifacts: [["binary": ["tool"]]]).isAppsOnly)
-        XCTAssertFalse(BrewCaskApps(artifacts: nil).isAppsOnly)
+        for directive in ["delete", "trash", "rmdir", "script", "pkgutil", "kext", "something_new"] {
+            let apps = BrewCaskApps(artifacts: [tool], receipt: [["app": ["Tool.app"]], ["uninstall": [[directive: "x"]]]])
+            XCTAssertFalse(apps.isAppsOnly, directive)
+        }
+        XCTAssertFalse(BrewCaskApps(artifacts: [["binary": ["tool"]]], receipt: []).isAppsOnly)
+        XCTAssertFalse(BrewCaskApps(artifacts: nil, receipt: nil).isAppsOnly)
+    }
+
+    /// The cask now ships version 6, but Homebrew would delete the version 5 it installed.
+    func testAReceiptThatNamesAnotherAppIsNotConfirmed() {
+        let apps = BrewCaskApps(
+            artifacts: [["app": ["Alfred 6.app"], "target": "/Applications/Alfred 6.app"]],
+            receipt: [["app": ["Alfred 5.app"]]]
+        )
+        XCTAssertFalse(apps.isConfirmed)
+    }
+
+    func testReceiptIsUsedOnlyWhenItListsEverything() throws {
+        let fm = FileManager.default
+        let caskroom = fm.temporaryDirectory.appendingPathComponent("Caskroom-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: caskroom) }
+        let cases: [(json: String, isUsed: Bool)] = [
+            (#"{"uninstall_flight_blocks": false, "uninstall_artifacts": [{"app": ["Tool.app"]}]}"#, true),
+            (#"{"uninstall_flight_blocks": true, "uninstall_artifacts": [{"app": ["Tool.app"]}]}"#, false),
+            (#"{"uninstall_artifacts": [{"app": ["Tool.app"]}]}"#, false),
+            (#"{"uninstall_flight_blocks": false}"#, false),
+            ("not json", false),
+        ]
+        let metadata = caskroom.appendingPathComponent("tool/.metadata")
+        try fm.createDirectory(at: metadata, withIntermediateDirectories: true)
+        for testCase in cases {
+            try Data(testCase.json.utf8).write(to: metadata.appendingPathComponent("INSTALL_RECEIPT.json"))
+            let found = BrewCaskApps.receiptArtifacts(token: "tool", caskrooms: [caskroom.path])
+            XCTAssertEqual(found != nil, testCase.isUsed, testCase.json)
+        }
+        XCTAssertNil(BrewCaskApps.receiptArtifacts(token: "missing", caskrooms: [caskroom.path]))
     }
 
     func testRestoreHandlesTheSameAppNameInTwoPlaces() throws {

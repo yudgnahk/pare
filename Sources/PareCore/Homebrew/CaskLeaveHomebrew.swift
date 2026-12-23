@@ -62,6 +62,7 @@ public struct CaskLeaveHomebrew {
     private let fileManager: FileManager
     private let uninstall: UninstallRunner
     private let runningAppPaths: RunningAppsProvider
+    private let stagingParent: URL
 
     /// Production initializer — uses `BrewRunner` and `NSWorkspace`.
     public init(
@@ -70,6 +71,9 @@ public struct CaskLeaveHomebrew {
     ) {
         self.applicationSearchPaths = applicationSearchPaths
         self.fileManager = fileManager
+        // macOS empties the temporary folder; after a crash this may hold the only copy of an app.
+        self.stagingParent = fileManager.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/Pare/leaving", isDirectory: true)
         self.uninstall = { token in
             _ = try await BrewRunner.shared.run(["uninstall", "--cask", token])
         }
@@ -89,6 +93,7 @@ public struct CaskLeaveHomebrew {
     ) {
         self.applicationSearchPaths = applicationSearchPaths
         self.fileManager = fileManager
+        self.stagingParent = fileManager.temporaryDirectory
         self.uninstall = uninstall
         self.runningAppPaths = runningAppPaths
     }
@@ -158,23 +163,24 @@ public struct CaskLeaveHomebrew {
         return pairs
     }
 
-    /// Moves staged apps back to their original paths; tries every app before throwing the first failure.
+    /// Moves staged apps back to their original paths; tries every app before throwing all failures.
     public static func restoreApps(
         pairs: [(original: URL, staged: URL)],
         fileManager: FileManager = .default
     ) throws {
-        var firstFailure: CaskLeaveError?
+        var failures: [(path: String, message: String)] = []
         for (original, staged) in pairs {
             do {
                 try restore(original: original, staged: staged, fileManager: fileManager)
             } catch {
-                firstFailure = firstFailure ?? .restoreFailed(
-                    path: original.path,
-                    message: "\(error.localizedDescription) A copy is at \(staged.path); move it before you restart."
-                )
+                failures.append((original.path, "\(error.localizedDescription) A copy is at \(staged.path)."))
             }
         }
-        if let firstFailure { throw firstFailure }
+        guard failures.isEmpty else {
+            throw CaskLeaveError.restoreFailed(
+                path: failures.map(\.path).joined(separator: ", "), message: failures.map(\.message).joined(separator: " ")
+            )
+        }
     }
 
     /// Whatever is still at `original` goes aside first and comes back if the staged copy can't take its place.
@@ -253,7 +259,7 @@ public struct CaskLeaveHomebrew {
             }
         }
 
-        let stagingRoot = fileManager.temporaryDirectory
+        let stagingRoot = stagingParent
             .appendingPathComponent("pare-leave-\(cask.token)-\(UUID().uuidString)", isDirectory: true)
 
         onProgress("Staging \(appPaths.count) app(s) for \(cask.token)…")
@@ -281,8 +287,12 @@ public struct CaskLeaveHomebrew {
         } catch {
             // Attempt to restore from stage even if uninstall failed.
             onProgress("Uninstall failed — restoring staged apps…")
-            // Throws and keeps the staged copies when they may be all that is left.
-            try Self.restoreApps(pairs: pairs, fileManager: fileManager)
+            do {
+                try Self.restoreApps(pairs: pairs, fileManager: fileManager)
+            } catch CaskLeaveError.restoreFailed(let path, let message) {
+                // The staged copies stay: they may be all that is left.
+                throw CaskLeaveError.restoreFailed(path: path, message: "\(message) Homebrew: \(error.localizedDescription)")
+            }
             try? fileManager.removeItem(at: stagingRoot)
             throw CaskLeaveError.uninstallFailed(message: error.localizedDescription)
         }
