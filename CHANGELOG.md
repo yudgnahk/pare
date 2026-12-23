@@ -66,6 +66,7 @@ Changes since `v1.0.0-rc.2`: #99–#145, except #123. Ad-hoc signed, not notariz
 - **Homebrew's Upgrade All counts and upgrades the same packages.** Casks that update themselves have their own section and button, pinned casks are left alone, and the result says what was really upgraded, uninstalled or adopted.
 - **Every Homebrew operation has a Stop button.** Stop ends the current command the way Ctrl-C does, says what was done and reloads the list. Quitting while Homebrew works asks first and waits for it to stop.
 - **Adopt offers only the cask that installs that app.** It used to match Chrome to another product, and Slack and Firefox to their beta and ESR casks. App Store apps and unclear matches are left out. The sheet names the cask and says when Homebrew may replace the app.
+- **Refresh on the Homebrew screen runs `brew update` first**, with a 3-minute limit and Stop. The screen shows when the list was last updated, and says so when it could not be. Opening the screen never runs it.
 - The Casks tab shows the installed version, not the newest one.
 - A build folder inside a Go module cache under any name (`GOMODCACHE=$PWD/tmp/pkg/mod`) is no longer offered or trashed, and a folder holding a Go cache two levels down (`.cache/go/build`) is no longer offered as Safe (#125).
 - A second scan in the same session no longer misses new files or lists deleted ones (#116).

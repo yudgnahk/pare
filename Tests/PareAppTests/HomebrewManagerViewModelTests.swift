@@ -322,6 +322,72 @@ final class HomebrewManagerViewModelTests: XCTestCase {
         XCTAssertEqual(brew.commands.filter { $0.first == "upgrade" }, [["upgrade", "--formula", "wget"], ["upgrade", "--cask", "vlc"]])
     }
 
+    // MARK: - Refresh
+
+    private func makeRefreshModel(
+        timeout: TimeInterval = 60, update: @escaping @Sendable () -> ProcessResult?
+    ) -> (vm: HomebrewManagerViewModel, brew: ScriptedBrew) {
+        let brew = ScriptedBrew { arguments in
+            switch arguments.first {
+            case "info": return ScriptedBrew.emptyInfo
+            case "outdated": return ScriptedBrew.outdated(casks: ["vlc"])
+            default: return update()
+            }
+        }
+        let empty = FileManager.default.temporaryDirectory.appendingPathComponent("NoBrewCache-\(UUID().uuidString)")
+        let updater = BrewCatalogUpdater(runner: brew.runner, cacheDirectory: empty, timeoutSeconds: timeout)
+        return (HomebrewManagerViewModel(runner: brew.runner, activity: HomebrewActivity(), updater: updater), brew)
+    }
+
+    func testOnlyRefreshRunsBrewUpdate() async throws {
+        let (vm, brew) = makeRefreshModel { ScriptedBrew.ok("Already up-to-date.") }
+
+        vm.load()
+        try await waitUntil { vm.loadState == .loaded }
+        XCTAssertFalse(brew.commands.contains(["update"]))
+
+        vm.refresh()
+        XCTAssertTrue(vm.isUpdatingList)
+        vm.requestUpgradeAll()
+        XCTAssertNil(vm.pendingConfirmation, "nothing may start during the update")
+        try await waitUntil { !vm.isUpdatingList && vm.loadState == .loaded }
+
+        XCTAssertEqual(brew.commands.filter { $0 == ["update"] }.count, 1)
+        XCTAssertNil(vm.reloadError)
+        XCTAssertEqual(vm.outdated.map(\.name), ["vlc"])
+    }
+
+    func testAFailedUpdateShowsTheOldListAndSaysSo() async throws {
+        let failed: @Sendable () -> ProcessResult? = {
+            ProcessResult(standardOutput: "", standardError: "Error: Fetching /opt/homebrew failed!", exitCode: 1)
+        }
+        let cases: [(update: @Sendable () -> ProcessResult?, timeout: TimeInterval, stop: Bool, expected: String)] = [
+            (failed, 60, false, "Could not update Homebrew. Showing the old list."),
+            ({ nil }, 0.2, false, "The update took too long. Showing the old list."),
+            ({ nil }, 60, true, "Update stopped. Showing the old list."),
+        ]
+        for testCase in cases {
+            let (vm, brew) = makeRefreshModel(timeout: testCase.timeout, update: testCase.update)
+
+            vm.refresh()
+            if testCase.stop {
+                try await waitUntil { brew.commands.contains(["update"]) }
+                vm.stopRefresh()
+            }
+            try await waitUntil { !vm.isUpdatingList && vm.loadState == .loaded }
+
+            XCTAssertEqual(vm.reloadError, testCase.expected)
+            XCTAssertEqual(vm.outdated.map(\.name), ["vlc"], testCase.expected)
+        }
+    }
+
+    func testOldListTextNamesTheDate() {
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+
+        XCTAssertTrue(HomebrewManagerViewModel.oldListText(date: date).hasPrefix("Showing the list from "))
+        XCTAssertTrue(HomebrewManagerViewModel.oldListText(date: date).contains("2023"))
+    }
+
     // MARK: - Adopt
 
     /// The button waits for Homebrew's answer, and an app it can't confirm is never adopted.

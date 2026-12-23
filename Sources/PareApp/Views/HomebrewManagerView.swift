@@ -61,7 +61,9 @@ struct HomebrewManagerView: View {
                         .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
                         .padding(.bottom, scale.space(AppTheme.Spacing.sm))
                         .frame(minHeight: scale.space(36), alignment: .leading)
+                    // Homebrew's lock would make any other command wait for the update.
                     tabContent
+                        .disabled(viewModel.isUpdatingList)
                 }
             }
         }
@@ -101,7 +103,9 @@ struct HomebrewManagerView: View {
     private var headerBar: some View {
         PageHeader(
             destination: .homebrew,
-            subtitle: nil
+            subtitle: viewModel.isUpdatingList
+                ? viewModel.updateProgress ?? "Asking Homebrew for its newest list…"
+                : viewModel.listDateText
         ) {
             headerActions
         }
@@ -114,6 +118,11 @@ struct HomebrewManagerView: View {
                 .controlSize(.small)
                 .tint(AppTheme.accent)
                 .frame(height: AppTheme.Control.secondaryHeight)
+        } else if viewModel.isUpdatingList {
+            ProgressView()
+                .controlSize(.small)
+                .tint(AppTheme.accent)
+            SecondaryActionButton(title: "Stop") { viewModel.stopRefresh() }
         } else {
             if viewModel.loadState == .loaded && !viewModel.upgradeAllPackages.isEmpty {
                 PrimaryActionButton(
@@ -128,7 +137,7 @@ struct HomebrewManagerView: View {
                 }
                 .help("Preview what brew cleanup would remove")
             }
-            IconActionButton(systemImage: "arrow.clockwise", help: "Refresh") { viewModel.load() }
+            IconActionButton(systemImage: "arrow.clockwise", help: "Update Homebrew’s list and reload") { viewModel.refresh() }
         }
     }
 

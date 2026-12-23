@@ -169,6 +169,11 @@ final class HomebrewManagerViewModel: ObservableObject {
     @Published var operationSummary: [String] = []
     /// Non-nil when a background formulae refresh failed (R0.9 — no silent failures).
     @Published var reloadError: String?
+    /// When Homebrew last fetched its list of newest versions.
+    @Published private(set) var listDate: Date?
+    @Published private(set) var isUpdatingList = false
+    /// Newest line `brew update` printed.
+    @Published private(set) var updateProgress: String?
     /// Shows the `brew cleanup` preview sheet (old versions and downloads).
     @Published var showCleanupSheet = false
 
@@ -251,19 +256,69 @@ final class HomebrewManagerViewModel: ObservableObject {
     private var pendingLogLines: [String] = []
     private var logFlushScheduled = false
 
-    init(runner: BrewRunner = .shared, activity: HomebrewActivity = .shared) {
+    private let updater: BrewCatalogUpdater
+    private var updateTask: Task<Void, Never>?
+
+    init(runner: BrewRunner = .shared, activity: HomebrewActivity = .shared, updater: BrewCatalogUpdater? = nil) {
         self.runner = runner
         self.activity = activity
+        self.updater = updater ?? BrewCatalogUpdater(runner: runner)
     }
 
     // MARK: - Actions
 
-    func load() {
+    /// Fetches Homebrew's newest list, then reads everything again; never runs just because the screen opened.
+    func refresh() {
+        guard !isUpdatingList, !isOperationRunning, loadState != .loading else { return }
+        isUpdatingList = true
+        updateProgress = nil
+        updateTask = Task {
+            let problem = await updateList()
+            isUpdatingList = false
+            load(notice: problem)
+        }
+    }
+
+    func stopRefresh() { updateTask?.cancel() }
+
+    /// Nil when the list is current, else one sentence on why it is not.
+    private func updateList() async -> String? {
+        do {
+            try await updater.update { [weak self] line in
+                Task { @MainActor in self?.updateProgress = line.replacingOccurrences(of: "==> ", with: "") }
+            }
+            return nil
+        } catch {
+            guard await activity.waitForCommands(seconds: Self.stopTimeoutSeconds) else {
+                return "Homebrew is still updating. This list may be old."
+            }
+            return "\(Self.reason(for: error)) \(Self.oldListText(date: updater.lastUpdated()))"
+        }
+    }
+
+    private static func reason(for error: Error) -> String {
+        if error is CancellationError { return "Update stopped." }
+        if case .timedOut = error as? BrewCleanupError { return "The update took too long." }
+        return "Could not update Homebrew."
+    }
+
+    static func oldListText(date: Date?) -> String {
+        guard let date else { return "Showing the old list." }
+        return "Showing the list from \(date.formatted(date: .abbreviated, time: .shortened))."
+    }
+
+    var listDateText: String? {
+        listDate.map { "List updated \($0.formatted(date: .abbreviated, time: .shortened))" }
+    }
+
+    func load(notice: String? = nil) {
         guard loadState != .loading else { return }
         loadState = .loading
+        listDate = updater.lastUpdated()
         Task {
             do {
                 apply(try await BrewState.read(runner: runner, showAllFormulae: showAllFormulae))
+                reloadError = notice
                 loadState = .loaded
                 loadMigrationCandidates()
             } catch {
@@ -330,6 +385,7 @@ final class HomebrewManagerViewModel: ObservableObject {
 
     /// Begin Leave Homebrew flow — shows confirmation sheet.
     func requestLeaveHomebrew(cask: BrewCask) {
+        guard !isOperationRunning, !isUpdatingList else { return }
         leaveForceQuit = false
         leaveConfirmCask = cask
     }
@@ -384,7 +440,7 @@ final class HomebrewManagerViewModel: ObservableObject {
 
     /// Opens the sheet at once; its button waits until Homebrew has said what it would do with each app.
     private func requestAdopt(_ candidates: [MigrationCandidate]) {
-        guard !isOperationRunning, !candidates.isEmpty else { return }
+        guard !isOperationRunning, !isUpdatingList, !candidates.isEmpty else { return }
         let pending = PendingConfirmation(adopting: candidates)
         pendingConfirmation = pending
         adoptCheck?.cancel()
@@ -487,7 +543,7 @@ final class HomebrewManagerViewModel: ObservableObject {
     private var finishedReload: FinishedReload?
 
     private func requestConfirmation(action: ConfirmationAction, steps: [BrewStep], casks: [BrewCask] = []) {
-        guard !isOperationRunning, !steps.isEmpty else { return }
+        guard !isOperationRunning, !isUpdatingList, !steps.isEmpty else { return }
         pendingConfirmation = PendingConfirmation(action: action, steps: steps, casks: casks)
     }
 
