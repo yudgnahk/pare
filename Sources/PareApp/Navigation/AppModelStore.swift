@@ -16,7 +16,7 @@ final class AppModelStore: ObservableObject {
     let scan: ScanDashboardViewModel
     let history: HistoryViewModel
     let apps = AppManagerViewModel()
-    let homebrew = HomebrewManagerViewModel()
+    let homebrew: HomebrewManagerViewModel
     let maintenance = MaintenanceViewModel()
     let processes: ProcessMonitorViewModel
     /// Shared by the sidebar meter and Smart Scan so every disk readout agrees.
@@ -28,9 +28,13 @@ final class AppModelStore: ObservableObject {
     )
 
     /// Injectable so the DEBUG snapshot renderer can run on an engine that never touches real files.
-    init(cleanup: CleanupCoordinator? = nil, history: HistoryViewModel? = nil, processes: ProcessMonitorViewModel? = nil) {
+    init(
+        cleanup: CleanupCoordinator? = nil, history: HistoryViewModel? = nil,
+        processes: ProcessMonitorViewModel? = nil, homebrew: HomebrewManagerViewModel? = nil
+    ) {
         let cleanup = cleanup ?? CleanupCoordinator()
         self.cleanup = cleanup
+        self.homebrew = homebrew ?? HomebrewManagerViewModel()
         self.processes = processes ?? ProcessMonitorViewModel()
         self.scan = ScanDashboardViewModel(cleanup: cleanup)
         self.history = history ?? HistoryViewModel()

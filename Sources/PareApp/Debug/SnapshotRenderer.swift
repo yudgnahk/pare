@@ -262,11 +262,10 @@ extension SnapshotRenderer {
             Scene(name: "08b-history-expanded", destination: .history, sheet: expandedHistoryRecord) { _ in },
             Scene(name: "04b-skip-reasons", destination: .smartScan, sheet: skipReasonsAndUndo) { _ in },
             Scene(name: "09-settings", destination: .settings) { _ in },
-            Scene(name: "10-homebrew", destination: .homebrew, settleSeconds: 10) { _ in },
             Scene(name: "11-processes", destination: .processes) { store in
                 store.processes.applySnapshotTree(SnapshotFixtures.processTree, expanded: SnapshotFixtures.processSnapshotExpanded)
             }
-        ]
+        ] + homebrewScenes
     }
 }
 #endif

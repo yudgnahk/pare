@@ -1,0 +1,60 @@
+import PareCore
+import SwiftUI
+
+struct LeaveHomebrewConfirmSheet: View {
+    @Environment(\.pareDisplayScale) private var scale
+    let cask: BrewCask
+    @Binding var forceQuit: Bool
+    let onCancel: () -> Void
+    let onConfirm: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 12) {
+                Image(systemName: "link.badge.minus")
+                    .font(scale.font(28, weight: .semibold))
+                    .foregroundStyle(AppTheme.accent)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Leave Homebrew")
+                        .font(scale.font(18, weight: .semibold))
+                    Text(cask.token)
+                        .font(scale.font(13, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                bullet("Keeps the app and its data.")
+                bullet("Homebrew stops upgrading it.")
+            }
+
+            Toggle("Force quit the app if it is running", isOn: $forceQuit)
+                .toggleStyle(.checkbox)
+                .font(scale.font(13))
+
+            HStack {
+                Spacer()
+                Button("Cancel", action: onCancel)
+                    .keyboardShortcut(.cancelAction)
+                // No default-key shortcut: with force quit ticked, Return must not quit an app.
+                Button("Leave Homebrew", action: onConfirm)
+                    .buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(24)
+        .frame(minWidth: 400, idealWidth: AppTheme.Sheet.narrowWidth, maxWidth: AppTheme.Sheet.narrowWidth)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(.regularMaterial)
+    }
+
+    private func bullet(_ text: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Text("•")
+                .foregroundStyle(AppTheme.accent)
+            Text(text)
+                .font(scale.font(13))
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}

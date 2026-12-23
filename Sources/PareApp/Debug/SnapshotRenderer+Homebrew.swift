@@ -1,0 +1,103 @@
+#if DEBUG
+import PareCore
+import SwiftUI
+
+/// The Homebrew tabs and sheets with canned data.
+extension SnapshotRenderer {
+    static var homebrewScenes: [Scene] {
+        [
+            tab("10-homebrew-formulae", .formulae) { _ in },
+            tab("10a-homebrew-casks-selected", .casks) { $0.toggleSelection(id: "vlc") },
+            tab("10b-homebrew-outdated", .outdated) { _ in },
+            tab("10c-homebrew-adopt", .migrate) { _ in },
+            tab("10d-homebrew-updating", .outdated) { $0.applySnapshotUpdating(line: "Updating Homebrew...") },
+            tab("10e-homebrew-old-list", .outdated, width: AppTheme.Window.minWidth) {
+                $0.reloadError = "Could not update Homebrew. " + HomebrewManagerViewModel.oldListText(date: $0.listDate)
+            },
+            Scene(name: "10f-homebrew-uninstall-sheets", destination: .homebrew, width: 1640, height: 460, sheet: uninstallSheets) { _ in },
+            Scene(name: "10g-homebrew-upgrade-sheets", destination: .homebrew, width: 1100, height: 460, sheet: upgradeSheets) { _ in },
+            Scene(name: "10h-homebrew-adopt-sheets", destination: .homebrew, width: 1100, height: 600, sheet: adoptSheets) { _ in },
+            Scene(name: "10i-homebrew-operation-sheets", destination: .homebrew, width: 1300, height: 1000, sheet: operationSheets) { _ in },
+        ]
+    }
+
+    private static func tab(
+        _ name: String, _ tab: HomebrewManagerViewModel.Tab, width: CGFloat = 1240,
+        prepare: @escaping @MainActor (HomebrewManagerViewModel) -> Void
+    ) -> Scene {
+        Scene(name: name, destination: .homebrew, width: width) { store in
+            store.homebrew.selectedTab = tab
+            prepare(store.homebrew)
+        }
+    }
+
+    /// The sheet each request opens, side by side.
+    private static func confirmations(_ requests: [@MainActor (HomebrewManagerViewModel) -> Void]) -> AnyView {
+        AnyView(HStack(alignment: .top, spacing: 12) {
+            ForEach(requests.indices, id: \.self) { index in
+                if let pending = pending(after: requests[index]) {
+                    HomebrewConfirmationSheet(pending: pending, onCancel: {}, onConfirm: {})
+                }
+            }
+        }.padding(12))
+    }
+
+    private static func pending(after request: @MainActor (HomebrewManagerViewModel) -> Void) -> HomebrewManagerViewModel.PendingConfirmation? {
+        let model = SnapshotFixtures.makeHomebrewModel()
+        request(model)
+        return model.pendingConfirmation
+    }
+
+    private static func uninstallSheets(_: AppModelStore) -> AnyView {
+        confirmations([
+            { model in model.uninstall(formula: model.formulae[0]) },
+            { model in
+                model.selectedTab = .casks
+                ["vlc", "audacity"].forEach(model.toggleSelection(id:))
+                model.requestBulkAction()
+            },
+            { model in model.casks.first(where: \.isOrphaned).map(model.uninstall(cask:)) },
+        ])
+    }
+
+    private static func upgradeSheets(_: AppModelStore) -> AnyView {
+        confirmations([{ $0.requestUpgradeAll() }, { $0.requestUpgradeSelfUpdating() }])
+    }
+
+    private static func adoptSheets(_: AppModelStore) -> AnyView {
+        let checking = HomebrewManagerViewModel.PendingConfirmation(adopting: Array(SnapshotFixtures.brewCandidates.prefix(2)))
+        var checked = HomebrewManagerViewModel.PendingConfirmation(adopting: SnapshotFixtures.brewCandidates)
+        checked.resolve(SnapshotFixtures.brewVerdicts)
+        return AnyView(HStack(alignment: .top, spacing: 12) {
+            HomebrewConfirmationSheet(pending: checking, onCancel: {}, onConfirm: {})
+            HomebrewConfirmationSheet(pending: checked, onCancel: {}, onConfirm: {})
+        }.padding(12))
+    }
+
+    private static func operationSheets(_: AppModelStore) -> AnyView {
+        let log = ["==> brew upgrade --cask audacity", "==> Downloading https://example.com/audacity.dmg"]
+        let sudo = ["sudo: a terminal is required to read the password", "sudo: a password is required", "Failed: brew exited with code 1"]
+        return AnyView(VStack(spacing: 12) {
+            HStack(spacing: 12) {
+                operation(.running(label: "Upgrade Packages…"), log: log)
+                operation(.succeeded, log: log, summary: ["Upgraded 3.", "Also upgraded: pandoc."])
+            }
+            HStack(spacing: 12) {
+                operation(.stopped, log: log, summary: ["Stopped. Upgraded 1 of 3.", "Not upgraded: wget, audacity."])
+                operation(
+                    .partiallySucceeded, log: log + sudo, summary: ["Upgraded 2 of 3.", "Not upgraded: audacity."],
+                    passwordCommands: ["brew upgrade --cask audacity"]
+                )
+            }
+        }.padding(12))
+    }
+
+    private static func operation(
+        _ state: HomebrewManagerViewModel.OperationState, log: [String], summary: [String] = [], passwordCommands: [String] = []
+    ) -> some View {
+        let model = SnapshotFixtures.makeHomebrewModel()
+        model.applySnapshotOperation(state, log: log, summary: summary, passwordCommands: passwordCommands)
+        return BrewOperationSheet(viewModel: model)
+    }
+}
+#endif

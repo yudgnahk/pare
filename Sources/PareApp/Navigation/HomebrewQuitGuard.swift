@@ -12,7 +12,7 @@ struct HomebrewQuitGuard {
     }
     var confirmLeavingItRunning: @MainActor () -> Bool = {
         ask(title: "Homebrew has not stopped yet", detail: "It keeps working after Pare quits.",
-            stay: "Don’t Quit", quit: "Quit Anyway")
+            stay: "Don't Quit", quit: "Quit Anyway")
     }
 
     /// `later` gets the answer when this returns `.terminateLater`.

@@ -33,6 +33,14 @@ public struct BrewStep: Sendable, Equatable {
     }
 }
 
+/// sudo's complaint when a cask needs admin rights and there is no terminal to ask in.
+public enum BrewPasswordFailure {
+    public static func isShown(in line: String) -> Bool {
+        line.contains("sudo:")
+            && ["a password is required", "a terminal is required"].contains { line.contains($0) }
+    }
+}
+
 public enum BrewBatchKind: Sendable, Equatable {
     case uninstall, upgrade, adopt
 

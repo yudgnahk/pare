@@ -34,6 +34,18 @@ struct HomebrewConfirmationSheet: View {
         return BrewBulkPlanning.commandPatternSummary(commands: pending.commands)
     }
 
+    private var factLines: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(pending.facts, id: \.self) { Text($0) }
+            ForEach(pending.warnings, id: \.self) { warning in
+                Label(warning, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(AppTheme.warning)
+            }
+        }
+        .font(scale.font(13))
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
     private var affected: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Affected")
@@ -82,10 +94,7 @@ struct HomebrewConfirmationSheet: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    if let description = pending.action.operationDescription {
-                        Text(description)
-                            .font(scale.font(13))
-                    }
+                    if !pending.facts.isEmpty || !pending.warnings.isEmpty { factLines }
 
                     if pending.candidates.isEmpty {
                         affected
@@ -94,13 +103,6 @@ struct HomebrewConfirmationSheet: View {
                     }
 
                     if !pending.commands.isEmpty { commandPreview }
-
-                    if pending.mayQuitApps {
-                        Label("Homebrew may quit open apps. Save your work first.", systemImage: "exclamationmark.arrow.circlepath")
-                            .font(scale.font(12))
-                            .foregroundStyle(AppTheme.warning)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

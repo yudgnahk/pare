@@ -36,15 +36,6 @@ final class HomebrewManagerViewModel: ObservableObject {
             case .adoptApps: return "Adopt Apps"
             }
         }
-        /// Nil when the title already says everything.
-        var operationDescription: String? {
-            switch self {
-            case .uninstallFormulae, .upgradePackages: return nil
-            case .uninstallCasks: return "Also removes their apps."
-            case .adoptApps: return "Homebrew will manage these apps."
-            }
-        }
-
         var batchKind: BrewBatchKind {
             switch self {
             case .uninstallFormulae, .uninstallCasks: return .uninstall
@@ -64,11 +55,6 @@ final class HomebrewManagerViewModel: ObservableObject {
         /// The casks as the user saw them; a reload while the sheet is open must not change what was agreed to.
         var casks: [BrewCask] = []
 
-        /// Homebrew quits a cask's running app before it upgrades it.
-        var mayQuitApps: Bool {
-            action == .upgradePackages && steps.contains { $0.targets.contains { !$0.isFormula } }
-        }
-
         /// Checked right before each command, because the app may be back since the list was read.
         func hasReturned(_ target: BrewTarget) -> Bool {
             casks.contains { $0.token == target.token && $0.hasReturned }
@@ -83,6 +69,25 @@ final class HomebrewManagerViewModel: ObservableObject {
         init(adopting candidates: [MigrationCandidate]) {
             self.init(action: .adoptApps, steps: candidates.map(BrewBulkPlanning.adoptStep(for:)))
             self.candidates = candidates
+        }
+
+        private var isUninstall: Bool { action.batchKind == .uninstall }
+        private var removesRecordsOnly: Bool { !casks.isEmpty && casks.allSatisfy(\.isOrphaned) }
+
+        /// What the title does not say, one line per fact.
+        var facts: [String] {
+            switch action {
+            case .uninstallFormulae, .upgradePackages: return []
+            case .uninstallCasks: return [removesRecordsOnly ? "Removes only Homebrew's record. The app is gone already." : "Also removes their apps."]
+            case .adoptApps: return ["Homebrew will manage these apps."]
+            }
+        }
+
+        var warnings: [String] {
+            if isUninstall { return removesRecordsOnly ? [] : ["Skips the Trash. Can't be undone."] }
+            // Homebrew quits a cask's running app before it upgrades it.
+            let upgradesCask = action == .upgradePackages && targets.contains { !$0.isFormula }
+            return upgradesCask ? ["Homebrew may quit open apps. Save your work first."] : []
         }
 
         var isChecking: Bool { !candidates.isEmpty && verdicts == nil }
@@ -167,6 +172,8 @@ final class HomebrewManagerViewModel: ObservableObject {
     @Published private(set) var tabSelections = TabState()
     /// One line per fact about the finished operation.
     @Published var operationSummary: [String] = []
+    /// Commands to run in Terminal, because Homebrew asked for a password Pare can't give it.
+    @Published private(set) var passwordCommands: [String] = []
     /// Non-nil when a background formulae refresh failed (R0.9 — no silent failures).
     @Published var reloadError: String?
     /// When Homebrew last fetched its list of newest versions.
@@ -523,6 +530,7 @@ final class HomebrewManagerViewModel: ObservableObject {
         operationState = .idle
         operationLog = []
         operationSummary = []
+        passwordCommands = []
         pendingLogLines = []
         showOperationSheet = false
 
@@ -541,6 +549,7 @@ final class HomebrewManagerViewModel: ObservableObject {
     private enum FinishedReload { case everything, candidatesOnly }
 
     private var finishedReload: FinishedReload?
+    private var stepsNeedingPassword: [BrewStep] = []
 
     private func requestConfirmation(action: ConfirmationAction, steps: [BrewStep], casks: [BrewCask] = []) {
         guard !isOperationRunning, !isUpdatingList, !steps.isEmpty else { return }
@@ -559,6 +568,7 @@ final class HomebrewManagerViewModel: ObservableObject {
         let outdatedBefore = outdated
         startOperation(label: "\(pending.action.title)…") { [self] in
             var exitedCleanly: Set<BrewTarget> = []
+            stepsNeedingPassword = []
             for step in pending.steps where !Task.isCancelled {
                 if await run(step, of: pending) { exitedCleanly.formUnion(step.targets) }
             }
@@ -600,7 +610,10 @@ final class HomebrewManagerViewModel: ObservableObject {
         guard !Task.isCancelled else { return false }
         appendLog("==> brew \(step.command.joined(separator: " "))")
         do {
-            for try await line in runner.stream(step.command) { appendLog(line) }
+            for try await line in runner.stream(step.command) {
+                appendLog(line)
+                if BrewPasswordFailure.isShown(in: line), stepsNeedingPassword.last != step { stepsNeedingPassword.append(step) }
+            }
             // A stopped stream just ends; that is not a finished command.
             return !Task.isCancelled
         } catch {
@@ -623,6 +636,9 @@ final class HomebrewManagerViewModel: ObservableObject {
         if let after { apply(after) }
         finishedReload = after == nil ? .everything : .candidatesOnly
         operationSummary = report.lines
+        passwordCommands = stepsNeedingPassword
+            .compactMap { $0.limited(to: Set(report.notDone))?.command }
+            .map { "brew " + $0.joined(separator: " ") }
         switch report.outcome {
         case .succeeded: operationState = .succeeded
         case .partiallySucceeded: operationState = .partiallySucceeded
@@ -637,6 +653,7 @@ final class HomebrewManagerViewModel: ObservableObject {
     private func startOperation(label: String, _ work: @escaping @MainActor () async -> Void) {
         operationLog = []
         operationSummary = []
+        passwordCommands = []
         pendingLogLines = []
         finishedReload = nil
         operationState = .running(label: label)
@@ -683,3 +700,28 @@ final class HomebrewManagerViewModel: ObservableObject {
         pendingLogLines.removeAll()
     }
 }
+
+#if DEBUG
+extension HomebrewManagerViewModel {
+    /// Snapshot scenes only: a loaded screen without reading Homebrew.
+    func applySnapshot(state: BrewState, candidates: [MigrationCandidate], listDate: Date) {
+        apply(state)
+        migrationCandidates = candidates
+        self.listDate = listDate
+        loadState = .loaded
+    }
+
+    func applySnapshotUpdating(line: String) {
+        isUpdatingList = true
+        updateProgress = line
+    }
+
+    func applySnapshotOperation(_ state: OperationState, log: [String], summary: [String] = [], passwordCommands: [String] = []) {
+        operationState = state
+        operationLog = log
+        operationSummary = summary
+        self.passwordCommands = passwordCommands
+        canStopOperation = isOperationRunning
+    }
+}
+#endif

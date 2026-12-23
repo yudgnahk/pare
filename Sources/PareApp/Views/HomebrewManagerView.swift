@@ -137,7 +137,7 @@ struct HomebrewManagerView: View {
                 }
                 .help("Preview what brew cleanup would remove")
             }
-            IconActionButton(systemImage: "arrow.clockwise", help: "Update Homebrew’s list and reload") { viewModel.refresh() }
+            IconActionButton(systemImage: "arrow.clockwise", help: "Update Homebrew's list and reload") { viewModel.refresh() }
         }
     }
 
@@ -294,19 +294,10 @@ struct HomebrewManagerView: View {
                 case .outdated: HomebrewOutdatedList(viewModel: viewModel, resetToken: listResetToken)
                 case .migrate: migrateList
                 }
-                if hasActiveTabItems {
+                if viewModel.selectedCount > 0 {
                     bulkActionBar
                 }
             }
-        }
-    }
-
-    private var hasActiveTabItems: Bool {
-        switch viewModel.selectedTab {
-        case .formulae: !viewModel.filteredFormulae.isEmpty
-        case .casks: !viewModel.filteredCasks.isEmpty
-        case .outdated: !viewModel.filteredOutdated.isEmpty
-        case .migrate: !viewModel.filteredMigrationCandidates.isEmpty
         }
     }
 
@@ -445,7 +436,6 @@ struct HomebrewManagerView: View {
             Button("Clear Selection") { viewModel.clearSelection() }
                 .buttonStyle(.borderless)
                 .font(scale.caption)
-                .disabled(viewModel.selectedCount == 0)
             Spacer()
             Button(bulkActionTitle) { viewModel.requestBulkAction() }
                 .buttonStyle(.borderedProminent)
@@ -665,7 +655,7 @@ private struct CaskRow: View {
             }
 
             // Always retain Last Used as a table column, even in compact windows.
-            Text(cask.isOrphaned ? "—" : (cask.lastUsed.map { Self.dateFormatter.string(from: $0) } ?? "Never"))
+            Text(cask.isOrphaned ? "—" : (cask.lastUsed.map { Self.dateFormatter.string(from: $0) } ?? "—"))
                 .font(scale.rowMeta)
                 .foregroundStyle(cask.isOrphaned ? AppTheme.warning : (cask.lastUsed == nil ? AppTheme.textSecondary.opacity(0.5) : AppTheme.textSecondary))
                 .frame(width: scale.colDate, alignment: .trailing)
@@ -708,66 +698,6 @@ private struct CaskRow: View {
         )
     }
 
-}
-
-// MARK: - Leave Homebrew confirmation
-
-private struct LeaveHomebrewConfirmSheet: View {
-    @Environment(\.pareDisplayScale) private var scale
-    let cask: BrewCask
-    @Binding var forceQuit: Bool
-    let onCancel: () -> Void
-    let onConfirm: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 12) {
-                Image(systemName: "link.badge.minus")
-                    .font(scale.font(28, weight: .semibold))
-                    .foregroundStyle(AppTheme.accent)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Leave Homebrew")
-                        .font(scale.font(18, weight: .semibold))
-                    Text(cask.token)
-                        .font(scale.font(13, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 8) {
-                bullet("Keeps the app and its data.")
-                bullet("Homebrew stops upgrading it.")
-            }
-
-            Toggle("Force quit the app if it is running", isOn: $forceQuit)
-                .toggleStyle(.checkbox)
-                .font(scale.font(13))
-
-            HStack {
-                Spacer()
-                Button("Cancel", action: onCancel)
-                    .keyboardShortcut(.cancelAction)
-                // No default-key shortcut: with force quit ticked, Return must not quit an app.
-                Button("Leave Homebrew", action: onConfirm)
-                    .buttonStyle(.borderedProminent)
-            }
-        }
-        .padding(24)
-        .frame(minWidth: 400, idealWidth: AppTheme.Sheet.narrowWidth, maxWidth: AppTheme.Sheet.narrowWidth)
-        .fixedSize(horizontal: false, vertical: true)
-        .background(.regularMaterial)
-    }
-
-    private func bullet(_ text: String) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Text("•")
-                .foregroundStyle(AppTheme.accent)
-            Text(text)
-                .font(scale.font(13))
-                .foregroundStyle(.primary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
 }
 
 // MARK: - MigrateCandidateRow

@@ -12,6 +12,10 @@ struct BrewOperationSheet: View {
             Divider()
             logView
             Divider()
+            if !viewModel.passwordCommands.isEmpty {
+                PasswordNeededRow(commands: viewModel.passwordCommands)
+                Divider()
+            }
             footer
         }
         .frame(width: AppTheme.Sheet.operationWidth, height: AppTheme.Sheet.operationHeight)
@@ -156,5 +160,35 @@ struct BrewOperationSheet: View {
     private var isRunning: Bool {
         if case .running = viewModel.operationState { return true }
         return false
+    }
+}
+
+/// Shown when brew stopped because sudo had no terminal to ask in.
+private struct PasswordNeededRow: View {
+    let commands: [String]
+    @Environment(\.pareDisplayScale) private var scale
+
+    private var text: String { commands.joined(separator: "\n") }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Needs your password: run this in Terminal")
+                    .font(scale.font(12, weight: .semibold))
+                    .foregroundStyle(AppTheme.textPrimary)
+                Text(text)
+                    .font(scale.font(11, design: .monospaced))
+                    .foregroundStyle(AppTheme.textSecondary)
+                    .lineLimit(4)
+                    .textSelection(.enabled)
+            }
+            Spacer(minLength: 8)
+            SecondaryActionButton(title: "Copy Command", systemImage: "doc.on.doc") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
     }
 }

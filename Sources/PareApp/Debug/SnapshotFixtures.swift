@@ -144,7 +144,8 @@ enum SnapshotFixtures {
             cleanup: CleanupCoordinator(
                 engine: inertEngine(store: store), router: CleanupRouter(homeDirectory: URL(fileURLWithPath: home))
             ),
-            history: HistoryViewModel(store: store, engine: inertEngine(store: store))
+            history: HistoryViewModel(store: store, engine: inertEngine(store: store)),
+            homebrew: makeHomebrewModel()
         )
     }
 

@@ -295,10 +295,57 @@ final class HomebrewManagerViewModelTests: XCTestCase {
         let vm = HomebrewManagerViewModel()
 
         vm.upgrade(package: makeOutdated(name: "wget"))
-        XCTAssertEqual(vm.pendingConfirmation?.mayQuitApps, false)
+        XCTAssertEqual(vm.pendingConfirmation?.warnings, [])
 
         vm.upgrade(package: makeOutdated(name: "vlc", isFormula: false))
-        XCTAssertEqual(vm.pendingConfirmation?.mayQuitApps, true)
+        XCTAssertEqual(vm.pendingConfirmation?.warnings, ["Homebrew may quit open apps. Save your work first."])
+    }
+
+    func testUninstallSaysItSkipsTheTrash() {
+        let vm = HomebrewManagerViewModel()
+        let permanent = ["Skips the Trash. Can't be undone."]
+
+        vm.uninstall(formula: makeFormula(name: "wget"))
+        XCTAssertEqual(vm.pendingConfirmation?.warnings, permanent)
+
+        vm.uninstall(cask: makeCask(token: "vlc"))
+        XCTAssertEqual(vm.pendingConfirmation?.warnings, permanent)
+        XCTAssertEqual(vm.pendingConfirmation?.facts, ["Also removes their apps."])
+
+        vm.casks = [makeCask(token: "vlc"), makeCask(token: "gone", isOrphaned: true)]
+        vm.selectedTab = .casks
+        vm.selectAllVisible()
+        vm.requestBulkAction()
+        XCTAssertEqual(vm.pendingConfirmation?.warnings, permanent, "one real app is enough")
+
+        vm.uninstall(cask: makeCask(token: "gone", isOrphaned: true))
+        XCTAssertEqual(vm.pendingConfirmation?.warnings, [], "only the record goes")
+    }
+
+    func testAPasswordFailureOffersOnlyWhatIsLeftForTerminal() async throws {
+        let brew = ScriptedBrew { arguments in
+            switch arguments.first {
+            case "info": return ScriptedBrew.emptyInfo
+            case "outdated": return ScriptedBrew.outdated(casks: ["pkg-cask"])
+            default:
+                return ProcessResult(
+                    standardOutput: "==> Upgrading 2 outdated packages:",
+                    standardError: """
+                    sudo: a terminal is required to read the password; either use the -S option to read from standard input or configure an askpass helper
+                    sudo: a password is required
+                    """,
+                    exitCode: 1
+                )
+            }
+        }
+        let vm = HomebrewManagerViewModel(runner: brew.runner, activity: HomebrewActivity())
+        vm.outdated = [makeOutdated(name: "vlc", isFormula: false), makeOutdated(name: "pkg-cask", isFormula: false)]
+
+        vm.requestUpgradeAll()
+        vm.confirmPendingOperation()
+        try await waitUntil { !vm.isOperationRunning && !vm.operationSummary.isEmpty }
+
+        XCTAssertEqual(vm.passwordCommands, ["brew upgrade --cask pkg-cask"])
     }
 
     /// The bug this guards: brew exits 0, upgrades nothing, and Pare called it a success.
