@@ -9,6 +9,7 @@ public enum OldAppCopyRefusal: Sendable, Equatable {
     case appleApp
     case versionUnreadable
     case noNewerCopy
+    case newerCopyIsPreview
     case newerCopyCannotRun
     case newerCopyNotIntact
     case processListUnavailable
@@ -23,6 +24,7 @@ public enum OldAppCopyRefusal: Sendable, Equatable {
         case .appleApp: return "Apple app, often kept in several versions on purpose"
         case .versionUnreadable: return "its version numbers can't be compared"
         case .noNewerCopy: return "no complete copy is newer by both version numbers"
+        case .newerCopyIsPreview: return "the newer copy is a beta or preview"
         case .newerCopyCannotRun: return "the newer copy may not run on this Mac"
         case .newerCopyNotIntact: return "the newer copy's signature could not be confirmed"
         case .processListUnavailable: return "running programs could not be listed"
@@ -64,10 +66,12 @@ extension ScanPolicy {
         guard let bundleID = own.bundleID else { return .noBundleID }
         guard !isAppleBundleID(bundleID) else { return .appleApp }
         guard own.hasReadableVersions else { return .versionUnreadable }
-        let newer = copies.filter {
+        let higher = copies.filter {
             $0.bundleID == bundleID && own.isStrictlyOlder(than: $0) && $0.hasMainExecutable
         }
-        guard !newer.isEmpty else { return .noNewerCopy }
+        guard !higher.isEmpty else { return .noNewerCopy }
+        let newer = isPreviewAppName(url) ? higher : higher.filter { !isPreviewAppName($0.url) }
+        guard !newer.isEmpty else { return .newerCopyIsPreview }
         guard let runningExecutables else { return .processListUnavailable }
         guard !isExecutedFrom(url, runningExecutables: runningExecutables),
               !isRunningTranslocated(url, runningExecutables: runningExecutables) else { return .running }
@@ -76,6 +80,17 @@ extension ScanPolicy {
         // Last, because the signature check is the only slow one.
         return await newerCopyCheck.refusal(forAnyOf: newer)
     }
+
+    /// `Foo Beta.app` or `Foo-rc2.app`: installed beside the stable app, not instead of it.
+    private static func isPreviewAppName(_ url: URL) -> Bool {
+        url.deletingPathExtension().lastPathComponent.lowercased()
+            .split { !$0.isLetter }
+            .contains { previewAppNameWords.contains(String($0)) }
+    }
+
+    private static let previewAppNameWords: Set<String> = [
+        "alpha", "beta", "canary", "dev", "developer", "eap", "insiders", "nightly", "preview", "rc",
+    ]
 
     private static func isAppleBundleID(_ lowercasedID: String) -> Bool {
         lowercasedID == "com.apple" || lowercasedID.hasPrefix("com.apple.")

@@ -123,6 +123,7 @@ public struct VersionSiblingsRule: ScanRule {
         return offered.compactMap { (candidate: (url: URL, name: VersionedName)) -> ScanFinding? in
             guard !ScanPolicy.isExecutedFrom(candidate.url, runningExecutables: executables),
                   !commandTargets.pointInto(candidate.url),
+                  CommandLinkSources.ownBinTargets(for: candidate.url)?.pointInto(candidate.url) == false,
                   !ScanPolicy.containsSensitiveDataMarker(candidate.url) else { return nil }
             let size = sizeIndex.directorySize(url: candidate.url)
             guard size > 0 else { return nil }

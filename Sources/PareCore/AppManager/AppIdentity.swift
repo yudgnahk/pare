@@ -55,8 +55,10 @@ public struct SystemAppIdentities: AppIdentityListing {
             guard let found = Self.appPaths(in: root) else { return nil }
             paths.formUnion(found)
         }
-        // An app Spotlight doesn't know means its index is unfinished or restricted.
-        let expected = paths.filter { !$0.hasPrefix("/System/") && !ScanPolicy.isSymbolicLink(atPath: $0) }
+        // An app Spotlight doesn't know means its index is unfinished or restricted; it never lists hidden apps.
+        let expected = paths.filter {
+            !$0.hasPrefix("/System/") && !$0.contains("/.") && !ScanPolicy.isSymbolicLink(atPath: $0)
+        }
         guard expected.isSubset(of: Set(indexed)) else { return nil }
         // A removed app waits in the Trash and claims nothing.
         paths.formUnion(indexed.filter { !AppUninstaller.isInTrash($0) && FileManager.default.fileExists(atPath: $0) })

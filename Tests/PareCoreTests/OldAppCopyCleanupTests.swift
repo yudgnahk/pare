@@ -190,6 +190,43 @@ final class OldAppCopyCleanupTests: XCTestCase {
         }
     }
 
+    func testANewerCopyThatWasNeverApprovedKeepsTheOldOne() async throws {
+        let cases: [(quarantine: String, refusal: OldAppCopyRefusal?)] = [
+            ("0081;65800000;Safari;ID", .newerCopyCannotRun),
+            ("not a flag", .newerCopyCannotRun),
+            ("01c1;65800000;Safari;ID", nil),
+        ]
+        for testCase in cases {
+            let old = try AppBundleFixture.make(in: apps, name: "Old", version: "1.0")
+            let new = try AppBundleFixture.make(in: homeApps, name: "New", version: "2.0")
+            let value = Array(testCase.quarantine.utf8)
+            XCTAssertEqual(setxattr(new.path, "com.apple.quarantine", value, value.count, 0, 0), 0)
+
+            let result = try await engine().clean(findings: [finding(old)], profileName: "test")
+
+            if let refusal = testCase.refusal {
+                assertKept(result, refusal, testCase.quarantine)
+                try FileManager.default.removeItem(at: old)
+            } else {
+                XCTAssertEqual(result.succeeded.map(\.originalPath), [old.path], "\(result.skipped.map(\.reason))")
+            }
+            try FileManager.default.removeItem(at: new)
+        }
+    }
+
+    func testANewerBetaKeepsTheStableCopy() async throws {
+        for name in ["Tool Beta", "Tool-rc2", "Tool Nightly"] {
+            let stable = try AppBundleFixture.make(in: apps, name: "Tool", version: "1.0")
+            let preview = try AppBundleFixture.make(in: apps, name: name, version: "2.0")
+
+            let result = try await engine().clean(findings: [finding(stable)], profileName: "test")
+
+            assertKept(result, .newerCopyIsPreview, name)
+            try FileManager.default.removeItem(at: stable)
+            try FileManager.default.removeItem(at: preview)
+        }
+    }
+
     func testTheSignatureCheckRefusesBrokenBundlesAndTimeouts() async throws {
         let app = try AppBundleFixture.make(in: apps, name: "Unsigned", version: "1.0")
         let unsigned = await AppSignatureCheck().isIntact(app)

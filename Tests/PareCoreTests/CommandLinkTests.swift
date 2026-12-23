@@ -42,6 +42,16 @@ final class CommandLinkTests: XCTestCase {
         }
     }
 
+    func testALinkInTheToolsOwnBinFolderKeepsTheVersion() async throws {
+        for folder in [home.appending(path: ".tool/bin"), versions.appending(path: "bin")] {
+            try makeFolder(folder)
+            let tool = folder.appending(path: "tool")
+            try link(tool, to: oldest.path + "/bin/tool")
+            try await assertOutcome(refusal: .linkedCommand, folder.path)
+            try FileManager.default.removeItem(at: folder)
+        }
+    }
+
     func testRelativeChainedAndFolderLinksCount() async throws {
         let bin = home.appending(path: ".local/bin")
         try makeFolder(bin)

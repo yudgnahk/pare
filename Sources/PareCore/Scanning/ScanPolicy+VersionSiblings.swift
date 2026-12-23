@@ -110,8 +110,9 @@ extension ScanPolicy {
               let liveTargets = versionSiblingLiveLinkTargets(siblings.map(\.url)),
               !liveTargets.contains(url.lastPathComponent) else { return .pinnedByAlias }
         guard !isExecutedFrom(url, runningExecutables: runningExecutables) else { return .runningFrom }
-        guard let targets = commandLinks.targets() else { return .commandLinksUnreadable }
-        return targets.pointInto(url) ? .linkedCommand : nil
+        guard let targets = commandLinks.targets(),
+              let ownTargets = CommandLinkSources.ownBinTargets(for: url) else { return .commandLinksUnreadable }
+        return targets.pointInto(url) || ownTargets.pointInto(url) ? .linkedCommand : nil
     }
 
     /// Inside the rule's own roots and nowhere protected: a dot directory directly in a home folder (one

@@ -31,7 +31,7 @@ name or updater suffix are weaker, so they are listed with a reason and never pr
 | `/Library/Application Support`, `Caches`, `Preferences` | `{bundleID}`, `{bundleID}.plist`: shown only, Pare never asks for admin rights |
 
 A name counts only when it is not generic, not from a shared suite (`ScanPolicy.appSuiteVendors`), not a macOS
-folder, and no other installed app has it as its name or in its bundle ID. Other apps come from the app folders plus
+folder, and no other installed app has it as its name, as the first words of its name or in its bundle ID. Other apps come from the app folders plus
 Spotlight (`SystemAppIdentities`); when either can't answer, nothing is matched by name. `uninstall` repeats the
 check for every name match.
 

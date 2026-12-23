@@ -182,6 +182,10 @@ final class AppNameLeftoverTests: XCTestCase {
         let partial = SystemAppIdentities(home: home, systemRoots: roots, indexedAppPaths: { ["/elsewhere/Other.app"] })
         let complete = SystemAppIdentities(home: home, systemRoots: roots, indexedAppPaths: { [app.path] })
         XCTAssertNil(partial.installedApps())
+        let hidden = root.appendingPathComponent("Applications/.Helper.app")
+        try FileManager.default.createDirectory(at: hidden, withIntermediateDirectories: true)
+        XCTAssertEqual(complete.installedApps()?.contains { $0.path == app.path }, true, "Spotlight never lists hidden apps")
+        try FileManager.default.removeItem(at: hidden)
         XCTAssertEqual(complete.installedApps()?.map(\.path), [app.path])
     }
 

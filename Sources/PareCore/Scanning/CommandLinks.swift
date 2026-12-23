@@ -31,6 +31,17 @@ public struct CommandLinkSources: Sendable {
         return CommandLinkTargets(paths: paths, texts: texts)
     }
 
+    /// `~/.foo/bin/foo` often links into `~/.foo/versions/<version>`; nil when such a folder cannot be read.
+    static func ownBinTargets(for version: URL) -> CommandLinkTargets? {
+        let parent = version.deletingLastPathComponent()
+        var paths: [String] = []
+        for folder in [parent, parent.deletingLastPathComponent()] {
+            guard let found = linkTargets(in: folder.appending(path: "bin")) else { return nil }
+            paths += found
+        }
+        return CommandLinkTargets(paths: paths, texts: [])
+    }
+
     private static func linkTargets(in directory: URL) -> [String]? {
         // `~/bin` can itself be a link into a version folder.
         let own = hops(from: directory.path)
