@@ -208,7 +208,7 @@ struct AppManagerView: View {
                 metricChip(
                     label: last.undoSaved
                         ? "\(last.trashedItems) trashed\(last.problems > 0 ? ", \(last.problems) failed" : "")"
-                        : "Moved to Trash, but Undo could not be saved",
+                        : "Undo could not be fully saved",
                     sub: "last uninstall",
                     color: last.problems > 0 || !last.undoSaved ? AppTheme.review : AppTheme.success
                 )

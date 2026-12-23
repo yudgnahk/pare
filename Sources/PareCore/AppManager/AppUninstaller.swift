@@ -54,16 +54,18 @@ public struct AppUninstaller: Sendable {
     static let excludedReason = "In your exclusion list"
     static let vmDataReason = "Holds VM disks; delete them yourself once you no longer need them"
     static let neverCleanReason = "Holds data Pare never removes"
+    static let goneReason = "Already gone"
     static let vmUncheckedReason = "Too large or unreadable to check for VM disks"
     /// Only these leftover kinds are walked for nested VM bundles; caches and the like never hold one.
     static let vmBundleWalkCategories: Set<AppLeftoverCategory> = [.containers, .groupContainers, .support]
 
     private let home: URL
-    private let systemLibrary: URL
+    let systemLibrary: URL
     private let launchAgents: any LaunchAgentUnloading
     private let runningApps: any RunningAppsProviding
     private let openFiles: any OpenFileSnapshotProviding
     private let appCopies: any AppCopyLocating
+    let installedApps: any AppIdentityListing
     private let exclusions: @Sendable () -> ExclusionList?
     private let trashItem: @Sendable (URL) throws -> URL?
     private let transactionStore: CleanupTransactionStore
@@ -76,6 +78,7 @@ public struct AppUninstaller: Sendable {
         runningApps: any RunningAppsProviding = WorkspaceRunningAppsProvider(),
         openFiles: any OpenFileSnapshotProviding = LsofOpenFileSnapshotProvider(),
         appCopies: any AppCopyLocating = LaunchServicesAppCopyLocator(),
+        installedApps: (any AppIdentityListing)? = nil,
         exclusions: (@Sendable () -> ExclusionList?)? = nil,
         trashItem: (@Sendable (URL) throws -> URL?)? = nil,
         transactionStore: CleanupTransactionStore = .shared,
@@ -87,6 +90,7 @@ public struct AppUninstaller: Sendable {
         self.runningApps = runningApps
         self.openFiles = openFiles
         self.appCopies = appCopies
+        self.installedApps = installedApps ?? SystemAppIdentities(home: home)
         self.exclusions = exclusions ?? { try? ExclusionStore.shared.load() }
         self.trashItem = trashItem ?? Self.moveToSystemTrash
         self.transactionStore = transactionStore
@@ -99,7 +103,7 @@ public struct AppUninstaller: Sendable {
         return resultURL as URL?
     }
 
-    private var library: URL { home.appendingPathComponent("Library") }
+    var library: URL { home.appendingPathComponent("Library") }
 
     // MARK: - Discovery
 
@@ -132,7 +136,7 @@ public struct AppUninstaller: Sendable {
     }
 
     static func sharedCopyReason(appName: String, otherCopyPaths: [String]) -> String? {
-        otherCopyPaths.first.map { "Another copy of \(appName) at \($0) still uses this" }
+        otherCopyPaths.first.map { "Shared with the copy of \(appName) at \($0)" }
     }
 
     /// Set when `app`'s row is only a symlink, so uninstalling it would leave the real bundle installed.
@@ -140,7 +144,7 @@ public struct AppUninstaller: Sendable {
         ScanPolicy.linkedAppBundle(forRow: app.path).map { .appIsLink(app: app.name, target: $0) }
     }
 
-    /// Leftovers for `app`, matched on bundle-ID dot boundaries. Files a more specific bundle ID in
+    /// Leftovers for `app`, matched on bundle-ID dot boundaries, plus unticked name matches. Files a more specific bundle ID in
     /// `otherBundleIDs` also claims are dropped, everything is report-only while another copy
     /// (from `otherCopyPaths` or LaunchServices) exists or the row is only a symlink, and symlinks are never offered.
     public func findLeftovers(
@@ -154,25 +158,7 @@ public struct AppUninstaller: Sendable {
         let linked = ScanPolicy.linkedAppBundle(forRow: app.path).map { "\(app.name) stays installed at \($0)" }
         let shared = linked ?? Self.sharedCopyReason(appName: app.name, otherCopyPaths: copies)
         let allowDerived = ScanPolicy.allowsDerivedLeftovers(bundleID: bundleID, appPath: app.path)
-        var leftovers: [AppLeftover] = []
-
-        let exactNames: [(folder: String, name: String, category: AppLeftoverCategory)] = [
-            ("Application Support", bundleID, .support),
-            ("Caches", bundleID, .caches),
-            ("Containers", bundleID, .containers),
-            ("WebKit", bundleID, .webkit),
-            ("HTTPStorages", bundleID, .httpStorage),
-            ("Saved Application State", "\(bundleID).savedState", .savedState),
-            ("Application Scripts", bundleID, .applicationScripts),
-            ("Logs", bundleID, .logs),
-            ("Cookies", "\(bundleID).binarycookies", .cookies),
-        ]
-        for entry in exactNames {
-            let url = library.appendingPathComponent(entry.folder).appendingPathComponent(entry.name)
-            if let leftover = makeLeftover(at: url, category: entry.category, excluded: excluded, reportOnly: shared) {
-                leftovers.append(leftover)
-            }
-        }
+        var leftovers = exactNameLeftovers(bundleID: bundleID, excluded: excluded, shared: shared)
 
         let prefs = library.appendingPathComponent("Preferences")
         leftovers += namedItems(in: prefs, app: bundleID, others: otherBundleIDs, allowDerived: allowDerived) { url, match in
@@ -194,8 +180,30 @@ public struct AppUninstaller: Sendable {
         if allowDerived {
             leftovers += groupContainers(bundleID: bundleID, others: otherBundleIDs, excluded: excluded, shared: shared)
         }
+        leftovers += weakLeftovers(
+            for: app, bundleID: bundleID, otherBundleIDs: otherBundleIDs, excluded: excluded, shared: shared
+        )
+        leftovers += knownDataLeftovers(for: app, bundleID: bundleID, listed: leftovers, excluded: excluded, shared: shared)
 
         return leftovers.sorted { $0.category.rawValue < $1.category.rawValue }
+    }
+
+    private func exactNameLeftovers(bundleID: String, excluded: ExclusionList, shared: String?) -> [AppLeftover] {
+        let exactNames: [(folder: String, name: String, category: AppLeftoverCategory)] = [
+            ("Application Support", bundleID, .support),
+            ("Caches", bundleID, .caches),
+            ("Containers", bundleID, .containers),
+            ("WebKit", bundleID, .webkit),
+            ("HTTPStorages", bundleID, .httpStorage),
+            ("Saved Application State", "\(bundleID).savedState", .savedState),
+            ("Application Scripts", bundleID, .applicationScripts),
+            ("Logs", bundleID, .logs),
+            ("Cookies", "\(bundleID).binarycookies", .cookies),
+        ]
+        return exactNames.compactMap { entry in
+            let url = library.appendingPathComponent(entry.folder).appendingPathComponent(entry.name)
+            return makeLeftover(at: url, category: entry.category, excluded: excluded, reportOnly: shared)
+        }
     }
 
     private func namedItems(
@@ -232,13 +240,14 @@ public struct AppUninstaller: Sendable {
         }
     }
 
-    private func makeLeftover(
+    func makeLeftover(
         at url: URL,
         category: AppLeftoverCategory,
         isGroupContainer: Bool = false,
         selected: Bool? = nil,
         excluded: ExclusionList,
-        reportOnly: String? = nil
+        reportOnly: String? = nil,
+        matchReason: String? = nil
     ) -> AppLeftover? {
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
               attributes[.type] as? FileAttributeType != .typeSymbolicLink else { return nil }
@@ -251,7 +260,8 @@ public struct AppUninstaller: Sendable {
             category: category,
             isGroupContainer: isGroupContainer,
             isSelectedByDefault: selected,
-            reportOnlyReason: reason
+            reportOnlyReason: reason,
+            matchReason: matchReason
         )
     }
 
@@ -269,7 +279,7 @@ public struct AppUninstaller: Sendable {
         return protected ? Self.neverCleanReason : nil
     }
 
-    private func isRealDirectory(_ url: URL) -> Bool {
+    func isRealDirectory(_ url: URL) -> Bool {
         let type = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.type] as? FileAttributeType
         return type == .typeDirectory
     }
@@ -292,10 +302,10 @@ public struct AppUninstaller: Sendable {
     ) async throws -> AppUninstallResult {
         let (excluded, firstSnapshot) = try await preflight(app)
         // Looked up before the bundle moves, while LaunchServices still lists it as itself.
-        let shared = Self.sharedCopyReason(
-            appName: app.name,
-            otherCopyPaths: mergedOtherCopies(of: app, inventoryCopies: otherCopyPaths)
-        )
+        let copies = mergedOtherCopies(of: app, inventoryCopies: otherCopyPaths)
+        let shared = Self.sharedCopyReason(appName: app.name, otherCopyPaths: copies)
+        // Read before the move too: the bundle's own names are gone afterwards.
+        let names = nameEvidence(for: app, leftovers: leftovers)
         var history = UninstallHistory(appName: app.name, store: transactionStore)
         do { try history.begin() } catch { throw AppUninstallError.undoRecordUnavailable }
 
@@ -304,19 +314,11 @@ public struct AppUninstaller: Sendable {
             items.append(try trash(path: app.path, size: app.sizeBytes, reason: "Uninstalled \(app.name)"))
         } catch {
             history.discard()
-            // Leftovers stay while the app is still installed.
-            let rest = leftovers.map { AppUninstallSkip(path: $0.path, reason: "The app itself could not be moved to Trash") }
-            return AppUninstallResult(
-                trashed: [],
-                skipped: rest,
-                failed: [AppUninstallSkip(path: app.path, reason: error.localizedDescription)],
-                transactionID: nil,
-                undoSaveError: nil
-            )
+            return Self.bundleStayed(app, leftovers: leftovers, error: error)
         }
         history.record(items)
 
-        let screened = await screen(leftovers, excluded: excluded, shared: shared)
+        let screened = await screen(leftovers, of: app, excluded: excluded, shared: shared, names: names)
         var skipped = screened.skipped
         var failed: [AppUninstallSkip] = []
         // A stopped agent no longer holds its own files; the older listing is the safe fallback.
@@ -343,6 +345,17 @@ public struct AppUninstaller: Sendable {
         )
     }
 
+    /// Leftovers stay while the app is still installed.
+    private static func bundleStayed(_ app: InstalledApp, leftovers: [AppLeftover], error: Error) -> AppUninstallResult {
+        AppUninstallResult(
+            trashed: [],
+            skipped: leftovers.map { AppUninstallSkip(path: $0.path, reason: "The app itself could not be moved to Trash") },
+            failed: [AppUninstallSkip(path: app.path, reason: error.localizedDescription)],
+            transactionID: nil,
+            undoSaveError: nil
+        )
+    }
+
     /// Checks that refuse the whole uninstall before anything moves.
     private func preflight(_ app: InstalledApp) async throws -> (ExclusionList, OpenFileSnapshot) {
         if let refusal = Self.linkRefusal(for: app) { throw refusal }
@@ -364,14 +377,17 @@ public struct AppUninstaller: Sendable {
     /// Splits `leftovers` into those still eligible and those refused, booting out user launch agents on the way.
     private func screen(
         _ leftovers: [AppLeftover],
+        of app: InstalledApp,
         excluded: ExclusionList,
-        shared: String?
+        shared: String?,
+        names: AppNameEvidence?
     ) async -> (pending: [AppLeftover], skipped: [AppUninstallSkip], stoppedAgent: Bool) {
         var pending: [AppLeftover] = []
         var skipped: [AppUninstallSkip] = []
         var stoppedAgent = false
         for leftover in leftovers {
-            if let reason = leftover.reportOnlyReason ?? shared ?? refusal(for: leftover, excluded: excluded) {
+            if let reason = leftover.reportOnlyReason ?? shared ?? refusal(for: leftover, excluded: excluded)
+                ?? nameRefusal(for: leftover, bundleID: app.bundleID, evidence: names) {
                 skipped.append(AppUninstallSkip(path: leftover.path, reason: reason))
                 continue
             }
@@ -397,7 +413,7 @@ public struct AppUninstaller: Sendable {
             return "Outside the folders Pare uninstalls from"
         }
         guard !ScanPolicy.hasSymbolicLinkComponent(atPath: leftover.path) else { return "Symbolic link" }
-        guard FileManager.default.fileExists(atPath: leftover.path) else { return "Already gone" }
+        guard FileManager.default.fileExists(atPath: leftover.path) else { return Self.goneReason }
         guard !excluded.blocksRemoval(of: leftover.path) else { return Self.excludedReason }
         return vmDataReason(for: URL(fileURLWithPath: leftover.path), category: leftover.category)
     }

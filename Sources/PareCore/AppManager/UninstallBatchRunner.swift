@@ -10,6 +10,8 @@ extension AppUninstaller: AppUninstalling {}
 public struct AppUninstallRequest: Sendable {
     public let app: InstalledApp
     public let leftovers: [AppLeftover]
+    /// Listed leftovers that stay, for the result only.
+    public let unticked: [AppLeftover]
     public let otherCopyPaths: [String]
 }
 
@@ -22,10 +24,12 @@ public struct AppUninstallOutcome: Identifiable, Sendable {
 
     public let app: InstalledApp
     public let status: Status
+    private let unticked: [AppLeftover]
 
-    public init(app: InstalledApp, status: Status) {
+    public init(app: InstalledApp, status: Status, unticked: [AppLeftover] = []) {
         self.app = app
         self.status = status
+        self.unticked = unticked
     }
 
     public var id: String { app.id }
@@ -38,12 +42,19 @@ public struct AppUninstallOutcome: Identifiable, Sendable {
     public var isAppRemoved: Bool { result?.trashed.contains(app.path) ?? false }
 
     /// Ticked leftovers that stayed, each with its reason.
-    public var kept: [AppUninstallSkip] {
+    public var notRemoved: [AppUninstallSkip] {
         guard let result else { return [] }
-        return (result.skipped + result.failed).filter { $0.path != app.path }
+        return (result.skipped + result.failed).filter { $0.path != app.path && $0.reason != AppUninstaller.goneReason }
     }
 
-    public var isClean: Bool { isAppRemoved && kept.isEmpty && result?.undoSaveError == nil }
+    /// Every listed leftover that stayed, ticked or not. An app that stayed keeps all its files, so its unticked ones don't count.
+    public var kept: [AppUninstallSkip] {
+        guard isAppRemoved else { return notRemoved }
+        return notRemoved + unticked.map { AppUninstallSkip(path: $0.path, reason: $0.note ?? "Kept by your choice") }
+    }
+
+    /// Everything ticked is gone; what the user left unticked is no problem.
+    public var isClean: Bool { isAppRemoved && notRemoved.isEmpty && result?.undoSaveError == nil }
 
     public var message: String {
         switch status {
@@ -51,8 +62,11 @@ public struct AppUninstallOutcome: Identifiable, Sendable {
             return reason
         case .finished(let result):
             guard isAppRemoved else { return result.failed.first?.reason ?? "Could not be moved to Trash" }
-            if result.undoSaveError != nil { return "Moved to Trash, but Undo could not be saved" }
-            return kept.isEmpty ? "Moved to Trash" : "Moved to Trash · \(kept.count) kept"
+            let notes = [
+                kept.isEmpty ? nil : "\(kept.count) item\(kept.count == 1 ? "" : "s") kept",
+                result.undoSaveError == nil ? nil : "Undo could not be fully saved",
+            ].compactMap { $0 }
+            return (["Moved to Trash"] + notes).joined(separator: " · ")
         }
     }
 }
@@ -62,17 +76,25 @@ public struct UninstallSummary: Sendable, Equatable {
     public let appCount: Int
     public let trashedItems: Int
     public let problems: Int
+    public let keptItems: Int
     public let undoSaved: Bool
 
     public init(_ outcomes: [AppUninstallOutcome]) {
         appCount = outcomes.count
         trashedItems = outcomes.reduce(0) { $0 + ($1.result?.trashed.count ?? 0) }
-        problems = outcomes.reduce(0) { $0 + $1.kept.count + ($1.isAppRemoved ? 0 : 1) }
+        problems = outcomes.reduce(0) { $0 + $1.notRemoved.count + ($1.isAppRemoved ? 0 : 1) }
+        keptItems = outcomes.reduce(0) { $0 + $1.kept.count }
         undoSaved = outcomes.allSatisfy { $0.result?.undoSaveError == nil }
     }
 
-    /// A single clean uninstall needs no result list.
-    public var needsReport: Bool { appCount > 1 || problems > 0 || !undoSaved }
+    /// A single uninstall that left nothing behind needs no result list.
+    public var needsReport: Bool { appCount > 1 || problems > 0 || keptItems > 0 || !undoSaved }
+
+    /// Line under the title of the finished sheet.
+    public var undoLine: String {
+        guard trashedItems > 0 else { return "Nothing was removed" }
+        return undoSaved ? "Undo in History" : "Undo could not be fully saved"
+    }
 }
 
 /// Uninstalls apps one after another; a refused app never stops the rest.
@@ -89,7 +111,9 @@ public struct UninstallBatchRunner: Sendable {
     ) async -> [AppUninstallOutcome] {
         var outcomes: [AppUninstallOutcome] = []
         for request in requests {
-            let outcome = AppUninstallOutcome(app: request.app, status: await status(of: request))
+            let outcome = AppUninstallOutcome(
+                app: request.app, status: await status(of: request), unticked: request.unticked
+            )
             outcomes.append(outcome)
             await onOutcome(outcome)
         }

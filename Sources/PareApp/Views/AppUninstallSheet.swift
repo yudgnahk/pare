@@ -29,6 +29,8 @@ struct AppUninstallSheet: View {
         }
         .frame(minWidth: AppTheme.Sheet.standardWidth, idealWidth: AppTheme.Sheet.operationWidth, maxWidth: AppTheme.Sheet.operationWidth)
         .frame(minHeight: 340, idealHeight: AppTheme.Sheet.operationHeight, maxHeight: 620)
+        // Closing now would hide why items stayed.
+        .interactiveDismissDisabled(viewModel.uninstallState == .uninstalling)
     }
 
     // MARK: - Header
@@ -67,7 +69,7 @@ struct AppUninstallSheet: View {
 
     private func subtitle(_ batch: UninstallBatch) -> String {
         switch viewModel.uninstallState {
-        case .finished: return removedCount > 0 ? "Undo in History" : "Nothing was removed"
+        case .finished: return UninstallSummary(viewModel.uninstallOutcomes).undoLine
         case .uninstalling: return "Moving to Trash…"
         case .idle, .confirming:
             guard batch.isChecked else { return "Checking leftovers…" }
@@ -156,7 +158,7 @@ private struct UninstallChoiceMenu: View {
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
-        .help("Keep data removes only the app, caches and logs")
+        .help("Keep data removes only the app, caches, logs and saved window state")
         .accessibilityLabel(label)
         .accessibilityValue(title)
     }
@@ -251,7 +253,7 @@ private struct UninstallAppCard: View {
     private var details: some View {
         if let outcome {
             ForEach(outcome.kept, id: \.path) { skip in
-                UninstallPathLine(title: "Kept", path: skip.path, note: skip.reason, sizeBytes: 0)
+                UninstallPathLine(title: "Kept", path: skip.path, note: skip.reason, showsFinder: true)
             }
         } else if let leftovers = item.leftovers {
             if leftovers.isEmpty {
@@ -268,7 +270,7 @@ private struct UninstallAppCard: View {
                         .accessibilityLabel("\(leftover.category.rawValue), \(leftover.path)")
                     UninstallPathLine(
                         title: leftover.category.rawValue, path: leftover.path,
-                        note: leftover.note, sizeBytes: leftover.sizeBytes
+                        note: leftover.note, sizeBytes: leftover.sizeBytes, showsFinder: leftover.isReportOnly
                     )
                 }
             }
@@ -280,7 +282,8 @@ private struct UninstallPathLine: View {
     let title: String
     let path: String
     let note: String?
-    let sizeBytes: Int64
+    var sizeBytes: Int64 = 0
+    var showsFinder = false
 
     @Environment(\.pareDisplayScale) private var scale
 
@@ -311,6 +314,11 @@ private struct UninstallPathLine: View {
                 Text(ByteCountFormatter.string(fromByteCount: sizeBytes, countStyle: .file))
                     .font(scale.rowMeta)
                     .foregroundStyle(AppTheme.textSecondary)
+            }
+            if showsFinder {
+                IconActionButton(systemImage: "folder", help: "Show in Finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+                }
             }
         }
     }

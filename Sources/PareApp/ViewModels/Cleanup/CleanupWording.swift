@@ -66,6 +66,29 @@ extension CleanupOutcome {
     }
 
     static let nothingCleaned = "Nothing was cleaned"
+    /// Shown when no item was fully removed.
+    var emptyHeadline: String { unfinishedCount > 0 ? "Nothing was fully removed" : Self.nothingCleaned }
+
+    enum Completion: Equatable { case complete, unfinished, nothing }
+
+    var completion: Completion {
+        if unfinishedCount > 0 { return .unfinished }
+        return totals.kind == .empty ? .nothing : .complete
+    }
+
+    /// Small capitals above the result card's headline.
+    var eyebrow: String {
+        switch completion {
+        case .complete: return "CLEANUP COMPLETE"
+        case .unfinished: return "CLEANUP NOT FINISHED"
+        case .nothing: return "NO CHANGES"
+        }
+    }
+
+    /// Undo keeps working from the card itself, which holds the record in memory.
+    static func historyWarning(canUndo: Bool) -> String {
+        "History could not be fully saved" + (canUndo ? ". Undo from here." : "")
+    }
 
     /// The result card's big number; nil when nothing was cleaned.
     var headline: Headline? {
@@ -116,7 +139,7 @@ extension CleanupOutcome {
         case .permanentOnly: return freed
         case .trashOnly: return trashed
         case .mixed: return "\(freed) · \(trashed)"
-        case .empty: return Self.nothingCleaned
+        case .empty: return emptyHeadline
         }
     }
 }

@@ -3,14 +3,14 @@ import Foundation
 /// What happens to an app's data when the app is uninstalled.
 public enum UninstallChoice: String, Sendable, CaseIterable {
     case keepData = "Keep data"
-    case removeEverything = "Remove everything"
+    case removeFoundData = "Remove found data"
 
     /// Whether this choice ticks `leftover` without a click on its own row.
     public func ticks(_ leftover: AppLeftover) -> Bool {
         guard !leftover.isReportOnly, !leftover.needsOwnTick else { return false }
         switch self {
         case .keepData: return leftover.category.uninstallRole == .disposable
-        case .removeEverything: return true
+        case .removeFoundData: return true
         }
     }
 }
@@ -24,8 +24,9 @@ enum LeftoverUninstallRole: Sendable {
 extension AppLeftoverCategory {
     var uninstallRole: LeftoverUninstallRole {
         switch self {
-        case .caches, .logs, .savedState, .httpStorage: return .disposable
-        case .support, .containers, .preferences, .webkit, .cookies, .applicationScripts: return .userData
+        case .caches, .logs, .savedState: return .disposable
+        // HTTP storage can hold sign-in cookies.
+        case .support, .containers, .preferences, .webkit, .httpStorage, .cookies, .applicationScripts: return .userData
         case .groupContainers, .launchAgents, .launchDaemons, .other: return .ownTickOnly
         }
     }
@@ -40,6 +41,7 @@ extension AppLeftover {
     /// Short reason shown beside the checkbox, or nil when the choice decides.
     public var note: String? {
         if let reportOnlyReason { return reportOnlyReason }
+        if let matchReason { return matchReason }
         guard needsOwnTick else { return nil }
         if isGroupContainer || category == .groupContainers { return "Shared with related apps" }
         return category == .launchAgents ? "May run a helper you still use" : "May belong to another app"
@@ -62,6 +64,7 @@ public struct AppUninstallItem: Identifiable, Sendable {
     public var isCustom: Bool { customPaths != nil }
     public var choiceTitle: String { isCustom ? "Custom" : choice.rawValue }
     public var tickedLeftovers: [AppLeftover] { (leftovers ?? []).filter(isTicked) }
+    public var untickedLeftovers: [AppLeftover] { (leftovers ?? []).filter { !isTicked($0) } }
 
     public var totalBytes: Int64 {
         guard blockedReason == nil else { return 0 }
@@ -77,8 +80,9 @@ public struct AppUninstallItem: Identifiable, Sendable {
         AppUninstallItem(app: app, blockedReason: blockedReason, choice: choice, leftovers: leftovers, customPaths: nil)
     }
 
-    func with(leftovers: [AppLeftover]) -> AppUninstallItem {
-        AppUninstallItem(app: app, blockedReason: blockedReason, choice: choice, leftovers: leftovers, customPaths: nil)
+    /// Nil waits for a new check; ticks made by hand survive it.
+    func with(leftovers: [AppLeftover]?) -> AppUninstallItem {
+        AppUninstallItem(app: app, blockedReason: blockedReason, choice: choice, leftovers: leftovers, customPaths: customPaths)
     }
 
     /// Returning to exactly what the choice ticks drops "Custom".
@@ -104,18 +108,21 @@ public struct UninstallScope: Sendable, Equatable {
 public struct UninstallBatch: Identifiable, Sendable {
     public let id: UUID
     public let items: [AppUninstallItem]
+    /// Apps removed earlier in this sheet; the data they left is still theirs.
+    private let removedBundleIDs: Set<String>
 
     /// System apps are left out; repeated rows are listed once.
     public init(apps: [InstalledApp], blockedReason: (InstalledApp) -> String? = { _ in nil }) {
         var seen: Set<String> = []
         self.init(id: UUID(), items: apps.filter { !$0.isSystemApp && seen.insert($0.id).inserted }.map {
             AppUninstallItem(app: $0, blockedReason: blockedReason($0), choice: .keepData, leftovers: nil, customPaths: nil)
-        })
+        }, removedBundleIDs: [])
     }
 
-    private init(id: UUID, items: [AppUninstallItem]) {
+    private init(id: UUID, items: [AppUninstallItem], removedBundleIDs: Set<String>) {
         self.id = id
         self.items = items
+        self.removedBundleIDs = removedBundleIDs
     }
 
     // MARK: - Reading
@@ -133,7 +140,7 @@ public struct UninstallBatch: Identifiable, Sendable {
     // MARK: - Changing
 
     public func applyingToAll(_ choice: UninstallChoice) -> UninstallBatch {
-        UninstallBatch(id: id, items: items.map { $0.with(choice: choice) })
+        UninstallBatch(id: id, items: items.map { $0.with(choice: choice) }, removedBundleIDs: removedBundleIDs)
     }
 
     public func setting(_ choice: UninstallChoice, forApp appID: String) -> UninstallBatch {
@@ -149,12 +156,17 @@ public struct UninstallBatch: Identifiable, Sendable {
         batchID == id ? updating(appID) { $0.with(leftovers: leftovers) } : self
     }
 
-    public func keeping(_ appIDs: Set<String>) -> UninstallBatch {
-        UninstallBatch(id: id, items: items.filter { appIDs.contains($0.id) })
+    /// Only `appIDs`, to be checked again: a copy removed meanwhile no longer holds their data.
+    public func retrying(_ appIDs: Set<String>) -> UninstallBatch {
+        UninstallBatch(
+            id: id,
+            items: items.filter { appIDs.contains($0.id) }.map { $0.with(leftovers: nil) },
+            removedBundleIDs: removedBundleIDs.union(items.filter { !appIDs.contains($0.id) }.compactMap(\.app.bundleID))
+        )
     }
 
     private func updating(_ appID: String, _ change: (AppUninstallItem) -> AppUninstallItem) -> UninstallBatch {
-        UninstallBatch(id: id, items: items.map { $0.id == appID ? change($0) : $0 })
+        UninstallBatch(id: id, items: items.map { $0.id == appID ? change($0) : $0 }, removedBundleIDs: removedBundleIDs)
     }
 
     // MARK: - Protecting other apps
@@ -164,7 +176,8 @@ public struct UninstallBatch: Identifiable, Sendable {
         let listed = Set(installedApps.map(\.path))
         let all = installedApps + items.map(\.app).filter { !listed.contains($0.path) }
         return UninstallScope(
-            otherBundleIDs: Set(all.compactMap(\.bundleID)).subtracting([app.bundleID].compactMap { $0 }),
+            otherBundleIDs: Set(all.compactMap(\.bundleID)).union(removedBundleIDs)
+                .subtracting([app.bundleID].compactMap { $0 }),
             otherCopyPaths: AppUninstaller.otherCopies(of: app, in: all)
         )
     }
@@ -176,6 +189,7 @@ public struct UninstallBatch: Identifiable, Sendable {
             AppUninstallRequest(
                 app: $0.app,
                 leftovers: $0.tickedLeftovers,
+                unticked: $0.untickedLeftovers,
                 otherCopyPaths: scope(for: $0.app, installedApps: installedApps).otherCopyPaths
             )
         }

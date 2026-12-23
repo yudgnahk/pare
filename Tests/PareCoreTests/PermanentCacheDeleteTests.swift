@@ -389,6 +389,22 @@ final class PermanentCacheDeleteTests: XCTestCase {
         XCTAssertEqual(result.transaction?.unfinishedDeletions.count, 0)
     }
 
+    /// The next folder's open-file check runs before its own save, so it sees what a crash there would leave.
+    func testRecordIsSavedAgainAfterEachDelete() async throws {
+        let first = try makeFolder(".npm/_cacache")
+        let second = try makeFolder(".cargo/git/db")
+        let provider = RecordReadingSnapshots(store: store)
+
+        let result = try await makeEngine(openFiles: provider).clean(
+            findings: [finding(first), finding(second)], profileName: "test", deletesCachesPermanently: true
+        )
+
+        XCTAssertEqual(result.succeeded.count, 2, "\(result.skipped.map(\.reason))")
+        let last = try XCTUnwrap(provider.records.last)
+        XCTAssertEqual(last.items.map(\.originalPath), [first.path])
+        XCTAssertEqual(last.unfinishedDeletions.map(\.originalPath), [])
+    }
+
     func testUnwritableRecordStopsPermanentDeletes() async throws {
         let first = try makeFolder(".npm/_cacache")
         let second = try makeFolder(".cargo/git/db")
@@ -515,7 +531,7 @@ final class PermanentCacheDeleteTests: XCTestCase {
         snapshot: OpenFileSnapshot? = .nothingOpen,
         exclusions: ExclusionList = .empty,
         deletion: PermanentCacheDeletion? = nil,
-        openFiles: CountingSnapshotProvider? = nil
+        openFiles: (any OpenFileSnapshotProviding)? = nil
     ) -> CleanupEngine {
         let trash = root.appending(path: "Trash")
         let log = trashed!
@@ -555,5 +571,22 @@ private final class SequencedSnapshots: OpenFileSnapshotProviding, @unchecked Se
 
     func snapshot() async -> OpenFileSnapshot? {
         lock.withLock { remaining.count > 1 ? remaining.removeFirst() : remaining.first ?? nil }
+    }
+}
+
+/// Nothing is open; keeps the saved record as it stood at each listing.
+private final class RecordReadingSnapshots: OpenFileSnapshotProviding, @unchecked Sendable {
+    private let store: CleanupTransactionStore
+    private let lock = NSLock()
+    private var seen: [CleanupTransaction] = []
+
+    init(store: CleanupTransactionStore) { self.store = store }
+
+    var records: [CleanupTransaction] { lock.withLock { seen } }
+
+    func snapshot() async -> OpenFileSnapshot? {
+        let record = try? store.loadAll().first
+        lock.withLock { seen += [record].compactMap { $0 } }
+        return .nothingOpen
     }
 }

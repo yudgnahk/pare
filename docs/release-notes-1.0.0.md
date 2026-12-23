@@ -19,7 +19,7 @@ Universal build: Apple silicon and Intel.
 - **Space comes back at once.** A fixed list of rebuildable caches (npm, Yarn, Cargo, Gradle, Homebrew,
   pip and similar) is deleted for good. Pare says what is deleted and what goes to the Trash before you
   confirm, and Undo covers everything in the Trash.
-- **Uninstall several apps together**, each with Keep data (the default) or Remove everything.
+- **Uninstall several apps together**, each with Keep data (the default) or Remove found data. Pare lists what it kept.
 - **Old versions are Safe:** older copies of an app and old versioned installs, always through the Trash.
 - **More explained in Diagnostics:** large files, unfinished downloads, old browser versions, AI models,
   idle home folders and Docker memory, each with one button.

@@ -319,13 +319,14 @@ final class AppManagerViewModel: ObservableObject {
         uninstallState == .finished && uninstallOutcomes.contains { !$0.isAppRemoved }
     }
 
-    /// Back to the confirmation with only the apps that stayed, ticks kept.
+    /// Back to the confirmation with only the apps that stayed, ticks kept and leftovers checked again.
     func retryRefusedApps() {
-        guard hasRefusedApps else { return }
-        let refused = Set(uninstallOutcomes.filter { !$0.isAppRemoved }.map(\.id))
-        uninstallBatch = uninstallBatch?.keeping(refused)
+        guard hasRefusedApps, let finished = uninstallBatch else { return }
+        let batch = finished.retrying(Set(uninstallOutcomes.filter { !$0.isAppRemoved }.map(\.id)))
+        uninstallBatch = batch
         uninstallOutcomes = []
         uninstallState = .confirming
+        checkLeftovers(of: batch)
     }
 
     /// Cancel before the uninstall, Done after it; a running batch always finishes.

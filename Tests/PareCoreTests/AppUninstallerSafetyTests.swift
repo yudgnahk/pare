@@ -614,7 +614,7 @@ final class AppUninstallerSafetyTests: XCTestCase {
 
         XCTAssertEqual(leftovers.count, 3)
         XCTAssertTrue(leftovers.allSatisfy { $0.isReportOnly && !$0.isSelectedByDefault })
-        XCTAssertEqual(leftovers.first?.reportOnlyReason, "Another copy of Google Chrome at \(kept.path) still uses this")
+        XCTAssertEqual(leftovers.first?.reportOnlyReason, "Shared with the copy of Google Chrome at \(kept.path)")
     }
 
     func testUninstallWithAnotherCopyTrashesOnlyTheBundle() async throws {
@@ -647,7 +647,7 @@ final class AppUninstallerSafetyTests: XCTestCase {
 
         XCTAssertEqual(leftovers.count, 2)
         XCTAssertTrue(leftovers.allSatisfy { $0.isReportOnly && !$0.isSelectedByDefault })
-        XCTAssertEqual(leftovers.first?.reportOnlyReason, "Another copy of Google Chrome at \(nested.path) still uses this")
+        XCTAssertEqual(leftovers.first?.reportOnlyReason, "Shared with the copy of Google Chrome at \(nested.path)")
     }
 
     func testLaunchServicesSelfTrashedAndMissingCopiesDoNotBlock() throws {
@@ -681,7 +681,7 @@ final class AppUninstallerSafetyTests: XCTestCase {
 
         XCTAssertEqual(result.trashed, [app.path])
         XCTAssertEqual(result.skipped.map(\.path), [support.path])
-        XCTAssertEqual(result.skipped.first?.reason, "Another copy of Google Chrome at \(nested.path) still uses this")
+        XCTAssertEqual(result.skipped.first?.reason, "Shared with the copy of Google Chrome at \(nested.path)")
         XCTAssertTrue(FileManager.default.fileExists(atPath: support.path))
     }
 

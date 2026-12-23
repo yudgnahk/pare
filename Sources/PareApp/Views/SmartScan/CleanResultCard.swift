@@ -9,6 +9,7 @@ struct CleanResultCard: View {
     let onOpenTrash: () -> Void
     /// Replaces the generic skip count with why items were skipped (symlinked folders, all or N of M; no in-use check).
     var skipExplanation: String?
+    var historySaveFailed = false
     /// Estimate next to the measured free-space gain, when the cleanup was measured.
     var reclaim: ReclaimSummary?
     let onDismiss: () -> Void
@@ -22,16 +23,21 @@ struct CleanResultCard: View {
             HStack(alignment: .center, spacing: scale.space(AppTheme.Spacing.xl)) {
                 badge
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("CLEANUP COMPLETE")
+                    Text(outcome.eyebrow)
                         .font(scale.eyebrow)
                         .tracking(1.1)
-                        .foregroundStyle(AppTheme.success)
+                        .foregroundStyle(tint)
                     headline
                     ForEach(outcome.detailLines(skipExplanation: skipExplanation), id: \.self) { line in
                         Text(line)
                             .font(scale.caption)
                             .foregroundStyle(AppTheme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if historySaveFailed {
+                        Text(CleanupOutcome.historyWarning(canUndo: canUndo))
+                            .font(scale.caption)
+                            .foregroundStyle(AppTheme.warning)
                     }
                     if let reclaim, reclaim.measuredBytes != nil {
                         ReclaimSummaryText(summary: reclaim)
@@ -58,28 +64,44 @@ struct CleanResultCard: View {
                     .foregroundStyle(AppTheme.textSecondary)
             }
         } else {
-            Text(CleanupOutcome.nothingCleaned)
+            Text(outcome.emptyHeadline)
                 .font(scale.sheetTitle)
                 .foregroundStyle(AppTheme.textPrimary)
+        }
+    }
+
+    private var tint: Color {
+        switch outcome.completion {
+        case .complete: return AppTheme.success
+        case .unfinished: return AppTheme.warning
+        case .nothing: return AppTheme.textSecondary
+        }
+    }
+
+    private var badgeIcon: String {
+        switch outcome.completion {
+        case .complete: return "checkmark"
+        case .unfinished: return "exclamationmark"
+        case .nothing: return "minus"
         }
     }
 
     private var badge: some View {
         let size = scale.space(84)
         return ZStack {
-            if !reduceMotion {
+            if !reduceMotion, outcome.completion == .complete {
                 SparkleBurst(active: celebrated, radius: size * 0.78)
             }
             Circle()
-                .fill(AppTheme.success.opacity(0.14))
+                .fill(tint.opacity(0.14))
             Circle()
                 .trim(from: 0, to: celebrated ? 1 : 0)
-                .stroke(AppTheme.success, style: StrokeStyle(lineWidth: scale.space(5), lineCap: .round))
+                .stroke(tint, style: StrokeStyle(lineWidth: scale.space(5), lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .padding(scale.space(5))
-            Image(systemName: "checkmark")
+            Image(systemName: badgeIcon)
                 .font(scale.font(30, weight: .bold, design: .rounded))
-                .foregroundStyle(AppTheme.success)
+                .foregroundStyle(tint)
                 .scaleEffect(celebrated ? 1 : 0.4)
                 .opacity(celebrated ? 1 : 0)
         }
@@ -103,7 +125,7 @@ struct CleanResultCard: View {
 
     private var successGlow: some View {
         RadialGradient(
-            colors: [AppTheme.success.opacity(0.16), .clear],
+            colors: [tint.opacity(0.16), .clear],
             center: .leading,
             startRadius: 10,
             endRadius: 380

@@ -329,15 +329,22 @@ public actor CleanupEngine {
             )
         }
 
-        /// Records all of `items` before the first one is deleted; without a record nothing is deleted.
-        func deletePermanently(_ items: [CleanupItem]) {
-            guard !items.isEmpty else { return }
+        /// Saves the record as it stands; returns why it could not.
+        @discardableResult
+        func saveRecord(starting items: [CleanupItem] = []) -> String? {
             do {
                 try store.save(makeTransaction(succeeded, starting: items))
                 transactionSaveError = nil
             } catch {
-                let detail = error.localizedDescription
-                transactionSaveError = detail
+                transactionSaveError = error.localizedDescription
+            }
+            return transactionSaveError
+        }
+
+        /// Records all of `items` before the first one is deleted; without a record nothing is deleted.
+        func deletePermanently(_ items: [CleanupItem]) {
+            guard !items.isEmpty else { return }
+            if let detail = saveRecord(starting: items) {
                 skipped += items.map { CleanupSkippedItem(path: $0.originalPath, error: .undoRecordUnavailable(detail)) }
                 return
             }
@@ -351,6 +358,8 @@ public actor CleanupEngine {
                 }
                 skipped.append(CleanupSkippedItem(path: item.originalPath, error: failure))
             }
+            // Otherwise a crash before the next save leaves finished deletes marked unfinished.
+            saveRecord()
         }
 
         /// `holders` is a second open-file check, because a file can wait here for the rest of its group.

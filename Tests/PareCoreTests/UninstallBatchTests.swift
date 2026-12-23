@@ -36,11 +36,11 @@ final class UninstallBatchTests: XCTestCase {
     // MARK: - Choices
 
     func testChoiceTicksEveryCategoryAsExpected() {
-        let expected: [AppLeftoverCategory: (keepData: Bool, removeEverything: Bool)] = [
+        let expected: [AppLeftoverCategory: (keepData: Bool, removeFoundData: Bool)] = [
             .caches: (true, true),
             .logs: (true, true),
             .savedState: (true, true),
-            .httpStorage: (true, true),
+            .httpStorage: (false, true),
             .support: (false, true),
             .containers: (false, true),
             .preferences: (false, true),
@@ -55,13 +55,13 @@ final class UninstallBatchTests: XCTestCase {
         for category in AppLeftoverCategory.allCases {
             guard let row = expected[category] else { return XCTFail("no expectation for \(category)") }
             XCTAssertEqual(UninstallChoice.keepData.ticks(leftover(category)), row.keepData, category.rawValue)
-            XCTAssertEqual(UninstallChoice.removeEverything.ticks(leftover(category)), row.removeEverything, category.rawValue)
+            XCTAssertEqual(UninstallChoice.removeFoundData.ticks(leftover(category)), row.removeFoundData, category.rawValue)
         }
     }
 
     func testDerivedNamesNeedTheirOwnTickAndAReason() {
         let derived = leftover(.preferences, name: "com.test.foo.helper.plist", selected: false)
-        let batch = checkedBatch(makeApp("Foo"), [derived]).applyingToAll(.removeEverything)
+        let batch = checkedBatch(makeApp("Foo"), [derived]).applyingToAll(.removeFoundData)
 
         XCTAssertEqual(tickedPaths(batch), [[]])
         XCTAssertEqual(derived.note, "May belong to another app")
@@ -79,7 +79,7 @@ final class UninstallBatchTests: XCTestCase {
 
         for candidate in [
             batch,
-            batch.applyingToAll(.removeEverything),
+            batch.applyingToAll(.removeFoundData),
             batch.settingLeftover(blocked.path, ticked: true, forApp: app.id),
         ] {
             XCTAssertEqual(tickedPaths(candidate), [[]])
@@ -102,5 +102,16 @@ final class UninstallBatchTests: XCTestCase {
         }
         let checked = [first, second].reduce(batch) { $0.receiving([], forApp: $1.id, batchID: batch.id) }
         XCTAssertEqual(checked.requests(installedApps: [first, second]).map(\.otherCopyPaths), [[second.path], [first.path]])
+    }
+
+    func testTryAgainStillProtectsAppsRemovedEarlier() throws {
+        let removed = makeApp("Foo")
+        let refused = makeApp("Bar", folder: "/Users/u/Applications")
+        let retry = UninstallBatch(apps: [removed, refused]).retrying([refused.id])
+
+        let removedID = try XCTUnwrap(removed.bundleID)
+        guard removedID != refused.bundleID else { return XCTFail("the fixture apps need different bundle IDs") }
+        XCTAssertEqual(retry.items.map(\.id), [refused.id])
+        XCTAssertTrue(retry.scope(for: refused, installedApps: [refused]).otherBundleIDs.contains(removedID))
     }
 }

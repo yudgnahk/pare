@@ -70,7 +70,8 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
   `com.google.*` / `org.mozilla.*` out of `UserCachesRule`. Promoting them to never-clean would break
   `ProductivityCachesRule`'s deliberate `com.google.drivefs.finderext` cleanup. The real hazards
   (`GIPPseudonymousID`, `CCTClearcutLogger`, rewritten at about 50 MB/s) are never-clean.
-- **Disk Analyzer stays inside the findings, and Trash-only** (maintainer, 2026-10-13). "Add to Review"
+- **Disk Analyzer stays inside the findings** (maintainer, 2026-10-13). Its review tray takes the same route as Smart
+  Scan: listed rebuildable caches are deleted for good, the rest goes to the Trash (maintainer, 2026-12-23). "Add to Review"
   accepts only paths a Smart Scan finding covers; a user-chosen file outside every finding would need
   its own `ScanPolicy` gate and a security review. There is no direct delete from the analyzer.
 - **Installed tools are never deleted for good.** npx and `pnpm dlx` run tools in place, and an MCP server can keep the
@@ -78,7 +79,7 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
   `.review`, refuses a `.safe` label and leaves them on the Trash route. Xcode DerivedData (programs run from Xcode
   write there) and the OpenCode, Continue and Copilot for Xcode caches (contents unconfirmed) are Trash-only too.
 - **Native commands delete directly.** `CleanupEngine` uses the Trash unless a caller opts into
-  permanent cache deletion (`ScanPolicy.deletionRoute`; no caller does yet). `.review` items always go to the Trash,
+  permanent cache deletion (`ScanPolicy.deletionRoute`); the app does, through `CleanupRouter`. `.review` items always go to the Trash,
   except a `.safe` cache that only `RegrowthDetector` demoted (`.regrew(days:originalRisk: .safe)`): once the user
   ticks it, it takes the route it had as `.safe`. Maintenance and Homebrew
   actions (`docker system prune -f`, `brew cleanup`) run the tool's own

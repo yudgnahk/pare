@@ -29,6 +29,9 @@ public struct AppLeftover: Identifiable, Sendable {
     /// Set when Pare only shows the item and will never trash it.
     public let reportOnlyReason: String?
 
+    /// Why a weaker match is listed at all; nil for bundle-ID matches.
+    public let matchReason: String?
+
     public var isReportOnly: Bool { reportOnlyReason != nil }
 
     public init(
@@ -37,7 +40,8 @@ public struct AppLeftover: Identifiable, Sendable {
         category: AppLeftoverCategory,
         isGroupContainer: Bool = false,
         isSelectedByDefault: Bool? = nil,
-        reportOnlyReason: String? = nil
+        reportOnlyReason: String? = nil,
+        matchReason: String? = nil
     ) {
         self.path = path
         self.sizeBytes = sizeBytes
@@ -45,5 +49,6 @@ public struct AppLeftover: Identifiable, Sendable {
         self.isGroupContainer = isGroupContainer
         self.isSelectedByDefault = reportOnlyReason == nil && (isSelectedByDefault ?? !isGroupContainer)
         self.reportOnlyReason = reportOnlyReason
+        self.matchReason = matchReason
     }
 }

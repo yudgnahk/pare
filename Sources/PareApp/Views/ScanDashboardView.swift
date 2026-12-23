@@ -195,6 +195,7 @@ struct ScanDashboardView: View {
                 onUndo: { viewModel.undoLastCleanup() },
                 onOpenTrash: { TrashOpener().openTrash() },
                 skipExplanation: viewModel.cleanup.resultExplanation,
+                historySaveFailed: viewModel.cleanup.transactionSaveError != nil,
                 reclaim: viewModel.cleanup.lastReclaim,
                 onDismiss: { viewModel.dismissCleanupResult() }
             )

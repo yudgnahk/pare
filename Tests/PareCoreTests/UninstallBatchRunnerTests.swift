@@ -68,8 +68,10 @@ final class UninstallBatchRunnerTests: XCTestCase {
         )
     }
 
-    private func makeCache(_ bundleID: String) throws -> URL {
-        let url = library.appendingPathComponent("Caches/\(bundleID)")
+    private func makeCache(_ bundleID: String) throws -> URL { try makeFolder("Caches/\(bundleID)") }
+
+    private func makeFolder(_ relative: String) throws -> URL {
+        let url = library.appendingPathComponent(relative)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         try Data("x".utf8).write(to: url.appendingPathComponent("data.bin"))
         return url
@@ -120,12 +122,33 @@ final class UninstallBatchRunnerTests: XCTestCase {
         XCTAssertTrue(summary.needsReport)
     }
 
+    func testEveryListedLeftoverThatStaysIsKeptTickedOrNot() async throws {
+        let app = try makeApp("Foo", bundleID: "com.test.foo")
+        let cache = try makeCache("com.test.foo")
+        let data = try makeFolder("Application Support/com.test.foo")
+        let shared = try makeFolder("Group Containers/TEAM.com.test.foo")
+        let gone = AppLeftover(path: library.path + "/Logs/com.test.foo", sizeBytes: 1, category: .logs)
+        let uninstaller = makeUninstaller()
+        let checked = checkedBatch([app], uninstaller)
+        let found = checked.items[0].leftovers ?? []
+        let batch = checked.receiving(found + [gone], forApp: app.id, batchID: checked.id)
+
+        let outcomes = await UninstallBatchRunner(uninstaller: uninstaller).run(batch.requests(installedApps: [app]))
+
+        let kept = Dictionary(uniqueKeysWithValues: outcomes[0].kept.map { ($0.path, $0.reason) })
+        XCTAssertEqual(kept, [data.path: "Kept by your choice", shared.path: "Shared with related apps"])
+        XCTAssertEqual(outcomes[0].message, "Moved to Trash · 2 items kept")
+        XCTAssertFalse(exists(cache.path))
+        XCTAssertTrue(outcomes[0].isClean, "nothing that was ticked stayed")
+        XCTAssertTrue(UninstallSummary(outcomes).needsReport, "the sheet stays open to name what was kept")
+    }
+
     func testTwoCopiesOfOneAppBothGoButTheirDataStays() async throws {
         let first = try makeApp("Foo", bundleID: "com.test.foo")
         let second = try makeApp("Foo", bundleID: "com.test.foo", folder: "Other")
         let cache = try makeCache("com.test.foo")
         let uninstaller = makeUninstaller()
-        let batch = checkedBatch([first, second], uninstaller).applyingToAll(.removeEverything)
+        let batch = checkedBatch([first, second], uninstaller).applyingToAll(.removeFoundData)
         XCTAssertTrue(batch.items.allSatisfy { $0.tickedLeftovers.isEmpty })
 
         let outcomes = await UninstallBatchRunner(uninstaller: uninstaller).run(batch.requests(installedApps: [first, second]))
@@ -148,7 +171,7 @@ final class UninstallBatchRunnerTests: XCTestCase {
 
         XCTAssertEqual(outcomes.map(\.isAppRemoved), [true, true])
         XCTAssertEqual(outcomes.map { $0.kept.map(\.path) }, [[cache.path], [cache.path]])
-        XCTAssertEqual(outcomes[1].message, "Moved to Trash · 1 kept")
+        XCTAssertEqual(outcomes[1].message, "Moved to Trash · 1 item kept")
         XCTAssertTrue(exists(cache.path))
     }
 }

@@ -11,7 +11,7 @@ All notable changes to Pare are documented here.
 Changes since `v1.0.0-rc.2`: #99–#145, except #123. Ad-hoc signed, not notarized (`docs/distribution-adhoc.md`).
 
 ### Added
-- **Several apps can be uninstalled together**, each with Keep data (the default) or Remove everything, and one control for all. Shared or uncertain leftovers always need their own tick, one refused app doesn't stop the rest, and everything goes to the Trash (#145).
+- **Several apps can be uninstalled together**, each with Keep data (the default) or Remove found data, and one control for all. The result lists every leftover that was kept, and known data folders of common apps are shown. Shared or uncertain leftovers always need their own tick, one refused app doesn't stop the rest, and everything goes to the Trash (#145).
 - Diagnostics also explain large files and database dumps, unfinished downloads, old browser versions, extra Go toolchains, AI models, idle home folders, large npm dependency folders and Docker's memory, each with one button. Pare never deletes them (#144).
 - Disk Analyzer shows volumes it can't measure and unaccounted space at the disk root (#144).
 - **Processes tab.** Your processes as a tree with Memory, Resident and CPU. Cards for CPU, GPU, Memory, Swap, Free space, Network and Thermals, plus a one-line status. "Many copies" chips total repeated processes. Paseo agents show their project, idle time and "Open in Paseo". Tick a process and choose Quit…; anything still running after 5 s gets a Force Quit sheet. System processes and Pare itself can't be quit, and Paseo agents close in Paseo (#106–#109).
