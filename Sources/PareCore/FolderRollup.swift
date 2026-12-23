@@ -16,7 +16,7 @@ public struct CategoryFolderRow: Identifiable, Equatable, Sendable {
     /// Worst risk among members (safe < review < advanced).
     public let riskLevel: RiskLevel
     public let isSelectable: Bool
-    /// Tool/app label (same as donut chart) for nested grouping.
+    /// Tool/app label for nested grouping.
     public let toolName: String
     /// True when a member's size stopped at its deadline, so `totalBytes` is a lower bound.
     public let hasPartialSize: Bool
@@ -145,23 +145,6 @@ public struct FolderAggregate: Sendable {
     public var safeFolderIdsByCategory: [ScanCategory: Set<String>] = [:]
 
     public init() {}
-}
-
-/// Per-tool share of reclaimable space (donut chart rows).
-public struct ToolRollup: Identifiable, Equatable, Sendable {
-    public let id: String
-    public let app: String
-    public let totalBytes: Int64
-    public let fileCount: Int
-    public let share: Double
-
-    public init(rollup: AppRollup, total: Int64) {
-        self.id = rollup.app
-        self.app = rollup.app
-        self.totalBytes = rollup.totalBytes
-        self.fileCount = rollup.fileCount
-        self.share = total > 0 ? Double(rollup.totalBytes) / Double(total) : 0
-    }
 }
 
 // MARK: - FolderRollup
@@ -416,13 +399,5 @@ public enum FolderRollup {
             )
         }
         .sorted { $0.totalBytes != $1.totalBytes ? $0.totalBytes > $1.totalBytes : $0.id < $1.id }
-    }
-
-    public static func makeToolRollups(from findings: [ScanFinding]) -> [ToolRollup] {
-        // Chart is about reclaimable space — exclude advanced (e.g. Docker.raw attribution noise).
-        let reclaimable = findings.filter { $0.riskLevel != .advanced }
-        let rollups = ScanReportAnnotator.appRollups(from: reclaimable)
-        let total = rollups.reduce(0) { $0 + $1.totalBytes }
-        return rollups.map { ToolRollup(rollup: $0, total: total) }
     }
 }

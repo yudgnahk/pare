@@ -28,7 +28,6 @@ struct OwnerResults: Sendable {
     /// Empty when owners are off; the legacy category list is shown instead.
     let cleanRows: [CleanRow]
     let ownerByFolderPath: [String: FolderOwner]
-    let toolRollups: [ToolRollup]
 }
 
 /// Replays owners resolved at scan finish, so an exclusion never resolves again.
@@ -88,8 +87,7 @@ extension ScanDashboardViewModel {
     ) -> OwnerResults {
         guard let resolver else {
             return OwnerResults(
-                aggregate: aggregate, sections: [], cleanRows: [], ownerByFolderPath: [:],
-                toolRollups: FolderRollup.makeToolRollups(from: findings)
+                aggregate: aggregate, sections: [], cleanRows: [], ownerByFolderPath: [:]
             )
         }
         let (sections, byId) = OwnerGrouping.build(aggregate: aggregate, resolver: resolver)
@@ -112,8 +110,7 @@ extension ScanDashboardViewModel {
                 records: records, owners: rowOwners,
                 rebuildableIds: CleanListing.rebuildableBrowserIds(in: aggregate, home: home)
             ),
-            ownerByFolderPath: byPath,
-            toolRollups: FolderRollup.makeToolRollups(owners: byId, records: aggregate.recordsByFolderId)
+            ownerByFolderPath: byPath
         )
     }
 

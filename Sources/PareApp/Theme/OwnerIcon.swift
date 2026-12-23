@@ -1,6 +1,6 @@
 import PareCore
 
-/// SF Symbols for tool/app groups, donut owners and owner-browser headers.
+/// SF Symbols for tool/app groups and owner-browser headers.
 enum OwnerIcon {
     /// Symbol for a tool-group or owner name; unknown names get a generic app glyph.
     static func symbol(forName name: String) -> String {

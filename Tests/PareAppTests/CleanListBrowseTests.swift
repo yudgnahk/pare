@@ -268,7 +268,7 @@ final class CleanListBrowseTests: XCTestCase {
         XCTAssertTrue(ids.contains(ScanDashboardViewModel.toolsChipId))
         XCTAssertEqual(ids.count, Set(ids).count)
         let tools = try XCTUnwrap(vm.ownerChips.first { $0.id == ScanDashboardViewModel.toolsChipId })
-        XCTAssertEqual(tools.title, "Dev tools")
+        XCTAssertEqual(tools.title, "Other dev tools", "the Developer tools category is larger, so the names must differ")
         XCTAssertEqual(tools.bytes, 500 * Self.mb, "size-only Go is not reclaimable")
         XCTAssertEqual(vm.ownerChips.map(\.bytes), vm.ownerChips.map(\.bytes).sorted(by: >))
 

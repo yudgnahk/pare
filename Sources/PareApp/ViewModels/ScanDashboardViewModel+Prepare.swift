@@ -12,7 +12,6 @@ extension ScanDashboardViewModel {
         let aggregate: FolderAggregate
         let summaries: [SummaryItem]
         let sortedTopFindings: [FindingItem]
-        let toolRollups: [ToolRollup]
         /// Empty when `SmartScanFeatures.ownerView` is off.
         let ownerSections: [OwnerSection]
         /// Resolved owners, reused when an exclusion rebuilds the groups.
@@ -65,7 +64,6 @@ extension ScanDashboardViewModel {
             aggregate: aggregate,
             summaries: summaries,
             sortedTopFindings: sortedTopFindings,
-            toolRollups: owned.toolRollups,
             ownerSections: owned.sections,
             ownerByFolderPath: owned.ownerByFolderPath,
             cleanRows: owned.cleanRows,

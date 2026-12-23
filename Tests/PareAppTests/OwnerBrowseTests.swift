@@ -3,7 +3,7 @@ import XCTest
 import PareCore
 @testable import PareApp
 
-/// Owner data (groups, labels, donut) is another view of the same folder rows: it must never change what is selected or cleaned.
+/// Owner data (groups, labels) is another view of the same folder rows: it must never change what is selected or cleaned.
 @MainActor
 final class OwnerBrowseTests: XCTestCase {
 
@@ -183,7 +183,6 @@ final class OwnerBrowseTests: XCTestCase {
 
         XCTAssertFalse(paths.contains { $0.hasPrefix(swap) || $0.hasPrefix(Self.home + "/go") })
         XCTAssertEqual(vm.ownerSections.reduce(Int64(0)) { $0 + $1.totalBytes }, reclaimable)
-        XCTAssertEqual(vm.perToolRollups.reduce(Int64(0)) { $0 + $1.totalBytes }, reclaimable)
     }
 
     func testSectionsFollowTheOwnerOrder() {
@@ -207,44 +206,6 @@ final class OwnerBrowseTests: XCTestCase {
         XCTAssertEqual(vm.toolGroups(for: .browserCaches).map(\.toolName), ["Chrome"])
     }
 
-    // MARK: - Chart
-
-    func testChartTotalMatchesSectionsAndTheOldFeed() {
-        let vm = loaded()
-        let chart = vm.perToolRollups.reduce(Int64(0)) { $0 + $1.totalBytes }
-        let sections = vm.ownerSections.reduce(Int64(0)) { $0 + $1.totalBytes }
-        let legacy = FolderRollup.makeToolRollups(from: findings).reduce(Int64(0)) { $0 + $1.totalBytes }
-
-        XCTAssertEqual(chart, sections)
-        XCTAssertEqual(chart, legacy)
-        XCTAssertEqual(vm.perToolRollups.map(\.share).reduce(0, +), 1, accuracy: 0.0001)
-    }
-
-    func testChartUsesOneSlicePerAppAndSharedProjectAndToolSlices() {
-        let mb: Int64 = 1_048_576
-        let owners: [String: FolderOwner] = [
-            "a": FolderOwner(kind: .app, key: "app:chrome", displayName: "Chrome"),
-            "b": .project(ProjectRef(root: "/r/shop", name: "shop")),
-            "c": .project(ProjectRef(root: "/r/blog", name: "blog")),
-            "d": FolderOwner(kind: .tool, key: "tool:npm", displayName: "npm"),
-            "e": FolderOwner(kind: .tool, key: "tool:cargo", displayName: "Cargo"),
-            "f": .macOS,
-            "g": FolderOwner(kind: .app, key: "app:tiny", displayName: "Tiny"),
-        ]
-        let sizes: [String: Int64] = ["a": 5 * mb, "b": 3 * mb, "c": 2 * mb, "d": 4 * mb, "e": 2 * mb, "f": 2 * mb, "g": 10]
-        let records = sizes.mapValues { bytes in
-            FolderRecord(id: "", folderPath: "/x", category: .userCaches, bytes: bytes, itemCount: 1, riskLevel: .safe, hasPartialSize: false)
-        }
-
-        let rollups = FolderRollup.makeToolRollups(owners: owners, records: records)
-
-        XCTAssertEqual(rollups.map(\.app), ["Developer tools", "Chrome", "Projects", "macOS", "Other"])
-        XCTAssertEqual(rollups.last?.totalBytes, 10)
-        for label in ["Developer tools", "Projects", "macOS", "Other"] {
-            XCTAssertNotEqual(OwnerIcon.symbol(forName: label), "app.fill", label)
-        }
-    }
-
     // MARK: - Exclusion
 
     /// `exclude(path:)` runs this rebuild; called directly so the test never writes the real exclusion list.
@@ -265,10 +226,6 @@ final class OwnerBrowseTests: XCTestCase {
         let shop = try XCTUnwrap(groups.first { $0.owner.key == "project:" + Self.home + "/Code/shop" })
         XCTAssertEqual(shop.rows.map(\.row.folderPath), [shopNext])
         XCTAssertTrue(groups.contains { $0.owner.displayName == "W" })
-        XCTAssertEqual(
-            rebuilt.toolRollups.reduce(Int64(0)) { $0 + $1.totalBytes },
-            rebuilt.sections.reduce(Int64(0)) { $0 + $1.totalBytes }
-        )
     }
 
     // MARK: - Installed-app wait

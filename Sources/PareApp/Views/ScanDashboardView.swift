@@ -100,7 +100,6 @@ struct ScanDashboardView: View {
                 deviceBackupsSection
                 categoryBrowser
                     .modifier(RevealOnAppear(appeared: resultsAppeared, index: 1))
-                toolShareSection
             }
             .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
             .padding(.top, AppTheme.Spacing.pageVertical)
@@ -255,19 +254,6 @@ struct ScanDashboardView: View {
                 } else {
                     CategoryBrowserList(viewModel: viewModel)
                 }
-            }
-        }
-    }
-
-    // MARK: - Tool share (donut)
-
-    @ViewBuilder
-    private var toolShareSection: some View {
-        if !viewModel.perToolRollups.isEmpty {
-            if viewModel.isOwnerViewEnabled {
-                ToolShareChart(rollups: viewModel.perToolRollups, formatBytes: viewModel.formattedBytes, countLabel: "groups")
-            } else {
-                ToolShareChart(rollups: viewModel.perToolRollups, formatBytes: viewModel.formattedBytes)
             }
         }
     }

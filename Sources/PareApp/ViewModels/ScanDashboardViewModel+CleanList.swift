@@ -47,7 +47,7 @@ extension ScanDashboardViewModel {
     private nonisolated static func chipOwner(id: String, _ owner: FolderOwner) -> FolderOwner {
         switch id {
         case projectsChipId: return FolderOwner(kind: .project, key: id, displayName: "Projects")
-        case toolsChipId: return FolderOwner(kind: .tool, key: id, displayName: "Dev tools")
+        case toolsChipId: return FolderOwner(kind: .tool, key: id, displayName: "Other dev tools")
         default: return owner
         }
     }

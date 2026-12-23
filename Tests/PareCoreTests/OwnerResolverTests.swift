@@ -142,14 +142,6 @@ final class OwnerResolverTests: XCTestCase {
         )
         XCTAssertNil(index.name(forBundleID: "com.acme.x"))
     }
-
-    func testChartLabels() {
-        XCTAssertEqual(owner("Library/Application Support/Code").chartLabel, "VS Code")
-        XCTAssertEqual(owner(".npm").chartLabel, "Developer tools")
-        XCTAssertEqual(FolderOwner.project(ProjectRef(root: "/a", name: "a")).chartLabel, "Projects")
-        XCTAssertEqual(FolderOwner.macOS.chartLabel, "macOS")
-        XCTAssertEqual(FolderOwner.other.chartLabel, "Other")
-    }
 }
 
 final class CountingLocator: AppCopyLocating, @unchecked Sendable {

@@ -36,7 +36,6 @@ final class ScanDashboardViewModel: ObservableObject {
     private(set) var heldOnlyCopyPaths: Set<String> = []
     @Published private(set) var summaries: [SummaryItem] = []
     @Published private(set) var topFindings: [FindingItem] = []
-    @Published private(set) var perToolRollups: [ToolRollup] = []
     @Published private(set) var lastScanDate: Date?
     @Published private(set) var lastScanDuration: TimeInterval?
     @Published private(set) var revealFeedback: String?
@@ -388,7 +387,7 @@ final class ScanDashboardViewModel: ObservableObject {
         categoryToolGroups[category] ?? []
     }
 
-    /// Categories that show tool children first (same labels as the donut chart).
+    /// Categories that show tool children first (owner names).
     func usesToolGrouping(for category: ScanCategory) -> Bool {
         switch category {
         case .developerPackageCaches, .browserCaches, .aiToolCaches, .userCaches:
@@ -705,7 +704,6 @@ final class ScanDashboardViewModel: ObservableObject {
         scanWarnings = prepared.scanWarnings
         summaries = prepared.summaries
         topFindings = prepared.sortedTopFindings
-        perToolRollups = prepared.toolRollups
         candidateStats = prepared.candidateStats
         foundCandidateStats = prepared.candidateStats
         // Default: all SAFE *folders* (dozens of ids) — never 25k file paths.
@@ -870,7 +868,6 @@ final class ScanDashboardViewModel: ObservableObject {
         rebuildFolderActivity()
         candidateStats = CandidateStats.compute(from: bulkCleanFindings)
         foundCandidateStats = CandidateStats.compute(from: latestFindings)
-        perToolRollups = owned.toolRollups
     }
 
     /// Ancestor walk against lowercased roots: O(depth) per finding however many paths a row excludes.

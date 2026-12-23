@@ -119,14 +119,4 @@ enum CategoryStyle {
     static func tint(for category: ScanCategory) -> Color {
         swatch(for: category).color
     }
-
-    // MARK: - Ordered chart palette
-
-    /// Ordered palette for index-colored charts (e.g. the tool-share donut), one entry per category.
-    static let chartPalette: [Color] = ScanCategory.allCases.map { swatch(for: $0).color }
-
-    /// Chart color for a slice / legend index (wraps around).
-    static func chartColor(at index: Int) -> Color {
-        chartPalette[index % chartPalette.count]
-    }
 }
