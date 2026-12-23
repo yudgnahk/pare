@@ -16,8 +16,8 @@ enum SnapshotRenderer {
         /// Long enough for appear springs and count-ups to settle before capture.
         var settleSeconds: Double = 2.4
         var height: CGFloat = 800
-        /// Sheets open in their own window, so the uninstall sheet is rendered in place of the shell.
-        var showsUninstallSheet = false
+        /// Sheets open in their own window, so a scene with one renders it in place of the shell.
+        var sheet: (@MainActor (AppModelStore) -> AnyView)?
         let prepare: @MainActor (AppModelStore) -> Void
     }
 
@@ -51,9 +51,8 @@ enum SnapshotRenderer {
         to url: URL
     ) async {
         let size = CGSize(width: Self.size.width, height: scene.height)
-        let root = scene.showsUninstallSheet
-            ? AnyView(AppUninstallSheet(viewModel: store.apps))
-            : AnyView(MainShellView(selection: .constant(scene.destination), models: store))
+        let root = scene.sheet?(store)
+            ?? AnyView(MainShellView(selection: .constant(scene.destination), models: store))
         let wrapped = DisplayScaleReader { root }
             .environmentObject(TextZoomController())
             .environment(\.isSnapshotRendering, true)
@@ -93,6 +92,27 @@ enum SnapshotRenderer {
 // MARK: - Scenes
 
 extension SnapshotRenderer {
+    private static func uninstallSheet(_ store: AppModelStore) -> AnyView {
+        AnyView(AppUninstallSheet(viewModel: store.apps))
+    }
+
+    /// The review tray above the sheet it opens.
+    private static func reviewTraySheet(_ store: AppModelStore) -> AnyView {
+        let disk = store.disk
+        return AnyView(VStack(spacing: 0) {
+            DiskReviewTray(
+                count: disk.reviewTrayCount, totalBytes: disk.reviewTrayTotalBytes,
+                reviewRiskCount: disk.reviewTrayReviewRiskCount, findings: disk.reviewTrayFindings,
+                formatBytes: disk.formattedBytes, onClear: {}, onReviewAndClean: {}, leftOutNote: disk.reviewTrayLeftOutNote
+            )
+            sheet(DiskReviewTrayConfirmation.config(findings: disk.reviewTrayFindings, totals: disk.reviewCleanupTotals))
+        })
+    }
+
+    private static func sheet(_ config: CleanConfirmationSheet.Config) -> AnyView {
+        AnyView(CleanConfirmationSheet(config: config, onCancel: {}, onConfirm: {}))
+    }
+
     static var scenes: [Scene] {
         [
             Scene(name: "01-smart-scan-idle", destination: .smartScan) { _ in },
@@ -139,19 +159,23 @@ extension SnapshotRenderer {
                 store.scan.applySnapshotResults(SnapshotFixtures.scanReport, owners: SnapshotFixtures.ownerInputs)
                 store.disk.open(root: URL(fileURLWithPath: FileManager.default.currentDirectoryPath))
             },
+            Scene(name: "05c-review-tray-sheet", destination: .disk, sheet: reviewTraySheet) { store in
+                store.scan.applySnapshotResults(SnapshotFixtures.onlyCopyReport, owners: SnapshotFixtures.ownerInputs)
+                SnapshotFixtures.trayEntries.forEach { store.disk.addToReview($0) }
+            },
             Scene(name: "06-apps", destination: .apps, settleSeconds: 10) { _ in },
             Scene(name: "06b-apps-selected", destination: .apps) { store in
                 store.apps.applySnapshotUninstall(
                     apps: SnapshotFixtures.uninstallApps, selected: SnapshotFixtures.uninstallSelection
                 )
             },
-            Scene(name: "06c-uninstall-sheet", destination: .apps, showsUninstallSheet: true) { store in
+            Scene(name: "06c-uninstall-sheet", destination: .apps, sheet: uninstallSheet) { store in
                 store.apps.applySnapshotUninstall(
                     apps: SnapshotFixtures.uninstallApps, selected: SnapshotFixtures.uninstallSelection,
                     batch: SnapshotFixtures.uninstallBatch
                 )
             },
-            Scene(name: "06d-uninstall-refused", destination: .apps, showsUninstallSheet: true) { store in
+            Scene(name: "06d-uninstall-refused", destination: .apps, sheet: uninstallSheet) { store in
                 store.apps.applySnapshotUninstall(
                     apps: SnapshotFixtures.uninstallApps, selected: SnapshotFixtures.uninstallSelection,
                     batch: SnapshotFixtures.uninstallBatch, outcomes: SnapshotFixtures.uninstallOutcomes

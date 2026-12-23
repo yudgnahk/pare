@@ -253,6 +253,7 @@ struct DiskAnalyzerView: View {
                     onReviewAndClean: { viewModel.requestReviewCleanup() },
                     onRemove: { viewModel.removeFromReview(path: $0.path) },
                     isCleaning: viewModel.cleanupIsBusy,
+                    leftOutNote: viewModel.reviewTrayLeftOutNote,
                     blockedReason: viewModel.reviewCleanupBlockedReason
                 )
             }
@@ -313,10 +314,8 @@ struct DiskAnalyzerView: View {
 
     private var reviewCleanupConfig: CleanConfirmationSheet.Config {
         DiskReviewTrayConfirmation.config(
-            count: viewModel.reviewTrayCount,
-            totals: viewModel.reviewCleanupTotals,
-            reviewRiskCount: viewModel.reviewTrayReviewRiskCount,
-            paths: viewModel.reviewTrayFindings.map(\.path)
+            findings: viewModel.reviewTrayFindings,
+            totals: viewModel.reviewCleanupTotals
         )
     }
 }

@@ -109,8 +109,7 @@ extension ScanFinding {
     /// An Xcode archive or a device's last (encrypted) backup: nothing can bring it back, so no bulk clean may take it.
     public var mayBeOnlyCopy: Bool {
         annotations.contains(.onlyDeviceBackup) || annotations.contains(.onlyEncryptedDeviceBackup)
-            // The cheap check first: this runs for every finding of a scan.
-            || (path.contains("/Xcode/") && ScanPolicy.isInXcodeArchives(URL(fileURLWithPath: path)))
+            || ScanPolicy.xcodeOnlyCopyNote(forPath: path) != nil
     }
 }
 

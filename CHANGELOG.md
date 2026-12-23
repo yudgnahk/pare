@@ -31,6 +31,7 @@ Changes since `v1.0.0-rc.2`: #99–#145, except #123. Ad-hoc signed, not notariz
 - **Xcode DerivedData is one item per project and shared cache**, with its full size, so a clean never leaves half a project. Nothing there is cleaned while Xcode or an Xcode build runs, and the result says so. Projects built in the last 3 days start unticked.
 - Each Xcode archive is its own Review item, and its row says it may be your only copy of that build.
 - **Deep Clean never takes a possible only copy**: Xcode archives and a device's last (or last encrypted) backup need their own tick and Clean Selected.
+- **The Disk Analyzer names every possible only copy before a clean**, with the reason. Adding a parent folder leaves them out.
 - A folder holding a path you excluded is no longer offered, because Pare always refused to clean it.
 - Caches of Arc, Vivaldi, Chromium and Opera GX are kept while that browser runs, and a browser started by automation is recognised by its open profile.
 - Browser history, cookies, sessions and Firefox profiles are no longer listed: Pare always refused to clean them.

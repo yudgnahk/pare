@@ -4,7 +4,7 @@ import Foundation
 public struct XcodeArchivesRule: ScanRule {
     public let id = "xcode-archives"
     public let title = "Xcode Archives"
-    public let reason = "Xcode app archive: may be the only copy of a shipped build and its dSYMs"
+    public let reason = ScanPolicy.xcodeArchiveNote
     public let category: ScanCategory = .developerBuildArtifacts
     public let riskLevel: RiskLevel = .review
     public let confidence: Double = 0.9

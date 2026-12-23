@@ -186,7 +186,7 @@ struct DiskAnalyzerTable: View {
                 Button(warning) {}.disabled(true)
             }
             if skipped > 0 {
-                Button("\(skipped) not in Smart Scan, skipped") {}.disabled(true)
+                Button("\(skipped) can't be added, skipped") {}.disabled(true)
             }
         }
     }
@@ -194,7 +194,7 @@ struct DiskAnalyzerTable: View {
     private func isAddableToReview(_ entry: DiskEntry) -> Bool {
         switch reviewResolution(entry) {
         case .covered, .insideFinding: return true
-        case .notCandidate, .noScan: return false
+        case .holdsOnlyCopies, .notCandidate, .noScan: return false
         }
     }
 
@@ -207,6 +207,8 @@ struct DiskAnalyzerTable: View {
             Button("Add \(URL(fileURLWithPath: finding.path).lastPathComponent) to Review") {
                 onAddToReview(entry)
             }
+        case .holdsOnlyCopies:
+            Button(OnlyCopyText.insideFolder) {}.disabled(true)
         case .notCandidate:
             Button("Not in Smart Scan") {}.disabled(true)
         case .noScan:

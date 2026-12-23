@@ -7,6 +7,8 @@ enum DiskReviewResolution {
     case covered([ScanFinding])
     /// Entry sits inside a single larger finding; that finding, not the entry, should be reviewed.
     case insideFinding(ScanFinding)
+    /// Everything inside the entry may be the user's only copy; those are added one by one, never through a parent.
+    case holdsOnlyCopies
     /// A scan ran, but nothing at this path is a review candidate.
     case notCandidate
     /// No Smart Scan findings are available yet.
@@ -17,7 +19,7 @@ enum DiskReviewResolution {
 /// items can reach the cleanup review tray.
 enum DiskReviewResolver {
 
-    /// `.advanced` findings are excluded up front so they can never surface as covered or as
+    /// A possible only copy counts as covered only for its own entry. `.advanced` findings are excluded up front so they can never surface as covered or as
     /// the blocking finding for `.insideFinding` — CleanupEngine hard-blocks their deletion anyway.
     /// `isCaseSensitive` answers for the entry's volume; injected so tests need no case-sensitive volume.
     static func resolve(
@@ -34,7 +36,8 @@ enum DiskReviewResolver {
             contains(finding.path, root: entryPath, caseSensitive: caseSensitive)
         }
         if !covering.isEmpty {
-            return .covered(covering)
+            let addable = covering.filter { !isOnlyCopyBelow($0, entryPath: entryPath, caseSensitive: caseSensitive) }
+            return addable.isEmpty ? .holdsOnlyCopies : .covered(addable)
         }
 
         if let container = candidates
@@ -44,6 +47,24 @@ enum DiskReviewResolver {
         }
 
         return .notCandidate
+    }
+
+    /// Paths of the possible only copies that adding `entryPath` leaves out.
+    static func onlyCopiesLeftOut(
+        entryPath: String,
+        findings: [ScanFinding],
+        isCaseSensitive: (String) -> Bool = ScanPolicy.volumeSupportsCaseSensitiveNames(atPath:)
+    ) -> Set<String> {
+        let caseSensitive = isCaseSensitive(entryPath)
+        return Set(findings.filter {
+            $0.riskLevel != .advanced && isOnlyCopyBelow($0, entryPath: entryPath, caseSensitive: caseSensitive)
+        }.map(\.path))
+    }
+
+    private static func isOnlyCopyBelow(_ finding: ScanFinding, entryPath: String, caseSensitive: Bool) -> Bool {
+        finding.mayBeOnlyCopy
+            && contains(finding.path, root: entryPath, caseSensitive: caseSensitive)
+            && !contains(entryPath, root: finding.path, caseSensitive: caseSensitive)
     }
 
     private static func contains(_ candidate: String, root: String, caseSensitive: Bool) -> Bool {

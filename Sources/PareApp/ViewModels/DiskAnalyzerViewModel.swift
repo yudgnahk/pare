@@ -27,7 +27,11 @@ final class DiskAnalyzerViewModel: ObservableObject {
 
     /// Findings currently staged for cleanup, keyed by path so re-adding an
     /// already-covered entry never double-counts its bytes.
-    @Published private(set) var reviewFindingsByPath: [String: ScanFinding] = [:]
+    @Published private(set) var reviewFindingsByPath: [String: ScanFinding] = [:] {
+        didSet { if reviewFindingsByPath.isEmpty { leftOutOnlyCopyPaths = [] } }
+    }
+    /// Possible only copies inside folders the user added; the tray says they stay.
+    @Published private(set) var leftOutOnlyCopyPaths: Set<String> = []
     /// Mid-scan findings are stale, and a cleanup would cancel the scan via `rescanAfterCleanup`.
     @Published private(set) var isSmartScanRunning = false
     /// Set only at `/` or the Data volume root: other volumes and unaccounted space, so totals reach used space.
@@ -124,7 +128,14 @@ final class DiskAnalyzerViewModel: ObservableObject {
         )
     }
 
-    var reviewTrayFindings: [ScanFinding] { Array(reviewFindingsByPath.values) }
+    /// Possible only copies first, so their warnings lead.
+    var reviewTrayFindings: [ScanFinding] {
+        let byPath = reviewFindingsByPath.values.sorted { $0.path < $1.path }
+        return byPath.filter(\.mayBeOnlyCopy) + byPath.filter { !$0.mayBeOnlyCopy }
+    }
+    var reviewTrayLeftOutNote: String? {
+        OnlyCopyText.leftOut(leftOutOnlyCopyPaths.filter { reviewFindingsByPath[$0] == nil }.count)
+    }
     var reviewTrayCount: Int { reviewFindingsByPath.count }
     var reviewTrayTotalBytes: Int64 { reviewFindingsByPath.values.reduce(0) { $0 + $1.sizeBytes } }
     var reviewTrayReviewRiskCount: Int {
@@ -192,19 +203,21 @@ final class DiskAnalyzerViewModel: ObservableObject {
 
     /// Whether/why `entry` may be added to the review tray, without mutating state.
     func reviewResolution(for entry: DiskEntry) -> DiskReviewResolution {
-        return DiskReviewResolver.resolve(entryPath: entry.url.path, findings: findingsProvider())
+        DiskReviewResolver.resolve(entryPath: entry.url.path, findings: findingsProvider())
     }
 
-    /// Adds the findings covering `entry` to the tray; `.notCandidate`/`.noScan` add nothing.
+    /// Adds the findings covering `entry` to the tray, except possible only copies below it.
     @discardableResult
     func addToReview(_ entry: DiskEntry) -> DiskReviewResolution {
         let resolution = reviewResolution(for: entry)
         switch resolution {
         case .covered(let findings):
             merge(findings)
+            leftOutOnlyCopyPaths.formUnion(
+                DiskReviewResolver.onlyCopiesLeftOut(entryPath: entry.url.path, findings: findingsProvider()))
         case .insideFinding(let finding):
             merge([finding])
-        case .notCandidate, .noScan:
+        case .holdsOnlyCopies, .notCandidate, .noScan:
             break
         }
         return resolution

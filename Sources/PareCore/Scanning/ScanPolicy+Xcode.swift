@@ -55,6 +55,15 @@ extension ScanPolicy {
         containsRun(xcodeArchivesComponents, in: url.standardizedFileURL.pathComponents.map { $0.lowercased() })
     }
 
+    static let xcodeArchiveNote = "May be your only copy of this build and its dSYMs"
+
+    /// Why an Xcode folder may be the user's only copy; nil for what Xcode can build again.
+    public static func xcodeOnlyCopyNote(forPath path: String) -> String? {
+        // The cheap check first: this runs for every finding of a scan.
+        guard path.contains("/Xcode/") else { return nil }
+        return isInXcodeArchives(URL(fileURLWithPath: path)) ? xcodeArchiveNote : nil
+    }
+
     /// False for names other cleanup gates claim and for linked folders: `CleanupEngine` always refuses those.
     public static func isOfferableXcodeFolder(_ url: URL) -> Bool {
         isLowImpactPath(url) && !hasUpgradeBackupSignal(url.lastPathComponent) && !isVersionSiblingMember(url)

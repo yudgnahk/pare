@@ -145,6 +145,8 @@ struct DiskInspectorPane: View {
                     onAddToReview(entry)
                 }
             }
+        case .holdsOnlyCopies:
+            reasonText(OnlyCopyText.insideFolder)
         case .notCandidate:
             reasonText("Not in Smart Scan")
         case .noScan:

@@ -109,6 +109,8 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
   sessions and Firefox profiles are not offered.
 - **A possible only copy needs its own tick** (`ScanFinding.mayBeOnlyCopy`: Xcode archives, a device's last complete or last
   encrypted backup). `deepClean` drops these, the app holds them out of every bulk action, and the sheet says how many.
+  In the Disk Analyzer, adding a parent folder leaves them out and says how many; added on their own, the tray and its sheet
+  name each one and say why.
 - **A folder holding an excluded path is not offered** by any whole-folder rule: the engine always refuses it, whole.
 - **A browser cache is one item.** One exclusion inside it keeps the whole folder, and Undo cannot put it back once
   the browser has made a new one.
