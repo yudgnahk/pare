@@ -357,7 +357,7 @@ final class OutdatedCheckerURLStubTests: XCTestCase {
     func testMASUpdateCheckUsesInjectedSession() async throws {
         let lookupJSON = """
         {"results": [
-            {"bundleId": "com.example.masapp", "version": "2.5.0", "trackId": 12345}
+            {"bundleId": "com.example.masapp", "version": "2.5.0", "trackId": 12345, "kind": "mac-software", "minimumOsVersion": "11.0"}
         ]}
         """
         StubURLProtocol.responses["https://itunes.apple.com/lookup"] = Data(lookupJSON.utf8)

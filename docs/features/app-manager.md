@@ -89,5 +89,6 @@ build numbers, symlinks and `/System/Applications` are skipped. See `docs/archit
 
 Sparkle (`SUFeedURL` appcast) and Mac App Store (iTunes lookup, batches of 25) run in parallel with a
 network timeout. The app is never launched to check. Feeds may name the version in the enclosure or in elements; a build is compared with
-`CFBundleVersion`, a bare version with the short version. Items on a channel or for another macOS are skipped. The check always ends
+`CFBundleVersion`, a bare version with the short version. Items on a channel or for another macOS are skipped. A store answer counts only
+when it is the Mac app (`kind: "mac-software"`, not the iPhone app with the same ID) and its minimum macOS is met. The check always ends
 with "N of M apps could be checked".

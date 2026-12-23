@@ -144,9 +144,29 @@ final class UpdateCheckTests: XCTestCase {
         XCTAssertEqual(report.summary, "No updates found. 1 of 3 apps could be checked.")
     }
 
+    /// Only the first answer is for the Mac app and a macOS this Mac runs.
+    func testOnlyStoreAnswersForThisMacCount() async throws {
+        StubURLProtocol.responses["https://itunes.apple.com/lookup"] = Data(#"""
+        {"results": [
+            {"bundleId": "com.example.mac", "version": "2.0", "kind": "mac-software", "minimumOsVersion": "13.0"},
+            {"bundleId": "com.example.phone", "version": "26.1", "kind": "software", "minimumOsVersion": "13.0"},
+            {"bundleId": "com.example.newer", "version": "2.0", "kind": "mac-software", "minimumOsVersion": "15.0"},
+            {"bundleId": "com.example.silent", "version": "2.0", "kind": "mac-software"}
+        ]}
+        """#.utf8)
+        let apps = try ["Mac", "Phone", "Newer", "Silent"].map { try makeApp($0, isMAS: true) }
+
+        let report = await check(apps, system: "14.0")
+
+        XCTAssertEqual(report.updates.keys.sorted(), [apps[0].id])
+        XCTAssertEqual(report.summary, "1 update found. 1 of 4 apps could be checked.")
+    }
+
     func testTwoStoreCopiesWithOneBundleIDAreBothChecked() async throws {
         StubURLProtocol.responses["https://itunes.apple.com/lookup"] = Data(
-            #"{"results": [{"bundleId": "com.example.paint", "version": "2.0", "trackId": 7}]}"#.utf8
+            #"""
+            {"results": [{"bundleId": "com.example.paint", "version": "2.0", "trackId": 7, "kind": "mac-software", "minimumOsVersion": "14.0"}]}
+            """#.utf8
         )
         let old = try makeApp("Paint", version: "1.0", isMAS: true, bundleID: "com.example.paint")
         let current = try makeApp("Paint", version: "2.0", isMAS: true, bundleID: "com.example.paint", folder: "Other")

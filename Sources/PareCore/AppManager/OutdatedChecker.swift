@@ -130,7 +130,7 @@ public struct OutdatedChecker: Sendable {
 
         // Two copies of one app share a bundle ID but can have different versions.
         let copies = Dictionary(grouping: apps) { $0.bundleID ?? "" }
-        return resultItems.flatMap { item -> [(String, UpdateInfo)] in
+        return resultItems.filter(isForThisMac).flatMap { item -> [(String, UpdateInfo)] in
             guard let bundleID = item["bundleId"] as? String,
                   let availableVersion = item["version"] as? String else { return [] }
             let page = (item["trackId"] as? Int).flatMap { URL(string: "macappstore://apps.apple.com/app/id\($0)") }
@@ -141,6 +141,14 @@ public struct OutdatedChecker: Sendable {
                 ))
             }
         }
+    }
+}
+
+extension OutdatedChecker {
+    /// For an ID shared with an iPhone app the store may answer with that app, `kind: "software"`, whose versions differ.
+    private func isForThisMac(_ item: [String: Any]) -> Bool {
+        guard item["kind"] as? String == "mac-software", let minimum = item["minimumOsVersion"] as? String else { return false }
+        return AppVersionOrder.compare(systemVersion, minimum) != .orderedAscending
     }
 }
 
