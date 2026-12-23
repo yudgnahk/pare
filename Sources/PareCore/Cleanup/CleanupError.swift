@@ -47,7 +47,7 @@ public enum CleanupError: Error, LocalizedError, Sendable {
     case restoreFailed(String)
     /// Another process has a file open at or under the path.
     case inUse(String, holder: String)
-    /// An old version that must stay, with the reason `ScanPolicy.versionSiblingRefusal` or `oldAppCopyRefusal` gave.
+    /// An old version or device backup that must stay, with the reason its `ScanPolicy` gate gave.
     case versionKept(String, reason: String)
 
     public var errorDescription: String? {

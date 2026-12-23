@@ -12,6 +12,8 @@ public enum FindingAnnotation: Sendable, Equatable {
     case deletedFilesHolder(DeletedFilesHolder)
     /// The one place a diagnostic note's button takes the user.
     case noteAction(DiagnosticAction)
+    /// The row said no other backup of the device exists; cleanup takes a last backup only when it did.
+    case onlyDeviceBackup
 }
 
 /// A process holding deleted files open, named the way the user knows it.

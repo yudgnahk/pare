@@ -87,16 +87,6 @@ extension ScanPolicy {
         return sourceNamedCacheComponents.contains { relative.starts(with: $0) }
     }
 
-    private static let deviceBackupRootComponents = ["library", "application support", "mobilesync", "backup"]
-
-    /// True for one device's backup folder in `home`; never for the folder that holds them all, or anything inside one.
-    public static func isDeviceBackupFolder(
-        _ url: URL,
-        home: URL = FileManager.default.homeDirectoryForCurrentUser
-    ) -> Bool {
-        lowercasedComponents(of: url, below: home).map { $0.dropLast().elementsEqual(deviceBackupRootComponents) } ?? false
-    }
-
     /// Outcome of a bounded descendant check for sensitive / app-state markers.
     public enum DirectorySensitiveContent: Sendable, Equatable {
         /// No marker found within budget.

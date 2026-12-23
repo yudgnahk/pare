@@ -45,7 +45,7 @@ public struct GrowthSnapshot: Codable, Sendable, Equatable {
             && !finding.annotations.contains { annotation in
                 switch annotation {
                 case .explainOnly, .workingSet, .deletedFilesHolder: return true
-                case .noteAction, .regrew: return false
+                case .noteAction, .regrew, .onlyDeviceBackup: return false
                 }
             }
     }

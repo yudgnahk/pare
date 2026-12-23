@@ -16,12 +16,14 @@ policy: [`docker-safety.md`](./docker-safety.md).
 ## iOS / iPadOS backups — `MobileSyncBackupsRule`
 
 Scans `~/Library/Application Support/MobileSync/Backup/` (one folder per backup) and reads each
-`Info.plist` for device name, model, iOS version, last backup date and serial number. With no
-readable `Info.plist`, the folder name is the identifier.
+`Info.plist` for device name, iOS version, last backup date and serial number. A backup without a
+readable serial number and date is not offered.
 
 - Backups are grouped by serial number. The newest backup of each device is never flagged.
 - Any older backup over 30 days old is `.review`.
 - A device's only backup is flagged once it is over 180 days old, advising a fresh backup first.
+- `CleanupEngine` applies the same decision again (`ScanPolicy.deviceBackupDecision`) and keeps a backup that was renewed
+  after the scan, or that became the device's only one.
 - Category `.deviceBackups`, always `.review` (personal data), confidence 0.90.
 - The Scan tab shows a Device Backups card: device, iOS version, date, size.
 

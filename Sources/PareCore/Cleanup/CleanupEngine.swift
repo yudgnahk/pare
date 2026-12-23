@@ -464,6 +464,11 @@ public actor CleanupEngine {
                     continue
                 }
                 provenByGate = .oldAppCopy
+            } else if ScanPolicy.isDeviceBackupGuardedPath(url) {
+                if let rejection = deviceBackupRejection(for: finding) {
+                    skipped.append(CleanupSkippedItem(path: finding.path, error: rejection))
+                    continue
+                }
             } else if ScanPolicy.hasUpgradeBackupSignal(url.lastPathComponent) {
                 // Backup-named paths pass only through the upgrade-backup gate, never the generic allow-lists.
                 if !ScanPolicy.isReclaimableUpgradeBackup(url, now: now()) {
@@ -639,6 +644,11 @@ public actor CleanupEngine {
                     skipped.append(CleanupSkippedItem(path: finding.path, error: .symbolicLinkBlocked(finding.path)))
                     continue
                 }
+                // The content walk can take minutes, long enough for a new backup to finish.
+                if ScanPolicy.isDeviceBackupGuardedPath(url), let rejection = deviceBackupRejection(for: finding) {
+                    skipped.append(CleanupSkippedItem(path: finding.path, error: rejection))
+                    continue
+                }
                 do {
                     let trashURL = try trashItem(url)
                     succeeded.append(CleanupItem(finding: finding, trashedPath: trashURL?.path, route: .trash))
@@ -781,6 +791,13 @@ public actor CleanupEngine {
             return nil
         }
         return projectArtifactRejection
+    }
+
+    /// Read from disk each time: a new backup lands in the same folder, and a newer one can be deleted in Finder.
+    private func deviceBackupRejection(for finding: ScanFinding) -> CleanupError? {
+        guard FileManager.default.fileExists(atPath: finding.path) else { return .fileNotFound(finding.path) }
+        return ScanPolicy.deviceBackupRefusal(for: finding, home: homeDirectory, now: now())
+            .map { .versionKept(finding.path, reason: $0.reason) }
     }
 
     /// Re-read per folder from its own volume, through the same seam the verified-reclaim readings use.
