@@ -23,29 +23,35 @@ public struct MobileSyncBackupsRule: ScanRule {
         let backups = ScanPolicy.deviceBackups(in: backupRoot)
         let now = Date()
         return backups.compactMap { backup in
-            guard case .offered(let isOnlyBackup) = ScanPolicy.deviceBackupDecision(for: backup, among: backups, now: now)
+            guard case .offered(let offer) = ScanPolicy.deviceBackupDecision(for: backup, among: backups, now: now)
             else { return nil }
             return ScanFinding(
                 category: category,
                 riskLevel: riskLevel,
-                reason: Self.reasonText(for: backup, isOnlyBackup: isOnlyBackup, now: now),
+                reason: Self.reasonText(for: backup, offer: offer, now: now),
                 path: backup.url.path,
                 sizeBytes: environment.sizeIndex.directorySize(url: backup.url),
                 lastUsed: backup.lastBackup,
                 confidence: confidence,
-                annotations: isOnlyBackup ? [.onlyDeviceBackup] : []
+                annotations: offer.annotation.map { [$0] } ?? []
             )
         }
     }
 
     // MARK: - Helpers
 
-    private static func reasonText(for backup: DeviceBackup, isOnlyBackup: Bool, now: Date) -> String {
-        guard isOnlyBackup else {
-            return "\(backup.deviceName) (\(backup.osVersion)) — backup from \(formatDate(backup.lastBackup))"
+    private static func reasonText(for backup: DeviceBackup, offer: DeviceBackupOffer, now: Date) -> String {
+        let device = "\(backup.deviceName) (\(backup.osVersion))"
+        switch offer {
+        case .newerCompleteBackupStays:
+            return "\(device) — backup from \(formatDate(backup.lastBackup))"
+        case .onlyUnencryptedBackupsStay:
+            return "\(device) — encrypted backup from \(formatDate(backup.lastBackup)). "
+                + "Newer ones aren't encrypted: no saved passwords or Health data."
+        case .noCompleteBackupStays:
+            let age = formatAge(from: backup.lastBackup, now: now)
+            return "Only complete backup of \(device), \(age) old. Back up again before deleting."
         }
-        let age = formatAge(from: backup.lastBackup, now: now)
-        return "Only complete backup of \(backup.deviceName) (\(backup.osVersion)), \(age) old. Back up again before deleting."
     }
 
     private static func formatDate(_ date: Date) -> String {

@@ -27,6 +27,15 @@ extension ScanDashboardViewModel {
             : "\(count) builds held back: projects edited in the last \(days) days."
     }
 
+    static let onlyCopyReason = "May be your only copy"
+
+    /// Shown on Deep Clean, which never takes these rows; Quick Clean has no Review items at all.
+    var heldOutOnlyCopyNotice: String? {
+        let count = heldOnlyCopyPaths.filter { selection.riskLevel(for: $0) != nil }.count
+        guard count > 0 else { return nil }
+        return "\(count) possible only cop\(count == 1 ? "y" : "ies") held back; tick and use Clean Selected."
+    }
+
     static var recentlyEditedReason: String {
         "Edited in the last \(CacheActivityClassifier.defaultHotDays) days"
     }
@@ -35,6 +44,7 @@ extension ScanDashboardViewModel {
     func holdReason(forFolderId folderId: String) -> String? {
         let hot = selection.hotPaths(inFolder: folderId)
         guard let sample = hot.sorted().first else { return nil }
+        if !hot.isDisjoint(with: heldOnlyCopyPaths) { return Self.onlyCopyReason }
         if !hot.isDisjoint(with: heldProjectPaths) { return Self.recentlyEditedReason }
         return cacheActivityText(path: sample) ?? "Written to recently"
     }

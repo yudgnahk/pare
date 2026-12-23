@@ -2,18 +2,19 @@ import Foundation
 
 /// Something inside a rebuildable folder that no tool can bring back.
 public enum UserWorkInFolder: Sendable, Equatable {
-    /// `pip install -e git+…` and Poetry's `develop = true` clone into the environment, and people edit there.
-    case gitRepository
+    /// `pip install -e git+…` (or `hg+`, `svn+`, `bzr+`) and Poetry's `develop = true` check out into the environment,
+    /// and people edit there.
+    case sourceCheckout
     /// `git worktree add build/wt`: no build tool makes one, and only its uncommitted files know what was in it.
     case linkedWorktree
-    /// Jars from `mvn install` or `publishToMavenLocal`, which no repository can send again.
+    /// Jars from `mvn install`, `publishToMavenLocal` or `sbt publishM2`, which no repository can send again.
     case localMavenArtifacts
 
     public var reason: String {
         switch self {
-        case .gitRepository: return "it holds a git repository, which may have changes of yours"
+        case .sourceCheckout: return "it holds a source checkout, which may have changes of yours"
         case .linkedWorktree: return "it holds a git worktree, which may have changes of yours"
-        case .localMavenArtifacts: return "it holds artifacts installed on this Mac, which can't be downloaded again"
+        case .localMavenArtifacts: return "it holds artifacts with no record of a download, which may exist only on this Mac"
         }
     }
 }
@@ -24,20 +25,39 @@ extension ScanPolicy {
 
     /// Checked for every entry of the walk before a folder is removed.
     static func userWork(at entry: URL, proof: FolderProof?) -> UserWorkInFolder? {
-        switch entry.lastPathComponent.lowercased() {
+        let name = entry.lastPathComponent.lowercased()
+        if proof == .projectDependency, sourceCheckoutMarkers.contains(name) { return .sourceCheckout }
+        switch name {
         case ".git":
-            if proof == .projectDependency { return .gitRepository }
             // Clones stay allowed: SwiftPM and CMake check out their dependencies into the build folder.
             return GitCandidateChecks.isLinkedWorktreeFile(entry) ? .linkedWorktree : nil
         case localMavenMetadataName:
             return isInsideMavenRepository(entry) ? .localMavenArtifacts : nil
         default:
-            return nil
+            return isUntrackedMavenVersion(entry) ? .localMavenArtifacts : nil
         }
     }
 
+    /// Git, Mercurial, Subversion and Bazaar: every kind of checkout pip can make.
+    private static let sourceCheckoutMarkers: Set<String> = [".git", ".hg", ".svn", ".bzr"]
+
     /// Maven and Gradle write it beside the versions of every locally installed artifact, never for a download.
     private static let localMavenMetadataName = "maven-metadata-local.xml"
+
+    /// Maven 3 and later write one beside everything they download, Maven 3.0 under the second name.
+    private static let mavenDownloadRecordNames: Set<String> = ["_remote.repositories", "_maven.repositories"]
+    private static let mavenDescriptorExtension = "pom"
+
+    /// `sbt publishM2` before 2.1 leaves no other sign than the missing download record. Maven 2 downloads look the same.
+    private static func isUntrackedMavenVersion(_ descriptor: URL) -> Bool {
+        guard descriptor.pathExtension.lowercased() == mavenDescriptorExtension, isInsideMavenRepository(descriptor) else {
+            return false
+        }
+        let version = descriptor.deletingLastPathComponent()
+        return !mavenDownloadRecordNames.contains {
+            FileManager.default.fileExists(atPath: version.appending(path: $0).path)
+        }
+    }
 
     private static func isInsideMavenRepository(_ url: URL) -> Bool {
         let components = url.pathComponents.map { $0.lowercased() }
@@ -48,7 +68,7 @@ extension ScanPolicy {
     public static let localMavenScanEntryBudget = 100_000
     public static let localMavenScanTimeBudget: TimeInterval = 3
 
-    /// True once a locally installed artifact is seen; false when there is none within the limits.
+    /// True once an artifact without a download record is seen; false when there is none within the limits.
     public static func holdsLocalMavenArtifacts(
         _ repository: URL,
         entryBudget: Int = localMavenScanEntryBudget,
@@ -60,12 +80,19 @@ extension ScanPolicy {
         var isFound = false
         while !isFound, visited < entryBudget, Date() < deadline, !Task.isCancelled, let folder = pending.popLast() {
             var subfolders: [String] = []
+            var hasDescriptor = false
+            var hasDownloadRecord = false
             let listed = DirectoryListing.forEach(in: folder) { entry in
                 visited += 1
                 if entry.kind == .directory { subfolders.append(entry.name) }
-                isFound = entry.name.lowercased() == localMavenMetadataName
+                let name = entry.name.lowercased()
+                hasDescriptor = hasDescriptor || name.hasSuffix("." + mavenDescriptorExtension)
+                hasDownloadRecord = hasDownloadRecord || mavenDownloadRecordNames.contains(name)
+                isFound = name == localMavenMetadataName
                 return !isFound && visited < entryBudget
             }
+            // A listing cut short by the budget proves nothing about a missing record.
+            if visited < entryBudget, hasDescriptor, !hasDownloadRecord { isFound = true }
             if let listed { pending += subfolders.map { listed.appendingPathComponent($0, isDirectory: true) } }
         }
         return isFound
@@ -87,7 +114,10 @@ extension ScanPolicy {
             return false
         }
         return parents.flatMap(subfolders(of:)).prefix(dependencyCheckoutListingBudget).contains {
-            FileManager.default.fileExists(atPath: $0.appending(path: ".git").path)
+            let checkout = $0
+            return sourceCheckoutMarkers.contains {
+                FileManager.default.fileExists(atPath: checkout.appending(path: $0).path)
+            }
         }
     }
 

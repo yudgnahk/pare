@@ -74,6 +74,16 @@ final class CountingSnapshotProvider: OpenFileSnapshotProviding, @unchecked Send
     }
 }
 
+/// Runs `onSnapshot` when the engine asks what is open, which is after the content walk.
+struct HookedSnapshotProvider: OpenFileSnapshotProviding {
+    let onSnapshot: @Sendable () -> Void
+
+    func snapshot() async -> OpenFileSnapshot? {
+        onSnapshot()
+        return .nothingOpen
+    }
+}
+
 struct FixedRunningAppsList: RunningAppsProviding {
     let apps: [RunningApp]
 

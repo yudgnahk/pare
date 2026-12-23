@@ -395,9 +395,12 @@ final class ProjectDependencyReclaimTests: XCTestCase {
             let plain = await scan(roots: [root], tier: .critical)
             XCTAssertEqual(plain.count, 1, "control: \(testCase.dependency)")
 
-            try makeFile(clone.appending(path: ".git/HEAD"), ageDays: 30)
-            let withClone = await scan(roots: [root], tier: .critical)
-            XCTAssertEqual(withClone.map(\.path), [], testCase.dependency)
+            for marker in [".git", ".hg", ".svn", ".bzr"] {
+                try makeFile(clone.appending(path: "\(marker)/x"), ageDays: 30)
+                let withClone = await scan(roots: [root], tier: .critical)
+                XCTAssertEqual(withClone.map(\.path), [], "\(testCase.dependency), \(marker)")
+                try FileManager.default.removeItem(at: clone.appending(path: marker))
+            }
             try FileManager.default.removeItem(at: project)
         }
     }

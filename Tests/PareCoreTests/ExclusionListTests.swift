@@ -231,6 +231,34 @@ final class ExclusionListTests: XCTestCase {
         XCTAssertEqual(report.findings.first?.path, includedFile.url.path)
         XCTAssertEqual(report.findings.first?.sizeBytes, 1000)
     }
+
+    func testAWholeFolderHoldingAnExcludedPathIsNotOfferedForCleaning() async {
+        struct FolderRule: ScanRule {
+            let id = "folders"
+            let title = "Folders"
+            let reason = "Test"
+            let category: ScanCategory = .userCaches
+            let riskLevel: RiskLevel = .safe
+            let confidence: Double = 1.0
+            func targetDirectories(environment: ScanEnvironment) -> [URL] { [] }
+            func include(fileURL: URL, resourceValues: URLResourceValues) -> Bool { false }
+            func customScan(environment: ScanEnvironment) async -> [ScanFinding]? {
+                [("safe", RiskLevel.safe), ("review", .review), ("sizeonly", .advanced), ("plain", .safe)].map { name, risk in
+                    ScanFinding(category: category, riskLevel: risk, reason: reason, path: "/Users/test/\(name)",
+                                sizeBytes: 1, lastUsed: nil, confidence: 1)
+                }
+            }
+        }
+        let exclusions = ExclusionList(entries: ["safe", "review", "sizeonly"].map {
+            ExclusionEntry(path: "/Users/test/\($0)/keep/file", matchType: .exact)
+        })
+
+        let report = await ScanRunner(
+            environment: ScanEnvironment(homeDirectory: URL(fileURLWithPath: "/Users/test")), exclusionList: exclusions
+        ).run(rules: [FolderRule()])
+
+        XCTAssertEqual(Set(report.findings.map(\.path)), ["/Users/test/sizeonly", "/Users/test/plain"])
+    }
 }
 
 // MARK: - Deep Clean tests

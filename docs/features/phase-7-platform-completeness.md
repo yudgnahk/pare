@@ -28,6 +28,9 @@ readable serial number and date is not offered.
 - A device's only complete backup is flagged once it is over 180 days old, advising a fresh backup first.
 - `CleanupEngine` applies the same decision again (`ScanPolicy.deviceBackupDecision`) and keeps a backup that was renewed
   after the scan, or that became the device's only one.
+- When every newer complete backup is unencrypted and this one is encrypted, the row says what they lack: saved passwords
+  and Health data (`IsEncrypted` in `Manifest.plist`).
+- Deep Clean leaves out a device's last complete and last encrypted backup; only the row's own tick cleans them.
 - Category `.deviceBackups`, always `.review` (personal data), confidence 0.90.
 - The Scan tab shows a Device Backups card: device, iOS version, date, size.
 

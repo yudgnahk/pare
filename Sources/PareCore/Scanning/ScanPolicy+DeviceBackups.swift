@@ -11,6 +11,25 @@ public struct DeviceBackup: Sendable, Equatable {
     public let lastBackup: Date
     /// When the last completed run started; nil unless the backup's own files say it finished.
     public let finishedRun: Date?
+    /// From `Manifest.plist`; nil when it can't be read.
+    public let isEncrypted: Bool?
+}
+
+/// What stays of a device once an offered backup goes.
+public enum DeviceBackupOffer: Sendable, Equatable {
+    case newerCompleteBackupStays
+    /// Only encrypted backups hold saved passwords and Health data, and every newer one is unencrypted.
+    case onlyUnencryptedBackupsStay
+    case noCompleteBackupStays
+
+    /// What the row must have told the user before cleanup may take the backup.
+    public var annotation: FindingAnnotation? {
+        switch self {
+        case .newerCompleteBackupStays: return nil
+        case .onlyUnencryptedBackupsStay: return .onlyEncryptedDeviceBackup
+        case .noCompleteBackupStays: return .onlyDeviceBackup
+        }
+    }
 }
 
 /// Why a device backup stays.
@@ -26,6 +45,7 @@ public enum DeviceBackupRefusal: Sendable, Equatable {
     case changedSinceScan
     /// The newer backup the row was compared with is gone.
     case onlyBackupSinceScan
+    case onlyEncryptedBackupSinceScan
 
     public var reason: String {
         switch self {
@@ -40,6 +60,8 @@ public enum DeviceBackupRefusal: Sendable, Equatable {
                 + "\(Self.days(ScanPolicy.deviceBackupSingleStaleAgeSeconds)) days old"
         case .changedSinceScan: return "the device was backed up again after the scan"
         case .onlyBackupSinceScan: return "it is now this device's only complete backup; scan again to review it"
+        case .onlyEncryptedBackupSinceScan:
+            return "it is now this device's only encrypted backup; scan again to review it"
         }
     }
 
@@ -47,8 +69,7 @@ public enum DeviceBackupRefusal: Sendable, Equatable {
 }
 
 public enum DeviceBackupDecision: Sendable, Equatable {
-    /// `isOnlyBackup`: no complete backup of this device is left once it goes.
-    case offered(isOnlyBackup: Bool)
+    case offered(DeviceBackupOffer)
     case kept(DeviceBackupRefusal)
 }
 
@@ -84,7 +105,8 @@ extension ScanPolicy {
             osVersion: plist["Product Version"] as? String ?? "Unknown",
             serialNumber: serial,
             lastBackup: lastBackup,
-            finishedRun: finishedBackupRun(in: url)
+            finishedRun: finishedBackupRun(in: url),
+            isEncrypted: propertyList(at: url.appending(path: "Manifest.plist"))?["IsEncrypted"] as? Bool
         )
     }
 
@@ -138,12 +160,15 @@ extension ScanPolicy {
             $0.serialNumber == backup.serialNumber && $0.url != backup.url && $0.finishedRun != nil
         }
         let age = now.timeIntervalSince(backup.lastBackup)
-        if finishedOthers.contains(where: { isNewerCompleteBackup($0, than: backup) }) {
-            return age >= deviceBackupStaleAgeSeconds ? .offered(isOnlyBackup: false) : .kept(.tooRecent)
+        let newer = finishedOthers.filter { isNewerCompleteBackup($0, than: backup) }
+        if !newer.isEmpty {
+            let losesEncrypted = backup.isEncrypted == true && !newer.contains { $0.isEncrypted == true }
+            let offer: DeviceBackupOffer = losesEncrypted ? .onlyUnencryptedBackupsStay : .newerCompleteBackupStays
+            return age >= deviceBackupStaleAgeSeconds ? .offered(offer) : .kept(.tooRecent)
         }
         guard backup.finishedRun != nil else { return .kept(.unfinished) }
         guard finishedOthers.isEmpty else { return .kept(.newestOfDevice) }
-        return age >= deviceBackupSingleStaleAgeSeconds ? .offered(isOnlyBackup: true) : .kept(.onlyBackupTooRecent)
+        return age >= deviceBackupSingleStaleAgeSeconds ? .offered(.noCompleteBackupStays) : .kept(.onlyBackupTooRecent)
     }
 
     /// Both dates must be later: a failed run updates `Info.plist` and leaves the state of the run before it.
@@ -167,9 +192,10 @@ extension ScanPolicy {
         switch deviceBackupDecision(for: backup, among: others + [backup], now: now) {
         case .kept(let refusal):
             return refusal
-        case .offered(let isOnlyBackup):
-            // The user ticked a row that promised a newer backup.
-            return isOnlyBackup && !finding.annotations.contains(.onlyDeviceBackup) ? .onlyBackupSinceScan : nil
+        case .offered(let offer):
+            // The user may have ticked a row that promised more would stay.
+            guard let needed = offer.annotation, !finding.annotations.contains(needed) else { return nil }
+            return offer == .noCompleteBackupStays ? .onlyBackupSinceScan : .onlyEncryptedBackupSinceScan
         }
     }
 }

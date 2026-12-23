@@ -3,7 +3,7 @@ import Foundation
 /// Removes caches written by Java/JVM build tools.
 /// Gradle caches and wrapper distributions are `.safe` (always reconstructed from build scripts).
 /// The Ivy2 cache is `.safe` too. Maven's local repository is `.review`, or size-only while it holds artifacts
-/// installed on this Mac, which nothing can download again.
+/// without a record of a download, which may exist only on this Mac.
 public struct JavaBuildCachesRule: ScanRule {
     public let id = "java-build-caches"
     public let title = "Java/JVM Build Caches"
@@ -57,9 +57,9 @@ public struct JavaBuildCachesRule: ScanRule {
         let path = ".m2/repository"
         guard ScanPolicy.holdsLocalMavenArtifacts(home.appending(path: path)) else {
             return Target(path: path, risk: .review,
-                          reason: "Maven local repository — safe for most users; review if you publish internal artifacts offline")
+                          reason: "Maven local repository — review if you publish to it from this Mac (mvn install, sbt publishM2)")
         }
         return Target(path: path, risk: .advanced,
-                      reason: "Size only: holds Maven artifacts installed on this Mac, which can't be downloaded again")
+                      reason: "Size only: holds Maven artifacts with no record of a download, which may exist only on this Mac")
     }
 }

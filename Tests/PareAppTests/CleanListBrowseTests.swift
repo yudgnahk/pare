@@ -376,6 +376,31 @@ final class CleanListBrowseTests: XCTestCase {
             "only the cold project: the hot one is held back and Quick Clean takes no Review item")
     }
 
+    func testPossibleOnlyCopiesStayOutOfDeepCleanAndNeedTheirOwnTick() throws {
+        let archive = Self.home + "/Library/Developer/Xcode/Archives/2026-01-01/Shop.xcarchive"
+        let backup = Self.home + "/Library/Application Support/MobileSync/Backup/00008110-000A"
+        let vm = ScanDashboardViewModel()
+        vm.applySnapshotResults(ScanReport(findings: [
+            finding(.developerBuildArtifacts, .review, archive, 100 * Self.mb),
+            ScanFinding(category: .deviceBackups, riskLevel: .review, reason: "only", path: backup, sizeBytes: 50 * Self.mb,
+                        lastUsed: nil, confidence: 1, annotations: [.onlyDeviceBackup]),
+            finding(.installerFiles, .review, installer, 30 * Self.mb),
+        ], summaries: []), owners: inputs)
+
+        XCTAssertEqual(try XCTUnwrap(vm.findingsToClean(for: .deep)).map(\.path), [installer])
+        XCTAssertEqual(vm.cleanTotals(for: .deep), CleanupRouteTotals(permanent: .zero, trash: .init(count: 1, bytes: 30 * Self.mb)))
+        XCTAssertEqual(vm.reviewRiskCandidatesCount, 1)
+        XCTAssertEqual(vm.heldOutOnlyCopyNotice, "2 possible only copies held back; tick and use Clean Selected.")
+        XCTAssertEqual(vm.heldOutHotCount(includeReview: true), 0, "not counted as recent caches")
+        XCTAssertEqual(vm.holdReason(forFolderId: try row(backup, in: vm).id), "May be your only copy")
+
+        for path in [archive, backup] { vm.toggleFolder(ScanDashboardViewModel.folderRow(try row(path, in: vm))) }
+
+        XCTAssertEqual(Set(try XCTUnwrap(vm.findingsToClean(for: .selected)).map(\.path)), [archive, backup])
+        XCTAssertNil(vm.hotSelectionNotice, "an only copy is not a recent cache")
+        XCTAssertEqual(try XCTUnwrap(vm.findingsToClean(for: .deep)).map(\.path), [installer])
+    }
+
     func testAppOwnersGetTheirInstalledIconPath() throws {
         let vm = loaded()
 

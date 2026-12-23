@@ -32,6 +32,8 @@ final class ScanDashboardViewModel: ObservableObject {
     @Published private(set) var projectActivity: [String: ProjectActivityLabel] = [:]
     /// Finding paths held out because their project was edited recently or its activity is unknown.
     private(set) var heldProjectPaths: Set<String> = []
+    /// Paths of possible only copies (`ScanFinding.mayBeOnlyCopy`), held out from the moment results appear.
+    private(set) var heldOnlyCopyPaths: Set<String> = []
     @Published private(set) var summaries: [SummaryItem] = []
     @Published private(set) var topFindings: [FindingItem] = []
     @Published private(set) var perToolRollups: [ToolRollup] = []
@@ -581,6 +583,14 @@ final class ScanDashboardViewModel: ObservableObject {
         candidateStats = CandidateStats.compute(from: bulkCleanFindings)
     }
 
+    /// Not a label that arrives later: nothing may clean such a row before the user ticks it.
+    private func holdOnlyCopies() {
+        heldOnlyCopyPaths = Set(latestFindings.filter { $0.riskLevel != .advanced && $0.mayBeOnlyCopy }.map(\.path))
+        guard !heldOnlyCopyPaths.isEmpty else { return }
+        selection.applyHotPaths(heldOnlyCopyPaths)
+        candidateStats = CandidateStats.compute(from: bulkCleanFindings)
+    }
+
     /// Unticks artifact rows of projects edited recently; a project with no label counts as active.
     func applyProjectActivity(_ labels: [String: ProjectActivityLabel], generation: Int, now: Date = Date()) {
         guard generation == scanGeneration else { return }
@@ -702,6 +712,7 @@ final class ScanDashboardViewModel: ObservableObject {
             permanentPaths: prepared.permanentPaths,
             resetToSafeSelection: true
         )
+        holdOnlyCopies()
         lastScanDate = finishedAt
         lastScanDuration = finishedAt.timeIntervalSince(startedAt)
         revealFeedback = nil

@@ -209,7 +209,8 @@ public actor CleanupEngine {
 
     // MARK: - Deep Clean (safe + review-risk)
 
-    /// Moves both `.safe` and `.review`-risk findings to Trash.
+    /// Moves both `.safe` and `.review`-risk findings to Trash, except possible only copies: those need their own tick,
+    /// so only `clean` takes them.
     /// `.advanced` findings are still always blocked.
     ///
     /// Callers **must** present an explicit user-facing warning before invoking this method
@@ -224,7 +225,7 @@ public actor CleanupEngine {
         guard confirmed else {
             return CleanupResult(succeeded: [], skipped: [], transaction: nil)
         }
-        let candidates = findings.filter { $0.riskLevel == .safe || $0.riskLevel == .review }
+        let candidates = findings.filter { ($0.riskLevel == .safe || $0.riskLevel == .review) && !$0.mayBeOnlyCopy }
         return try await clean(
             findings: candidates, reportOnlyHolders: Self.reportOnlyHolderKeys(findings), profileName: profileName,
             dryRun: dryRun, deletesCachesPermanently: deletesCachesPermanently

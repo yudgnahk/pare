@@ -15,8 +15,10 @@ All `.safe` unless noted; the installed runtimes and binaries next to them are n
 | `RustCachesRule` | `~/.cargo/registry/{cache,src}`, `~/.cargo/git/{db,checkouts}`, `~/.rustup/downloads` | `~/.cargo/bin`, `~/.rustup/toolchains` |
 | `GoCachesRule` | `~/Library/Caches/go-build`, `~/go/pkg/mod`, `.advanced` working set | always never-clean |
 
-`~/.m2/repository` is `.review`. While it holds artifacts installed on this Mac (`mvn install`, `publishToMavenLocal`) it is
-size only and `CleanupEngine` keeps it, because they may be the only copy.
+`~/.m2/repository` is `.review`. While it holds artifacts that were not downloaded it is size only and `CleanupEngine` keeps
+it, because they may be the only copy. The signs: a `maven-metadata-local.xml` (`mvn install`, `publishToMavenLocal`), or a
+version folder with a `.pom` and no `_remote.repositories` beside it (`sbt publishM2` before 2.1). Maven 3 writes that record
+for every download; a repository with Maven 2 downloads looks the same and is kept too.
 
 ## uv
 

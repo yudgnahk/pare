@@ -124,7 +124,7 @@ public struct ScanRunner: Sendable {
 
         do {
             if let result = try await rule.customScanResult(environment: environment) {
-                outcome.findings = result.findings.filter { !exclusionList.isExcluded($0.path) }
+                outcome.findings = result.findings.filter { !isHeldByExclusion($0) }
                 outcome.incomplete = result.incompleteMessage.map {
                     ScanIncompleteRule(ruleID: rule.id, ruleTitle: rule.title, message: $0)
                 }
@@ -163,6 +163,12 @@ public struct ScanRunner: Sendable {
         }
 
         return outcome
+    }
+
+    /// Cleanup never takes a folder that holds an excluded path, so it is not offered; size-only rows are never cleaned.
+    private func isHeldByExclusion(_ finding: ScanFinding) -> Bool {
+        finding.riskLevel == .advanced
+            ? exclusionList.isExcluded(finding.path) : exclusionList.blocksRemoval(of: finding.path)
     }
 
     /// Category summaries and `totalReclaimableBytes` only include cleanable findings.

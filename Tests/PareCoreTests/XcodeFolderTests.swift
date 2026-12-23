@@ -210,10 +210,13 @@ final class XcodeFolderTests: XCTestCase {
             ExclusionEntry(path: kept.path, matchType: .exact), ExclusionEntry(path: hidden.path),
         ])
 
-        let findings = await scan(XcodeDerivedDataRule(), exclusions: exclusions).findings
-        let result = try await makeEngine(exclusions: exclusions).clean(findings: findings, profileName: "test")
+        let offered = await scan(XcodeDerivedDataRule(), exclusions: exclusions).findings
+        XCTAssertEqual(offered.map(\.path), [])
 
-        XCTAssertEqual(findings.map(\.path), [home.appending(path: Self.derivedData + Self.shop).path])
+        // Excluded after the scan.
+        let project = finding(home.appending(path: Self.derivedData + Self.shop), .safe)
+        let result = try await makeEngine(exclusions: exclusions).clean(findings: [project], profileName: "test")
+
         guard case .excludedByUser = try XCTUnwrap(result.skipped.first).error else { return XCTFail("\(result.skipped)") }
         XCTAssertTrue(FileManager.default.fileExists(atPath: kept.path))
     }
@@ -263,6 +266,10 @@ final class XcodeFolderTests: XCTestCase {
         let safe = try await makeEngine().clean(findings: [finding(archive, .safe)], profileName: "test")
         guard case .reviewRequired = try XCTUnwrap(safe.skipped.first).error else { return XCTFail("\(safe.skipped)") }
         XCTAssertTrue(safe.skipped[0].reason.contains("only copy"), safe.skipped[0].reason)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dwarf.path))
+
+        let deep = try await makeEngine().deepClean(findings: [finding(archive, .review)], profileName: "test", confirmed: true)
+        XCTAssertTrue(deep.succeeded.isEmpty, "a possible only copy needs its own tick")
         XCTAssertTrue(FileManager.default.fileExists(atPath: dwarf.path))
 
         let reviewed = try await makeEngine()

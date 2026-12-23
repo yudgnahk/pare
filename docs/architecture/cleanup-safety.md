@@ -65,20 +65,25 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
 
     On the permanent route, and with a proof, any read error refuses too.
 
-    A dependency folder with a `.git` file or folder anywhere inside is kept (`userWork(at:proof:)`): pip and Poetry clone
-    editable git dependencies into `<venv>/src`, people edit them there, and neither git's answer about the project nor its
+    A dependency folder with a `.git`, `.hg`, `.svn` or `.bzr` anywhere inside is kept (`userWork(at:proof:)`): pip and
+    Poetry check out editable dependencies into `<venv>/src`, people edit them there, and neither git's answer about the
+    project nor its
     activity shows it. Bundler's own git checkouts are kept with it. `ProjectDependenciesRule` does not offer an environment
     with a clone in those known places.
 
     On every route, a linked git worktree inside the folder keeps it: no build tool makes one. Clones are allowed there,
     because SwiftPM and CMake check out dependencies into the build folder. A `maven-metadata-local.xml` keeps
-    `~/.m2/repository`: Maven and Gradle write it for artifacts installed on this Mac, which nothing can download again. The
-    scan looks for it for up to 3 s and then shows the folder as size only.
+    `~/.m2/repository`: Maven and Gradle write it for artifacts installed on this Mac, which nothing can download again. A
+    `.pom` without a `_remote.repositories` beside it keeps it too: `sbt publishM2` leaves no other sign. The scan looks
+    for both for up to 3 s and then shows the folder as size only.
 11. **In use** (one `lsof` snapshot per batch, re-taken after 30 s, and before every folder deleted for good). Any open
     file at or under the path blocks it. A running browser blocks its whole cache and profile folders
-    (`ScanPolicy.browserStore(owning:)`, read again per item), because it keeps few cache files open. For the same reason
-    all of DerivedData is kept while Xcode, `xcodebuild` or their build service runs (`XcodeActivity`, read again per item),
-    or when the process list cannot be read. Dependency folders check the whole project. Without a snapshot, folders,
+    (`ScanPolicy.browserStore(owning:)`), because it keeps few cache files open. A browser missing from the app list
+    (automation, headless) is recognised by an open file in one of its profiles (`browserProfileFolders`); the rest of its
+    data folder does not count, because crash handlers and Safari's sync agents may never quit. For the same reason
+    all of DerivedData is kept while Xcode, `xcodebuild` or their build service runs (`XcodeActivity`),
+    or when the process list cannot be read. Both are read per item before the content walk, and again after the `lsof`
+    listing, right before the move. Dependency folders check the whole project. Without a snapshot, folders,
     dependency folders, version siblings, persona paths, Application Support and permanent deletes are refused; other
     files fail closed only for `*.incomplete`, SQLite files under `Library/Caches` and caches of a running app. The
     result card then says the check was unavailable.
@@ -102,6 +107,9 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
 - **Always refused means not offered.** `~/Library/Caches/JetBrains` (Local History) and `ms-playwright-mcp` (signed-in
   profiles) are size-only rows, and `UserCachesRule` skips names the path gate refuses. Browser history, cookies,
   sessions and Firefox profiles are not offered.
+- **A possible only copy needs its own tick** (`ScanFinding.mayBeOnlyCopy`: Xcode archives, a device's last complete or last
+  encrypted backup). `deepClean` drops these, the app holds them out of every bulk action, and the sheet says how many.
+- **A folder holding an excluded path is not offered** by any whole-folder rule: the engine always refuses it, whole.
 - **A browser cache is one item.** One exclusion inside it keeps the whole folder, and Undo cannot put it back once
   the browser has made a new one.
 - **DerivedData is one item per folder.** A project (`<Name>-<hash>`) or shared cache (`*.noindex`) is Safe, on the Trash

@@ -19,6 +19,8 @@ public struct BrowserStore: Sendable, Equatable {
     public let layout: CacheLayout
     /// Home-relative profile and settings folder.
     public let dataRoot: String
+    /// Home-relative caches that are never reported as browser caches, but are kept while the browser runs.
+    public var guardedCacheRoots: [String] = []
 
     /// The in-use holder text while the browser runs; it reads after "Skipped: in use by".
     public var openHolder: String { "\(name); quit \(name) first" }
@@ -53,21 +55,34 @@ extension ScanPolicy {
                      cacheRoot: "Library/Caches/com.operasoftware.Opera", layout: .chromium,
                      dataRoot: "Library/Application Support/com.operasoftware.Opera"),
         BrowserStore(name: "Arc", bundleIdentifiers: ["company.thebrowser.Browser"], cacheRoot: nil,
-                     layout: .chromium, dataRoot: "Library/Application Support/Arc"),
+                     layout: .chromium, dataRoot: "Library/Application Support/Arc",
+                     guardedCacheRoots: ["Library/Caches/Arc", "Library/Caches/company.thebrowser.Browser"]),
+        BrowserStore(name: "Vivaldi", bundleIdentifiers: ["com.vivaldi.Vivaldi"], cacheRoot: nil,
+                     layout: .chromium, dataRoot: "Library/Application Support/Vivaldi",
+                     guardedCacheRoots: ["Library/Caches/Vivaldi", "Library/Caches/com.vivaldi.Vivaldi"]),
+        BrowserStore(name: "Chromium", bundleIdentifiers: ["org.chromium.Chromium"], cacheRoot: nil,
+                     layout: .chromium, dataRoot: "Library/Application Support/Chromium",
+                     guardedCacheRoots: ["Library/Caches/Chromium", "Library/Caches/org.chromium.Chromium"]),
+        BrowserStore(name: "Opera GX", bundleIdentifiers: ["com.operasoftware.OperaGX"], cacheRoot: nil,
+                     layout: .chromium, dataRoot: "Library/Application Support/com.operasoftware.OperaGX",
+                     guardedCacheRoots: ["Library/Caches/com.operasoftware.OperaGX"]),
     ]
 
-    /// Lowercased caches a Chromium browser can keep directly in its cache root, outside any profile.
-    static let chromiumRootDiskCacheNames: Set<String> = ["cache", "code cache", "gpucache", "media cache", "image_cache"]
+    /// Lowercased caches Chromium keeps in a profile's cache folder or directly in its cache root. Known names only: a
+    /// profile that shares the folder with its cache has `Local Storage` there too.
+    static let chromiumDiskCacheNames: Set<String> = ["cache", "code cache", "gpucache", "media cache", "image_cache"]
 
     private struct StoreComponents {
         let store: BrowserStore
         let cache: [String]?
-        let data: [String]
+        /// Every folder kept while the browser runs.
+        let guarded: [[String]]
     }
 
     private static let browserStoreComponents: [StoreComponents] = browserStores.map { store in
-        StoreComponents(store: store, cache: store.cacheRoot.map(lowercasedPathComponents),
-                        data: lowercasedPathComponents(store.dataRoot))
+        let cache = store.cacheRoot.map(lowercasedPathComponents)
+        let guarded = ([store.dataRoot] + store.guardedCacheRoots).map(lowercasedPathComponents)
+        return StoreComponents(store: store, cache: cache, guarded: guarded + (cache.map { [$0] } ?? []))
     }
 
     private static func lowercasedPathComponents(_ path: String) -> [String] {
@@ -80,8 +95,23 @@ extension ScanPolicy {
     ) -> BrowserStore? {
         guard let relative = lowercasedComponents(of: url, below: home) else { return nil }
         return browserStoreComponents.first { entry in
-            relative.starts(with: entry.data) || entry.cache.map { relative.starts(with: $0) } == true
+            entry.guarded.contains { relative.starts(with: $0) }
         }?.store
+    }
+
+    /// Folders only a browser in use has files open in. Not the whole data folder: helpers in there, such as crash
+    /// handlers and Safari's sync agents, may never quit.
+    static func browserProfileFolders(of store: BrowserStore, home: URL) -> [URL] {
+        let data = home.appending(path: store.dataRoot)
+        switch store.layout {
+        case .single: return []
+        case .firefox: return [data.appending(path: "Profiles")]
+        case .chromium:
+            // Arc keeps its profiles one level down.
+            return [data, data.appending(path: "User Data")].compactMap(DirectoryListing.contents(of:)).flatMap { listing in
+                listing.entries.filter { $0.kind == .directory && isChromiumProfileName($0.name) }.map(listing.url(of:))
+            }
+        }
     }
 
     /// True at or under one disk cache folder in `home`; never for a browser's cache root or a profile folder that holds several.
@@ -101,7 +131,8 @@ extension ScanPolicy {
         case .firefox: return belowRoot.count >= 3 && belowRoot[0] == "profiles"
         case .chromium:
             guard let first = belowRoot.first else { return false }
-            return chromiumRootDiskCacheNames.contains(first) || (belowRoot.count >= 2 && isChromiumProfileName(first))
+            return chromiumDiskCacheNames.contains(first)
+                || (belowRoot.count >= 2 && isChromiumProfileName(first) && chromiumDiskCacheNames.contains(belowRoot[1]))
         }
     }
 

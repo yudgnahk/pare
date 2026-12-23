@@ -55,7 +55,10 @@ extension ScanPolicy {
         !isMissingOrEmptyFolder(store.appending(path: "links"))
     }
 
-    /// The folder, its `index/` and `files/`, and their shard folders (which change when pnpm adds a package).
+    /// Store v11 keeps its index in a database; writes land in the `-wal` file first.
+    private static let pnpmStoreIndexFileNames = ["index.db", "index.db-wal"]
+
+    /// The folder, its index and `files/`, and their shard folders (which change when pnpm adds a package).
     /// An unreadable date counts as recent.
     static func isRecentlyWrittenPnpmStore(_ url: URL, now: Date) -> Bool {
         let cutoff = now.addingTimeInterval(-pnpmStoreRecentWriteSeconds)
@@ -64,7 +67,9 @@ extension ScanPolicy {
         let shards = shardParents.flatMap { parent in
             (try? FileManager.default.contentsOfDirectory(at: parent, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
         }
-        return ([url] + shardParents + shards).contains { entry in
+        let indexFiles = pnpmStoreIndexFileNames.map { url.appending(path: $0) }
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
+        return ([url] + indexFiles + shardParents + shards).contains { entry in
             guard let written = try? entry.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate else {
                 return true
             }

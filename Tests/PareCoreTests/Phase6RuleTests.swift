@@ -166,6 +166,23 @@ final class JavaBuildCachesRuleTests: XCTestCase {
         XCTAssertFalse(ScanPolicy.holdsLocalMavenArtifacts(repository, entryBudget: 1), "the look is bounded")
     }
 
+    func testMavenRepoIsSizeOnlyWhileAVersionHasNoDownloadRecord() async throws {
+        let tmp = makeTempDir()
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let version = tmp.appending(path: ".m2/repository/com/acme/app_3/1.0")
+        try createDirWithContent(at: version)
+        try Data("<project/>".utf8).write(to: version.appending(path: "app_3-1.0.pom"))
+        let environment = ScanEnvironment(homeDirectory: tmp)
+
+        let published = await JavaBuildCachesRule().customScan(environment: environment) ?? []
+        XCTAssertEqual(published.map(\.riskLevel), [.advanced])
+
+        try Data("app_3-1.0.pom>central=\n".utf8).write(to: version.appending(path: "_remote.repositories"))
+        let downloaded = await JavaBuildCachesRule().customScan(environment: environment) ?? []
+        XCTAssertEqual(downloaded.map(\.riskLevel), [.review])
+        XCTAssertEqual(downloaded.first?.reason.contains("sbt publishM2"), true)
+    }
+
     func testGradleWrapperDistsFlagged() async throws {
         let tmp = makeTempDir()
         defer { try? FileManager.default.removeItem(at: tmp) }

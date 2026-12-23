@@ -4,11 +4,14 @@ import PareCore
 // MARK: - Hot cache rows (confirmation copy)
 
 extension ScanDashboardViewModel {
-    var selectedHotCount: Int { selection.selectedHotCount }
+    /// Ticked recent rows; possible only copies use the same hold but were not written recently.
+    var selectedHotCount: Int {
+        selection.selectedHotCount - heldOnlyCopyPaths.filter(selection.isSelected(path:)).count
+    }
 
-    /// Hot cache rows (project builds are counted apart) Quick Clean (safe only) or Deep Clean (safe + review) leaves for their own checkbox.
+    /// Hot cache rows (project builds and possible only copies are counted apart) Quick Clean (safe only) or Deep Clean (safe + review) leaves for their own checkbox.
     func heldOutHotCount(includeReview: Bool) -> Int {
-        selection.hotPaths.subtracting(heldProjectPaths).filter { path in
+        selection.hotPaths.subtracting(heldProjectPaths).subtracting(heldOnlyCopyPaths).filter { path in
             guard let risk = selection.riskLevel(for: path) else { return false }
             return risk == .safe || (includeReview && risk == .review)
         }.count

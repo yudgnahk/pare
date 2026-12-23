@@ -145,6 +145,40 @@ final class DeviceBackupCleanupTests: XCTestCase {
         XCTAssertEqual(findings.map(\.path), [older.path])
     }
 
+    // MARK: - Possible only copies
+
+    /// Unencrypted backups leave out saved passwords and Health data.
+    func testAnEncryptedBackupBesideNewerUnencryptedOnesSaysWhatWouldBeLost() async throws {
+        let encrypted = try makeBackup("phone-old", serial: "A", daysOld: 90, isEncrypted: true)
+        let newer = try makeBackup("phone", serial: "A", daysOld: 5, isEncrypted: true)
+        let plain = await scan()
+        XCTAssertEqual(plain.map(\.annotations), [[]])
+
+        try DeviceBackupFixture.write(to: newer, serial: "A", lastBackup: date(daysOld: 5))
+        let findings = await scan()
+
+        XCTAssertEqual(findings.map(\.path), [encrypted.path])
+        XCTAssertEqual(findings.first?.annotations, [.onlyEncryptedDeviceBackup])
+        XCTAssertEqual(findings.first?.reason.contains("no saved passwords or Health data"), true)
+        try await assertKept(plain, .onlyEncryptedBackupSinceScan)
+    }
+
+    func testDeepCleanNeverTakesALastBackup() async throws {
+        let only = try makeBackup("tablet", serial: "B", daysOld: 200)
+        let encrypted = try makeBackup("phone-old", serial: "A", daysOld: 90, isEncrypted: true)
+        try makeBackup("phone", serial: "A", daysOld: 5)
+        let superseded = try makeBackup("watch-old", serial: "C", daysOld: 90)
+        try makeBackup("watch", serial: "C", daysOld: 5)
+        let findings = await scan()
+        XCTAssertEqual(Set(findings.map(\.path)), [only.path, encrypted.path, superseded.path])
+
+        let deep = try await makeEngine().deepClean(findings: findings, profileName: "test", confirmed: true)
+        XCTAssertEqual(deep.succeeded.map(\.originalPath), [superseded.path], "\(deep.skipped.map(\.reason))")
+
+        let ticked = try await clean(findings.filter(\.mayBeOnlyCopy))
+        XCTAssertEqual(Set(ticked.succeeded.map(\.originalPath)), [only.path, encrypted.path], "\(ticked.skipped.map(\.reason))")
+    }
+
     func testMissingOrDamagedInformationKeepsTheBackup() async throws {
         let only = try makeBackup("phone", serial: "A", daysOld: 200)
         let findings = await scan()
@@ -192,9 +226,9 @@ final class DeviceBackupCleanupTests: XCTestCase {
 
     func testDecisionTable() {
         let cases: [(name: String, own: Double, others: [Double], expected: DeviceBackupDecision)] = [
-            ("only, old", 181, [], .offered(isOnlyBackup: true)),
+            ("only, old", 181, [], .offered(.noCompleteBackupStays)),
             ("only, recent", 179, [], .kept(.onlyBackupTooRecent)),
-            ("older, stale", 31, [1], .offered(isOnlyBackup: false)),
+            ("older, stale", 31, [1], .offered(.newerCompleteBackupStays)),
             ("older, recent", 29, [1], .kept(.tooRecent)),
             ("newest, very old", 400, [500], .kept(.newestOfDevice)),
             ("same date twice", 400, [400], .kept(.newestOfDevice)),
@@ -204,7 +238,7 @@ final class DeviceBackupCleanupTests: XCTestCase {
         func backup(_ name: String, serial: String, daysOld: Double) -> DeviceBackup {
             DeviceBackup(url: backups.appending(path: name), deviceName: "Phone", osVersion: "17.0", serialNumber: serial,
                          lastBackup: now.addingTimeInterval(-daysOld * Self.day),
-                         finishedRun: now.addingTimeInterval(-daysOld * Self.day))
+                         finishedRun: now.addingTimeInterval(-daysOld * Self.day), isEncrypted: false)
         }
         for testCase in cases {
             let own = backup("own", serial: "A", daysOld: testCase.own)
@@ -221,9 +255,9 @@ final class DeviceBackupCleanupTests: XCTestCase {
     }
 
     @discardableResult
-    private func makeBackup(_ name: String, serial: String, daysOld: Double) throws -> URL {
+    private func makeBackup(_ name: String, serial: String, daysOld: Double, isEncrypted: Bool = false) throws -> URL {
         let folder = URL(fileURLWithPath: backups.appending(path: name).path)
-        try DeviceBackupFixture.write(to: folder, serial: serial, lastBackup: date(daysOld: daysOld))
+        try DeviceBackupFixture.write(to: folder, serial: serial, lastBackup: date(daysOld: daysOld), isEncrypted: isEncrypted)
         try backdate(folder)
         return folder
     }
@@ -250,8 +284,15 @@ final class DeviceBackupCleanupTests: XCTestCase {
         _ findings: [ScanFinding],
         openFiles: any OpenFileSnapshotProviding = CountingSnapshotProvider(snapshot: .nothingOpen)
     ) async throws -> CleanupResult {
+        try await makeEngine(openFiles: openFiles)
+            .clean(findings: findings, profileName: "test", deletesCachesPermanently: true)
+    }
+
+    private func makeEngine(
+        openFiles: any OpenFileSnapshotProviding = CountingSnapshotProvider(snapshot: .nothingOpen)
+    ) -> CleanupEngine {
         let trash = root.appending(path: "Trash")
-        let engine = CleanupEngineFixture.make(
+        return CleanupEngineFixture.make(
             store: CleanupTransactionStore(directory: root.appending(path: "transactions")),
             projectRootsProvider: { [] },
             exclusionsProvider: { .empty },
@@ -263,7 +304,6 @@ final class DeviceBackupCleanupTests: XCTestCase {
             openFiles: openFiles,
             homeDirectory: home
         )
-        return try await engine.clean(findings: findings, profileName: "test", deletesCachesPermanently: true)
     }
 
     private func assertKept(
@@ -279,15 +319,5 @@ final class DeviceBackupCleanupTests: XCTestCase {
         }
         XCTAssertEqual(reason, refusal.reason, file: file, line: line)
         XCTAssertTrue(FileManager.default.fileExists(atPath: findings[0].path), file: file, line: line)
-    }
-}
-
-/// Runs `onSnapshot` when the engine asks what is open, which is after the content walk.
-private struct HookedSnapshotProvider: OpenFileSnapshotProviding {
-    let onSnapshot: @Sendable () -> Void
-
-    func snapshot() async -> OpenFileSnapshot? {
-        onSnapshot()
-        return .nothingOpen
     }
 }

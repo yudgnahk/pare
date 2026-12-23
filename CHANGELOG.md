@@ -29,9 +29,12 @@ Changes since `v1.0.0-rc.2`: #99–#145, except #123. Ad-hoc signed, not notariz
 - **Browser caches are one item per profile and cache folder**, not one per file, so scans and cleans are faster and recent files are no longer refused. While a browser runs, its data stays and the result says which browser to quit.
 - **Xcode DerivedData is one item per project and shared cache**, with its full size, so a clean never leaves half a project. Nothing there is cleaned while Xcode or an Xcode build runs, and the result says so. Projects built in the last 3 days start unticked.
 - Each Xcode archive is its own Review item, and its row says it may be your only copy of that build.
+- **Deep Clean never takes a possible only copy**: Xcode archives and a device's last (or last encrypted) backup need their own tick and Clean Selected.
+- A folder holding a path you excluded is no longer offered, because Pare always refused to clean it.
+- Caches of Arc, Vivaldi, Chromium and Opera GX are kept while that browser runs, and a browser started by automation is recognised by its open profile.
 - Browser history, cookies, sessions and Firefox profiles are no longer listed: Pare always refused to clean them.
 - A device backup that was renewed after the scan, or became the device's only one, is kept. An unfinished newer backup no longer counts as a newer copy.
-- Dependency folders holding a git repository, build folders holding a git worktree, pnpm stores that installed tools run from, and a Maven repository with locally installed artifacts are kept. Coursier's cache is Review: it can hold installed JDKs.
+- Dependency folders holding a git, Mercurial, Subversion or Bazaar checkout, build folders holding a git worktree, pnpm stores that installed tools run from, and a Maven repository with artifacts that were not downloaded are kept. Coursier's cache is Review: it can hold installed JDKs.
 - Package caches with tens of thousands of files, or with source files named like `keychain.rs`, are no longer refused (#143).
 - **Old app versions** now include hidden staged copies (e.g. `.2026.10.05-…` beside `2026.09.18-…` in `~/.local/share/cursor-agent/versions`); a staged copy is never one of the two versions kept, and a folder with no live version offers none.
 - **Old app versions** with a `current`/`latest` symlink beside them (e.g. `~/.local/share/devin/cli/_versions`) are now offered instead of skipped: the link's target is kept in addition to the newest two, and a link that resolves to no version offers nothing.

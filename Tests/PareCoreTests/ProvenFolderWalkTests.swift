@@ -106,12 +106,15 @@ final class ProvenFolderWalkTests: XCTestCase {
     }
 
     /// Git answers for the project, and says nothing about edits inside a clone its tools made in there.
-    func testAGitRepositoryInsideADependencyFolderKeepsIt() async throws {
+    func testASourceCheckoutInsideADependencyFolderKeepsIt() async throws {
         let cases: [(folder: String, lockfile: String, entry: String, text: String)] = [
             (".venv", "poetry.lock", "src/mylib/.git/HEAD", "ref: refs/heads/main\n"),
             ("venv", "Pipfile.lock", "src/mylib/.git", "gitdir: /elsewhere/.git/modules/mylib\n"),
             ("node_modules", "package-lock.json", "@scope/mylib/.git/HEAD", "ref: refs/heads/main\n"),
             (".bundle", "Gemfile.lock", "ruby/3.4.0/bundler/gems/mylib-0a1b2c3d4e5f/.git/HEAD", "ref: refs/heads/main\n"),
+            ("venv", "Pipfile.lock", "src/mylib/.hg/hgrc", "x"),
+            ("venv", "Pipfile.lock", "src/mylib/.svn/entries", "12\n"),
+            (".venv", "poetry.lock", "src/mylib/.bzr/README", "x"),
         ]
         for testCase in cases {
             for status in [GitArtifactStatus.ignoredUntracked, .notInRepository] {
@@ -121,7 +124,7 @@ final class ProvenFolderWalkTests: XCTestCase {
 
                 let result = try await clean([folder], status: status)
 
-                assertHoldsUserWork(result, .gitRepository, "\(testCase.folder), \(status)")
+                assertHoldsUserWork(result, .sourceCheckout, "\(testCase.folder), \(testCase.entry), \(status)")
             }
         }
     }
@@ -332,6 +335,24 @@ final class ProvenFolderWalkTests: XCTestCase {
         let result = try await clean([repository], category: .developerBuildArtifacts)
 
         assertHoldsUserWork(result, .localMavenArtifacts, "installed with mvn install")
+    }
+
+    /// `sbt publishM2` before 2.1 writes no `maven-metadata-local.xml`; only the missing download record gives it away.
+    func testMavenArtifactsWithoutADownloadRecordKeepTheRepository() async throws {
+        let downloaded = ["org/x/lib/1/lib-1.pom", "org/x/lib/1/lib-1.jar"]
+        for record in ["_remote.repositories", "_maven.repositories"] {
+            let repository = try makeFolder(".m2/repository", files: downloaded + ["org/x/lib/1/\(record)"])
+            let result = try await clean([repository], category: .developerBuildArtifacts, dryRun: true)
+            XCTAssertEqual(result.succeeded.map(\.originalPath), [repository.path], "\(record): \(result.skipped.map(\.reason))")
+            try FileManager.default.removeItem(at: repository)
+        }
+
+        let published = try makeFolder(
+            ".m2/repository",
+            files: downloaded + ["org/x/lib/1/_remote.repositories", "com/acme/app_3/1.0/app_3-1.0.pom", "com/acme/app_3/1.0/app_3-1.0.jar"])
+        let result = try await clean([published], category: .developerBuildArtifacts)
+
+        assertHoldsUserWork(result, .localMavenArtifacts, "published with sbt publishM2")
     }
 
     func testPoetryDownloadsWithPackageNamesAreCleanedToTheTrash() async throws {

@@ -119,7 +119,6 @@ actor InUseBatchCheck {
     func holder(
         forPath path: String, failClosedWithoutSnapshot: Bool = false, takesFreshSnapshot: Bool = false
     ) async -> String? {
-        if let owner = await runningOwnerHolder(forPath: path) { return owner }
         let isStale = snapshotTakenAt.map { now().timeIntervalSince($0) >= refreshInterval } ?? true
         if snapshot == nil || isStale || takesFreshSnapshot {
             let taken = await openFiles.snapshot()
@@ -130,6 +129,9 @@ actor InUseBatchCheck {
             snapshot = .some(taken)
             snapshotTakenAt = now()
         }
+        // After the listing, which can take seconds: a browser or Xcode can start meanwhile.
+        if let owner = await runningOwnerHolder(forPath: path) { return owner }
+        if let listing = snapshot ?? nil, let holder = openProfileHolder(forPath: path, snapshot: listing) { return holder }
         return InUseGate.holder(
             forPath: path, snapshot: snapshot ?? nil, failClosedWithoutSnapshot: failClosedWithoutSnapshot
         ) {
@@ -138,6 +140,14 @@ actor InUseBatchCheck {
             apps = current
             return current
         }
+    }
+
+    /// A browser the app list does not show (automation, headless) still has files of its profile open.
+    private func openProfileHolder(forPath path: String, snapshot: OpenFileSnapshot) -> String? {
+        guard let browser = ScanPolicy.browserStore(owning: URL(fileURLWithPath: path), home: home) else { return nil }
+        return ScanPolicy.browserProfileFolders(of: browser, home: home).lazy
+            .compactMap { snapshot.holder(atOrUnder: $0.path) }.first
+            .map { "\($0), which has a \(browser.name) profile open" }
     }
 
     /// A running browser or Xcode keeps most of its folders without an open file, so the snapshot alone would let them go.

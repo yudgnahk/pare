@@ -59,6 +59,9 @@ extension ScanDashboardView {
         if let notice = viewModel.heldOutHotNotice(includeReview: true) {
             lines.append(.init(icon: "clock.arrow.circlepath", color: AppTheme.textSecondary, text: notice))
         }
+        if let notice = viewModel.heldOutOnlyCopyNotice {
+            lines.append(.init(icon: "exclamationmark.shield", color: AppTheme.review, text: notice))
+        }
         if let notice = viewModel.heldOutProjectNotice(includeReview: true) {
             lines.append(.init(icon: "clock.arrow.circlepath", color: AppTheme.textSecondary, text: notice))
         }

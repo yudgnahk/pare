@@ -132,6 +132,19 @@ final class PnpmOldStoreRuleTests: XCTestCase {
         }
     }
 
+    func testAnOldStoreWhoseIndexDatabaseWasWrittenRecentlyIsKept() throws {
+        let active = store.appending(path: "v11")
+        let old = store.appending(path: "v10")
+        for name in ["index.db", "index.db-wal"] {
+            let index = old.appending(path: name)
+            try Data("x".utf8).write(to: index)
+            try backdate(old)
+            XCTAssertFalse(ScanPolicy.isReclaimableOldPnpmStore(old, activeStore: active), name)
+            try backdate(index)
+            XCTAssertTrue(ScanPolicy.isReclaimableOldPnpmStore(old, activeStore: active), "\(name): idle again")
+        }
+    }
+
     func testCleanupRefusesActiveAndUnverifiableStoresDespiteTheBroadPnpmMarker() async throws {
         let active = store.appending(path: "v11")
         let old = store.appending(path: "v10")

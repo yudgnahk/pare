@@ -132,6 +132,9 @@ final class BrowserCacheFolderTests: XCTestCase {
             ("Library/Caches/Google/Chrome/Default", false),
             ("Library/Caches/Google/Chrome-headless/Default/Cache", false),
             ("Library/Caches/Google/Chrome/Other/Cache", false),
+            // A profile kept in the cache folder has site data beside its caches.
+            ("Library/Caches/Google/Chrome/Default/Local Storage", false),
+            ("Library/Caches/Google/Chrome/Default/image_cache", true),
             ("Library/Caches/Firefox/Profiles/x", false),
             ("Library/Caches/com.apple.Safari.SafeBrowsing", false),
             ("Library/Application Support/Google/Chrome/Default/Cache", false),
@@ -216,10 +219,14 @@ final class BrowserCacheFolderTests: XCTestCase {
 
     func testAnExcludedPathInsideACacheFolderKeepsTheWholeFolder() async throws {
         let file = try write("Library/Caches/Google/Chrome/Default/Cache/Cache_Data/f")
+        let other = try write("Library/Caches/Google/Chrome/Default/Code Cache/f").deletingLastPathComponent()
         let exclusions = ExclusionList(entries: [ExclusionEntry(path: file.path, matchType: .exact)])
+        let offered = await scan(exclusions: exclusions).findings
+        XCTAssertEqual(offered.map(\.path), [other.path], "a row that can never be cleaned is not offered")
 
-        let result = try await makeEngine(exclusions: exclusions).clean(
-            findings: await scan(exclusions: exclusions).findings, profileName: "test")
+        // Excluded after the scan.
+        let stale = finding(file.deletingLastPathComponent().deletingLastPathComponent(), risk: .review)
+        let result = try await makeEngine(exclusions: exclusions).clean(findings: [stale], profileName: "test")
 
         XCTAssertTrue(result.succeeded.isEmpty)
         guard case .excludedByUser = try XCTUnwrap(result.skipped.first).error else { return XCTFail("\(result.skipped)") }
