@@ -433,7 +433,7 @@ public actor CleanupEngine {
                 continue
             }
 
-            // A stale or mis-tagged `.safe` label on site data or test browsers is never trusted, whichever entry point sent it.
+            // A stale or mis-tagged `.safe` label on site data or a review-required cache is never trusted, whichever entry point sent it.
             if finding.riskLevel == .safe, ScanPolicy.requiresReview(url) {
                 skipped.append(CleanupSkippedItem(path: finding.path, error: .reviewRequired(finding.path)))
                 continue

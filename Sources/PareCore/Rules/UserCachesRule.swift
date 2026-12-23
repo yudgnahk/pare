@@ -82,14 +82,13 @@ public struct UserCachesRule: ScanRule {
                 continue
             }
 
-            let needsReview = ScanPolicy.reviewRequiredUserCacheFolderNames.contains(name)
+            let reviewContent = ScanPolicy.reviewRequiredUserCacheFolders[name]
             findings += ScanFindingBuilder.directoryFindings(
                 at: child,
                 category: category,
-                riskLevel: needsReview ? .review : riskLevel,
-                reason: needsReview
-                    ? "Test browsers (\(child.lastPathComponent)); slow to re-download"
-                    : "User app cache (\(child.lastPathComponent)) — reconstructible",
+                riskLevel: reviewContent == nil ? riskLevel : .review,
+                reason: reviewContent?.reason(folderName: child.lastPathComponent)
+                    ?? "User app cache (\(child.lastPathComponent)) — reconstructible",
                 confidence: confidence,
                 sizeIndex: sizeIndex
             )
