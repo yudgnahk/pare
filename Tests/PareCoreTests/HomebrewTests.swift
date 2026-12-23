@@ -598,6 +598,51 @@ final class HomebrewTests: XCTestCase {
         }
     }
 
+    /// Homebrew signals by bundle ID, so it would end a copy that runs from any folder.
+    func testLeaveStopsBeforeHomebrewSignalsARunningCopy() async throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("LeaveSignal-\(UUID().uuidString)")
+        let app = root.appendingPathComponent("Applications/Paint.app")
+        let marker = app.appendingPathComponent("marker.txt")
+        try fm.createDirectory(at: app, withIntermediateDirectories: true)
+        try "keep".write(to: marker, atomically: true, encoding: .utf8)
+        defer { try? fm.removeItem(at: root) }
+        let copy = RunningApp(bundleIdentifier: "com.example.paint", name: "Paint")
+        let cases: [(signals: Bool, open: [RunningApp], refusal: CaskLeaveError?)] = [
+            (true, [copy], .quitFirst("Paint")),
+            (true, [], nil),
+            (false, [copy], nil),
+        ]
+        for (index, testCase) in cases.enumerated() {
+            let token = "paint-\(UUID().uuidString)"
+            let uninstalled = Recorder(false)
+            let leaver = CaskLeaveHomebrew(
+                applicationSearchPaths: [], fileManager: fm,
+                uninstall: { _ in uninstalled.mutate { $0 = true } },
+                runningAppPaths: { [] },
+                runningApps: FixedRunningAppsList(apps: testCase.open)
+            )
+            let cask = BrewCask(
+                token: token, version: "1", autoUpdates: false, installedAppNames: ["Paint.app"], installDate: nil,
+                installedAppPaths: [app.path], canLeaveHomebrew: true,
+                closedAppIDs: ["com.example.paint"], sendsSignals: testCase.signals
+            )
+            var refusal: CaskLeaveError?
+            do {
+                _ = try await leaver.leave(cask: cask)
+            } catch {
+                refusal = try XCTUnwrap(error as? CaskLeaveError)
+            }
+
+            XCTAssertEqual(refusal, testCase.refusal, "case \(index)")
+            XCTAssertEqual(uninstalled.value, testCase.refusal == nil, "case \(index)")
+            XCTAssertEqual(try String(contentsOf: marker, encoding: .utf8), "keep", "case \(index)")
+            let staged = try fm.contentsOfDirectory(atPath: fm.temporaryDirectory.path).filter { $0.contains(token) }
+            XCTAssertEqual(staged, [], "case \(index)")
+        }
+        XCTAssertEqual(CaskLeaveError.quitFirst("Paint").localizedDescription, "Quit Paint first.")
+    }
+
     func testCaskAppsFollowRenamesAndFailClosed() {
         let telegram: [String: Any] = ["app": ["Telegram.app", ["target": "Telegram Desktop.app"]] as [Any]]
         let renamed = BrewCaskApps(

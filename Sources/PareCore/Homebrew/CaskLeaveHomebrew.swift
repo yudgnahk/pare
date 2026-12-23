@@ -5,6 +5,8 @@ import AppKit
 public enum CaskLeaveError: Error, LocalizedError, Equatable {
     case cannotKeepApp(token: String)
     case appsRunning([String])
+    /// Homebrew would end this app with a signal; it can be another copy.
+    case quitFirst(String)
     case stageFailed(path: String, message: String)
     case uninstallFailed(message: String)
     case restoreFailed(path: String, message: String)
@@ -16,6 +18,8 @@ public enum CaskLeaveError: Error, LocalizedError, Equatable {
         case .appsRunning(let names):
             let list = names.joined(separator: ", ")
             return "Quit \(list) before leaving Homebrew, or choose Force Quit."
+        case .quitFirst(let name):
+            return "Quit \(name) first."
         case .stageFailed(let path, let message):
             return "Could not stage \(path): \(message)"
         case .uninstallFailed(let message):
@@ -66,6 +70,7 @@ public struct CaskLeaveHomebrew {
     private let fileManager: FileManager
     private let uninstall: UninstallRunner
     private let runningAppPaths: RunningAppsProvider
+    private let runningApps: any RunningAppsProviding
     private let stagingParent: URL
 
     /// Production initializer — uses `BrewRunner` and `NSWorkspace`.
@@ -84,6 +89,7 @@ public struct CaskLeaveHomebrew {
                 app.bundleURL?.path
             }
         }
+        self.runningApps = WorkspaceRunningAppsProvider()
     }
 
     /// Testable initializer with injectable dependencies.
@@ -91,13 +97,15 @@ public struct CaskLeaveHomebrew {
         applicationSearchPaths: [String],
         fileManager: FileManager,
         uninstall: @escaping UninstallRunner,
-        runningAppPaths: @escaping RunningAppsProvider
+        runningAppPaths: @escaping RunningAppsProvider,
+        runningApps: any RunningAppsProviding = WorkspaceRunningAppsProvider()
     ) {
         self.applicationSearchPaths = applicationSearchPaths
         self.fileManager = fileManager
         self.stagingParent = fileManager.temporaryDirectory
         self.uninstall = uninstall
         self.runningAppPaths = runningAppPaths
+        self.runningApps = runningApps
     }
 
     // MARK: - Path helpers (pure / testable)
@@ -294,6 +302,12 @@ public struct CaskLeaveHomebrew {
         guard !Task.isCancelled else {
             try? fileManager.removeItem(at: stagingRoot)
             throw CancellationError()
+        }
+
+        // Opened while Pare copied, or another copy: nothing has moved yet, so only the copies go.
+        if cask.sendsSignals, let app = cask.appToQuit(among: runningApps.runningApps()) {
+            try? fileManager.removeItem(at: stagingRoot)
+            throw CaskLeaveError.quitFirst(app.name)
         }
 
         onProgress("Running brew uninstall --cask \(cask.token) (no zap)…")
