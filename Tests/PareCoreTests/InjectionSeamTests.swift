@@ -155,44 +155,6 @@ final class BrewRunnerSeamTests: XCTestCase {
     }
 }
 
-// MARK: - ProcessRunning seam: BrewOutdatedChecker
-
-final class BrewOutdatedCheckerSeamTests: XCTestCase {
-
-    func testCheckParsesStubbedOutdatedJSON() async throws {
-        let json = """
-        {
-          "formulae": [
-            {"name": "wget", "installed_versions": ["1.21"], "current_version": "1.24", "pinned": false}
-          ],
-          "casks": [
-            {"name": "firefox", "installed_versions": "124.0", "current_version": "125.0", "auto_updates": true}
-          ]
-        }
-        """
-        let stub = StubProcessRunner(
-            result: ProcessResult(standardOutput: json, standardError: "", exitCode: 0)
-        )
-        let checker = BrewOutdatedChecker(runner: BrewRunner(brewPath: "/fake/bin/brew", processRunner: stub))
-
-        let packages = try await checker.check()
-
-        XCTAssertEqual(packages.count, 2)
-        XCTAssertEqual(stub.invocations.first?.arguments, ["outdated", "--json=v2", "--greedy"])
-
-        let firefox = try XCTUnwrap(packages.first { $0.name == "firefox" })
-        XCTAssertFalse(firefox.isFormula)
-        XCTAssertTrue(firefox.isAutoUpdate)
-        XCTAssertEqual(firefox.installedVersions, ["124.0"])
-        XCTAssertEqual(firefox.currentVersion, "125.0")
-
-        let wget = try XCTUnwrap(packages.first { $0.name == "wget" })
-        XCTAssertTrue(wget.isFormula)
-        XCTAssertFalse(wget.pinned)
-        XCTAssertEqual(wget.installedVersions, ["1.21"])
-    }
-}
-
 // MARK: - ProcessRunning seam: MaintenanceRunner
 
 final class MaintenanceRunnerSeamTests: XCTestCase {

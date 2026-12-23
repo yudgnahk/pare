@@ -99,8 +99,8 @@ final class HomebrewManagerViewModelTests: XCTestCase {
         let autoFormulaLike = makeOutdated(name: "weird", isAutoUpdate: true, isFormula: true)
         vm.outdated = [formula, managedCask, autoCask, autoFormulaLike]
 
-        XCTAssertEqual(vm.brewManagedOutdated.map(\.name), ["wget", "firefox", "weird"])
-        XCTAssertEqual(vm.autoUpdateOutdated.map(\.name), ["chrome"])
+        XCTAssertEqual(vm.upgradeAllPackages.map(\.name), ["wget", "firefox", "weird"])
+        XCTAssertEqual(vm.selfUpdatingPackages.map(\.name), ["chrome"])
     }
 
     // MARK: - Filtering & sorting
@@ -270,37 +270,61 @@ final class HomebrewManagerViewModelTests: XCTestCase {
         XCTAssertNil(vm.pendingConfirmation)
     }
 
-    func testRequestUpgradeAllUsesAggregateNonGreedyCommand() {
+    func testEachUpgradeButtonTakesExactlyWhatItCounts() {
         let vm = HomebrewManagerViewModel()
         vm.outdated = [
             makeOutdated(name: "wget"),
+            makeOutdated(name: "vlc", isFormula: false),
+            makeOutdated(name: "held", pinned: true),
             makeOutdated(name: "auto-cask", isAutoUpdate: true, isFormula: false),
+            makeOutdated(name: "auto-held", pinned: true, isAutoUpdate: true, isFormula: false),
         ]
 
         vm.requestUpgradeAll()
+        XCTAssertEqual(vm.pendingConfirmation?.action, .upgradePackages)
+        XCTAssertEqual(vm.pendingConfirmation?.names, vm.upgradeAllPackages.map(\.name))
+        XCTAssertEqual(vm.pendingConfirmation?.commands, [["upgrade", "--formula", "wget"], ["upgrade", "--cask", "vlc"]])
 
-        let pending = vm.pendingConfirmation
-        XCTAssertNotNil(pending)
-        XCTAssertEqual(pending?.action, .upgradePackages)
-        // Non-greedy: only brew-managed packages; single aggregate `upgrade` command.
-        XCTAssertEqual(pending?.names, ["wget"])
-        XCTAssertEqual(pending?.commands, [["upgrade"]])
-        XCTAssertEqual(pending?.warnsAboutAutoUpdates, false)
+        vm.requestUpgradeSelfUpdating()
+        XCTAssertEqual(vm.pendingConfirmation?.names, vm.selfUpdatingPackages.map(\.name))
+        XCTAssertEqual(vm.pendingConfirmation?.commands, [["upgrade", "--cask", "auto-cask"]])
     }
 
-    func testRequestGreedyUpgradeAllWarnsAboutAutoUpdaters() {
+    func testOnlyCaskUpgradesWarnAboutOpenApps() {
         let vm = HomebrewManagerViewModel()
-        vm.outdated = [
-            makeOutdated(name: "wget"),
-            makeOutdated(name: "auto-cask", isAutoUpdate: true, isFormula: false),
-        ]
 
-        vm.requestGreedyUpgradeAll()
+        vm.upgrade(package: makeOutdated(name: "wget"))
+        XCTAssertEqual(vm.pendingConfirmation?.mayQuitApps, false)
 
-        let pending = vm.pendingConfirmation
-        XCTAssertEqual(pending?.commands, [["upgrade", "--greedy"]])
-        XCTAssertEqual(Set(pending?.names ?? []), ["wget", "auto-cask"])
-        XCTAssertEqual(pending?.warnsAboutAutoUpdates, true)
+        vm.upgrade(package: makeOutdated(name: "vlc", isFormula: false))
+        XCTAssertEqual(vm.pendingConfirmation?.mayQuitApps, true)
+    }
+
+    /// The bug this guards: brew exits 0, upgrades nothing, and Pare called it a success.
+    func testUpgradeReportsWhatHomebrewStillCallsOutdated() async throws {
+        let brew = ScriptedBrew { arguments in
+            switch arguments.first {
+            case "info": return ScriptedBrew.emptyInfo
+            case "outdated": return ScriptedBrew.outdated(casks: ["vlc"])
+            default: return ScriptedBrew.ok("Warning: Not upgrading vlc, the latest version is already installed")
+            }
+        }
+        let vm = HomebrewManagerViewModel(runner: brew.runner)
+        vm.outdated = [makeOutdated(name: "wget"), makeOutdated(name: "vlc", isFormula: false)]
+
+        vm.requestUpgradeAll()
+        vm.confirmPendingOperation()
+        try await waitUntil { !vm.isOperationRunning && !vm.operationSummary.isEmpty }
+
+        XCTAssertEqual(vm.operationSummary, ["Upgraded 1 of 2.", "Not upgraded: vlc."])
+        XCTAssertEqual(vm.outdated.map(\.name), ["vlc"], "the list shows what is left")
+        XCTAssertEqual(brew.commands.filter { $0.first == "upgrade" }, [["upgrade", "--formula", "wget"], ["upgrade", "--cask", "vlc"]])
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        for _ in 0..<100 where !condition() {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
     }
 
     func testRequestUpgradeAllWithNothingOutdatedDoesNothing() {

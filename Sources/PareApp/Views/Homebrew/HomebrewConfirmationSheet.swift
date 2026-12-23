@@ -1,0 +1,109 @@
+import SwiftUI
+import PareCore
+
+/// Names the packages and commands before Homebrew changes anything.
+struct HomebrewConfirmationSheet: View {
+    @Environment(\.pareDisplayScale) private var scale
+    let pending: HomebrewManagerViewModel.PendingConfirmation
+    let onCancel: () -> Void
+    let onConfirm: () -> Void
+
+    private var isDestructive: Bool {
+        pending.action == .uninstallFormulae || pending.action == .uninstallCasks
+    }
+
+    private var namesPreview: String {
+        let preview = pending.names.prefix(5).joined(separator: ", ")
+        let remainder = pending.names.count - min(pending.names.count, 5)
+        return remainder > 0 ? "\(preview), and \(remainder) more" : preview
+    }
+
+    private var commandLines: [String] {
+        BrewBulkPlanning.commandPreviewLines(commands: pending.commands, maxVisible: 5)
+    }
+
+    private var patternSummary: String? {
+        BrewBulkPlanning.commandPatternSummary(commands: pending.commands)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 12) {
+                Image(systemName: isDestructive ? "exclamationmark.triangle.fill" : "checkmark.shield.fill")
+                    .font(scale.font(26, weight: .semibold))
+                    .foregroundStyle(isDestructive ? AppTheme.warning : AppTheme.accent)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(pending.action.title)
+                        .font(scale.font(18, weight: .semibold))
+                    Text("\(pending.names.count) selected")
+                        .font(scale.font(13))
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if let description = pending.action.operationDescription {
+                        Text(description)
+                            .font(scale.font(13))
+                    }
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Affected")
+                            .font(scale.font(12, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        Text(namesPreview)
+                            .font(scale.font(12, design: .monospaced))
+                            .textSelection(.enabled)
+                    }
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(pending.commands.count > 1 ? "Homebrew commands" : "Homebrew command")
+                            .font(scale.font(12, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        if let patternSummary {
+                            Text(patternSummary)
+                                .font(scale.font(12))
+                                .foregroundStyle(.secondary)
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach(Array(commandLines.enumerated()), id: \.offset) { _, line in
+                                Text(line)
+                                    .font(scale.font(12, design: .monospaced))
+                                    .textSelection(.enabled)
+                            }
+                        }
+                    }
+
+                    if pending.mayQuitApps {
+                        Label("Homebrew may quit open apps. Save your work first.", systemImage: "exclamationmark.arrow.circlepath")
+                            .font(scale.font(12))
+                            .foregroundStyle(AppTheme.warning)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollIndicators(.automatic)
+
+            HStack {
+                Spacer()
+                Button("Cancel", action: onCancel)
+                    .keyboardShortcut(.cancelAction)
+                if isDestructive {
+                    Button(pending.action.title, role: .destructive, action: onConfirm)
+                        .buttonStyle(.borderedProminent)
+                        .tint(AppTheme.warning)
+                } else {
+                    Button(pending.action.title, action: onConfirm)
+                        .keyboardShortcut(.defaultAction)
+                        .buttonStyle(.borderedProminent)
+                }
+            }
+        }
+        .padding(24)
+        .frame(minWidth: AppTheme.Sheet.narrowWidth, idealWidth: AppTheme.Sheet.standardWidth, maxWidth: AppTheme.Sheet.standardWidth)
+        .frame(minHeight: 340, idealHeight: AppTheme.Sheet.standardHeight, maxHeight: 560)
+        .background(.regularMaterial)
+    }
+}

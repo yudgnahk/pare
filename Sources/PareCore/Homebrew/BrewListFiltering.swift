@@ -79,8 +79,7 @@ public enum BrewListFiltering {
         }
     }
 
-    /// Outdated packages that `brew upgrade` (non-greedy) will touch.
-    /// Self-updating casks are excluded — they update themselves.
+    /// Outdated packages without the casks that update themselves.
     public static func brewManagedOutdated(
         _ packages: [BrewOutdatedPackage]
     ) -> [BrewOutdatedPackage] {

@@ -1,36 +1,27 @@
 import Foundation
 
-/// Pure helpers for Homebrew bulk-action planning and batch result aggregation.
+/// Pure helpers for Homebrew bulk-action planning.
 /// Kept free of UI so PareCore tests can cover US-7 command construction and
-/// partial-failure summary math without a PareApp test target.
+/// previews without a PareApp test target.
 public enum BrewBulkPlanning {
 
-    public enum BatchOutcome: Equatable {
-        case succeeded
-        case partiallySucceeded
-        case failed
+    public static func upgradeStep(for package: BrewOutdatedPackage) -> BrewStep {
+        BrewStep(arguments: package.isFormula ? ["upgrade"] : ["upgrade", "--cask"], targets: [package.target])
     }
 
-    /// Homebrew argv for upgrading a single outdated package (no `brew` prefix).
-    public static func upgradeArgs(for package: BrewOutdatedPackage) -> [String] {
-        package.isFormula
-            ? ["upgrade", package.name]
-            : ["upgrade", "--cask", package.name]
+    public static func uninstallStep(for formula: BrewFormula) -> BrewStep {
+        BrewStep(arguments: ["uninstall"], targets: [BrewTarget(token: formula.name, isFormula: true)])
     }
 
-    /// Uninstall argv for a formula.
-    public static func uninstallFormulaArgs(name: String) -> [String] {
-        ["uninstall", name]
+    public static func uninstallStep(for cask: BrewCask) -> BrewStep {
+        BrewStep(arguments: ["uninstall", "--cask"], targets: [BrewTarget(token: cask.token, isFormula: false)])
     }
 
-    /// Uninstall argv for a cask.
-    public static func uninstallCaskArgs(token: String) -> [String] {
-        ["uninstall", "--cask", token]
-    }
-
-    /// Adopt argv for a migration candidate.
-    public static func adoptArgs(caskToken: String) -> [String] {
-        ["install", "--cask", "--adopt", caskToken]
+    public static func adoptStep(for candidate: MigrationCandidate) -> BrewStep {
+        BrewStep(
+            arguments: ["install", "--cask", "--adopt"],
+            targets: [BrewTarget(name: candidate.appName, token: candidate.caskToken, isFormula: false)]
+        )
     }
 
     /// Packages that can actually be upgraded (excludes pinned).
@@ -47,22 +38,13 @@ public enum BrewBulkPlanning {
         upgradeablePackages(from: packages).map(\.id)
     }
 
-    /// Human-readable batch summary and outcome from success/failure counts.
-    public static func batchResult(
-        successes: Int,
-        failures: Int
-    ) -> (summary: String, outcome: BatchOutcome) {
-        precondition(successes >= 0 && failures >= 0)
-        if failures == 0 {
-            return ("Completed \(successes) item(s).", .succeeded)
+    /// Upgrade All: exactly these packages by name, because plain `brew upgrade` also takes some self-updating casks.
+    public static func upgradeSteps(for packages: [BrewOutdatedPackage]) -> [BrewStep] {
+        let upgradeable = upgradeablePackages(from: packages)
+        return [("--formula", true), ("--cask", false)].compactMap { flag, isFormula in
+            let targets = upgradeable.filter { $0.isFormula == isFormula }.map(\.target)
+            return targets.isEmpty ? nil : BrewStep(arguments: ["upgrade", flag], targets: targets)
         }
-        if successes == 0 {
-            return ("Completed 0 item(s); \(failures) failed.", .failed)
-        }
-        return (
-            "Completed \(successes) item(s); \(failures) failed.",
-            .partiallySucceeded
-        )
     }
 
     /// Preview lines for confirmation UI: `"brew …"` strings, capped with remainder.

@@ -3,13 +3,16 @@ import Foundation
 public enum BrewError: Error, LocalizedError {
     case notInstalled
     case failed(exitCode: Int32, stderr: String)
+    case unreadableOutput
 
     public var errorDescription: String? {
         switch self {
         case .notInstalled:
             return "Homebrew is not installed. Install it from https://brew.sh"
         case .failed(let code, let stderr):
-            return "brew exited with code \(code): \(stderr)"
+            return stderr.isEmpty ? "brew exited with code \(code)" : "brew exited with code \(code): \(stderr)"
+        case .unreadableOutput:
+            return "Pare could not read Homebrew's answer."
         }
     }
 }

@@ -3,22 +3,23 @@ import Foundation
 /// Fetches all installed Homebrew formulae and casks via `brew info --json=v2 --installed`.
 public actor BrewInventory {
 
-    public init() {}
+    private let runner: BrewRunner
+
+    public init(runner: BrewRunner = .shared) {
+        self.runner = runner
+    }
 
     /// Returns (formulae, casks). Throws if Homebrew is not installed.
     public func scan(showAll: Bool = false) async throws -> (formulae: [BrewFormula], casks: [BrewCask]) {
-        let output = try await BrewRunner.shared.run(["info", "--json=v2", "--installed"])
-        guard let data = output.data(using: .utf8) else {
-            return ([], [])
-        }
-        return try parse(data: data, showAll: showAll)
+        let output = try await runner.run(["info", "--json=v2", "--installed"])
+        return try parse(data: Data(output.utf8), showAll: showAll)
     }
 
     // MARK: - Private
 
     private func parse(data: Data, showAll: Bool) throws -> (formulae: [BrewFormula], casks: [BrewCask]) {
-        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return ([], [])
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw BrewError.unreadableOutput
         }
 
         let formulae = parseFormulae(root["formulae"] as? [[String: Any]] ?? [], showAll: showAll)
@@ -89,7 +90,7 @@ public actor BrewInventory {
 
         return items.compactMap { item -> BrewCask? in
             guard let token = item["token"] as? String,
-                  let version = item["version"] as? String else { return nil }
+                  let newest = item["version"] as? String else { return nil }
 
             let autoUpdates = item["auto_updates"] as? Bool ?? false
 
@@ -110,7 +111,8 @@ public actor BrewInventory {
 
             return BrewCask(
                 token: token,
-                version: version,
+                // `version` is what Homebrew would install now.
+                version: item["installed"] as? String ?? newest,
                 autoUpdates: autoUpdates,
                 installedAppNames: apps.names,
                 installDate: installDate,
