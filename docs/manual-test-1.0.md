@@ -34,7 +34,8 @@ skips Gatekeeper). Check `xattr -p com.apple.quarantine ~/Downloads/Pare-*.dmg` 
 Repeat steps 1–2 here, then return to the main account for the rest.
 
 **1. Full Disk Access.** Before granting it, run Smart Scan.
-*Expected:* the Full Disk Access card appears. Then System Settings → Privacy & Security → Full Disk
+*Expected:* the Full Disk Access card appears, with "Turn on Pare, then reopen it.", **Open System Settings** and Dismiss, and no
+Rescan before the first scan. Settings shows the same button. Then System Settings → Privacy & Security → Full Disk
 Access: remove any old Pare entry (**−**), add `/Applications/Pare.app`, turn it on, quit and reopen
 Pare. The card is gone after a rescan and protected Library locations show up.
 

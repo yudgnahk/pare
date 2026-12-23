@@ -126,8 +126,7 @@ struct HeroScanView: View {
                     FullDiskAccessCard(
                         style: .fullDiskAccess,
                         onOpenSettings: { viewModel.openFullDiskAccessSettings() },
-                        onDismiss: { viewModel.dismissFullDiskAccessBanner() },
-                        onRescan: { viewModel.runScan(forceRescan: true) }
+                        onDismiss: { viewModel.dismissFullDiskAccessBanner() }
                     )
                     .frame(maxWidth: 560)
                 }

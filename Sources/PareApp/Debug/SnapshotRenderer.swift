@@ -37,6 +37,7 @@ enum SnapshotRenderer {
         let only = ProcessInfo.processInfo.environment["PARE_SNAPSHOT_ONLY"]?.split(separator: ",").map(String.init)
         for scene in scenes where only?.contains(where: { scene.name.hasPrefix($0) }) ?? true {
             for (suffix, appearanceName) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+                PermissionCoachingModel.snapshotStatusOverride = .granted
                 let store = SnapshotFixtures.makeModelStore()
                 scene.prepare(store)
                 let url = directory.appendingPathComponent("\(scene.name)-\(suffix).png")
@@ -185,6 +186,9 @@ extension SnapshotRenderer {
     static var scenes: [Scene] {
         [
             Scene(name: "01-smart-scan-idle", destination: .smartScan) { _ in },
+            Scene(name: "01b-smart-scan-no-disk-access", destination: .smartScan) { _ in
+                PermissionCoachingModel.snapshotStatusOverride = .denied
+            },
             Scene(name: "02-smart-scan-scanning", destination: .smartScan) { store in
                 store.scan.applySnapshotScanning(step: 2, completed: 21, total: 36, title: "Browser caches…")
             },
@@ -221,6 +225,10 @@ extension SnapshotRenderer {
                 )
                 store.scan.cleanRows.filter { $0.record.riskLevel == .review }
                     .forEach { store.scan.toggleFolder(ScanDashboardViewModel.folderRow($0)) }
+            },
+            Scene(name: "03i-results-no-disk-access", destination: .smartScan) { store in
+                PermissionCoachingModel.snapshotStatusOverride = .denied
+                store.scan.applySnapshotResults(SnapshotFixtures.scanReport, owners: SnapshotFixtures.ownerInputs)
             },
             Scene(name: "04-smart-scan-cleaned", destination: .smartScan, prepare: showCleaned),
             Scene(name: "04a-smart-scan-updating", destination: .smartScan) { store in
@@ -328,6 +336,9 @@ extension SnapshotRenderer {
             Scene(name: "04b-skip-reasons", destination: .smartScan, sheet: skipReasonsAndUndo) { _ in },
             Scene(name: "09b-developer-tools", destination: .settings, width: 620, height: 360, sheet: developerToolsCard) { _ in },
             Scene(name: "09-settings", destination: .settings) { _ in },
+            Scene(name: "09c-settings-no-disk-access", destination: .settings) { _ in
+                PermissionCoachingModel.snapshotStatusOverride = .denied
+            },
             Scene(name: "11-processes", destination: .processes) { store in
                 store.processes.applySnapshotTree(SnapshotFixtures.processTree, expanded: SnapshotFixtures.processSnapshotExpanded)
             }

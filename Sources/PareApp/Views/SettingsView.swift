@@ -126,7 +126,7 @@ struct SettingsView: View {
                 }
                 Spacer(minLength: 8)
                 SecondaryActionButton(
-                    title: "Open Settings",
+                    title: FullDiskAccessCard.openSettingsTitle,
                     role: .accent
                 ) {
                     permissions.openSystemSettings()
@@ -148,9 +148,9 @@ struct SettingsView: View {
         case .granted:
             return "Granted."
         case .denied:
-            return "Not detected. Grant it, then rescan."
+            return "Not detected. \(FullDiskAccessCard.steps)"
         case .unknown:
-            return "Unclear. If scans look empty, grant it."
+            return "Unclear. If scans look empty, turn on Pare and reopen it."
         }
     }
 

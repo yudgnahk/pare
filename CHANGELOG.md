@@ -68,6 +68,7 @@ Changes since `v1.0.0-rc.2`: #99–#145, except #123. Ad-hoc signed, not notariz
 - Processes stop sampling while their window is minimised or covered, and each window samples on its own (#129).
 - The Disk Analyzer sorts by size, largest first (#129).
 - **The Disk Analyzer starts with one click**: Home Folder, your startup disk by its name, or Choose Folder…. Measuring can be cancelled, which goes back to the last folder. The Kind column hides while the details pane, which names the kind, is open.
+- The Full Disk Access card says what to do: "Open System Settings", then "Turn on Pare, then reopen it." It no longer offers Rescan before the first scan.
 - An item no scan rule covers now says "Pare only cleans what Smart Scan checked. Show in Finder to remove it yourself." The second sentence is left out for macOS files and for data Pare protects, such as VM disks.
 - The uninstall sheet opens at once and shows "Checking leftovers…"; Move to Trash waits until the check ends (#131).
 
