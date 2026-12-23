@@ -106,7 +106,7 @@ public actor BrewInventory {
             let matchedAppURLs = apps.paths.isEmpty
                 ? Self.matchingAppURLs(appNames: apps.names, searchDirs: appSearchDirs)
                 : apps.paths.filter { FileManager.default.fileExists(atPath: $0) }.map { URL(fileURLWithPath: $0) }
-            let orphaned = apps.isConfirmed && matchedAppURLs.isEmpty
+            let orphaned = apps.isAppsOnly && apps.isConfirmed && matchedAppURLs.isEmpty
 
             return BrewCask(
                 token: token,

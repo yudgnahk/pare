@@ -52,7 +52,7 @@ force-quits after confirmation), stages the `.app` aside, runs `brew uninstall -
 and puts the app back. `brew uninstall` deletes for good whatever was not staged, so it refuses unless apps are
 all the cask installed (`BrewCaskApps`), every one is found at the path Homebrew reports, and the install receipt
 (`INSTALL_RECEIPT.json`, which `brew uninstall` follows) names the same apps and deletes nothing else; the button is
-hidden otherwise. "Orphaned" needs the same receipt match. Apps are staged in `~/Library/Application Support/Pare/leaving`,
+hidden otherwise. "Orphaned" needs the same receipt match, and Clean up looks for the app once more right before it runs. Apps are staged in `~/Library/Application Support/Pare/leaving`,
 and a copy that can't be put back stays there. Per cask only, never bulk.
 
 ## `brew cleanup`

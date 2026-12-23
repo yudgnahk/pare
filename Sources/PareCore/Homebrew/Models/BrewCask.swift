@@ -20,6 +20,11 @@ public struct BrewCask: Identifiable, Sendable {
     /// True only when apps are all the cask installed and every one of them was found.
     public let canLeaveHomebrew: Bool
 
+    /// True when an app this row calls gone is on disk now, so removing "only the record" would delete it.
+    public var hasReturned: Bool {
+        isOrphaned && installedAppPaths.contains { FileManager.default.fileExists(atPath: $0) }
+    }
+
     public init(
         token: String,
         version: String,
