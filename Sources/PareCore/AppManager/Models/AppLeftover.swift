@@ -10,6 +10,7 @@ public enum AppLeftoverCategory: String, Sendable, CaseIterable {
     case savedState = "Saved Application State"
     case launchAgents = "Launch Agents"
     case launchDaemons = "Launch Daemons"
+    case privilegedHelpers = "Privileged Helpers"
     case webkit = "WebKit Storage"
     case httpStorage = "HTTP Storage"
     case cookies = "Cookies"

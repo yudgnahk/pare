@@ -94,7 +94,7 @@ struct HomebrewManagerView: View {
             )
         }
         .onAppear {
-            if viewModel.loadState == .idle { viewModel.load() }
+            viewModel.loadIfNeeded()
         }
     }
 

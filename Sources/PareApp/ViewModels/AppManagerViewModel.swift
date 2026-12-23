@@ -38,12 +38,22 @@ final class AppManagerViewModel: ObservableObject {
 
     // Uninstall flow
     @Published private(set) var selectedAppIDs: Set<String> = []
-    @Published private(set) var uninstallState: UninstallState = .idle
-    @Published private(set) var uninstallBatch: UninstallBatch?
+    @Published var uninstallState: UninstallState = .idle
+    @Published var uninstallBatch: UninstallBatch?
     /// Filled one app at a time while the batch runs.
-    @Published private(set) var uninstallOutcomes: [AppUninstallOutcome] = []
+    @Published var uninstallOutcomes: [AppUninstallOutcome] = []
     @Published private(set) var lastUninstall: UninstallSummary?
     @Published var showUninstallSheet = false
+    /// Refused apps whose own processes Pare may ask to quit.
+    @Published var quittableAppIDs: Set<String> = []
+    /// By app ID, for removed apps that Homebrew installed.
+    @Published var homebrewRecords: [String: HomebrewRecordStep] = [:]
+
+    /// Tells the Homebrew tab that its list is out of date.
+    var onInstalledAppsChanged: (() -> Void)?
+    var needsReload = false
+    /// What the user confirmed; Quit and Continue runs exactly this again.
+    var uninstallRequests: [AppUninstallRequest] = []
 
     // MARK: - Private
 
@@ -54,16 +64,33 @@ final class AppManagerViewModel: ObservableObject {
     private var updateCheckTask: Task<Void, Never>?
     private var leftoverTask: Task<Void, Never>?
     private let leftoverFinder: LeftoverFinder
-    private let batchRunner: UninstallBatchRunner
+    let batchRunner: UninstallBatchRunner
+    let bundleState: BundleStateReader
+    let processQuitter: any BundleProcessQuitting
+    let caskRecords: any CaskRecordCleaning
+    let homebrewIsBusy: () -> Bool
 
     typealias LeftoverFinder = @Sendable (_ app: InstalledApp, _ otherBundleIDs: Set<String>, _ otherCopyPaths: [String]) -> [AppLeftover]
 
-    init(leftoverFinder: LeftoverFinder? = nil, batchRunner: UninstallBatchRunner = UninstallBatchRunner()) {
+    typealias BundleStateReader = (InstalledApp) -> AppBundleState
+
+    init(
+        leftoverFinder: LeftoverFinder? = nil,
+        batchRunner: UninstallBatchRunner = UninstallBatchRunner(),
+        bundleState: BundleStateReader? = nil,
+        processQuitter: any BundleProcessQuitting = BundleProcessQuitter(quitter: ProcessQuitter(signaller: AppProcessSignaller())),
+        caskRecords: any CaskRecordCleaning = CaskRecordCleaner(),
+        homebrewIsBusy: @escaping () -> Bool = { HomebrewActivity.shared.isChanging }
+    ) {
         let uninstaller = AppUninstaller()
         self.batchRunner = batchRunner
         self.leftoverFinder = leftoverFinder ?? { app, otherBundleIDs, otherCopyPaths in
             uninstaller.findLeftovers(for: app, otherBundleIDs: otherBundleIDs, otherCopyPaths: otherCopyPaths)
         }
+        self.bundleState = bundleState ?? { uninstaller.bundleState(of: $0) }
+        self.processQuitter = processQuitter
+        self.caskRecords = caskRecords
+        self.homebrewIsBusy = homebrewIsBusy
     }
 
     // MARK: - Computed
@@ -108,6 +135,7 @@ final class AppManagerViewModel: ObservableObject {
     func loadApps() {
         guard loadState != .loading else { return }
         loadState = .loading
+        needsReload = false
 
         // Snapshot update results so a Refresh does not wipe the "Updates only" list.
         let previous = UpdateInfoMerger.Snapshot(apps: apps)
@@ -164,6 +192,7 @@ final class AppManagerViewModel: ObservableObject {
                         self.apps[idx].updateInfo = nil
                     }
                     self.updateFeedback = "Updated \(app.name) via Homebrew"
+                    self.onInstalledAppsChanged?()
                     // Soft refresh so size/version update without clearing the list filter.
                     let found = await inventory.scan()
                     let previous = UpdateInfoMerger.Snapshot(apps: self.apps)
@@ -239,9 +268,10 @@ final class AppManagerViewModel: ObservableObject {
     private func openUninstallSheet(_ targets: [InstalledApp]) {
         guard uninstallState != .uninstalling else { return }
         let batch = UninstallBatch(apps: targets) { AppUninstaller.linkRefusal(for: $0)?.localizedDescription }
+            .updatingBundleStates(bundleState)
         guard !batch.items.isEmpty else { return }
         uninstallBatch = batch
-        uninstallOutcomes = []
+        resetUninstallResults()
         lastUninstall = nil
         uninstallState = .confirming
         showUninstallSheet = true
@@ -249,12 +279,12 @@ final class AppManagerViewModel: ObservableObject {
     }
 
     /// Sizing and the VM walk can take seconds on a large app, so they run off the main actor.
-    private func checkLeftovers(of batch: UninstallBatch) {
+    func checkLeftovers(of batch: UninstallBatch) {
         leftoverTask?.cancel()
         let installed = apps
         let finder = leftoverFinder
         leftoverTask = Task {
-            for item in batch.items {
+            for item in batch.items where !item.isChecked {
                 let scope = batch.scope(for: item.app, installedApps: installed)
                 let found = await Task.detached(priority: .userInitiated) {
                     finder(item.app, scope.otherBundleIDs, scope.otherCopyPaths)
@@ -294,6 +324,7 @@ final class AppManagerViewModel: ObservableObject {
         guard canConfirmUninstall, let batch = uninstallBatch else { return }
         let requests = batch.requests(installedApps: apps)
         let runner = batchRunner
+        uninstallRequests = requests
         uninstallState = .uninstalling
         Task {
             let outcomes = await runner.run(requests) { [weak self] outcome in
@@ -303,17 +334,20 @@ final class AppManagerViewModel: ObservableObject {
         }
     }
 
-    private func record(_ outcome: AppUninstallOutcome) {
+    func record(_ outcome: AppUninstallOutcome) {
         uninstallOutcomes = uninstallOutcomes + [outcome]
         guard outcome.isAppRemoved else { return }
         apps = apps.filter { $0.path != outcome.app.path }
         selectedAppIDs = selectedAppIDs.subtracting([outcome.id])
+        onInstalledAppsChanged?()
     }
 
-    private func finishUninstall(_ summary: UninstallSummary) {
+    func finishUninstall(_ summary: UninstallSummary) {
         lastUninstall = summary
         uninstallState = .finished
-        if !summary.needsReport { closeUninstallSheet() }
+        guard summary.needsReport || !managedAppsRemoved.isEmpty else { return closeUninstallSheet() }
+        findQuittableApps()
+        checkHomebrewRecords(closesWhenClean: !summary.needsReport)
     }
 
     var hasRefusedApps: Bool {
@@ -324,8 +358,9 @@ final class AppManagerViewModel: ObservableObject {
     func retryRefusedApps() {
         guard hasRefusedApps, let finished = uninstallBatch else { return }
         let batch = finished.retrying(Set(uninstallOutcomes.filter { !$0.isAppRemoved }.map(\.id)))
+            .updatingBundleStates(bundleState)
         uninstallBatch = batch
-        uninstallOutcomes = []
+        resetUninstallResults()
         uninstallState = .confirming
         checkLeftovers(of: batch)
     }
@@ -335,10 +370,27 @@ final class AppManagerViewModel: ObservableObject {
         guard uninstallState != .uninstalling else { return }
         leftoverTask?.cancel()
         leftoverTask = nil
+        dropAppsGoneSinceListed()
         uninstallState = .idle
         showUninstallSheet = false
         uninstallBatch = nil
+        resetUninstallResults()
+    }
+
+    /// Apps the user moved in Finder while the sheet was open leave the list too.
+    private func dropAppsGoneSinceListed() {
+        let gone = Set((uninstallBatch?.items ?? []).filter { $0.bundleState == .gone }.map(\.id))
+        guard apps.contains(where: { gone.contains($0.id) }) else { return }
+        apps = apps.filter { !gone.contains($0.id) }
+        selectedAppIDs = selectedAppIDs.subtracting(gone)
+        onInstalledAppsChanged?()
+    }
+
+    private func resetUninstallResults() {
         uninstallOutcomes = []
+        uninstallRequests = []
+        quittableAppIDs = []
+        homebrewRecords = [:]
     }
 
     #if DEBUG
@@ -347,8 +399,12 @@ final class AppManagerViewModel: ObservableObject {
         apps fixtures: [InstalledApp],
         selected: Set<String>,
         batch: UninstallBatch? = nil,
-        outcomes: [AppUninstallOutcome] = []
+        outcomes: [AppUninstallOutcome] = [],
+        quittable: Set<String> = [],
+        homebrew: [String: HomebrewRecordStep] = [:]
     ) {
+        quittableAppIDs = quittable
+        homebrewRecords = homebrew
         apps = fixtures
         loadState = .loaded
         selectedAppIDs = selected

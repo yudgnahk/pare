@@ -237,7 +237,10 @@ extension SnapshotRenderer {
                 store.scan.applySnapshotResults(SnapshotFixtures.onlyCopyReport, owners: SnapshotFixtures.ownerInputs)
                 SnapshotFixtures.trayEntries.forEach { store.disk.addToReview($0) }
             },
-            Scene(name: "06-apps", destination: .apps, settleSeconds: 10) { _ in },
+            Scene(name: "06-apps", destination: .apps) { store in
+                store.apps.applySnapshotUninstall(apps: SnapshotFixtures.listedApps, selected: [])
+                store.apps.updateFeedback = "1 update found. 2 of 3 apps could be checked."
+            },
             Scene(name: "06b-apps-selected", destination: .apps) { store in
                 store.apps.applySnapshotUninstall(
                     apps: SnapshotFixtures.uninstallApps, selected: SnapshotFixtures.uninstallSelection
@@ -252,7 +255,21 @@ extension SnapshotRenderer {
             Scene(name: "06d-uninstall-refused", destination: .apps, sheet: uninstallSheet) { store in
                 store.apps.applySnapshotUninstall(
                     apps: SnapshotFixtures.uninstallApps, selected: SnapshotFixtures.uninstallSelection,
-                    batch: SnapshotFixtures.uninstallBatch, outcomes: SnapshotFixtures.uninstallOutcomes
+                    batch: SnapshotFixtures.uninstallBatch, outcomes: SnapshotFixtures.uninstallOutcomes,
+                    quittable: [SnapshotFixtures.uninstallApps[0].id]
+                )
+            },
+            Scene(name: "06e-uninstall-finder", destination: .apps, sheet: uninstallSheet) { store in
+                store.apps.applySnapshotUninstall(
+                    apps: SnapshotFixtures.uninstallApps, selected: [], batch: SnapshotFixtures.finderUninstallBatch
+                )
+            },
+            Scene(name: "06f-uninstall-homebrew", destination: .apps, sheet: uninstallSheet) { store in
+                let ids = SnapshotFixtures.uninstallApps.map(\.id)
+                store.apps.applySnapshotUninstall(
+                    apps: SnapshotFixtures.uninstallApps, selected: [], batch: SnapshotFixtures.uninstallBatch,
+                    outcomes: SnapshotFixtures.removedOutcomes,
+                    homebrew: [ids[0]: .removable(token: "whisper"), ids[1]: .removed]
                 )
             },
             Scene(name: "07-maintenance", destination: .maintenance) { _ in },

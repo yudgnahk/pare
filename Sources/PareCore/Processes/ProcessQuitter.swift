@@ -67,11 +67,14 @@ public actor ProcessQuitter {
     }
 
     /// `context` is fresh from the caller so a restarted Paseo or Pare is judged by its current pid.
-    public func quit(_ ids: [ProcessID], context: ProcessQuitContext) -> [ProcessID: ProcessQuitOutcome] {
+    /// With `bundlePath`, only processes still running from inside that bundle are asked.
+    public func quit(
+        _ ids: [ProcessID], context: ProcessQuitContext, inside bundlePath: String? = nil
+    ) -> [ProcessID: ProcessQuitOutcome] {
         self.context = context
         var outcomes: [ProcessID: ProcessQuitOutcome] = [:]
         for id in ids {
-            let outcome = signal(id, force: false)
+            let outcome = signal(id, force: false, inside: bundlePath)
             if outcome == .signalled { asked.insert(id) }
             outcomes[id] = outcome
         }
@@ -109,10 +112,11 @@ public actor ProcessQuitter {
         return live.id == id && !live.isZombie
     }
 
-    private func signal(_ id: ProcessID, force: Bool) -> ProcessQuitOutcome {
+    private func signal(_ id: ProcessID, force: Bool, inside bundlePath: String? = nil) -> ProcessQuitOutcome {
         guard id.pid > 1 else { return .blocked(.systemProcess) }
         guard let live = inspector.liveInfo(pid: id.pid), !live.isZombie else { return .gone }
         guard live.id == id else { return .changed }
+        if let bundlePath, !BundleProcessQuitter.isExecutable(live.executablePath, inside: bundlePath) { return .changed }
         guard live.uid == userID, live.ruid == userID else { return .blocked(.notYours) }
         if let block = liveBlock(live) { return .blocked(block) }
         let error = signaller.terminate(pid: id.pid, force: force)

@@ -19,6 +19,8 @@ public struct BrewCask: Identifiable, Sendable {
     public let installedAppPaths: [String]
     /// True only when apps are all the cask installed and every one of them was found.
     public let canLeaveHomebrew: Bool
+    /// `brew uninstall` also deletes this cask's launch agents and daemons.
+    public let removesLaunchItems: Bool
 
     /// True when an app this row calls gone is on disk now, so removing "only the record" would delete it.
     public var hasReturned: Bool {
@@ -34,7 +36,8 @@ public struct BrewCask: Identifiable, Sendable {
         lastUsed: Date? = nil,
         isOrphaned: Bool = false,
         installedAppPaths: [String] = [],
-        canLeaveHomebrew: Bool = false
+        canLeaveHomebrew: Bool = false,
+        removesLaunchItems: Bool = false
     ) {
         self.id = token
         self.token = token
@@ -46,5 +49,6 @@ public struct BrewCask: Identifiable, Sendable {
         self.isOrphaned = isOrphaned
         self.installedAppPaths = installedAppPaths
         self.canLeaveHomebrew = canLeaveHomebrew
+        self.removesLaunchItems = removesLaunchItems
     }
 }

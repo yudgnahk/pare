@@ -1,0 +1,172 @@
+import Foundation
+import PareCore
+
+/// Homebrew's record of an app that was just removed.
+enum HomebrewRecordStep: Equatable {
+    case checking
+    case removable(token: String)
+    /// Homebrew could delete more than its record, so the user decides in the Homebrew tab.
+    case listed
+    case removing
+    case removed
+    case failed(String, token: String?)
+
+    var token: String? {
+        switch self {
+        case .removable(let token): return token
+        case .failed(_, let token): return token
+        default: return nil
+        }
+    }
+
+    var text: String {
+        switch self {
+        case .checking: return "Asking Homebrew…"
+        case .removable: return "Homebrew still lists this app."
+        case .listed: return "Homebrew still lists this app. See the Homebrew tab."
+        case .removing: return "Removing Homebrew's record…"
+        case .removed: return "Homebrew's record is gone. If you restore the app, Homebrew won't update it."
+        case .failed(let message, _): return message
+        }
+    }
+}
+
+// MARK: - Apps moved in Finder
+
+extension AppManagerViewModel {
+    /// Called when the user comes back to Pare, perhaps after moving an app in Finder.
+    func recheckBundles() {
+        guard uninstallState == .confirming, let batch = uninstallBatch else { return }
+        let updated = batch.updatingBundleStates(bundleState)
+        guard zip(batch.items, updated.items).contains(where: { $0.bundleState != $1.bundleState }) else { return }
+        uninstallBatch = updated
+        checkLeftovers(of: updated)
+    }
+}
+
+// MARK: - Quit and continue
+
+extension AppManagerViewModel {
+    /// Finds which refused apps have processes of their own that Pare may ask to quit.
+    func findQuittableApps() {
+        let refused = uninstallOutcomes.filter { $0.refusal?.isAboutRunningApp == true }.map(\.app.path)
+        let quitter = processQuitter
+        let batchID = uninstallBatch?.id
+        quittableAppIDs = []
+        guard !refused.isEmpty else { return }
+        Task {
+            let found = await Task.detached { Set(refused.filter(quitter.canQuit)) }.value
+            guard uninstallBatch?.id == batchID else { return }
+            quittableAppIDs = found
+        }
+    }
+
+    /// Asks the app to quit, then runs the same uninstall with all its checks again.
+    func quitAndContinue(_ app: InstalledApp) {
+        guard uninstallState == .finished, quittableAppIDs.contains(app.id),
+              let request = uninstallRequests.first(where: { $0.app.id == app.id }),
+              let refused = uninstallOutcomes.first(where: { $0.id == app.id }) else { return }
+        uninstallOutcomes = uninstallOutcomes.filter { $0.id != app.id }
+        uninstallState = .uninstalling
+        Task {
+            let result = await processQuitter.quit(appAt: app.path)
+            if let problem = Self.quitProblem(result) {
+                record(AppUninstallOutcome(
+                    app: app, status: .refused(problem), refusal: refused.refusal, unticked: request.unticked
+                ))
+            } else {
+                _ = await batchRunner.run([request]) { [weak self] outcome in await self?.record(outcome) }
+            }
+            finishUninstall(UninstallSummary(uninstallOutcomes))
+        }
+    }
+
+    static func quitProblem(_ result: BundleQuitResult) -> String? {
+        switch result {
+        case .quit, .nothingToQuit: return nil
+        case .stillRunning(let names):
+            return "\(names.first ?? "It") is still running. It may be waiting for you."
+        case .refused(let block): return "Pare can't quit it. \(block.reason)"
+        case .unreadable: return "Pare couldn't read the list of processes."
+        }
+    }
+}
+
+extension AppUninstallError {
+    var isAboutRunningApp: Bool {
+        switch self {
+        case .appRunning, .appInUse: return true
+        default: return false
+        }
+    }
+}
+
+// MARK: - Homebrew's record
+
+extension AppManagerViewModel {
+    var managedAppsRemoved: [InstalledApp] {
+        uninstallOutcomes.filter { $0.isAppRemoved && $0.app.isHomebrewManaged }.map(\.app)
+    }
+
+    /// Looks up what Homebrew still lists; `closesWhenClean` ends a sheet that has nothing else to say.
+    func checkHomebrewRecords(closesWhenClean: Bool) {
+        let removed = managedAppsRemoved.filter { homebrewRecords[$0.id] == nil }
+        guard !removed.isEmpty, let batchID = uninstallBatch?.id else { return }
+        homebrewRecords = removed.reduce(into: homebrewRecords) { $0[$1.id] = .checking }
+        Task {
+            for app in removed {
+                let step = await readRecord(of: app)
+                guard uninstallBatch?.id == batchID else { return }
+                homebrewRecords[app.id] = step
+            }
+            if closesWhenClean, managedAppsRemoved.allSatisfy({ homebrewRecords[$0.id] == nil }) { closeUninstallSheet() }
+        }
+    }
+
+    private func readRecord(of app: InstalledApp) async -> HomebrewRecordStep? {
+        do {
+            switch try await caskRecords.state(forRemovedApp: app.path) {
+            case .none: return nil
+            case .removable(let token): return .removable(token: token)
+            case .listed: return .listed
+            }
+        } catch {
+            return .failed("Pare couldn't ask Homebrew about this app.", token: nil)
+        }
+    }
+
+    func removeHomebrewRecord(of app: InstalledApp) {
+        guard let token = homebrewRecords[app.id]?.token, let batchID = uninstallBatch?.id else { return }
+        guard !homebrewIsBusy() else {
+            homebrewRecords[app.id] = .failed("Homebrew is busy. Try again in a moment.", token: token)
+            return
+        }
+        homebrewRecords[app.id] = .removing
+        Task {
+            let step: HomebrewRecordStep
+            do {
+                try await caskRecords.removeRecord(token: token, forRemovedApp: app.path)
+                step = .removed
+            } catch let error as CaskRecordError {
+                step = .failed(error.localizedDescription, token: nil)
+            } catch {
+                step = .failed("Homebrew could not remove its record.", token: token)
+            }
+            onInstalledAppsChanged?()
+            guard uninstallBatch?.id == batchID else { return }
+            homebrewRecords[app.id] = step
+        }
+    }
+}
+
+// MARK: - Staying in step with the Homebrew tab
+
+extension AppManagerViewModel {
+    /// The list may be wrong after a change elsewhere; it is read again when the tab opens.
+    func markStale() { needsReload = loadState != .idle }
+
+    func loadIfNeeded() {
+        guard loadState == .idle || needsReload, uninstallBatch == nil else { return }
+        loadApps()
+    }
+}

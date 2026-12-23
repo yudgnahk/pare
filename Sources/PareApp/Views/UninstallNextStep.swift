@@ -1,0 +1,80 @@
+import SwiftUI
+import AppKit
+import PareCore
+
+/// What the user can do next for one app in the uninstall sheet: at most one line and one button each.
+struct UninstallNextStep: View {
+    let item: AppUninstallItem
+    let outcome: AppUninstallOutcome?
+    let canQuit: Bool
+    let homebrew: HomebrewRecordStep?
+    let onQuit: () -> Void
+    let onRemoveRecord: () -> Void
+
+    @Environment(\.pareDisplayScale) private var scale
+
+    var body: some View {
+        if showsFinder {
+            SecondaryActionButton(title: "Show in Finder", systemImage: "folder") {
+                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.app.path)])
+            }
+        }
+        if outcome == nil, item.hasSystemFiles, item.bundleState != .gone {
+            line("Has system files. If it came with an uninstaller, run that first.", color: AppTheme.warning)
+        }
+        if canQuit, outcome != nil {
+            SecondaryActionButton(title: "Quit and Continue", action: onQuit)
+        }
+        if let homebrew {
+            HStack(spacing: 8) {
+                line(homebrew.text, color: AppTheme.textSecondary)
+                if homebrew.token != nil {
+                    SecondaryActionButton(title: "Remove From Homebrew", action: onRemoveRecord)
+                        .help("Removes only Homebrew's record")
+                }
+            }
+        }
+    }
+
+    private var showsFinder: Bool {
+        outcome.map { $0.refusal == .needsAdministrator } ?? (item.bundleState == .needsAdministrator)
+    }
+
+    private func line(_ text: String, color: Color) -> some View {
+        Text(text)
+            .font(scale.rowMeta)
+            .foregroundStyle(color)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+extension AppUninstallItem {
+    /// Why the app can't be uninstalled as usual, or nil.
+    var stateText: String? {
+        if let blockedReason { return blockedReason }
+        switch bundleState {
+        case .movable: return nil
+        case .needsAdministrator: return AppUninstallError.needsAdministrator.localizedDescription
+        case .gone:
+            return leftovers?.isEmpty == true
+                ? "The app is gone and left nothing behind."
+                : "The app is gone. Its leftovers can still go to the Trash."
+        }
+    }
+}
+
+#if DEBUG
+struct UninstallNextStep_Previews: PreviewProvider {
+    static var previews: some View {
+        VStack(alignment: .leading) {
+            ForEach(SnapshotFixtures.uninstallBatch.items) { item in
+                UninstallNextStep(
+                    item: item, outcome: SnapshotFixtures.uninstallOutcomes.first, canQuit: true,
+                    homebrew: .removable(token: "whisper"), onQuit: {}, onRemoveRecord: {}
+                )
+            }
+        }
+        .padding()
+    }
+}
+#endif

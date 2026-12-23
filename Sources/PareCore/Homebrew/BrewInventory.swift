@@ -119,7 +119,8 @@ public actor BrewInventory {
                 lastUsed: Self.mostRecentLastUsedDate(among: matchedAppURLs),
                 isOrphaned: orphaned,
                 installedAppPaths: apps.paths,
-                canLeaveHomebrew: apps.isAppsOnly && apps.isConfirmed && matchedAppURLs.count == apps.names.count
+                canLeaveHomebrew: apps.isAppsOnly && apps.isConfirmed && matchedAppURLs.count == apps.names.count,
+                removesLaunchItems: apps.removesLaunchItems
             )
         }
         .sorted { $0.token.localizedCaseInsensitiveCompare($1.token) == .orderedAscending }

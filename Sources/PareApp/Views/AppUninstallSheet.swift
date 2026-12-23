@@ -31,6 +31,9 @@ struct AppUninstallSheet: View {
         .frame(minHeight: 340, idealHeight: AppTheme.Sheet.operationHeight, maxHeight: 620)
         // Closing now would hide why items stayed.
         .interactiveDismissDisabled(viewModel.uninstallState == .uninstalling)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            viewModel.recheckBundles()
+        }
     }
 
     // MARK: - Header
@@ -64,6 +67,7 @@ struct AppUninstallSheet: View {
             if batch.items.count > 1 { return "\(removed) of \(batch.items.count) uninstalled" }
             return removed == 1 ? "\(batch.items[0].app.name) uninstalled" : "\(batch.items[0].app.name) not uninstalled"
         }
+        if batch.items.count == 1, batch.items[0].bundleState == .gone { return "Clean leftovers of \(batch.items[0].app.name)?" }
         return batch.items.count == 1 ? "Uninstall \(batch.items[0].app.name)?" : "Uninstall \(batch.items.count) apps?"
     }
 
@@ -94,12 +98,24 @@ struct AppUninstallSheet: View {
                         isExpanded: expandedIDs.contains(item.id),
                         onToggleExpand: { expandedIDs = expandedIDs.symmetricDifference([item.id]) },
                         onChoice: { viewModel.setChoice($0, for: item) },
-                        onTick: { viewModel.setLeftover($0, ticked: $1, for: item) }
+                        onTick: { viewModel.setLeftover($0, ticked: $1, for: item) },
+                        nextStep: UninstallNextStep(
+                            item: item, outcome: outcomes[item.id],
+                            canQuit: viewModel.quittableAppIDs.contains(item.id),
+                            homebrew: viewModel.homebrewRecords[item.id],
+                            onQuit: { viewModel.quitAndContinue(item.app) },
+                            onRemoveRecord: { viewModel.removeHomebrewRecord(of: item.app) }
+                        )
                     )
                 }
             }
             .padding(20)
         }
+    }
+
+    private var cleansOnlyLeftovers: Bool {
+        viewModel.uninstallBatch?.items.filter(\.canProceed).allSatisfy { $0.bundleState == .gone } == true
+            && viewModel.uninstallBatch?.canUninstall == true
     }
 
     // MARK: - Footer
@@ -120,7 +136,7 @@ struct AppUninstallSheet: View {
                 .keyboardShortcut(.cancelAction)
                 // No default-key shortcut: moving files must always be a deliberate click.
                 PrimaryActionButton(
-                    title: "Uninstall",
+                    title: cleansOnlyLeftovers ? "Clean Leftovers" : "Uninstall",
                     systemImage: "trash",
                     isLoading: viewModel.uninstallState == .uninstalling,
                     style: .compact,
@@ -175,6 +191,7 @@ private struct UninstallAppCard: View {
     let onToggleExpand: () -> Void
     let onChoice: (UninstallChoice) -> Void
     let onTick: (AppLeftover, Bool) -> Void
+    let nextStep: UninstallNextStep
 
     @Environment(\.pareDisplayScale) private var scale
     /// Kept from first appearance: a trashed bundle only yields the generic icon.
@@ -203,6 +220,7 @@ private struct UninstallAppCard: View {
                 Spacer(minLength: 8)
                 trailing
             }
+            nextStep
             if isExpanded { details }
         }
         .padding(AppTheme.Spacing.md)
@@ -210,11 +228,11 @@ private struct UninstallAppCard: View {
         .onAppear { icon = icon ?? NSWorkspace.shared.icon(forFile: item.app.path) }
     }
 
-    private var detail: String { outcome?.message ?? item.blockedReason ?? item.app.path }
+    private var detail: String { outcome?.message ?? item.stateText ?? item.app.path }
 
     private var detailColor: Color {
         if let outcome { return outcome.isClean ? AppTheme.success : AppTheme.warning }
-        return item.blockedReason == nil ? AppTheme.textSecondary : AppTheme.warning
+        return item.stateText == nil ? AppTheme.textSecondary : AppTheme.warning
     }
 
     private var expandButton: some View {
@@ -239,7 +257,7 @@ private struct UninstallAppCard: View {
             ProgressView()
                 .controlSize(.small)
                 .accessibilityLabel(isCurrent ? "Uninstalling" : "Checking leftovers")
-        } else {
+        } else if item.canProceed {
             Text(ByteCountFormatter.string(fromByteCount: item.totalBytes, countStyle: .file))
                 .font(scale.font(12, weight: .semibold, design: .rounded))
                 .foregroundStyle(AppTheme.textPrimary)

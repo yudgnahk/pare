@@ -38,7 +38,11 @@ final class AppModelStore: ObservableObject {
         self.processes = processes ?? ProcessMonitorViewModel()
         self.scan = ScanDashboardViewModel(cleanup: cleanup)
         self.history = history ?? HistoryViewModel()
-        cleanup.addCompletionHandler { [volume, history = self.history] in
+        apps.onInstalledAppsChanged = { [weak homebrew = self.homebrew] in homebrew?.markStale() }
+        self.homebrew.onInstalledAppsChanged = { [weak apps] in apps?.markStale() }
+        cleanup.addCompletionHandler { [volume, apps, history = self.history] in
+            // A clean can remove an old app copy, and Undo can bring one back.
+            apps.markStale()
             volume.refresh()
             // An open History would otherwise offer Restore on rows from before this clean or Undo.
             history.load()

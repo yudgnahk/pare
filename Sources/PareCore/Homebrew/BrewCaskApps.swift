@@ -11,6 +11,8 @@ struct BrewCaskApps: Equatable {
     let isAppsOnly: Bool
     /// True when every path is known and the receipt names the same apps.
     let isConfirmed: Bool
+    /// True when the receipt or the current cask tells Homebrew to delete launch agents or daemons.
+    let removesLaunchItems: Bool
 
     /// Settings, links and scripts; every other artifact is an installed file or package.
     private static let artifactsBesideApps: Set<String> = [
@@ -52,6 +54,7 @@ struct BrewCaskApps: Equatable {
             if let target { paths.append(target) }
         }
         self.names = names
+        removesLaunchItems = Self.removesLaunchItems(artifacts) || Self.removesLaunchItems(receipt)
         self.paths = paths.count == names.count ? paths : []
         self.isAppsOnly = isAppsOnly && !names.isEmpty
         isConfirmed = !self.paths.isEmpty && receipt != nil && Self.appEntries(artifacts) == Self.appEntries(receipt)
@@ -67,6 +70,12 @@ struct BrewCaskApps: Equatable {
             guard let uninstall = artifact["uninstall"] else { return true }
             guard let steps = uninstall as? [[String: Any]] else { return false }
             return steps.allSatisfy { Set($0.keys).isSubset(of: harmlessUninstallDirectives) }
+        }
+    }
+
+    private static func removesLaunchItems(_ artifacts: [[String: Any]]?) -> Bool {
+        (artifacts ?? []).contains { artifact in
+            (artifact["uninstall"] as? [[String: Any]] ?? []).contains { $0["launchctl"] != nil }
         }
     }
 

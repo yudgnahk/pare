@@ -15,6 +15,23 @@ public struct AppUninstallResult: Sendable {
     public let transactionID: UUID?
     /// Set when the last History save failed, so Undo may miss some trashed items.
     public let undoSaveError: String?
+    /// The user removed the app before; Pare moved only leftovers.
+    public let bundleWasGone: Bool
+    /// Suite folder the app left empty.
+    public let emptiedFolder: String?
+
+    public init(
+        trashed: [String], skipped: [AppUninstallSkip], failed: [AppUninstallSkip], transactionID: UUID?,
+        undoSaveError: String?, bundleWasGone: Bool = false, emptiedFolder: String? = nil
+    ) {
+        self.trashed = trashed
+        self.skipped = skipped
+        self.failed = failed
+        self.transactionID = transactionID
+        self.undoSaveError = undoSaveError
+        self.bundleWasGone = bundleWasGone
+        self.emptiedFolder = emptiedFolder
+    }
 }
 
 public enum AppUninstallError: Error, LocalizedError, Equatable {
@@ -25,6 +42,9 @@ public enum AppUninstallError: Error, LocalizedError, Equatable {
     case exclusionsUnreadable
     case openFileCheckUnavailable
     case undoRecordUnavailable
+    case needsAdministrator
+    case appMissing(String)
+    case appStillThere(String)
 
     public var errorDescription: String? {
         switch self {
@@ -34,6 +54,12 @@ public enum AppUninstallError: Error, LocalizedError, Equatable {
             return "\(holder) is using \(name). Quit it before uninstalling."
         case .appIsLink(let name, let target):
             return "\(name) here is only a link to \(target), so nothing was removed."
+        case .needsAdministrator:
+            return "Needs an administrator. Move it to the Trash in Finder, then come back."
+        case .appMissing(let name):
+            return "\(name) is no longer there. Try again to clean its leftovers."
+        case .appStillThere(let name):
+            return "\(name) is still installed, so nothing was removed."
         case .undoRecordUnavailable:
             return "Pare couldn't save an Undo record, so nothing was removed."
         case .appExcluded(let name):
@@ -50,7 +76,7 @@ public enum AppUninstallError: Error, LocalizedError, Equatable {
 /// Never permanently deletes — always moves to Trash and records an undoable transaction.
 public struct AppUninstaller: Sendable {
     static let logger = Logger(subsystem: "Pare", category: "uninstall")
-    static let systemLaunchItemReason = "System launch item — remove it with the app's own uninstaller"
+    static let systemLaunchItemReason = "System file, needs an administrator"
     static let excludedReason = "In your exclusion list"
     static let vmDataReason = "Holds VM disks; delete them yourself once you no longer need them"
     static let neverCleanReason = "Holds data Pare never removes"
@@ -59,7 +85,7 @@ public struct AppUninstaller: Sendable {
     /// Only these leftover kinds are walked for nested VM bundles; caches and the like never hold one.
     static let vmBundleWalkCategories: Set<AppLeftoverCategory> = [.containers, .groupContainers, .support]
 
-    private let home: URL
+    let home: URL
     let systemLibrary: URL
     private let launchAgents: any LaunchAgentUnloading
     private let runningApps: any RunningAppsProviding
@@ -68,7 +94,7 @@ public struct AppUninstaller: Sendable {
     let installedApps: any AppIdentityListing
     private let exclusions: @Sendable () -> ExclusionList?
     private let trashItem: @Sendable (URL) throws -> URL?
-    private let transactionStore: CleanupTransactionStore
+    let transactionStore: CleanupTransactionStore
     private let vmWalkMaxEntries: Int
 
     public init(
@@ -176,6 +202,9 @@ public struct AppUninstaller: Sendable {
                 makeLeftover(at: url, category: category, excluded: excluded, reportOnly: Self.systemLaunchItemReason)
             }
         }
+        leftovers += privilegedHelpers(
+            for: app, bundleID: bundleID, others: otherBundleIDs, allowDerived: allowDerived, excluded: excluded
+        )
         // Group containers match ID components anywhere in the name, so a generic ID would match too much.
         if allowDerived {
             leftovers += groupContainers(bundleID: bundleID, others: otherBundleIDs, excluded: excluded, shared: shared)
@@ -300,12 +329,13 @@ public struct AppUninstaller: Sendable {
         leftovers: [AppLeftover],
         otherCopyPaths: [String] = []
     ) async throws -> AppUninstallResult {
-        let (excluded, firstSnapshot) = try await preflight(app)
-        // Looked up before the bundle moves, while LaunchServices still lists it as itself.
-        let copies = mergedOtherCopies(of: app, inventoryCopies: otherCopyPaths)
-        let shared = Self.sharedCopyReason(appName: app.name, otherCopyPaths: copies)
-        // Read before the move too: the bundle's own names are gone afterwards.
-        let names = nameEvidence(for: app, leftovers: leftovers)
+        let (excluded, snapshot) = try await preflight(app)
+        // Read before the bundle moves: LaunchServices still lists it as itself, and its names are there.
+        let evidence = UninstallEvidence(
+            excluded: excluded, snapshot: snapshot,
+            shared: sharedReason(of: app, otherCopyPaths: otherCopyPaths),
+            names: nameEvidence(for: app, leftovers: leftovers)
+        )
         var history = UninstallHistory(appName: app.name, store: transactionStore)
         transactionStore.beginWriting(id: history.id)
         defer { transactionStore.endWriting(id: history.id) }
@@ -320,11 +350,44 @@ public struct AppUninstaller: Sendable {
         }
         history.record(items)
 
-        let screened = await screen(leftovers, of: app, excluded: excluded, shared: shared, names: names)
+        let moved = await moveLeftovers(leftovers, of: app, evidence: evidence, after: items, history: &history)
+        return AppUninstallResult(
+            trashed: moved.items.map(\.originalPath),
+            skipped: moved.skipped,
+            failed: moved.failed,
+            transactionID: history.id,
+            undoSaveError: history.saveError,
+            emptiedFolder: emptiedFolder(of: app)
+        )
+    }
+
+    func sharedReason(of app: InstalledApp, otherCopyPaths: [String]) -> String? {
+        Self.sharedCopyReason(
+            appName: app.name, otherCopyPaths: mergedOtherCopies(of: app, inventoryCopies: otherCopyPaths)
+        )
+    }
+
+    /// What was read before anything moved, for judging each leftover.
+    struct UninstallEvidence {
+        let excluded: ExclusionList
+        let snapshot: OpenFileSnapshot
+        let shared: String?
+        let names: AppNameEvidence?
+    }
+
+    /// Re-checks each leftover and moves it to the Trash; `items` are the ones already in this History record.
+    func moveLeftovers(
+        _ leftovers: [AppLeftover], of app: InstalledApp, evidence: UninstallEvidence,
+        after items: [CleanupItem], history: inout UninstallHistory
+    ) async -> (items: [CleanupItem], skipped: [AppUninstallSkip], failed: [AppUninstallSkip]) {
+        let screened = await screen(
+            leftovers, of: app, excluded: evidence.excluded, shared: evidence.shared, names: evidence.names
+        )
+        var items = items
         var skipped = screened.skipped
         var failed: [AppUninstallSkip] = []
         // A stopped agent no longer holds its own files; the older listing is the safe fallback.
-        let snapshot = screened.stoppedAgent ? (await openFiles.snapshot() ?? firstSnapshot) : firstSnapshot
+        let snapshot = screened.stoppedAgent ? (await openFiles.snapshot() ?? evidence.snapshot) : evidence.snapshot
         for leftover in screened.pending {
             if let holder = snapshot.holder(atOrUnder: leftover.path) {
                 skipped.append(AppUninstallSkip(path: leftover.path, reason: "In use by \(holder)"))
@@ -337,14 +400,7 @@ public struct AppUninstaller: Sendable {
                 failed.append(AppUninstallSkip(path: leftover.path, reason: error.localizedDescription))
             }
         }
-
-        return AppUninstallResult(
-            trashed: items.map(\.originalPath),
-            skipped: skipped,
-            failed: failed,
-            transactionID: history.id,
-            undoSaveError: history.saveError
-        )
+        return (items, skipped, failed)
     }
 
     /// Leftovers stay while the app is still installed.
@@ -361,6 +417,18 @@ public struct AppUninstaller: Sendable {
     /// Checks that refuse the whole uninstall before anything moves.
     private func preflight(_ app: InstalledApp) async throws -> (ExclusionList, OpenFileSnapshot) {
         if let refusal = Self.linkRefusal(for: app) { throw refusal }
+        if EntryPresence(path: app.path) == .missing { throw AppUninstallError.appMissing(app.name) }
+        if bundleState(of: app) == .needsAdministrator { throw AppUninstallError.needsAdministrator }
+        let (excluded, snapshot) = try await sharedPreflight(app)
+        // Helpers and CLI tools inside the bundle run under other bundle IDs, or none; lsof prints physical paths.
+        if let holder = snapshot.holder(atOrUnder: ScanPolicy.physicalAppPath(app.path)) {
+            throw AppUninstallError.appInUse(app: app.name, holder: holder)
+        }
+        return (excluded, snapshot)
+    }
+
+    /// Checks an app that is gone needs too: a bundle in the Trash can still be running.
+    func sharedPreflight(_ app: InstalledApp) async throws -> (ExclusionList, OpenFileSnapshot) {
         if let bundleID = app.bundleID?.lowercased(),
            runningApps.runningApps().contains(where: { $0.bundleIdentifier.lowercased() == bundleID }) {
             throw AppUninstallError.appRunning(app.name)
@@ -369,10 +437,6 @@ public struct AppUninstaller: Sendable {
         guard !excluded.blocksRemoval(of: app.path) else { throw AppUninstallError.appExcluded(app.name) }
         // Taken before anything moves: without it an open database would be trashed under its writer.
         guard let snapshot = await openFiles.snapshot() else { throw AppUninstallError.openFileCheckUnavailable }
-        // Helpers and CLI tools inside the bundle run under other bundle IDs, or none; lsof prints physical paths.
-        if let holder = snapshot.holder(atOrUnder: ScanPolicy.physicalAppPath(app.path)) {
-            throw AppUninstallError.appInUse(app: app.name, holder: holder)
-        }
         return (excluded, snapshot)
     }
 

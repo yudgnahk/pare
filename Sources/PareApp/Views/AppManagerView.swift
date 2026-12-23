@@ -55,7 +55,7 @@ struct AppManagerView: View {
             AppUninstallSheet(viewModel: viewModel)
         }
         .onAppear {
-            if viewModel.loadState == .idle { viewModel.loadApps() }
+            viewModel.loadIfNeeded()
         }
     }
 
@@ -194,7 +194,7 @@ struct AppManagerView: View {
             } else if viewModel.outdatedCount > 0 {
                 metricChip(
                     label: "\(viewModel.outdatedCount)",
-                    sub: "updates available",
+                    sub: viewModel.outdatedCount == 1 ? "update available" : "updates available",
                     color: AppTheme.warning
                 )
             }
@@ -326,7 +326,7 @@ struct AppManagerView: View {
             }
             Text("Last Used")
                 .frame(width: scale.colDate, alignment: .trailing)
-            Spacer().frame(width: scale.scaled(120))
+            Spacer().frame(width: scale.scaled(AppRow.actionsWidth))
         }
     }
 
@@ -343,6 +343,7 @@ struct AppManagerView: View {
 
 private struct AppRow: View {
     static let checkboxWidth: CGFloat = 28
+    static let actionsWidth: CGFloat = 140
 
     let app: InstalledApp
     var isUpdating: Bool = false
@@ -458,7 +459,7 @@ private struct AppRow: View {
                 .help(app.isSystemApp ? "System app (protected)" : "Uninstall \(app.name)")
                 .accessibilityLabel(app.isSystemApp ? "Uninstall \(app.name), protected system app" : "Uninstall \(app.name)")
             }
-            .frame(width: scale.scaled(120), alignment: .trailing)
+            .frame(width: scale.scaled(AppRow.actionsWidth), alignment: .trailing)
             .opacity(isHovered || hasUpdate ? 1 : 0.6)
         }
         .hoverableRow(isHovered: $isHovered, verticalPadding: scale.space(10))
@@ -496,6 +497,8 @@ private struct AppRow: View {
                 }
                 Text(isUpdating ? "Updating" : "Update")
                     .font(scale.micro)
+                    .lineLimit(1)
+                    .fixedSize()
             }
             .foregroundStyle(AppTheme.warning)
             .padding(.horizontal, 8)

@@ -3,12 +3,23 @@ import Foundation
 /// Uninstalls one app; `AppUninstaller` in production.
 public protocol AppUninstalling: Sendable {
     func uninstall(app: InstalledApp, leftovers: [AppLeftover], otherCopyPaths: [String]) async throws -> AppUninstallResult
+    func cleanLeftovers(ofRemoved app: InstalledApp, leftovers: [AppLeftover], otherCopyPaths: [String]) async throws -> AppUninstallResult
+}
+
+extension AppUninstalling {
+    public func cleanLeftovers(
+        ofRemoved app: InstalledApp, leftovers: [AppLeftover], otherCopyPaths: [String]
+    ) async throws -> AppUninstallResult {
+        throw AppUninstallError.appMissing(app.name)
+    }
 }
 
 extension AppUninstaller: AppUninstalling {}
 
 public struct AppUninstallRequest: Sendable {
     public let app: InstalledApp
+    /// The sheet showed the app as gone, so only its leftovers are cleaned.
+    public let isBundleGone: Bool
     public let leftovers: [AppLeftover]
     /// Listed leftovers that stay, for the result only.
     public let unticked: [AppLeftover]
@@ -24,9 +35,14 @@ public struct AppUninstallOutcome: Identifiable, Sendable {
 
     public let app: InstalledApp
     public let status: Status
+    /// Why the app was refused, for offering the way out.
+    public let refusal: AppUninstallError?
     private let unticked: [AppLeftover]
 
-    public init(app: InstalledApp, status: Status, unticked: [AppLeftover] = []) {
+    public init(
+        app: InstalledApp, status: Status, refusal: AppUninstallError? = nil, unticked: [AppLeftover] = []
+    ) {
+        self.refusal = refusal
         self.app = app
         self.status = status
         self.unticked = unticked
@@ -39,7 +55,7 @@ public struct AppUninstallOutcome: Identifiable, Sendable {
         return nil
     }
 
-    public var isAppRemoved: Bool { result?.trashed.contains(app.path) ?? false }
+    public var isAppRemoved: Bool { result.map { $0.bundleWasGone || $0.trashed.contains(app.path) } ?? false }
 
     /// Ticked leftovers that stayed, each with its reason.
     public var notRemoved: [AppUninstallSkip] {
@@ -50,7 +66,9 @@ public struct AppUninstallOutcome: Identifiable, Sendable {
     /// Every listed leftover that stayed, ticked or not. An app that stayed keeps all its files, so its unticked ones don't count.
     public var kept: [AppUninstallSkip] {
         guard isAppRemoved else { return notRemoved }
+        let folder = result?.emptiedFolder.map { AppUninstallSkip(path: $0, reason: AppUninstaller.emptyFolderReason) }
         return notRemoved + unticked.map { AppUninstallSkip(path: $0.path, reason: $0.note ?? "Kept by your choice") }
+            + [folder].compactMap { $0 }
     }
 
     /// Everything ticked is gone; what the user left unticked is no problem.
@@ -66,8 +84,15 @@ public struct AppUninstallOutcome: Identifiable, Sendable {
                 kept.isEmpty ? nil : "\(kept.count) item\(kept.count == 1 ? "" : "s") kept",
                 result.undoSaveError == nil ? nil : "Undo could not be fully saved",
             ].compactMap { $0 }
-            return (["Moved to Trash"] + notes).joined(separator: " · ")
+            return ([Self.headline(result)] + notes).joined(separator: " · ")
         }
+    }
+}
+
+extension AppUninstallOutcome {
+    private static func headline(_ result: AppUninstallResult) -> String {
+        guard result.bundleWasGone else { return "Moved to Trash" }
+        return result.trashed.isEmpty ? "No leftovers moved" : "Leftovers moved to Trash"
     }
 }
 
@@ -111,22 +136,28 @@ public struct UninstallBatchRunner: Sendable {
     ) async -> [AppUninstallOutcome] {
         var outcomes: [AppUninstallOutcome] = []
         for request in requests {
-            let outcome = AppUninstallOutcome(
-                app: request.app, status: await status(of: request), unticked: request.unticked
-            )
+            let outcome = await outcome(of: request)
             outcomes.append(outcome)
             await onOutcome(outcome)
         }
         return outcomes
     }
 
-    private func status(of request: AppUninstallRequest) async -> AppUninstallOutcome.Status {
+    private func outcome(of request: AppUninstallRequest) async -> AppUninstallOutcome {
         do {
-            return .finished(try await uninstaller.uninstall(
-                app: request.app, leftovers: request.leftovers, otherCopyPaths: request.otherCopyPaths
-            ))
+            let result = request.isBundleGone
+                ? try await uninstaller.cleanLeftovers(
+                    ofRemoved: request.app, leftovers: request.leftovers, otherCopyPaths: request.otherCopyPaths
+                )
+                : try await uninstaller.uninstall(
+                    app: request.app, leftovers: request.leftovers, otherCopyPaths: request.otherCopyPaths
+                )
+            return AppUninstallOutcome(app: request.app, status: .finished(result), unticked: request.unticked)
         } catch {
-            return .refused(error.localizedDescription)
+            return AppUninstallOutcome(
+                app: request.app, status: .refused(error.localizedDescription),
+                refusal: error as? AppUninstallError, unticked: request.unticked
+            )
         }
     }
 }

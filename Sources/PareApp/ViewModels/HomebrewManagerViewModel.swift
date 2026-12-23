@@ -266,6 +266,18 @@ final class HomebrewManagerViewModel: ObservableObject {
     private let updater: BrewCatalogUpdater
     private var updateTask: Task<Void, Never>?
 
+    /// Tells the Apps tab that its list is out of date.
+    var onInstalledAppsChanged: (() -> Void)?
+    private var needsReload = false
+
+    /// The list may be wrong after an uninstall in Apps; it is read again when the tab opens.
+    func markStale() { needsReload = loadState != .idle }
+
+    func loadIfNeeded() {
+        guard loadState == .idle || needsReload, !isOperationRunning, !isUpdatingList else { return }
+        load()
+    }
+
     init(runner: BrewRunner = .shared, activity: HomebrewActivity = .shared, updater: BrewCatalogUpdater? = nil) {
         self.runner = runner
         self.activity = activity
@@ -321,6 +333,7 @@ final class HomebrewManagerViewModel: ObservableObject {
     func load(notice: String? = nil) {
         guard loadState != .loading else { return }
         loadState = .loading
+        needsReload = false
         listDate = updater.lastUpdated()
         Task {
             do {
@@ -526,6 +539,7 @@ final class HomebrewManagerViewModel: ObservableObject {
     func dismissOperation() {
         guard !isOperationRunning else { return }
         let finished = finishedReload
+        if finished != nil { onInstalledAppsChanged?() }
         finishedReload = nil
         operationState = .idle
         operationLog = []
