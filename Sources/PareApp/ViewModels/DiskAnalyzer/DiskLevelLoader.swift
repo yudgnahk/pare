@@ -78,7 +78,7 @@ final class DiskLevelLoader: Sendable {
             at: directory,
             includingPropertiesForKeys: Array(resourceKeys),
             options: []
-        )
+        ).filter { !FileSystemUtils.isRootAlias($0) }
 
         var entries: [DiskEntry] = []
         entries.reserveCapacity(children.count)

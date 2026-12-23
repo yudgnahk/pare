@@ -97,6 +97,14 @@ public enum FileSystemUtils {
         (try? url.resourceValues(forKeys: [.isVolumeKey]))?.isVolume == true
     }
 
+    /// Folders in `/` that lead back to `/`: sizing one would count the whole disk again.
+    private static let rootAliasNames: Set<String> = [".nofollow", ".resolve"]
+
+    /// Compares names, because Foundation keeps the trailing slash in the path of `/.nofollow/`.
+    public static func isRootAlias(_ url: URL) -> Bool {
+        rootAliasNames.contains(url.lastPathComponent) && url.deletingLastPathComponent().path == "/"
+    }
+
     /// `finished` is false when the walk stopped early: cancelled, or past its deadline.
     private static func measureDirectory(
         url: URL,

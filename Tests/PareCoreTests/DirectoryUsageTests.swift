@@ -131,4 +131,14 @@ final class DirectoryUsageTests: XCTestCase {
         XCTAssertTrue(FileSystemUtils.isVolumeRoot(URL(fileURLWithPath: "/")))
         XCTAssertFalse(FileSystemUtils.isVolumeRoot(tempDir))
     }
+
+    /// `/.nofollow` lists the disk root again, so sizing it counted the whole disk twice.
+    func testOnlyTheTwoAliasesInTheDiskRootLeadBackToIt() {
+        let cases: [(path: String, isAlias: Bool)] = [
+            ("/.nofollow/", true), ("/.resolve", true), ("/.vol", false), ("/Users", false), ("/Users/k/.nofollow", false),
+        ]
+        for testCase in cases {
+            XCTAssertEqual(FileSystemUtils.isRootAlias(URL(fileURLWithPath: testCase.path)), testCase.isAlias, testCase.path)
+        }
+    }
 }
