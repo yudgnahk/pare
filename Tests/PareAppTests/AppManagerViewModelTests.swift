@@ -40,7 +40,7 @@ final class AppManagerViewModelTests: XCTestCase {
         )
     }
 
-    // MARK: - LoadState / UninstallState equality
+    // MARK: - LoadState equality
 
     func testLoadStateEquality() {
         XCTAssertEqual(LoadState.idle, .idle)
@@ -50,19 +50,6 @@ final class AppManagerViewModelTests: XCTestCase {
         XCTAssertNotEqual(LoadState.error("x"), .error("y"))
         XCTAssertNotEqual(LoadState.idle, .loading)
         XCTAssertNotEqual(LoadState.loaded, .error("x"))
-    }
-
-    func testUninstallStateEquality() {
-        XCTAssertEqual(AppManagerViewModel.UninstallState.idle, .idle)
-        XCTAssertEqual(
-            AppManagerViewModel.UninstallState.done(trashed: 2, failed: 1),
-            .done(trashed: 2, failed: 1)
-        )
-        XCTAssertNotEqual(
-            AppManagerViewModel.UninstallState.done(trashed: 2, failed: 1),
-            .done(trashed: 2, failed: 0)
-        )
-        XCTAssertNotEqual(AppManagerViewModel.UninstallState.confirming, .uninstalling)
     }
 
     // MARK: - Filtering
@@ -158,21 +145,77 @@ final class AppManagerViewModelTests: XCTestCase {
         XCTAssertEqual(vm.updateCheckCount, 2)
     }
 
-    // MARK: - Uninstall flow state machine
+    // MARK: - Uninstall flow
 
-    func testCancelUninstallResetsFlowState() {
-        let vm = AppManagerViewModel()
-        vm.selectedApp = makeApp(name: "Doomed")
-        vm.pendingLeftovers = []
-        vm.uninstallState = .confirming
-        vm.showUninstallSheet = true
+    /// Returns one cache leftover named after the app; `Slow` waits until `gate` is signalled.
+    private func makeFinder(gate: DispatchSemaphore) -> AppManagerViewModel.LeftoverFinder {
+        { app, _, _ in
+            if app.name == "Slow" { gate.wait() }
+            return [AppLeftover(path: "/tmp/pare-test/\(app.name)", sizeBytes: 1, category: .caches)]
+        }
+    }
 
-        vm.cancelUninstall()
+    private func makeUninstallModel(
+        apps names: [String], gate: DispatchSemaphore
+    ) -> AppManagerViewModel {
+        let vm = AppManagerViewModel(leftoverFinder: makeFinder(gate: gate))
+        vm.apps = names.map { makeApp(name: $0) }
+        return vm
+    }
 
-        XCTAssertEqual(vm.uninstallState, .idle)
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        for _ in 0..<100 where !condition() {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertTrue(condition())
+    }
+
+    func testUninstallWaitsForEveryLeftoverCheck() async throws {
+        let gate = DispatchSemaphore(value: 0)
+        let vm = makeUninstallModel(apps: ["Fast", "Slow"], gate: gate)
+        vm.apps.forEach { vm.setApp($0, selected: true) }
+
+        vm.requestUninstallSelected()
+        XCTAssertTrue(vm.showUninstallSheet)
+        try await waitUntil { vm.uninstallBatch?.items.first?.isChecked == true }
+        XCTAssertFalse(vm.canConfirmUninstall)
+        vm.confirmUninstall()
+        XCTAssertEqual(vm.uninstallState, .confirming, "Uninstall must not start before every app is checked")
+
+        gate.signal()
+        try await waitUntil { vm.canConfirmUninstall }
+        XCTAssertEqual(
+            vm.uninstallBatch?.items.map { $0.tickedLeftovers.map(\.path) },
+            [["/tmp/pare-test/Fast"], ["/tmp/pare-test/Slow"]]
+        )
+    }
+
+    func testStaleLeftoversNeverReachTheNextSheet() async throws {
+        let gate = DispatchSemaphore(value: 0)
+        let vm = makeUninstallModel(apps: ["Slow", "Fast"], gate: gate)
+
+        vm.requestUninstall(for: vm.apps[0])
+        vm.requestUninstall(for: vm.apps[1])
+        try await waitUntil { vm.canConfirmUninstall }
+        gate.signal()
+        try await Task.sleep(nanoseconds: 200_000_000)
+
+        XCTAssertEqual(vm.uninstallBatch?.items.map(\.app.name), ["Fast"])
+        XCTAssertEqual(vm.uninstallBatch?.items.first?.leftovers?.map(\.path), ["/tmp/pare-test/Fast"])
+    }
+
+    func testCancelDropsAPendingLeftoverCheck() async throws {
+        let gate = DispatchSemaphore(value: 0)
+        let vm = makeUninstallModel(apps: ["Slow"], gate: gate)
+
+        vm.requestUninstall(for: vm.apps[0])
+        vm.closeUninstallSheet()
+        gate.signal()
+        try await Task.sleep(nanoseconds: 200_000_000)
+
+        XCTAssertNil(vm.uninstallBatch)
         XCTAssertFalse(vm.showUninstallSheet)
-        XCTAssertNil(vm.selectedApp)
-        XCTAssertTrue(vm.pendingLeftovers.isEmpty)
+        XCTAssertEqual(vm.uninstallState, .idle)
     }
 
     // MARK: - Feedback

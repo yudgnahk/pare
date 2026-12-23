@@ -93,31 +93,31 @@ public actor BrewInventory {
 
             let autoUpdates = item["auto_updates"] as? Bool ?? false
 
-            var appNames: [String] = []
-            if let artifacts = item["artifacts"] as? [[String: Any]] {
-                for artifact in artifacts {
-                    if let apps = artifact["app"] as? [String] {
-                        appNames.append(contentsOf: apps)
-                    }
-                }
-            }
+            let apps = BrewCaskApps(
+                artifacts: item["artifacts"] as? [[String: Any]],
+                receipt: BrewCaskApps.receiptArtifacts(token: token)
+            )
 
             var installDate: Date?
             if let timestamp = item["installed_time"] as? TimeInterval {
                 installDate = Date(timeIntervalSince1970: timestamp)
             }
 
-            let matchedAppURLs = Self.matchingAppURLs(appNames: appNames, searchDirs: appSearchDirs)
-            let orphaned = !appNames.isEmpty && matchedAppURLs.isEmpty
+            let matchedAppURLs = apps.paths.isEmpty
+                ? Self.matchingAppURLs(appNames: apps.names, searchDirs: appSearchDirs)
+                : apps.paths.filter { FileManager.default.fileExists(atPath: $0) }.map { URL(fileURLWithPath: $0) }
+            let orphaned = apps.isAppsOnly && apps.isConfirmed && matchedAppURLs.isEmpty
 
             return BrewCask(
                 token: token,
                 version: version,
                 autoUpdates: autoUpdates,
-                installedAppNames: appNames,
+                installedAppNames: apps.names,
                 installDate: installDate,
                 lastUsed: Self.mostRecentLastUsedDate(among: matchedAppURLs),
-                isOrphaned: orphaned
+                isOrphaned: orphaned,
+                installedAppPaths: apps.paths,
+                canLeaveHomebrew: apps.isAppsOnly && apps.isConfirmed && matchedAppURLs.count == apps.names.count
             )
         }
         .sorted { $0.token.localizedCaseInsensitiveCompare($1.token) == .orderedAscending }

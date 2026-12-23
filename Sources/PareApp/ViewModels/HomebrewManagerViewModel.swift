@@ -65,6 +65,13 @@ final class HomebrewManagerViewModel: ObservableObject {
         let action: ConfirmationAction
         let mode: Mode
         let warnsAboutAutoUpdates: Bool
+        /// The casks as the user saw them; a reload while the sheet is open must not change what was agreed to.
+        var casks: [BrewCask] = []
+
+        /// Checked right before each command, because the app may be back since the list was read.
+        func hasReturned(_ name: String) -> Bool {
+            casks.contains { $0.token == name && $0.hasReturned }
+        }
 
         var names: [String] {
             switch mode {
@@ -148,6 +155,8 @@ final class HomebrewManagerViewModel: ObservableObject {
     @Published var operationSummary: String?
     /// Non-nil when a background formulae refresh failed (R0.9 — no silent failures).
     @Published var reloadError: String?
+    /// Shows the `brew cleanup` preview sheet (old versions and downloads).
+    @Published var showCleanupSheet = false
 
     // MARK: - Computed
 
@@ -315,7 +324,8 @@ final class HomebrewManagerViewModel: ObservableObject {
         requestConfirmation(
             action: .uninstallCasks,
             mode: .perItem([(name: cask.token, command: BrewBulkPlanning.uninstallCaskArgs(token: cask.token))]),
-            warnsAboutAutoUpdates: false
+            warnsAboutAutoUpdates: false,
+            casks: [cask]
         )
     }
 
@@ -345,10 +355,7 @@ final class HomebrewManagerViewModel: ObservableObject {
                 let result = try await leaver.leave(
                     cask: cask,
                     forceQuitRunning: forceQuit
-                ) { [weak self] line in
-                    // Bind before the inner Task: capturing the weak `self` var
-                    // directly is a strict-concurrency error on older toolchains.
-                    guard let self else { return }
+                ) { [self] line in
                     Task { @MainActor in
                         self.appendLog(line)
                     }
@@ -424,7 +431,8 @@ final class HomebrewManagerViewModel: ObservableObject {
             requestConfirmation(
                 action: .uninstallCasks,
                 mode: .perItem(items),
-                warnsAboutAutoUpdates: false
+                warnsAboutAutoUpdates: false,
+                casks: values
             )
         case .outdated:
             let selectedIDs = tabSelections[.outdated]
@@ -485,7 +493,8 @@ final class HomebrewManagerViewModel: ObservableObject {
     private func requestConfirmation(
         action: ConfirmationAction,
         mode: PendingConfirmation.Mode,
-        warnsAboutAutoUpdates: Bool
+        warnsAboutAutoUpdates: Bool,
+        casks: [BrewCask] = []
     ) {
         guard !isOperationRunning else { return }
         switch mode {
@@ -497,7 +506,8 @@ final class HomebrewManagerViewModel: ObservableObject {
         pendingConfirmation = PendingConfirmation(
             action: action,
             mode: mode,
-            warnsAboutAutoUpdates: warnsAboutAutoUpdates
+            warnsAboutAutoUpdates: warnsAboutAutoUpdates,
+            casks: casks
         )
     }
 
@@ -515,6 +525,11 @@ final class HomebrewManagerViewModel: ObservableObject {
                 operations = items
             }
             for (name, args) in operations {
+                if pending.hasReturned(name) {
+                    failures += 1
+                    appendLog("Kept \(name): its app is installed again. Close this to refresh the list.")
+                    continue
+                }
                 appendLog("==> brew \(args.joined(separator: " "))")
                 do {
                     for try await line in BrewRunner.shared.stream(args) { appendLog(line) }

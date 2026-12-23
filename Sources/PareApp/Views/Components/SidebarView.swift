@@ -100,7 +100,7 @@ struct SidebarView: View {
         .animation(AppTheme.Motion.quick, value: selected)
         .animation(AppTheme.Motion.quick, value: isHovered)
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .help(destination.title)
+        .help(destination.sidebarHelp)
     }
 
     private func rowBackground(selected: Bool, hovered: Bool) -> some View {
@@ -113,7 +113,7 @@ struct SidebarView: View {
     @ViewBuilder
     private var footer: some View {
         if let usage = volume.usage {
-            StorageMeter(usage: usage)
+            StorageMeter(usage: usage, header: volume.header)
                 .padding(12)
                 .background(
                     AppTheme.Fill.subtle,

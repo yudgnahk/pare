@@ -83,7 +83,8 @@ struct DiskAnalyzerView: View {
             return "See what's taking up space, folder by folder."
         }
         guard let level = viewModel.level else { return url.path }
-        return "\(url.path) \u{00B7} \(levelSummary(level))"
+        let unaccounted = viewModel.volumeAccounting.map { " \u{00B7} Unaccounted \(viewModel.formattedBytes($0.unaccountedBytes))" } ?? ""
+        return "\(url.path) \u{00B7} \(levelSummary(level))\(unaccounted)"
     }
 
     private func levelSummary(_ level: DiskLevelLoader.Level) -> String {
@@ -117,20 +118,18 @@ struct DiskAnalyzerView: View {
             EmptyView()
 
         case .cleaning:
-            StatusBanner(kind: .progress, title: "Moving files to Trash…")
+            StatusBanner(kind: .progress, title: CleanupProgressText.cleaning)
 
-        case .done(let bytesFreed, let skippedCount):
-            doneBanner(bytesFreed: bytesFreed, skippedCount: skippedCount)
+        case .done(_, let skippedCount):
+            doneBanner(outcome: viewModel.cleanupOutcome, skippedCount: skippedCount)
 
         case .undoing:
-            StatusBanner(kind: .progress, title: "Restoring files from Trash…")
+            StatusBanner(kind: .progress, title: CleanupProgressText.undoing)
 
         case .undone(let restoredCount, let failedCount):
             StatusBanner(
                 kind: failedCount > 0 ? .error : .warning,
-                title: failedCount > 0
-                    ? "Restored \(restoredCount) of \(restoredCount + failedCount) files — \(failedCount) could not be restored (check the Trash)."
-                    : "\(restoredCount) file\(restoredCount == 1 ? "" : "s") restored.",
+                title: CleanupProgressText.undone(restored: restoredCount, failed: failedCount),
                 icon: "arrow.uturn.backward.circle.fill",
                 onDismiss: { viewModel.dismissCleanupResult() }
             )
@@ -140,45 +139,51 @@ struct DiskAnalyzerView: View {
         }
     }
 
-    private func doneBanner(bytesFreed: Int64, skippedCount: Int) -> some View {
-        let saveWarning = viewModel.transactionSaveError.map { "Undo record warning: \($0)" }
+    private func doneBanner(outcome: CleanupOutcome, skippedCount: Int) -> some View {
+        let saveWarning = viewModel.transactionSaveError.map { "History record warning: \($0)" }
         let skipDetails = skipDetailsText(skippedCount: skippedCount)
-        let details = [skipDetails, saveWarning].compactMap { $0 }.joined(separator: "\n")
-        let isError = saveWarning != nil || (bytesFreed == 0 && skippedCount > 0)
+        let reclaim = viewModel.cleanupReclaim.flatMap { summary in
+            summary.measuredBytes == nil ? nil : [summary.text, summary.trashHint].compactMap { $0 }.joined(separator: "\n")
+        }
+        let details = [reclaim, skipDetails, saveWarning].compactMap { $0 }.joined(separator: "\n")
+        let isError = saveWarning != nil || outcome.unfinishedCount > 0
+            || (outcome.totals.kind == .empty && skippedCount > 0)
         return StatusBanner(
             kind: isError ? .error : (skippedCount > 0 ? .warning : .success),
-            title: doneTitle(bytesFreed: bytesFreed, skippedCount: skippedCount, undoRecordFailed: saveWarning != nil),
+            title: outcome.bannerTitle(recordFailed: saveWarning != nil),
             detail: details.isEmpty ? nil : details,
             onDismiss: { viewModel.dismissCleanupResult() }
         ) {
-            if viewModel.canUndo {
-                Button("Undo") { viewModel.undoLastCleanup() }
-                    .buttonStyle(.borderless)
-                    .font(scale.font(13, weight: .semibold))
-                    .foregroundStyle(AppTheme.accent)
+            HStack(spacing: AppTheme.Spacing.md) {
+                if viewModel.canUndo {
+                    bannerButton("Undo") { viewModel.undoLastCleanup() }
+                }
+                if outcome.hasItemsInTrash {
+                    bannerButton(TrashOpener.title) { TrashOpener().openTrash() }
+                }
             }
         }
     }
 
+    private func bannerButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .buttonStyle(.borderless)
+            .font(scale.font(13, weight: .semibold))
+            .foregroundStyle(AppTheme.accent)
+    }
+
     private func skipDetailsText(skippedCount: Int) -> String? {
-        if let explanation = viewModel.cleanupSymlinkSkipExplanation { return explanation }
-        let reasons = viewModel.cleanupSkippedReasons.prefix(3)
-        let omitted = max(0, skippedCount - reasons.count)
+        let explanation = viewModel.cleanupSymlinkSkipExplanation
+        let remaining = explanation == nil ? viewModel.cleanupSkippedReasons : viewModel.cleanupNonSymlinkSkipReasons
+        let remainingCount = explanation == nil ? skippedCount : remaining.count
+        let reasons = remaining.prefix(3)
+        let omitted = max(0, remainingCount - reasons.count)
         let lines = [
+            explanation,
             reasons.isEmpty ? nil : reasons.joined(separator: "\n"),
             omitted > 0 ? "and \(omitted) more skipped item\(omitted == 1 ? "" : "s")" : nil
         ].compactMap { $0 }
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
-    }
-
-    private func doneTitle(bytesFreed: Int64, skippedCount: Int, undoRecordFailed: Bool) -> String {
-        let freed = viewModel.formattedBytes(bytesFreed)
-        if undoRecordFailed {
-            return bytesFreed > 0 ? "Cleaned \(freed); undo record failed" : "Cleanup finished, but its undo record failed"
-        }
-        if bytesFreed == 0 && skippedCount > 0 { return "No items cleaned · \(skippedCount) skipped" }
-        if skippedCount > 0 { return "Cleaned \(freed) · \(skippedCount) skipped" }
-        return "Cleaned \(freed)"
     }
 
     // MARK: Loading
@@ -196,7 +201,7 @@ struct DiskAnalyzerView: View {
         EmptyStateView(
             icon: "externaldrive.fill",
             title: "Pick a folder to explore",
-            message: "Pare measures each folder one level at a time. Anything a Smart Scan found can be added to Review from here.",
+            message: "Measures one folder level at a time.",
             maxTextWidth: 400,
             tint: DestinationStyle.tint(for: .disk),
             actionTitle: "Choose Folder…",
@@ -235,6 +240,10 @@ struct DiskAnalyzerView: View {
                     )
                     .frame(width: Self.inspectorWidth)
                 }
+            }
+
+            if let accounting = viewModel.volumeAccounting {
+                DiskVolumeAccountingFooter(accounting: accounting, formatBytes: viewModel.formattedBytes)
             }
 
             if viewModel.reviewTrayCount > 0 {
@@ -312,10 +321,9 @@ struct DiskAnalyzerView: View {
     private var reviewCleanupConfig: CleanConfirmationSheet.Config {
         DiskReviewTrayConfirmation.config(
             count: viewModel.reviewTrayCount,
-            totalBytes: viewModel.reviewTrayTotalBytes,
+            totals: viewModel.reviewCleanupTotals,
             reviewRiskCount: viewModel.reviewTrayReviewRiskCount,
-            paths: viewModel.reviewTrayFindings.map(\.path),
-            formatBytes: viewModel.formattedBytes
+            paths: viewModel.reviewTrayFindings.map(\.path)
         )
     }
 }

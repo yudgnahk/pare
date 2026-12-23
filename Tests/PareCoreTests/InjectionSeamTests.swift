@@ -13,8 +13,11 @@ final class StubProcessRunner: ProcessRunning, @unchecked Sendable {
 
     private let lock = NSLock()
     private var _invocations: [Invocation] = []
+    private var _environments: [[String: String]?] = []
 
     var invocations: [Invocation] { lock.withLock { _invocations } }
+    /// Environment of each invocation, in the same order as `invocations`.
+    var environments: [[String: String]?] { lock.withLock { _environments } }
 
     let result: ProcessResult
     let lines: [ProcessOutputLine]
@@ -37,6 +40,7 @@ final class StubProcessRunner: ProcessRunning, @unchecked Sendable {
     ) async throws -> ProcessResult {
         lock.withLock {
             _invocations.append(Invocation(executablePath: executablePath, arguments: arguments))
+            _environments.append(environment)
         }
         return result
     }
@@ -48,6 +52,7 @@ final class StubProcessRunner: ProcessRunning, @unchecked Sendable {
     ) -> AsyncThrowingStream<ProcessOutputLine, Error> {
         lock.withLock {
             _invocations.append(Invocation(executablePath: executablePath, arguments: arguments))
+            _environments.append(environment)
         }
         let lines = self.lines
         let streamError = self.streamError
@@ -192,7 +197,7 @@ final class BrewOutdatedCheckerSeamTests: XCTestCase {
 
 final class MaintenanceRunnerSeamTests: XCTestCase {
 
-    func testFlushDNSRunsBothStepsThroughInjectedRunner() async throws {
+    func testFlushDNSRunsOnlyUnprivilegedStep() async throws {
         let stub = StubProcessRunner(lines: [.stdout("ok")])
         let runner = MaintenanceRunner(processRunner: stub)
 
@@ -203,10 +208,9 @@ final class MaintenanceRunnerSeamTests: XCTestCase {
 
         XCTAssertEqual(stub.invocations, [
             .init(executablePath: "/usr/bin/dscacheutil", arguments: ["-flushcache"]),
-            .init(executablePath: "/usr/bin/killall", arguments: ["-HUP", "mDNSResponder"]),
         ])
-        XCTAssertEqual(collected.first, "→ Flushing DNS cache…")
-        XCTAssertEqual(collected.last, "✓ DNS cache flushed successfully.")
+        XCTAssertEqual(collected.first, "→ Clearing directory service cache…")
+        XCTAssertEqual(collected.last, "✓ Directory cache cleared. The system resolver needs admin rights and was not flushed.")
         XCTAssertTrue(collected.contains("ok"))
     }
 
@@ -323,7 +327,7 @@ final class ClockInjectionTests: XCTestCase {
         let store = CleanupTransactionStore(directory: storeDir)
 
         // Real clock: the fresh file is younger than the cache minimum age → skipped.
-        let realClockEngine = CleanupEngine(store: store)
+        let realClockEngine = CleanupEngineFixture.make(store: store)
         let skippedResult = try await realClockEngine.clean(
             findings: [finding], profileName: "test", dryRun: true
         )
@@ -332,7 +336,7 @@ final class ClockInjectionTests: XCTestCase {
 
         // Clock shifted 30 days forward: the same file now passes the age gate.
         let shifted = Date().addingTimeInterval(30 * 86_400)
-        let shiftedClockEngine = CleanupEngine(store: store, now: { shifted })
+        let shiftedClockEngine = CleanupEngineFixture.make(store: store, now: { shifted })
         let cleanedResult = try await shiftedClockEngine.clean(
             findings: [finding], profileName: "test", dryRun: true
         )

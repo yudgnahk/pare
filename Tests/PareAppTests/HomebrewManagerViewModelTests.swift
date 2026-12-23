@@ -56,6 +56,30 @@ final class HomebrewManagerViewModelTests: XCTestCase {
         MigrationCandidate(caskToken: token, appName: appName, bundleID: nil, currentPath: "/Applications/\(appName).app")
     }
 
+    // MARK: - Clean up
+
+    /// "Clean up" promises to remove a record only; an app reinstalled since the list was read must stay.
+    func testCleanUpNoticesAnAppThatCameBack() throws {
+        let app = FileManager.default.temporaryDirectory.appendingPathComponent("Returned-\(UUID().uuidString).app")
+        defer { try? FileManager.default.removeItem(at: app) }
+        func cask(isOrphaned: Bool) -> BrewCask {
+            BrewCask(
+                token: "returned", version: "1.0", autoUpdates: false, installedAppNames: [app.lastPathComponent],
+                installDate: nil, isOrphaned: isOrphaned, installedAppPaths: [app.path]
+            )
+        }
+        let vm = HomebrewManagerViewModel()
+        vm.uninstall(cask: cask(isOrphaned: true))
+        let pending = try XCTUnwrap(vm.pendingConfirmation)
+        XCTAssertFalse(pending.hasReturned("returned"), "still gone")
+
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+
+        XCTAssertTrue(pending.hasReturned("returned"))
+        XCTAssertFalse(pending.hasReturned("other"))
+        XCTAssertFalse(cask(isOrphaned: false).hasReturned, "a plain uninstall is meant to remove the app")
+    }
+
     // MARK: - LoadState
 
     func testLoadStateEquality() {

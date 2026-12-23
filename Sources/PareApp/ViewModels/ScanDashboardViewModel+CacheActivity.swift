@@ -1,0 +1,56 @@
+import Foundation
+import PareCore
+
+// MARK: - Hot cache rows (confirmation copy)
+
+extension ScanDashboardViewModel {
+    var selectedHotCount: Int { selection.selectedHotCount }
+
+    /// Hot cache rows (project builds are counted apart) Quick Clean (safe only) or Deep Clean (safe + review) leaves for their own checkbox.
+    func heldOutHotCount(includeReview: Bool) -> Int {
+        selection.hotPaths.subtracting(heldProjectPaths).filter { path in
+            guard let risk = selection.riskLevel(for: path) else { return false }
+            return risk == .safe || (includeReview && risk == .review)
+        }.count
+    }
+
+    /// Shown when the user ticked rows that were written to recently.
+    var hotSelectionNotice: String? {
+        let count = selectedHotCount
+        guard count > 0 else { return nil }
+        let days = CacheActivityClassifier.defaultHotDays
+        return "\(count) item\(count == 1 ? " was" : "s were") written to in the last \(days) days; "
+            + "\(count == 1 ? "its app" : "their apps") will rebuild \(count == 1 ? "it" : "them")."
+    }
+
+    /// Shown on Quick/Deep Clean when hot rows are left out.
+    func heldOutHotNotice(includeReview: Bool) -> String? {
+        let count = heldOutHotCount(includeReview: includeReview)
+        guard count > 0 else { return nil }
+        return "\(count) recent cache\(count == 1 ? "" : "s") left out; tick them to include them."
+    }
+
+    // MARK: Row labels and held members
+
+    /// Last-write label for a row that is not held; held rows show their reason instead.
+    func activityText(forFolderId folderId: String) -> String? {
+        guard holdReason(forFolderId: folderId) == nil else { return nil }
+        return activityByFolderId[folderId]?.text(now: Date())
+    }
+
+    /// Hot members of a partly hot row; a fully hot row is ticked by its own checkbox instead.
+    func heldMemberCount(forFolderId folderId: String) -> Int {
+        guard !selection.isFullyHot(folderId) else { return 0 }
+        return selection.hotPaths(inFolder: folderId).filter(selection.isSelectable(path:)).count
+    }
+
+    func areHeldMembersSelected(forFolderId folderId: String) -> Bool {
+        let hot = selection.hotPaths(inFolder: folderId)
+        return !hot.isEmpty && hot.allSatisfy(selection.isSelected(path:))
+    }
+
+    static func heldMembersMenuTitle(count: Int, selected: Bool) -> String {
+        let noun = count == 1 ? "1 recent item" : "\(count) recent items"
+        return selected ? "Leave Out \(noun)" : "Include \(noun)"
+    }
+}

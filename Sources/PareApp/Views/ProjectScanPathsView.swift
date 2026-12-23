@@ -20,10 +20,11 @@ struct ProjectScanPathsView: View {
                         Text("Project Scan Paths")
                             .font(scale.font(20, weight: .bold, design: .rounded))
                             .foregroundStyle(AppTheme.textPrimary)
-                        Text("Pare looks for local build caches (.cache, .next, dist, target, …) inside these directories. Dependency trees like node_modules and .venv are never marked reclaimable.")
+                        Text("Folders Pare scans for build caches.")
                             .font(scale.font(12, weight: .medium))
                             .foregroundStyle(AppTheme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
+                            .help("Finds build output (.cache, .next, dist, target, …). node_modules and .venv are offered only for idle projects, as Review.")
                     }
                     Spacer()
                     Button("Done") { dismiss() }
@@ -53,7 +54,7 @@ struct ProjectScanPathsView: View {
                     EmptyStateView(
                         icon: "folder.badge.questionmark",
                         title: "No project paths yet",
-                        message: "Add your ~/Projects folder to automatically\ndetect build artifacts in future scans."
+                        message: "Add your ~/Projects folder."
                     )
                 } else {
                     ScrollView {
@@ -119,7 +120,7 @@ private final class ProjectScanPathsViewModel: ObservableObject {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
-        panel.message = "Choose a project root directory to scan for build artifacts"
+        panel.message = "Choose a project folder"
         panel.prompt = "Add"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         store.add(url.path)

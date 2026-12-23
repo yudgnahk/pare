@@ -14,7 +14,7 @@ struct HistoryView: View {
         ModuleChrome(
             destination: .history,
             title: "Cleanup History",
-            subtitle: "Every clean is recorded here, and you can restore items from the Trash.",
+            subtitle: "What Pare cleaned and what it can restore",
             actions: { headerActions }
         ) {
             VStack(spacing: 0) {
@@ -29,17 +29,18 @@ struct HistoryView: View {
                 if viewModel.transactions.isEmpty {
                     EmptyStateView(
                         icon: "clock.arrow.circlepath",
-                        title: "No cleanups yet",
-                        message: "Every clean you run lands here, so you can restore anything still in the Trash.",
+                        message: "No cleanups yet.",
                         tint: DestinationStyle.tint(for: .history)
                     )
                 } else {
+                    ledgerLines
                     ScrollView {
                         LazyVStack(spacing: 12) {
                             ForEach(viewModel.transactions) { transaction in
                                 TransactionCard(
                                     transaction: transaction,
                                     isExpanded: expandedIDs.contains(transaction.id),
+                                    showsTrashHint: viewModel.showsTrashHint(for: transaction),
                                     restoringItemID: viewModel.restoringItemID,
                                     formatBytes: viewModel.formattedBytes,
                                     formatDate: viewModel.formattedDate,
@@ -79,6 +80,23 @@ struct HistoryView: View {
     }
 
     @ViewBuilder
+    private var ledgerLines: some View {
+        let ledger = viewModel.ledger
+        let lines = [ledger.permanentText, ledger.text].compactMap { $0 }
+        if !lines.isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(lines, id: \.self) { Text($0) }
+            }
+            .font(scale.font(12, weight: .medium))
+            .foregroundStyle(AppTheme.textSecondary)
+            .help(CleanupLedger.helpText)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+            .padding(.bottom, AppTheme.Spacing.sm)
+        }
+    }
+
+    @ViewBuilder
     private var headerActions: some View {
         if !viewModel.transactions.isEmpty {
             Menu {
@@ -104,11 +122,13 @@ struct HistoryView: View {
                 titleVisibility: .visible
             ) {
                 Button("Clear History", role: .destructive) { viewModel.clearAll() }
+                // Return cancels: cleared records can't be restored.
                 Button("Cancel", role: .cancel) {}
+                    .keyboardShortcut(.defaultAction)
             } message: {
-                Text("Restore records will be lost. Items already in the Trash stay there, but Pare can no longer put them back.")
+                Text("Pare can no longer restore these.")
             }
-            .help("Delete all history records. Items already in the Trash stay there but can no longer be restored from Pare.")
+            .help("Delete all history records.")
         }
     }
 
@@ -137,15 +157,7 @@ struct HistoryView: View {
         panel.nameFieldStringValue = "pare-history.csv"
         panel.message = "Choose where to save the cleanup history as CSV"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        var rows = ["date,profile,file_path,size_bytes,risk_level,is_dry_run"]
-        for tx in viewModel.transactions {
-            let date = tx.timestamp.ISO8601Format()
-            for item in tx.items {
-                let escapedPath = item.originalPath.replacingOccurrences(of: "\"", with: "\"\"")
-                rows.append("\(date),\(tx.profileName),\"\(escapedPath)\",\(item.sizeBytes),\(item.riskLevelRaw),\(tx.isDryRun)")
-            }
-        }
-        let csv = rows.joined(separator: "\n")
+        let csv = HistoryCSV.text(for: viewModel.transactions)
         do {
             try Data(csv.utf8).write(to: url, options: .atomicWrite)
         } catch {
@@ -160,6 +172,7 @@ private struct TransactionCard: View {
     @Environment(\.pareDisplayScale) private var scale
     let transaction: CleanupTransaction
     let isExpanded: Bool
+    let showsTrashHint: Bool
     let restoringItemID: String?
     let formatBytes: (Int64) -> String
     let formatDate: (Date) -> String
@@ -167,6 +180,7 @@ private struct TransactionCard: View {
     let onRestoreItem: (CleanupItem) -> Void
 
     var body: some View {
+        let summary = HistoryRecordSummary(transaction: transaction)
         GlassCard {
             VStack(alignment: .leading, spacing: 0) {
                 // Session header row
@@ -174,9 +188,9 @@ private struct TransactionCard: View {
                     HStack(spacing: 14) {
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(spacing: 8) {
-                                Image(systemName: "trash.fill")
+                                Image(systemName: summary.icon)
                                     .font(scale.font(13, weight: .semibold))
-                                    .foregroundStyle(AppTheme.success)
+                                    .foregroundStyle(summary.hasUnfinished ? AppTheme.warning : AppTheme.success)
                                 Text(formatDate(transaction.timestamp))
                                     .font(scale.font(14, weight: .bold))
                                     .foregroundStyle(AppTheme.textPrimary)
@@ -189,16 +203,24 @@ private struct TransactionCard: View {
                                         .foregroundStyle(AppTheme.warning)
                                 }
                             }
-                            Text("\(transaction.items.count) item\(transaction.items.count == 1 ? "" : "s") · \(transaction.profileName) profile")
+                            Text("\(summary.countText) · \(transaction.profileName) profile")
                                 .font(scale.font(12, weight: .medium))
                                 .foregroundStyle(AppTheme.textSecondary)
+                            if transaction.measuredBytesFreed != nil {
+                                ReclaimSummaryText(
+                                    summary: ReclaimSummary(transaction: transaction),
+                                    showsTrashHint: showsTrashHint
+                                )
+                            }
                         }
 
                         Spacer()
 
-                        Text(formatBytes(transaction.totalBytesCandidates))
-                            .font(scale.font(15, weight: .bold, design: .rounded))
-                            .foregroundStyle(AppTheme.textPrimary)
+                        if let bytes = summary.sizeBytes {
+                            Text(formatBytes(bytes))
+                                .font(scale.font(15, weight: .bold, design: .rounded))
+                                .foregroundStyle(AppTheme.textPrimary)
+                        }
 
                         Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
                             .font(scale.font(12, weight: .semibold))
@@ -213,12 +235,13 @@ private struct TransactionCard: View {
                         .padding(.vertical, 10)
 
                     VStack(spacing: 8) {
-                        ForEach(transaction.items, id: \.originalPath) { item in
+                        ForEach(summary.rows) { row in
                             CleanupItemRow(
-                                item: item,
-                                isRestoring: restoringItemID == item.originalPath,
+                                item: row.item,
+                                status: row.status,
+                                isRestoring: restoringItemID == row.item.originalPath,
                                 formatBytes: formatBytes,
-                                onRestore: { onRestoreItem(item) }
+                                onRestore: { onRestoreItem(row.item) }
                             )
                         }
                     }
@@ -234,6 +257,7 @@ private struct TransactionCard: View {
 private struct CleanupItemRow: View {
     @Environment(\.pareDisplayScale) private var scale
     let item: CleanupItem
+    let status: HistoryItemStatus
     let isRestoring: Bool
     let formatBytes: (Int64) -> String
     let onRestore: () -> Void
@@ -263,7 +287,13 @@ private struct CleanupItemRow: View {
                 .font(scale.font(11, weight: .bold, design: .rounded))
                 .foregroundStyle(AppTheme.textSecondary)
 
-            if item.trashedPath != nil {
+            if let label = status.label {
+                Text(label)
+                    .font(scale.font(12, weight: .medium))
+                    .foregroundStyle(status == .unfinished ? AppTheme.warning : AppTheme.textSecondary)
+            }
+
+            if status == .restorable {
                 Button(action: onRestore) {
                     if isRestoring {
                         ProgressView().scaleEffect(0.7)

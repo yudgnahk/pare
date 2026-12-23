@@ -8,6 +8,7 @@ struct SettingsView: View {
     @StateObject private var exclusionVM = ExclusionListViewModel()
     /// Shared FDA state machine (same implementation the scan dashboard uses).
     @StateObject private var permissions = PermissionCoachingModel()
+    @StateObject private var developerTools = DeveloperToolsViewModel()
     @State private var showExclusions = false
     @State private var showProjectPaths = false
 
@@ -33,11 +34,13 @@ struct SettingsView: View {
 
                     settingsCard(
                         title: "Project scan paths",
-                        detail: "Extra folders to include when scanning developer projects.",
+                        detail: "Extra folders to scan for projects.",
                         icon: "folder.badge.plus",
                         actionTitle: "Manage…",
                         action: { showProjectPaths = true }
                     )
+
+                    DeveloperToolsCard(model: developerTools)
 
                     GlassCard {
                         VStack(alignment: .leading, spacing: 14) {
@@ -45,7 +48,7 @@ struct SettingsView: View {
                                 .font(scale.font(14, weight: .semibold))
                                 .foregroundStyle(AppTheme.textPrimary)
 
-                            Text("Adjust readability for large displays. Shortcuts: ⌘+ / ⌘− / ⌘0.")
+                            Text("Shortcuts: ⌘+ / ⌘− / ⌘0.")
                                 .font(scale.caption)
                                 .foregroundStyle(AppTheme.textSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -84,9 +87,11 @@ struct SettingsView: View {
                             Text("About Pare")
                                 .font(scale.font(14, weight: .semibold))
                                 .foregroundStyle(AppTheme.textPrimary)
-                            Text("Surgical, deliberate reduction — reclaim space without guessing.")
-                                .font(scale.caption)
-                                .foregroundStyle(AppTheme.textSecondary)
+                            if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+                                Text("Version \(version)")
+                                    .font(scale.caption)
+                                    .foregroundStyle(AppTheme.textSecondary)
+                            }
                         }
                     }
                 }
@@ -148,11 +153,11 @@ struct SettingsView: View {
     private var fdaDetail: String {
         switch permissions.status {
         case .granted:
-            return "Granted — Pare can read protected caches and developer folders."
+            return "Granted."
         case .denied:
-            return "Not detected. Grant Full Disk Access, then return here and rescan."
+            return "Not detected. Grant it, then rescan."
         case .unknown:
-            return "Status unclear on this Mac. If scans look empty, grant Full Disk Access."
+            return "Unclear. If scans look empty, grant it."
         }
     }
 

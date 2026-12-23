@@ -1,8 +1,7 @@
 import Foundation
 
-/// Wraps any `FileTraversing` with per-directory mtime caching. On each scan, directories
-/// whose `contentModificationDate` hasn't changed since the last scan are served from the
-/// in-memory cache without re-traversal. Stale directories are re-traversed concurrently.
+/// Shares one directory listing between the rules of a single scan; `ScanRunner` empties
+/// the cache at the start of every run, because a root's mtime misses nested changes.
 struct CachedFileTraversal: FileTraversing {
     let inner: any FileTraversing
     let cache: ScanMetadataCache

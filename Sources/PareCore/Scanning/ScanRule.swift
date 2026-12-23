@@ -23,6 +23,21 @@ public protocol ScanRule: Sendable {
     /// meaningfully override this so "rule failed" is distinguishable from
     /// "rule found nothing" — failures surface as `ScanReport.ruleFailures`.
     func customScanThrowing(environment: ScanEnvironment) async throws -> [ScanFinding]?
+
+    /// Invoked by `ScanRunner`. Rules that can stop early (e.g. a time budget) override this
+    /// to return their partial findings with a notice instead of looking complete.
+    func customScanResult(environment: ScanEnvironment) async throws -> ScanRuleResult?
+}
+
+/// Findings from a custom scan, plus a notice when the rule stopped before covering everything.
+public struct ScanRuleResult: Sendable {
+    public let findings: [ScanFinding]
+    public let incompleteMessage: String?
+
+    public init(findings: [ScanFinding], incompleteMessage: String? = nil) {
+        self.findings = findings
+        self.incompleteMessage = incompleteMessage
+    }
 }
 
 public extension ScanRule {
@@ -32,6 +47,11 @@ public extension ScanRule {
     /// Default: delegate to the non-throwing `customScan`.
     func customScanThrowing(environment: ScanEnvironment) async throws -> [ScanFinding]? {
         await customScan(environment: environment)
+    }
+
+    /// Default: a complete result wrapping `customScanThrowing`.
+    func customScanResult(environment: ScanEnvironment) async throws -> ScanRuleResult? {
+        try await customScanThrowing(environment: environment).map { ScanRuleResult(findings: $0) }
     }
 }
 
@@ -50,21 +70,38 @@ public struct ScanEnvironment: Sendable {
     /// `StaleAppVersionRule` legitimately reported them and the suite failed there).
     /// Rules must take system roots from here, never from a literal.
     public let systemApplicationDirectories: [URL]
+    /// Machine-wide folders of command-line tools, whose symlinks can point into an old version.
+    public let systemCommandDirectories: [URL]
 
     public static let defaultSystemApplicationDirectories: [URL] = [
         URL(fileURLWithPath: "/Applications")
     ]
 
+    public static let defaultSystemCommandDirectories: [URL] = [
+        URL(fileURLWithPath: "/usr/local/bin"), URL(fileURLWithPath: "/opt/homebrew/bin"),
+    ]
+
+    public var commandLinkSources: CommandLinkSources {
+        CommandLinkSources(home: homeDirectory, systemCommandDirectories: systemCommandDirectories)
+    }
+
+    /// Where a user's apps live: the machine-wide folders plus `~/Applications`.
+    public var applicationDirectories: [URL] {
+        systemApplicationDirectories + [homeDirectory.appending(path: "Applications")]
+    }
+
     public init(
         homeDirectory: URL,
         tempDirectory: URL = FileManager.default.temporaryDirectory,
         sizeIndex: DirectorySizeIndex = DirectorySizeIndex(),
-        systemApplicationDirectories: [URL] = ScanEnvironment.defaultSystemApplicationDirectories
+        systemApplicationDirectories: [URL] = ScanEnvironment.defaultSystemApplicationDirectories,
+        systemCommandDirectories: [URL] = ScanEnvironment.defaultSystemCommandDirectories
     ) {
         self.homeDirectory = homeDirectory
         self.tempDirectory = tempDirectory
         self.sizeIndex = sizeIndex
         self.systemApplicationDirectories = systemApplicationDirectories
+        self.systemCommandDirectories = systemCommandDirectories
     }
 
     public static func current() -> ScanEnvironment {
@@ -77,7 +114,8 @@ public struct ScanEnvironment: Sendable {
             homeDirectory: homeDirectory,
             tempDirectory: tempDirectory,
             sizeIndex: DirectorySizeIndex(),
-            systemApplicationDirectories: systemApplicationDirectories
+            systemApplicationDirectories: systemApplicationDirectories,
+            systemCommandDirectories: systemCommandDirectories
         )
     }
 }

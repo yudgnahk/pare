@@ -1,13 +1,17 @@
+import PareCore
 import SwiftUI
 
-/// The "you just freed X" moment: drawn check ring, counting total, one-shot sparkle burst, Undo.
+/// The "you just freed X" moment: drawn check ring, counting total, one-shot sparkle burst, Undo, Open Trash.
 struct CleanResultCard: View {
-    let bytesFreed: Int64
-    let skippedCount: Int
+    let outcome: CleanupOutcome
     let canUndo: Bool
     let onUndo: () -> Void
-    /// Replaces the generic skip count when one symlinked ancestor blocked every item.
+    let onOpenTrash: () -> Void
+    /// Replaces the generic skip count with why items were skipped (symlinked folders, all or N of M; no in-use check).
     var skipExplanation: String?
+    var historySaveFailed = false
+    /// Estimate next to the measured free-space gain, when the cleanup was measured.
+    var reclaim: ReclaimSummary?
     let onDismiss: () -> Void
 
     @Environment(\.pareDisplayScale) private var scale
@@ -19,20 +23,25 @@ struct CleanResultCard: View {
             HStack(alignment: .center, spacing: scale.space(AppTheme.Spacing.xl)) {
                 badge
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("CLEANUP COMPLETE")
+                    Text(outcome.eyebrow)
                         .font(scale.eyebrow)
                         .tracking(1.1)
-                        .foregroundStyle(AppTheme.success)
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        CountingBytesText(bytes: bytesFreed, font: scale.display)
-                        Text("freed")
-                            .font(scale.font(20, weight: .semibold, design: .rounded))
+                        .foregroundStyle(tint)
+                    headline
+                    ForEach(outcome.detailLines(skipExplanation: skipExplanation), id: \.self) { line in
+                        Text(line)
+                            .font(scale.caption)
                             .foregroundStyle(AppTheme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    Text(detail)
-                        .font(scale.caption)
-                        .foregroundStyle(AppTheme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if historySaveFailed {
+                        Text(CleanupOutcome.historyWarning(canUndo: canUndo))
+                            .font(scale.caption)
+                            .foregroundStyle(AppTheme.warning)
+                    }
+                    if let reclaim, reclaim.measuredBytes != nil {
+                        ReclaimSummaryText(summary: reclaim)
+                    }
                 }
                 Spacer(minLength: 0)
                 actions
@@ -45,29 +54,54 @@ struct CleanResultCard: View {
         .accessibilityElement(children: .contain)
     }
 
-    private var detail: String {
-        let base = "Moved to the Trash. Nothing is erased until you empty it."
-        guard skippedCount > 0 else { return base }
-        if let skipExplanation { return base + " " + skipExplanation }
-        return base + " \(skippedCount) item\(skippedCount == 1 ? " was" : "s were") skipped by the safety check."
+    @ViewBuilder
+    private var headline: some View {
+        if let headline = outcome.headline {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                CountingBytesText(bytes: headline.bytes, font: scale.display)
+                Text(headline.label)
+                    .font(scale.font(20, weight: .semibold, design: .rounded))
+                    .foregroundStyle(AppTheme.textSecondary)
+            }
+        } else {
+            Text(outcome.emptyHeadline)
+                .font(scale.sheetTitle)
+                .foregroundStyle(AppTheme.textPrimary)
+        }
+    }
+
+    private var tint: Color {
+        switch outcome.completion {
+        case .complete: return AppTheme.success
+        case .unfinished: return AppTheme.warning
+        case .nothing: return AppTheme.textSecondary
+        }
+    }
+
+    private var badgeIcon: String {
+        switch outcome.completion {
+        case .complete: return "checkmark"
+        case .unfinished: return "exclamationmark"
+        case .nothing: return "minus"
+        }
     }
 
     private var badge: some View {
         let size = scale.space(84)
         return ZStack {
-            if !reduceMotion {
+            if !reduceMotion, outcome.completion == .complete {
                 SparkleBurst(active: celebrated, radius: size * 0.78)
             }
             Circle()
-                .fill(AppTheme.success.opacity(0.14))
+                .fill(tint.opacity(0.14))
             Circle()
                 .trim(from: 0, to: celebrated ? 1 : 0)
-                .stroke(AppTheme.success, style: StrokeStyle(lineWidth: scale.space(5), lineCap: .round))
+                .stroke(tint, style: StrokeStyle(lineWidth: scale.space(5), lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .padding(scale.space(5))
-            Image(systemName: "checkmark")
+            Image(systemName: badgeIcon)
                 .font(scale.font(30, weight: .bold, design: .rounded))
-                .foregroundStyle(AppTheme.success)
+                .foregroundStyle(tint)
                 .scaleEffect(celebrated ? 1 : 0.4)
                 .opacity(celebrated ? 1 : 0)
         }
@@ -79,7 +113,10 @@ struct CleanResultCard: View {
         HStack(spacing: 8) {
             if canUndo {
                 SecondaryActionButton(title: "Undo", systemImage: "arrow.uturn.backward", role: .accent, action: onUndo)
-                    .help("Put everything back from the Trash")
+                    .help(outcome.totals.permanent.isEmpty ? "Put everything back" : "Put back what went to the Trash")
+            }
+            if outcome.hasItemsInTrash {
+                SecondaryActionButton(title: TrashOpener.title, systemImage: "trash", action: onOpenTrash)
             }
             IconActionButton(systemImage: "xmark", help: "Dismiss", action: onDismiss)
         }
@@ -88,7 +125,7 @@ struct CleanResultCard: View {
 
     private var successGlow: some View {
         RadialGradient(
-            colors: [AppTheme.success.opacity(0.16), .clear],
+            colors: [tint.opacity(0.16), .clear],
             center: .leading,
             startRadius: 10,
             endRadius: 380
@@ -122,3 +159,28 @@ private struct SparkleBurst: View {
         }
     }
 }
+
+#if DEBUG
+struct CleanResultCard_Previews: PreviewProvider {
+    private static let gb: Int64 = 1_000_000_000
+
+    private static func card(_ outcome: CleanupOutcome) -> some View {
+        CleanResultCard(
+            outcome: outcome, canUndo: outcome.hasItemsInTrash, onUndo: {}, onOpenTrash: {}, onDismiss: {}
+        )
+    }
+
+    static var previews: some View {
+        VStack(spacing: 16) {
+            card(CleanupOutcome(totals: .init(permanent: .init(count: 4, bytes: 4 * gb), trash: .zero)))
+            card(CleanupOutcome(totals: .init(permanent: .zero, trash: .init(count: 2, bytes: gb))))
+            card(CleanupOutcome(
+                totals: .init(permanent: .init(count: 4, bytes: 4 * gb), trash: .init(count: 2, bytes: gb)),
+                unfinishedCount: 1, skippedCount: 2
+            ))
+        }
+        .padding()
+        .frame(width: 820)
+    }
+}
+#endif

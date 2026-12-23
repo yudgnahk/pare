@@ -17,17 +17,7 @@ final class AppManagerViewModel: ObservableObject {
         case idle
         case confirming
         case uninstalling
-        case done(trashed: Int, failed: Int)
-        case error(String)
-
-        static func == (lhs: UninstallState, rhs: UninstallState) -> Bool {
-            switch (lhs, rhs) {
-            case (.idle, .idle), (.confirming, .confirming), (.uninstalling, .uninstalling): return true
-            case (.done(let t1, let f1), .done(let t2, let f2)): return t1 == t2 && f1 == f2
-            case (.error(let a), .error(let b)): return a == b
-            default: return false
-            }
-        }
+        case finished
     }
 
     // MARK: - Published state
@@ -42,15 +32,17 @@ final class AppManagerViewModel: ObservableObject {
     @Published var checkingUpdates = false
     /// True after the user has run at least one successful update check this session.
     @Published var hasCheckedUpdates = false
-    @Published var uninstallState: UninstallState = .idle
     /// App IDs currently running an in-app update (Homebrew cask upgrade).
     @Published var updatingAppIDs: Set<String> = []
     @Published var updateFeedback: String?
 
     // Uninstall flow
-    @Published var selectedApp: InstalledApp?
-    @Published var pendingLeftovers: [AppLeftover] = []
-    @Published var includeGroupContainers = false
+    @Published private(set) var selectedAppIDs: Set<String> = []
+    @Published private(set) var uninstallState: UninstallState = .idle
+    @Published private(set) var uninstallBatch: UninstallBatch?
+    /// Filled one app at a time while the batch runs.
+    @Published private(set) var uninstallOutcomes: [AppUninstallOutcome] = []
+    @Published private(set) var lastUninstall: UninstallSummary?
     @Published var showUninstallSheet = false
 
     // MARK: - Private
@@ -60,6 +52,19 @@ final class AppManagerViewModel: ObservableObject {
     private let uninstaller = AppUninstaller()
     private var scanTask: Task<Void, Never>?
     private var updateCheckTask: Task<Void, Never>?
+    private var leftoverTask: Task<Void, Never>?
+    private let leftoverFinder: LeftoverFinder
+    private let batchRunner: UninstallBatchRunner
+
+    typealias LeftoverFinder = @Sendable (_ app: InstalledApp, _ otherBundleIDs: Set<String>, _ otherCopyPaths: [String]) -> [AppLeftover]
+
+    init(leftoverFinder: LeftoverFinder? = nil, batchRunner: UninstallBatchRunner = UninstallBatchRunner()) {
+        let uninstaller = AppUninstaller()
+        self.batchRunner = batchRunner
+        self.leftoverFinder = leftoverFinder ?? { app, otherBundleIDs, otherCopyPaths in
+            uninstaller.findLeftovers(for: app, otherBundleIDs: otherBundleIDs, otherCopyPaths: otherCopyPaths)
+        }
+    }
 
     // MARK: - Computed
 
@@ -116,7 +121,7 @@ final class AppManagerViewModel: ObservableObject {
                 // /System/Applications always exists) — surface it instead of
                 // showing a silent empty list.
                 self.loadState = .error(
-                    "No applications found. Pare may not be able to read the Applications folders — check permissions and try again."
+                    "No apps found. Check permissions and try again."
                 )
                 return
             }
@@ -208,37 +213,149 @@ final class AppManagerViewModel: ObservableObject {
 
     // MARK: - Uninstall flow
 
-    func requestUninstall(for app: InstalledApp) {
-        selectedApp = app
-        pendingLeftovers = uninstaller.findLeftovers(for: app)
-        includeGroupContainers = false
-        uninstallState = .confirming
-        showUninstallSheet = true
+    /// Selected apps still listed, including any the current filter hides.
+    var selectedApps: [InstalledApp] {
+        apps.filter { !$0.isSystemApp && selectedAppIDs.contains($0.id) }
     }
 
-    func confirmUninstall() {
-        guard let app = selectedApp else { return }
-        uninstallState = .uninstalling
-        Task {
-            let (trashed, failed) = await uninstaller.uninstall(
-                app: app,
-                leftovers: pendingLeftovers,
-                includeGroupContainers: includeGroupContainers
-            )
-            self.apps.removeAll { $0.path == app.path }
-            self.uninstallState = .done(trashed: trashed.count, failed: failed.count)
-            self.showUninstallSheet = false
-            self.selectedApp = nil
-            self.pendingLeftovers = []
+    func setApp(_ app: InstalledApp, selected: Bool) {
+        guard !app.isSystemApp else { return }
+        selectedAppIDs = selected ? selectedAppIDs.union([app.id]) : selectedAppIDs.subtracting([app.id])
+    }
+
+    func clearAppSelection() {
+        selectedAppIDs = []
+    }
+
+    func requestUninstall(for app: InstalledApp) {
+        openUninstallSheet([app])
+    }
+
+    func requestUninstallSelected() {
+        openUninstallSheet(selectedApps)
+    }
+
+    private func openUninstallSheet(_ targets: [InstalledApp]) {
+        guard uninstallState != .uninstalling else { return }
+        let batch = UninstallBatch(apps: targets) { AppUninstaller.linkRefusal(for: $0)?.localizedDescription }
+        guard !batch.items.isEmpty else { return }
+        uninstallBatch = batch
+        uninstallOutcomes = []
+        lastUninstall = nil
+        uninstallState = .confirming
+        showUninstallSheet = true
+        checkLeftovers(of: batch)
+    }
+
+    /// Sizing and the VM walk can take seconds on a large app, so they run off the main actor.
+    private func checkLeftovers(of batch: UninstallBatch) {
+        leftoverTask?.cancel()
+        let installed = apps
+        let finder = leftoverFinder
+        leftoverTask = Task {
+            for item in batch.items {
+                let scope = batch.scope(for: item.app, installedApps: installed)
+                let found = await Task.detached(priority: .userInitiated) {
+                    finder(item.app, scope.otherBundleIDs, scope.otherCopyPaths)
+                }.value
+                guard !Task.isCancelled, let current = uninstallBatch, current.id == batch.id else { return }
+                uninstallBatch = current.receiving(found, forApp: item.id, batchID: batch.id)
+            }
         }
     }
 
-    func cancelUninstall() {
+    // MARK: - Uninstall choices
+
+    var canConfirmUninstall: Bool {
+        uninstallState == .confirming && uninstallBatch?.canUninstall == true
+    }
+
+    func applyToAll(_ choice: UninstallChoice) {
+        updateBatch { $0.applyingToAll(choice) }
+    }
+
+    func setChoice(_ choice: UninstallChoice, for item: AppUninstallItem) {
+        updateBatch { $0.setting(choice, forApp: item.id) }
+    }
+
+    func setLeftover(_ leftover: AppLeftover, ticked: Bool, for item: AppUninstallItem) {
+        updateBatch { $0.settingLeftover(leftover.path, ticked: ticked, forApp: item.id) }
+    }
+
+    private func updateBatch(_ change: (UninstallBatch) -> UninstallBatch) {
+        guard uninstallState == .confirming else { return }
+        uninstallBatch = uninstallBatch.map(change)
+    }
+
+    // MARK: - Running the uninstall
+
+    func confirmUninstall() {
+        guard canConfirmUninstall, let batch = uninstallBatch else { return }
+        let requests = batch.requests(installedApps: apps)
+        let runner = batchRunner
+        uninstallState = .uninstalling
+        Task {
+            let outcomes = await runner.run(requests) { [weak self] outcome in
+                await self?.record(outcome)
+            }
+            finishUninstall(UninstallSummary(outcomes))
+        }
+    }
+
+    private func record(_ outcome: AppUninstallOutcome) {
+        uninstallOutcomes = uninstallOutcomes + [outcome]
+        guard outcome.isAppRemoved else { return }
+        apps = apps.filter { $0.path != outcome.app.path }
+        selectedAppIDs = selectedAppIDs.subtracting([outcome.id])
+    }
+
+    private func finishUninstall(_ summary: UninstallSummary) {
+        lastUninstall = summary
+        uninstallState = .finished
+        if !summary.needsReport { closeUninstallSheet() }
+    }
+
+    var hasRefusedApps: Bool {
+        uninstallState == .finished && uninstallOutcomes.contains { !$0.isAppRemoved }
+    }
+
+    /// Back to the confirmation with only the apps that stayed, ticks kept and leftovers checked again.
+    func retryRefusedApps() {
+        guard hasRefusedApps, let finished = uninstallBatch else { return }
+        let batch = finished.retrying(Set(uninstallOutcomes.filter { !$0.isAppRemoved }.map(\.id)))
+        uninstallBatch = batch
+        uninstallOutcomes = []
+        uninstallState = .confirming
+        checkLeftovers(of: batch)
+    }
+
+    /// Cancel before the uninstall, Done after it; a running batch always finishes.
+    func closeUninstallSheet() {
+        guard uninstallState != .uninstalling else { return }
+        leftoverTask?.cancel()
+        leftoverTask = nil
         uninstallState = .idle
         showUninstallSheet = false
-        selectedApp = nil
-        pendingLeftovers = []
+        uninstallBatch = nil
+        uninstallOutcomes = []
     }
+
+    #if DEBUG
+    /// Canned state for previews and the snapshot renderer; nothing is scanned.
+    func applySnapshotUninstall(
+        apps fixtures: [InstalledApp],
+        selected: Set<String>,
+        batch: UninstallBatch? = nil,
+        outcomes: [AppUninstallOutcome] = []
+    ) {
+        apps = fixtures
+        loadState = .loaded
+        selectedAppIDs = selected
+        uninstallBatch = batch
+        uninstallOutcomes = outcomes
+        uninstallState = batch == nil ? .idle : (outcomes.isEmpty ? .confirming : .finished)
+    }
+    #endif
 
     // MARK: - Private
 

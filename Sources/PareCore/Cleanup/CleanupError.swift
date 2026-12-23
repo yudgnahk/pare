@@ -1,0 +1,129 @@
+import Foundation
+
+// MARK: - CleanupError
+
+public enum CleanupError: Error, LocalizedError, Sendable {
+    /// The file path failed the safety guardrail check.
+    case unsafePath(String)
+    /// The file is younger than the minimum-age threshold.
+    case tooNew(String)
+    /// The file is an ADVANCED-risk finding and must not be deleted directly.
+    case advancedRiskBlocked(String)
+    /// Site data, test browsers or installed tools (`ScanPolicy.requiresReview`) labelled `.safe` — only a `.review` finding may take it.
+    case reviewRequired(String)
+    /// Docker VM disk / volume data — never delete as a filesystem path.
+    case dockerNeverDelete(String)
+    /// A tool-managed working set (Go build/module cache) or protected app user data — never trash it.
+    case workingSetProtected(String)
+    /// The path is excluded by the user's exclusion list.
+    case excludedByUser(String)
+    /// The exclusion list exists but cannot be read, so nothing the user excluded can be recognised.
+    case exclusionsUnreadable
+    /// Search-index-sensitive path — cleaning would force Spotlight/media reindexing.
+    case searchIndexProtected(String)
+    /// File attributes could not be read — age gates fail closed.
+    case attributesUnreadable(String)
+    /// The undo transaction record could not be persisted before trashing.
+    case undoRecordUnavailable(String)
+    /// The file does not exist on disk when cleanup is attempted.
+    case fileNotFound(String)
+    /// The path goes through a symbolic link, which could redirect the Trash move to another item.
+    case symbolicLinkBlocked(String)
+    /// A folder that holds a report-only finding or a never-clean location, which would go to the Trash with it.
+    case holdsProtectedContent(String)
+    /// The walk hit its entry or time limit, so nobody knows whether the folder holds protected content.
+    case tooLargeToCheck(String)
+    /// Something inside a folder could not be read, so it cannot be checked or fully deleted.
+    case contentsUnreadable(String)
+    /// A `build`/`dist`/`target` folder git does not report as ignored and untracked.
+    case notGitIgnored(String)
+    /// The Trash move failed with an underlying system error.
+    case trashFailed(String, Error)
+    /// A permanent delete threw; `mayBePartial` is false only when the item is known to be untouched.
+    case permanentDeleteFailed(String, Error, mayBePartial: Bool)
+    /// A volume is mounted at or inside the item, or the mount list was unreadable.
+    case mountPointBlocked(String)
+    /// Undo failed — the associated value describes what went wrong.
+    case restoreFailed(String)
+    /// Another process has a file open at or under the path.
+    case inUse(String, holder: String)
+    /// An old version that must stay, with the reason `ScanPolicy.versionSiblingRefusal` or `oldAppCopyRefusal` gave.
+    case versionKept(String, reason: String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .unsafePath(let path):
+            return "Path no longer passes safety policy: \(path)"
+        case .tooNew(let path):
+            return "File is too new to clean: \(path)"
+        case .advancedRiskBlocked(let path):
+            return "Skipped: ADVANCED item, size only: \(path)"
+        case .reviewRequired(let path):
+            if ScanPolicy.isReviewRequiredUserCacheFolder(URL(fileURLWithPath: path)) {
+                return "Skipped: test browsers that need review, not a safe cache: \(path)"
+            }
+            if ScanPolicy.holdsInstalledTools(URL(fileURLWithPath: path)) {
+                return "Skipped: installed tools that may keep your data need review, not a safe cache: \(path)"
+            }
+            return "Skipped: website data that needs review, not a safe cache: \(path)"
+        case .dockerNeverDelete(let path):
+            return "Docker VM disk/volume data blocked: \(path). Use docker system prune (never --volumes)."
+        case .workingSetProtected(let path):
+            if ScanPolicy.isProtectedUserDataPath(URL(fileURLWithPath: path)) {
+                return "Skipped: app or iCloud data Pare never deletes: \(path)"
+            }
+            return "Skipped: Go cache, managed by Go: \(path)"
+        case .excludedByUser(let path):
+            return "Excluded by user: \(path)"
+        case .exclusionsUnreadable:
+            return "Pare couldn't read your exclusion list, so nothing was cleaned."
+        case .searchIndexProtected(let path):
+            return "Skipped: would force Spotlight reindexing: \(path)"
+        case .attributesUnreadable(let path):
+            return "Skipped: file info unreadable: \(path)"
+        case .undoRecordUnavailable(let detail):
+            return "Could not persist undo record — cleanup aborted (\(detail))"
+        case .fileNotFound(let path):
+            return "File not found: \(path)"
+        case .symbolicLinkBlocked(let path):
+            return "Skipped: path goes through a symbolic link: \(path)"
+        case .holdsProtectedContent(let path):
+            return "Skipped: this folder holds items Pare only reports or never deletes: \(path)"
+        case .tooLargeToCheck(let path):
+            return "Skipped: this folder is too large to check safely: \(path)"
+        case .contentsUnreadable(let path):
+            return "Skipped: Pare can't read everything in this folder: \(path)"
+        case .notGitIgnored(let path):
+            return "Skipped: git does not ignore this folder, or tracks files inside it: \(path)"
+        case .trashFailed(let path, let error):
+            return "Failed to move to Trash: \(path) — \(error.localizedDescription)"
+        case .permanentDeleteFailed(let path, let error, let mayBePartial):
+            return mayBePartial
+                ? "Permanent delete stopped before it finished; part of this item may already be gone: "
+                    + "\(path) — \(error.localizedDescription)"
+                : "Could not delete permanently, nothing was removed: \(path) — \(error.localizedDescription)"
+        case .mountPointBlocked(let path):
+            return "Skipped: a disk may be mounted here, so Pare won't delete it permanently: \(path)"
+        case .restoreFailed(let reason):
+            return "Cannot restore — \(reason)"
+        case .inUse(let path, let holder):
+            return "Skipped: in use by \(holder): \(path)"
+        case .versionKept(let path, let reason):
+            return "Kept (\(reason)): \(path)"
+        }
+    }
+}
+
+/// One skipped cleanup item with its typed reason (R1.1).
+public struct CleanupSkippedItem: Sendable {
+    public let path: String
+    public let error: CleanupError
+
+    /// Human-readable reason — kept for presentation and log output.
+    public var reason: String { error.localizedDescription }
+
+    public init(path: String, error: CleanupError) {
+        self.path = path
+        self.error = error
+    }
+}

@@ -1,7 +1,7 @@
 # Docker Safety Policy (Pare)
 
 **Status:** binding product policy  
-**Last updated:** 2026-07-13  
+**Last updated:** 2026-12-16  
 
 This document defines how Pare treats Docker Desktop storage. Implementation must match these rules.
 
@@ -32,19 +32,21 @@ This document defines how Pare treats Docker Desktop storage. Implementation mus
    | Command | Effect |
    |---------|--------|
    | `docker system prune -f` | Stopped containers, unused networks, dangling images, dangling build cache |
-   | `docker builder prune -f --filter until=168h` | **Default:** image build cache **older than 7 days** |
-   | `docker builder prune -f --filter until=24h` | **Low disk:** build cache **older than 1 day** |
    | Docker Desktop UI disk tools | Official product controls |
 
-5. **Build-cache age policy (Maintenance tab):**
-   - **Routine:** “Docker Build Cache (>7 days)” — safe default; keeps recent layer cache for daily work.
-   - **Low space:** “Docker Build Cache (>1 day, low space)” — more aggressive; still keeps the last day’s cache so an active rebuild is not fully cold.
-   - Neither action touches named volumes or `Docker.raw`.
-   - Prefer age-filtered `builder prune` over blanket `system prune` when the goal is only build cache.
+5. **Pare runs no Docker plugin or alias, and prunes only a local daemon.**
+   - No `docker builder prune`: a `"aliases": {"builder": "<plugin>"}` entry in config.json reroutes it to any plugin, even with `DOCKER_BUILDKIT=0` (checked against Docker CLI 29.10).
+   - Detection runs `docker context inspect` (reads the context store; on Docker CLI 23 and newer it never dials) and then `docker version` (no plugin lookup), never `docker info` (it runs every plugin to list them). Both go through `ToolCommandRunner`'s timeout.
+   - Docker actions show only when the current context is a `unix://` socket and its daemon answers. ssh, tcp and other contexts hide them, so on Docker CLI 23 and newer ssh is never spawned (older CLIs dial the daemon on every command, `context inspect` included).
+   - The version check and the prune pin `DOCKER_HOST` to that socket and drop `DOCKER_CONTEXT`; the prune re-reads the context first and refuses if it changed. The confirmation names the context.
+   - Every docker spawn drops `DOCKER_CONFIG`, `DOCKER_CLI_PLUGIN_EXTRA_DIRS` and `DYLD_*`, and sets `DOCKER_BUILDKIT=0`.
 
 6. **Size reporting** for files uses **allocated** disk usage (`totalFileAllocatedSize`), not logical EOF (often 1 TB virtual) — still used for cleanup safety paths and other rules.
 
 7. **Reclaimable totals** exclude `.advanced` findings.
+
+8. **Pare reads `settings-store.json` read-only and never edits Docker settings.**  
+   The VM memory note below only explains; the user changes the limit in Docker Desktop.
 
 ---
 
@@ -58,6 +60,16 @@ This document defines how Pare treats Docker Desktop storage. Implementation mus
 
 ---
 
+## VM memory (explain-only)
+
+`DockerMemoryRule` (developer profile, `.diagnostics`, `.advanced`, size 0) warns when Docker's Linux VM may hold too much RAM.
+
+- **Keys** in `~/Library/Group Containers/group.com.docker/settings-store.json` (legacy `settings.json` only when the store is absent): `MemoryMiB` (absent = host RAM ÷ 2), `UseResourceSaver` (absent = on), `KubernetesEnabled` (absent = off; name inferred). Docker Model Runner runs on the host and is ignored.
+- **Gate:** swap above 1 GB, and either (A) no useful limit (limit ≥ half of RAM − 256 MiB) with Resource Saver off or Kubernetes on, or (B) `MemoryMiB` unset on a host with 16 GB RAM or less (Resource Saver only stops the VM after idle with no containers). Settings are read first, swap only when the config can fire.
+- **Copy:** one line, e.g. "Docker can take up to 8 GB of RAM — no memory limit set"; the tip suggests a limit of max(2, RAM ÷ 4) GB. One button opens `docker-desktop://dashboard/open` (opening Docker Desktop starts its VM).
+
+---
+
 ## Code map
 
 | Concern | Location |
@@ -66,11 +78,22 @@ This document defines how Pare treats Docker Desktop storage. Implementation mus
 | Advanced markers | `ScanPolicy.developerDockerAdvancedPathMarkers` |
 | Log-only markers | `developerDockerSafePathMarkers` / `developerDockerReviewPathMarkers` (no `/vms`) |
 | Scan findings (logs only) | `DockerStorageRule` (does not emit VM disk) |
+| VM memory note (settings read-only) | `DockerMemoryRule`, `DockerDesktopSettingsParser` |
+| Note button link | `DockerDesktopLinks.dashboard` |
 | Cleanup hard block | `CleanupEngine.clean` (before risk / persona checks) |
 | System prune args (no volumes) | `MaintenanceRunner.dockerSystemPruneArguments` |
-| Builder prune args (7d / 1d) | `MaintenanceRunner.dockerBuilderPruneArguments(untilHours:)` |
-| Maintenance actions | `MaintenanceCatalog.dockerBuilderPrune7d` / `dockerBuilderPrune1d` |
+| Local context gate, pinned environment | `MaintenanceRunner.localDockerEndpoint()` / `dockerEnvironment(pinnedTo:)` |
+| Maintenance actions | `MaintenanceCatalog.dockerPrune` |
 | CLI advisory | `PareCLI.printDockerBuildCacheHint` (suggests `until=168h`) |
+
+---
+
+## Planned change (Phase 10)
+
+The selective Docker manager in `docs/roadmap.md` would allow `docker volume rm <exact-name>` for one
+unused volume the user selected and confirmed. Update this policy before building it. `volume prune`,
+`--volumes`, force removal and touching `Docker.raw` stay forbidden. Removing `docker system prune -f`
+early was declined on 2026-10-03.
 
 ---
 
@@ -95,10 +118,12 @@ This document defines how Pare treats Docker Desktop storage. Implementation mus
 
 - `Phase7RuleTests.testIsDockerNeverDeletePathCoversVMDiskOnly`  
 - `Phase7RuleTests.testDockerSystemPruneArgumentsNeverIncludeVolumes`  
-- `Phase7RuleTests.testDockerBuilderPruneArgumentsAgeFilters`  
-- `Phase7RuleTests.testDockerBuilderPruneActionsAreCatalogued`  
+- `MaintenanceCatalogSafetyTests.testBuilderPruneIsNeverOfferedOrRun`  
+- `MaintenanceCatalogSafetyTests.testNonLocalContextIsHiddenWithoutDialing`  
+- `MaintenanceCatalogSafetyTests.testDockerSpawnsDropPluginConfigAndLoaderVariables`  
 - `Phase7RuleTests.testDockerReviewMarkersDoNotIncludeVMsTree`  
 - `Phase7RuleTests.testDockerStorageRuleDoesNotReportVMDisk`  
 - `Phase7RuleTests.testFileSystemUtilsUsesAllocatedSizeForSparseFiles`  
+- `DockerDesktopSettingsParserTests`, `DockerMemoryRuleTests`
 - `CleanupEngineTests.testCleanBlocksDockerRawPathRegardlessOfRiskLevel`  
 - `ScanRunnerTests.testAdvancedFindingsAreExcludedFromReclaimableTotals`  

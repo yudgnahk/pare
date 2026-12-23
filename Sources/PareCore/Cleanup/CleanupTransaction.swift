@@ -2,11 +2,11 @@ import Foundation
 
 // MARK: - CleanupItem
 
-/// One file that was moved to Trash (or would be, in dry-run mode).
+/// One file that was moved to Trash or deleted permanently (or would be, in dry-run mode).
 public struct CleanupItem: Codable, Sendable {
     /// Original absolute path before the move.
     public let originalPath: String
-    /// Absolute path inside the Trash after the move. Nil for dry-run items.
+    /// Absolute path inside the Trash after the move. Nil for dry-run and permanently deleted items.
     public let trashedPath: String?
     /// File size at the time of cleanup.
     public let sizeBytes: Int64
@@ -14,23 +14,52 @@ public struct CleanupItem: Codable, Sendable {
     public let reason: String
     /// Risk level at the time of cleanup.
     public let riskLevelRaw: String
+    /// Nil means Trash: records written before permanent deletes existed lack the field.
+    public let routeRaw: String?
 
     public var riskLevel: RiskLevel {
         RiskLevel(rawValue: riskLevelRaw) ?? .safe
     }
 
-    public init(originalPath: String, trashedPath: String?, sizeBytes: Int64, reason: String, riskLevel: RiskLevel) {
+    /// How the item was (or, in a dry run, would be) removed.
+    public var route: DeletionRoute {
+        routeRaw.flatMap(DeletionRoute.init(rawValue:)) ?? .trash
+    }
+
+    public init(
+        originalPath: String,
+        trashedPath: String?,
+        sizeBytes: Int64,
+        reason: String,
+        riskLevel: RiskLevel,
+        route: DeletionRoute = .trash
+    ) {
         self.originalPath = originalPath
-        self.trashedPath = trashedPath
+        self.trashedPath = route == .permanent ? nil : trashedPath
         self.sizeBytes = sizeBytes
         self.reason = reason
         self.riskLevelRaw = riskLevel.rawValue
+        self.routeRaw = route == .trash ? nil : route.rawValue
+    }
+
+    init(finding: ScanFinding, trashedPath: String?, route: DeletionRoute) {
+        self.init(
+            originalPath: finding.path, trashedPath: trashedPath, sizeBytes: finding.sizeBytes,
+            reason: finding.reason, riskLevel: finding.riskLevel, route: route
+        )
+    }
+}
+
+extension Sequence where Element == CleanupItem {
+    /// Total size of the items removed (or, in a dry run, to be removed) by `route`.
+    public func totalBytes(routed route: DeletionRoute) -> Int64 {
+        reduce(0) { $1.route == route ? $0 + $1.sizeBytes : $0 }
     }
 }
 
 // MARK: - CleanupTransaction
 
-/// A timestamped record of a single cleanup operation (one or more files moved to Trash).
+/// A timestamped record of a single cleanup operation (files moved to Trash or deleted permanently).
 public struct CleanupTransaction: Codable, Sendable, Identifiable {
     public let id: UUID
     /// ISO-8601 timestamp when the cleanup ran.
@@ -41,10 +70,27 @@ public struct CleanupTransaction: Codable, Sendable, Identifiable {
     public let isDryRun: Bool
     /// All items included in this transaction.
     public let items: [CleanupItem]
+    /// Volume free space just before and after the trash moves; nil for dry runs and older records.
+    public let freeBytesBefore: Int64?
+    public let freeBytesAfter: Int64?
+    private let unfinishedDeletionsIfAny: [CleanupItem]?
+
+    /// Permanent deletes that started and never finished (an error or a crash): part of each may be gone.
+    public var unfinishedDeletions: [CleanupItem] { unfinishedDeletionsIfAny ?? [] }
+
+    /// What the disk actually gained, which can differ from `totalBytesFreed` (clones, Trash on the same volume).
+    public var measuredBytesFreed: Int64? {
+        guard !isDryRun, let freeBytesBefore, let freeBytesAfter else { return nil }
+        return freeBytesAfter - freeBytesBefore
+    }
 
     public var totalBytesFreed: Int64 {
         isDryRun ? 0 : items.reduce(0) { $0 + $1.sizeBytes }
     }
+
+    /// The parts of `totalBytesFreed` that sit in the Trash and that were deleted for good.
+    public var trashedBytes: Int64 { isDryRun ? 0 : items.totalBytes(routed: .trash) }
+    public var permanentlyDeletedBytes: Int64 { isDryRun ? 0 : items.totalBytes(routed: .permanent) }
 
     public var totalBytesCandidates: Int64 {
         items.reduce(0) { $0 + $1.sizeBytes }
@@ -55,13 +101,19 @@ public struct CleanupTransaction: Codable, Sendable, Identifiable {
         timestamp: Date = Date(),
         profileName: String,
         isDryRun: Bool,
-        items: [CleanupItem]
+        items: [CleanupItem],
+        freeBytesBefore: Int64? = nil,
+        freeBytesAfter: Int64? = nil,
+        unfinishedDeletions: [CleanupItem] = []
     ) {
         self.id = id
         self.timestamp = timestamp
         self.profileName = profileName
         self.isDryRun = isDryRun
         self.items = items
+        self.freeBytesBefore = freeBytesBefore
+        self.freeBytesAfter = freeBytesAfter
+        self.unfinishedDeletionsIfAny = unfinishedDeletions.isEmpty ? nil : unfinishedDeletions
     }
 }
 

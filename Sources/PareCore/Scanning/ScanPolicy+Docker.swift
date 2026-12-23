@@ -29,7 +29,7 @@ extension ScanPolicy {
 
     /// `true` for Docker Desktop VM disk paths (`Docker.raw` and the `vms/…/data` tree).
     /// These must never be moved to Trash by Pare — reclaim space only via Docker CLI
-    /// (`docker system prune` / `builder prune`) **without** `--volumes`.
+    /// (`docker system prune`) **without** `--volumes`.
     public static func isDockerNeverDeletePath(_ url: URL) -> Bool {
         let path = url.path.lowercased()
         // Entire VM disk payload (not daemon logs under Data/log).

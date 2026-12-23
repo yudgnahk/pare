@@ -16,6 +16,8 @@ enum SnapshotRenderer {
         /// Long enough for appear springs and count-ups to settle before capture.
         var settleSeconds: Double = 2.4
         var height: CGFloat = 800
+        /// Sheets open in their own window, so the uninstall sheet is rendered in place of the shell.
+        var showsUninstallSheet = false
         let prepare: @MainActor (AppModelStore) -> Void
     }
 
@@ -49,7 +51,9 @@ enum SnapshotRenderer {
         to url: URL
     ) async {
         let size = CGSize(width: Self.size.width, height: scene.height)
-        let root = MainShellView(selection: .constant(scene.destination), models: store)
+        let root = scene.showsUninstallSheet
+            ? AnyView(AppUninstallSheet(viewModel: store.apps))
+            : AnyView(MainShellView(selection: .constant(scene.destination), models: store))
         let wrapped = DisplayScaleReader { root }
             .environmentObject(TextZoomController())
             .environment(\.isSnapshotRendering, true)
@@ -95,28 +99,73 @@ extension SnapshotRenderer {
             Scene(name: "02-smart-scan-scanning", destination: .smartScan) { store in
                 store.scan.applySnapshotScanning(step: 2, completed: 21, total: 36, title: "Browser caches…")
             },
+            Scene(name: "02b-smart-scan-preparing", destination: .smartScan) { store in
+                store.scan.applySnapshotFinalizing(total: 36)
+            },
             Scene(name: "03-smart-scan-results", destination: .smartScan) { store in
-                store.scan.applySnapshotResults(SnapshotFixtures.scanReport)
+                store.scan.applySnapshotResults(
+                    SnapshotFixtures.scanReport, cacheActivity: SnapshotFixtures.cacheActivity, owners: SnapshotFixtures.ownerInputs
+                )
             },
             Scene(name: "03b-smart-scan-results-full", destination: .smartScan, height: 1500) { store in
-                store.scan.applySnapshotResults(SnapshotFixtures.scanReport)
+                store.scan.applySnapshotResults(
+                    SnapshotFixtures.scanReport, cacheActivity: SnapshotFixtures.cacheActivity, owners: SnapshotFixtures.ownerInputs
+                )
+            },
+            Scene(name: "03c-smart-scan-hot-cache", destination: .smartScan, height: 1800) { store in
+                store.scan.applySnapshotResults(
+                    SnapshotFixtures.scanReport, cacheActivity: SnapshotFixtures.cacheActivity,
+                    projectActivity: SnapshotFixtures.projectActivity, owners: SnapshotFixtures.ownerInputs
+                )
+                store.scan.setOwnerFilter(ScanDashboardViewModel.toolsChipId)
+                store.scan.toggleCleanExpanded(.developerTools)
             },
             Scene(name: "04-smart-scan-cleaned", destination: .smartScan) { store in
-                store.scan.applySnapshotResults(SnapshotFixtures.scanReport)
-                store.scan.cleanup.applySnapshotState(.done(bytesFreed: 12_884_901_888, skippedCount: 0))
+                store.scan.applySnapshotResults(SnapshotFixtures.scanReport, owners: SnapshotFixtures.ownerInputs)
+                store.scan.cleanup.applySnapshotState(
+                    .done(bytesFreed: 12_884_901_888, skippedCount: 0), outcome: SnapshotFixtures.cleanupOutcome
+                )
+            },
+            Scene(name: "03d-smart-scan-categories", destination: .smartScan, height: 2800) { store in
+                store.scan.applySnapshotResults(
+                    SnapshotFixtures.scanReport, cacheActivity: SnapshotFixtures.cacheActivity,
+                    projectActivity: SnapshotFixtures.projectActivity, owners: SnapshotFixtures.ownerInputs
+                )
+                CleanCategory.allCases.forEach(store.scan.toggleCleanExpanded)
+                store.scan.toggleSmallRowsExpanded(.appCaches)
             },
             Scene(name: "05-disk-analyzer-empty", destination: .disk) { _ in },
             Scene(name: "05b-disk-analyzer-folder", destination: .disk, settleSeconds: 5) { store in
-                store.scan.applySnapshotResults(SnapshotFixtures.scanReport)
+                store.scan.applySnapshotResults(SnapshotFixtures.scanReport, owners: SnapshotFixtures.ownerInputs)
                 store.disk.open(root: URL(fileURLWithPath: FileManager.default.currentDirectoryPath))
             },
             Scene(name: "06-apps", destination: .apps, settleSeconds: 10) { _ in },
+            Scene(name: "06b-apps-selected", destination: .apps) { store in
+                store.apps.applySnapshotUninstall(
+                    apps: SnapshotFixtures.uninstallApps, selected: SnapshotFixtures.uninstallSelection
+                )
+            },
+            Scene(name: "06c-uninstall-sheet", destination: .apps, showsUninstallSheet: true) { store in
+                store.apps.applySnapshotUninstall(
+                    apps: SnapshotFixtures.uninstallApps, selected: SnapshotFixtures.uninstallSelection,
+                    batch: SnapshotFixtures.uninstallBatch
+                )
+            },
+            Scene(name: "06d-uninstall-refused", destination: .apps, showsUninstallSheet: true) { store in
+                store.apps.applySnapshotUninstall(
+                    apps: SnapshotFixtures.uninstallApps, selected: SnapshotFixtures.uninstallSelection,
+                    batch: SnapshotFixtures.uninstallBatch, outcomes: SnapshotFixtures.uninstallOutcomes
+                )
+            },
             Scene(name: "07-maintenance", destination: .maintenance) { _ in },
             Scene(name: "08-history", destination: .history) { store in
                 store.history.applySnapshotTransactions(SnapshotFixtures.historyTransactions())
             },
             Scene(name: "09-settings", destination: .settings) { _ in },
-            Scene(name: "10-homebrew", destination: .homebrew, settleSeconds: 10) { _ in }
+            Scene(name: "10-homebrew", destination: .homebrew, settleSeconds: 10) { _ in },
+            Scene(name: "11-processes", destination: .processes) { store in
+                store.processes.applySnapshotTree(SnapshotFixtures.processTree, expanded: SnapshotFixtures.processSnapshotExpanded)
+            }
         ]
     }
 }

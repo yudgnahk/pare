@@ -5,7 +5,7 @@ import Foundation
 /// When multiple version-stamped folders exist for the same product (e.g. GoLand2024.3
 /// alongside GoLand2025.1), every folder except the newest is a candidate for removal.
 /// JetBrains migrates settings to the new version on first launch, so old version folders
-/// are inert after migration. A 90-day age gate prevents false-positives during the
+/// are usually inert after migration, but they can hold scratch files the user wrote. A 90-day age gate prevents false-positives during the
 /// transition period immediately after an IDE upgrade.
 ///
 /// This rule uses `customScan` because it needs to compare sibling directories to
@@ -16,7 +16,7 @@ public struct JetBrainsStaleVersionRule: ScanRule {
     public let title = "JetBrains Stale IDE Version Data"
     public let reason = "Application Support data for a superseded JetBrains IDE version"
     public let category: ScanCategory = .developerPackageCaches
-    public let riskLevel: RiskLevel = .safe
+    public let riskLevel: RiskLevel = .review
     public let confidence: Double = 0.88
 
     private static let minimumAgeSeconds = ScanPolicy.jetBrainsStaleVersionMinAgeSeconds
