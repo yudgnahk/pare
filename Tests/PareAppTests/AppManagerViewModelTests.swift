@@ -218,6 +218,13 @@ final class AppManagerViewModelTests: XCTestCase {
         XCTAssertEqual(vm.uninstallState, .idle)
     }
 
+    func testAJobInsideTheAppIsNamedWhenTheAppCannotQuit() {
+        func problem(_ names: [String]) -> String? { AppManagerViewModel.quitProblem(.usedByOthers(names), app: "Paint") }
+        XCTAssertEqual(problem(["python3"]), "python3 is using Paint. Quit python3 first.")
+        XCTAssertEqual(problem(["clang", "python3"]), "clang, python3 are using Paint. Quit them first.")
+        XCTAssertEqual(problem(["Paint"]), "Paint was started by another program. Quit it first.")
+    }
+
     // MARK: - Feedback
 
     func testDismissUpdateFeedbackClearsMessage() {

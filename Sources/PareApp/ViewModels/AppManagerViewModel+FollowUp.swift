@@ -71,7 +71,7 @@ extension AppManagerViewModel {
         uninstallState = .uninstalling
         Task {
             let result = await processQuitter.quit(appAt: app.path)
-            if let problem = Self.quitProblem(result) {
+            if let problem = Self.quitProblem(result, app: app.name) {
                 record(AppUninstallOutcome(
                     app: app, status: .refused(problem), refusal: refused.refusal, unticked: request.unticked
                 ))
@@ -82,11 +82,17 @@ extension AppManagerViewModel {
         }
     }
 
-    static func quitProblem(_ result: BundleQuitResult) -> String? {
+    nonisolated static func quitProblem(_ result: BundleQuitResult, app: String) -> String? {
         switch result {
         case .quit, .nothingToQuit: return nil
         case .stillRunning(let names):
             return "\(names.first ?? "It") is still running. It may be waiting for you."
+        case .usedByOthers(let names):
+            // Its own program started from Terminal; "Paint is using Paint" would say nothing.
+            guard names != [app] else { return "\(app) was started by another program. Quit it first." }
+            // Named twice, because "it" could mean the app that Quit and Continue is about.
+            guard names.count > 1 else { return "\(names.first ?? "A program") is using \(app). Quit \(names.first ?? "it") first." }
+            return "\(names.joined(separator: ", ")) are using \(app). Quit them first."
         case .refused(let block): return "Pare can't quit it. \(block.reason)"
         case .unreadable: return "Pare couldn't read the list of processes."
         }

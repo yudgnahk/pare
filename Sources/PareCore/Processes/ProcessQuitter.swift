@@ -67,7 +67,7 @@ public actor ProcessQuitter {
     }
 
     /// `context` is fresh from the caller so a restarted Paseo or Pare is judged by its current pid.
-    /// With `bundlePath`, only processes still running from inside that bundle are asked.
+    /// With `bundlePath`, only that app's own processes still running from inside it are asked.
     public func quit(
         _ ids: [ProcessID], context: ProcessQuitContext, inside bundlePath: String? = nil
     ) -> [ProcessID: ProcessQuitOutcome] {
@@ -116,12 +116,19 @@ public actor ProcessQuitter {
         guard id.pid > 1 else { return .blocked(.systemProcess) }
         guard let live = inspector.liveInfo(pid: id.pid), !live.isZombie else { return .gone }
         guard live.id == id else { return .changed }
-        if let bundlePath, !BundleProcessQuitter.isExecutable(live.executablePath, inside: bundlePath) { return .changed }
+        if let bundlePath, !isApp(live, bundlePath: bundlePath) { return .changed }
         guard live.uid == userID, live.ruid == userID else { return .blocked(.notYours) }
         if let block = liveBlock(live) { return .blocked(block) }
         let error = signaller.terminate(pid: id.pid, force: force)
         if error == ESRCH { return .gone }
         return error == 0 ? .signalled : .failed(errno: error)
+    }
+
+    private func isApp(_ live: LiveProcessInfo, bundlePath: String) -> Bool {
+        BundleProcessQuitter.isExecutable(live.executablePath, inside: bundlePath)
+            && BundleProcessOwner.isApp(live.id.pid, bundlePath: bundlePath) { pid in
+                inspector.liveInfo(pid: pid).map { ($0.parentPID, $0.executablePath) }
+            }
     }
 
     /// Policy on live data, plus a live ppid walk both ways between the process and Pare.

@@ -7,6 +7,8 @@ public enum BundleQuitResult: Sendable, Equatable {
     case nothingToQuit
     /// Asked, but still there; it may be waiting for an answer about unsaved work.
     case stillRunning([String])
+    /// Programs from the bundle that something else started, such as a job in Terminal; Pare never ends those.
+    case usedByOthers([String])
     case refused(ProcessQuitBlock)
     case unreadable
 }
@@ -16,7 +18,26 @@ public protocol BundleProcessQuitting: Sendable {
     func quit(appAt path: String) async -> BundleQuitResult
 }
 
-/// Asks the processes running from inside one app bundle to quit, never by force.
+/// Tells an app's own processes from programs in its bundle that something else started.
+enum BundleProcessOwner {
+    /// Climbs to the process launchd started: an app's descendants end at the app, a job in Terminal ends at Terminal.
+    /// A parent that can't be read (root's `login` or `sudo`) counts as someone else.
+    static func isApp(
+        _ pid: Int32, bundlePath: String, process: (Int32) -> (parentPID: Int32, executablePath: String?)?
+    ) -> Bool {
+        var seen: Set<Int32> = []
+        var cursor = pid
+        while let current = process(cursor), seen.insert(cursor).inserted {
+            if current.parentPID <= 1 {
+                return BundleProcessQuitter.isExecutable(current.executablePath, inside: bundlePath)
+            }
+            cursor = current.parentPID
+        }
+        return false
+    }
+}
+
+/// Asks an app's own processes to quit, never by force.
 public struct BundleProcessQuitter: BundleProcessQuitting {
     /// The app first, then what it left running, then what that left.
     static let maxRounds = 3
@@ -45,7 +66,7 @@ public struct BundleProcessQuitter: BundleProcessQuitting {
 
     public func canQuit(appAt path: String) -> Bool {
         let context = makeContext()
-        let own = (try? running(in: path)) ?? []
+        let own = (try? running(in: path))?.own ?? []
         return !own.isEmpty && own.allSatisfy {
             ProcessQuitPolicy.block(pid: $0.id.pid, executablePath: $0.executablePath, context: context) == nil
         }
@@ -53,30 +74,40 @@ public struct BundleProcessQuitter: BundleProcessQuitting {
 
     public func quit(appAt path: String) async -> BundleQuitResult {
         for round in 0..<Self.maxRounds {
-            guard let own = try? running(in: path) else { return .unreadable }
-            if own.isEmpty { return round == 0 ? .nothingToQuit : .quit }
-            let targets = Self.nextToQuit(own, bundlePath: path)
+            guard let found = try? running(in: path) else { return .unreadable }
+            // Before any signal: the uninstall can't go on, so the app stays open too.
+            guard found.others.isEmpty else { return .usedByOthers(Self.names(found.others)) }
+            if found.own.isEmpty { return round == 0 ? .nothingToQuit : .quit }
+            let targets = Self.nextToQuit(found.own, bundlePath: path)
             let outcomes = await quitter.quit(targets.map(\.id), context: makeContext(), inside: path)
             for case .blocked(let block) in outcomes.values { return .refused(block) }
             let alive = Set(await quitter.survivors(of: targets.map(\.id)))
             if !alive.isEmpty { return .stillRunning(targets.filter { alive.contains($0.id) }.map(\.kernelName)) }
         }
         guard let left = try? running(in: path) else { return .unreadable }
-        return left.isEmpty ? .quit : .stillRunning(left.map(\.kernelName))
+        guard left.others.isEmpty else { return .usedByOthers(Self.names(left.others)) }
+        return left.own.isEmpty ? .quit : .stillRunning(left.own.map(\.kernelName))
     }
 
-    private func running(in path: String) throws -> [ProcessRecord] {
-        try processes.listProcesses().filter { Self.isExecutable($0.executablePath, inside: path) }
+    private func running(in path: String) throws -> (own: [ProcessRecord], others: [ProcessRecord]) {
+        let all = try processes.listProcesses()
+        let byPID = Dictionary(all.map { ($0.id.pid, $0) }, uniquingKeysWith: { first, _ in first })
+        let inside = all.filter { Self.isExecutable($0.executablePath, inside: path) }
+        let isOwn = { (record: ProcessRecord) in
+            BundleProcessOwner.isApp(record.id.pid, bundlePath: path) { pid in byPID[pid].map { ($0.parentPID, $0.executablePath) } }
+        }
+        return (inside.filter(isOwn), inside.filter { !isOwn($0) })
     }
+
+    private static func names(_ records: [ProcessRecord]) -> [String] { Set(records.map(\.kernelName)).sorted() }
 
     /// The app itself goes alone first: it may ask about unsaved work, and its helpers hold that work.
     private static func nextToQuit(_ own: [ProcessRecord], bundlePath: String) -> [ProcessRecord] {
-        let ids = Set(own.map(\.id.pid))
-        let roots = own.filter { !ids.contains($0.parentPID) }
+        let roots = own.filter { $0.parentPID <= 1 }
         let main = ScanPolicy.physicalAppPath(bundlePath) + "/Contents/MacOS"
         let apps = roots.filter {
             ScanPolicy.isEqualToOrDescendant(path: ScanPolicy.physicalAppPath($0.executablePath ?? ""), rootPath: main)
         }
-        return apps.isEmpty ? (roots.isEmpty ? own : roots) : apps
+        return apps.isEmpty ? roots : apps
     }
 }

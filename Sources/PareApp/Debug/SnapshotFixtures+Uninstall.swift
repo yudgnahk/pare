@@ -27,10 +27,11 @@ extension SnapshotFixtures {
     }
 
     static var uninstallOutcomes: [AppUninstallOutcome] {
-        uninstallApps.prefix(2).map {
-            AppUninstallOutcome(
-                app: $0, status: .refused("Quit \($0.name) before uninstalling it."), refusal: .appRunning($0.name)
-            )
+        let job = AppManagerViewModel.quitProblem(.usedByOthers(["python3"]), app: uninstallApps[0].name)
+        return uninstallApps.prefix(2).enumerated().map { index, app in
+            let refusal = AppUninstallError.appRunning(app.name)
+            let reason = (index == 0 ? job : nil) ?? refusal.localizedDescription
+            return AppUninstallOutcome(app: app, status: .refused(reason), refusal: refusal)
         }
     }
 

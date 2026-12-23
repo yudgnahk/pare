@@ -112,7 +112,8 @@ On a spare Mac, upgrade a large cask and press Stop right after the log says "Re
 Uninstall lets you untick each leftover; `<bundle-id>.*` items aren't pre-ticked; system
 LaunchAgents/LaunchDaemons are report-only; a running app is refused; a leftover held open by
 `tail -f` is skipped with "In use by tail"; History lists the uninstall and Undo restores it.
-Also: a running app offers "Quit and Continue"; an App Store or pkg app says "Needs an administrator", and after moving it to the
+Also: a running app offers "Quit and Continue". Run a program from inside that app's bundle in Terminal at the same time: the sheet
+says "… is using …. Quit … first.", and both the program and the app keep running. An App Store or pkg app says "Needs an administrator", and after moving it to the
 Trash in Finder the sheet offers "Clean Leftovers"; a small cask offers "Remove From Homebrew" and `brew list --cask` no longer has it.
 Update: `brew install --cask` an app, then Check Updates in Apps. On a row marked "brew" with an update, **Update** either says
 "Homebrew has no newer version of … yet." and the row stays, or opens the Upgrade sheet with "Homebrew may quit open apps." After an

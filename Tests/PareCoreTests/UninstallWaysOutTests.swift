@@ -218,6 +218,72 @@ final class UninstallWaysOutTests: XCTestCase {
         XCTAssertEqual(signaller.calls, [.init(pid: 10, force: false)])
     }
 
+    /// Terminal → login (root, not listed) → zsh → a tool that lives in the bundle.
+    func testAJobSomethingElseStartedStopsTheFlow() async {
+        let app = "/Applications/Paint.app"
+        let main = app + "/Contents/MacOS/Paint"
+        let tool = app + "/Contents/Developer/Tool.framework/tool"
+        let shell = record(300, "/bin/zsh", parent: 299)
+        let cases: [(records: [ProcessRecord], named: [String])] = [
+            ([record(10, main), shell, record(11, tool, parent: 300)], ["p11"]),
+            // Its child belongs to the job as well.
+            ([record(10, main), shell, record(11, tool, parent: 300), record(12, tool, parent: 11)], ["p11", "p12"]),
+            // The app's own program, started from the shell.
+            ([shell, record(10, main, parent: 300)], ["p10"]),
+            // The direct parent can't be read, as with sudo.
+            ([record(10, main), record(11, tool, parent: 77)], ["p11"]),
+        ]
+        for (records, named) in cases {
+            let signaller = FakeSignaller()
+            let result = await makeQuitter(records, signaller: signaller).quit(appAt: app)
+            XCTAssertEqual(result, .usedByOthers(named))
+            XCTAssertTrue(signaller.calls.isEmpty, "\(named)")
+        }
+    }
+
+    func testPareOffersToQuitOnlyWhatBelongsToTheApp() {
+        let app = "/Applications/Paint.app"
+        let tool = app + "/Contents/Developer/Tool.framework/tool"
+        let shell = record(300, "/bin/zsh", parent: 1)
+        func canQuit(_ records: [ProcessRecord]) -> Bool { makeQuitter(records, signaller: FakeSignaller()).canQuit(appAt: app) }
+
+        XCTAssertFalse(canQuit([shell, record(11, tool, parent: 300)]))
+        XCTAssertTrue(canQuit([record(11, tool)]), "a background extension")
+        XCTAssertTrue(canQuit([record(10, app + "/Contents/MacOS/Paint"), shell, record(11, tool, parent: 300)]))
+    }
+
+    /// The app's tools run through a shell it started; they still end at the app.
+    func testDescendantsBelongToTheAppAndWaitForIt() async {
+        let app = "/Applications/Paint.app"
+        let signaller = FakeSignaller()
+        let result = await makeQuitter([
+            record(10, app + "/Contents/MacOS/Paint"),
+            record(20, "/bin/sh", parent: 10),
+            record(21, app + "/Contents/MacOS/convert", parent: 20),
+        ], signaller: signaller).quit(appAt: app)
+
+        XCTAssertEqual(result, .stillRunning(["p10"]))
+        XCTAssertEqual(signaller.calls, [.init(pid: 10, force: false)])
+    }
+
+    /// The snapshot can be older than the signal, so the parents are read again right before it.
+    func testTheParentsAreCheckedAgainRightBeforeTheSignal() async {
+        let tool = record(11, "/Applications/Paint.app/Contents/MacOS/convert", parent: 300)
+        let live = [record(300, "/bin/zsh"), tool].map {
+            LiveProcessInfo(id: $0.id, parentPID: $0.parentPID, uid: 501, ruid: 501, isZombie: false, executablePath: $0.executablePath)
+        }
+        let signaller = FakeSignaller()
+        let quitter = ProcessQuitter(
+            inspector: FakeInspector(Dictionary(uniqueKeysWithValues: live.map { ($0.id.pid, $0) })),
+            signaller: signaller, userID: 501, sleep: { _ in }
+        )
+        let context = ProcessQuitContext(pareProcessID: 500, paseoSupervisorPID: nil, bundleIdentifier: { _ in nil })
+        let outcomes = await quitter.quit([tool.id], context: context, inside: "/Applications/Paint.app")
+
+        XCTAssertEqual(outcomes, [tool.id: .changed])
+        XCTAssertTrue(signaller.calls.isEmpty)
+    }
+
     func testAProcessNoLongerInsideTheBundleIsNotSignalled() async {
         let signaller = FakeSignaller()
         let quitter = makeQuitter(
