@@ -1,13 +1,14 @@
 # Browser Local Storage & personal data policy
 
 **Status:** binding product policy  
-**Updated:** 2026-07-13  
+**Updated:** 2026-12-23  
 
 ## Summary
 
 **Pare never includes browser Local Storage, cookies, history, or autofill in Quick Clean.**
 
-Those paths may be shown as **REVIEW** findings so users can reclaim space deliberately. In the selective-clean UI they are **unchecked by default**.
+History, cookies and sessions are never offered and never cleaned: the engine refuses them on every path. Local Storage,
+autofill and website databases of a Chromium `Default` profile may be shown as **REVIEW** findings, **unchecked by default**.
 
 ## Why
 
@@ -22,24 +23,24 @@ Local Storage is **not** macOS Keychain, but it is **credential-adjacent**. Larg
 
 ## What Pare cleans by default (SAFE)
 
-- `~/Library/Caches/Google/Chrome/**` (and other browsers’ Cache trees)  
-- Chromium **Service Worker** caches under Application Support profiles  
-- Shader / GPU / Code caches that regenerate automatically  
+- Chromium shader, GPU and code caches under Application Support, which regenerate automatically
 
 ## What stays REVIEW (default off in selection)
 
-- Local Storage  
-- Cookies  
-- History  
-- Autofill / Web Data  
-- Sessions (session restore)  
-- IndexedDB / WebSQL (when aged)  
+- Disk caches in `~/Library/Caches` (Chrome, Safari, Firefox, Brave, Edge, Opera): one item per profile and cache folder
+- Service Worker data, any Chromium profile (untouched for 3 days)
+- Local Storage, IndexedDB and WebSQL of the `Default` profile (3 days)
+- Autofill / Web Data of the `Default` profile (30 days)
 
 ## Implementation notes
 
-- Rules: `BrowserCachesRule` (SAFE), `BrowserExtendedArtifactsRule` (SAFE + REVIEW), `BrowserReviewDataRule` (REVIEW).  
-- `CleanupEngine.quickClean` only accepts `.safe`.  
-- UI: selection defaults = all SAFE checked, all REVIEW unchecked.  
+- Rules: `BrowserCachesRule` (REVIEW), `BrowserExtendedArtifactsRule` (SAFE + REVIEW), `BrowserReviewDataRule` (REVIEW).
+- Locations, layouts and bundle IDs: `ScanPolicy.browserStores`. `isRebuildableBrowserCache` lifts the 3-day age gate and
+  raises the content-walk limits for disk, shader and code caches only, in the scan and the engine alike.
+- While a browser runs, everything Pare offers from its cache and profile folders is refused with "quit Chrome first".
+  The open-file check alone is not enough: Chrome holds almost none of its cache files open.
+- `CleanupEngine.quickClean` only accepts `.safe`.
+- UI: selection defaults = all SAFE checked, all REVIEW unchecked.
 
 ## User-facing copy (suggested)
 

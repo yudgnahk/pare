@@ -39,29 +39,6 @@ final class Phase5RuleTests: XCTestCase {
         XCTAssertEqual(shaderFindings[0].category, .browserCaches)
     }
 
-    func testBrowserExtendedRuleProducesReviewSessionFinding() async throws {
-        let tmp = FileManager.default.temporaryDirectory.appending(path: "pare_test_\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: tmp) }
-
-        let sessionDir = tmp.appending(path: "Library/Application Support/Google/Chrome/Default/Sessions")
-        try FileManager.default.createDirectory(at: sessionDir, withIntermediateDirectories: true)
-
-        let dataFile = sessionDir.appending(path: "session_0001")
-        try Data(repeating: 0x00, count: 512).write(to: dataFile)
-
-        let oldDate = Date().addingTimeInterval(-(5 * 24 * 60 * 60))
-        try FileManager.default.setAttributes([.modificationDate: oldDate], ofItemAtPath: dataFile.path)
-        try FileManager.default.setAttributes([.modificationDate: oldDate], ofItemAtPath: sessionDir.path)
-
-        let rule = BrowserExtendedArtifactsRule()
-        let env = ScanEnvironment(homeDirectory: tmp)
-        let findings = await rule.customScan(environment: env)
-
-        XCTAssertNotNil(findings)
-        let reviewFindings = findings!.filter { $0.riskLevel == .review && $0.path.contains("Sessions") }
-        XCTAssertEqual(reviewFindings.count, 1, "Session restore directory should be flagged as review")
-    }
-
     func testBrowserExtendedRuleFlagsFreshSafeCaches() async throws {
         // SAFE regenerable caches (shader) skip the age gate so
         // active browsers still show reclaimable space (common Mac cleaners).
@@ -146,17 +123,5 @@ final class Phase5RuleTests: XCTestCase {
             let url = URL(fileURLWithPath: "/Users/alice/Projects/\(name)")
             XCTAssertFalse(ScanPolicy.isProjectArtifact(url), "\(name) should NOT be a project artifact")
         }
-    }
-
-    // MARK: - BrowserCachesRule extended targets
-
-    func testBrowserCachesRuleIncludesArcEdgeOpera() {
-        let rule = BrowserCachesRule()
-        let env = ScanEnvironment.current()
-        let dirs = rule.targetDirectories(environment: env)
-        let paths = dirs.map(\.path)
-        XCTAssertTrue(paths.contains { $0.contains("Microsoft Edge") }, "Edge target missing")
-        XCTAssertTrue(paths.contains { $0.contains("com.operasoftware.Opera") }, "Opera target missing")
-        XCTAssertTrue(paths.contains { $0.contains("Arc") }, "Arc target missing")
     }
 }

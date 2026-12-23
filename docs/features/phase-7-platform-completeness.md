@@ -27,15 +27,10 @@ readable `Info.plist`, the folder name is the identifier.
 
 ## Browser review data — `BrowserReviewDataRule`
 
-History, cookies, form data, local storage, IndexedDB and WebSQL, kept separate from the `.safe`
-`BrowserCachesRule` so Quick Clean never touches personal data. Always `.review`, 30-day minimum age,
-category `.browserCaches`, confidence 0.88. See also [`browser-local-storage-policy.md`](./browser-local-storage-policy.md).
-
-| Browser | Targets |
-|---|---|
-| Safari | `~/Library/Safari/History.db`, `Cookies.binarycookies`, `Databases/`, `LocalStorage/` |
-| Chromium (Chrome, Brave, Edge, Arc, Opera) | per profile: `History`, `Cookies`, `Web Data`, `IndexedDB/`, `databases/` |
-| Firefox | per profile: `places.sqlite`, `cookies.sqlite`, `webappsstore.sqlite`, `indexedDB/` |
+Autofill data, IndexedDB and WebSQL of the `Default` profile (`Web Data`, `IndexedDB/`, `databases/`) in Chrome, Brave,
+Edge, Arc and Opera. Always `.review`, 30-day minimum age, category `.browserCaches`, confidence 0.88. History,
+cookies, sessions, other profiles' storage and Firefox profiles are not offered: `CleanupEngine` always refuses them.
+See also [`browser-local-storage-policy.md`](./browser-local-storage-policy.md).
 
 Chromium base folders under `~/Library/Application Support/`: `Google/Chrome`,
 `BraveSoftware/Brave-Browser`, `Microsoft Edge`, `Arc`, `com.operasoftware.Opera`.

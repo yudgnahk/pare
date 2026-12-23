@@ -20,6 +20,10 @@ extension ScanPolicy {
     public static let deviceBackupWalkEntryBudget = 1_000_000
     public static let deviceBackupWalkTimeBudget: TimeInterval = 120.0
 
+    /// Budgets for `isRebuildableBrowserCache` folders: five times a real 50,600-entry Chrome cache.
+    public static let browserCacheWalkEntryBudget = 250_000
+    public static let browserCacheWalkTimeBudget: TimeInterval = 30.0
+
     /// Budgets for a proven old app copy: six times the largest of 30 real apps (7,700 entries).
     public static let oldAppCopyWalkEntryBudget = 50_000
     public static let oldAppCopyWalkTimeBudget: TimeInterval = 10.0
@@ -111,9 +115,14 @@ extension ScanPolicy {
         let matchesExactStoreNames: Bool
         let entryBudget: Int
         let timeBudget: TimeInterval
+        /// The relaxed name check must see everything, app and other packages included; so must a raised limit.
+        var skipsPackages = false
 
         static let standard = WalkRules(matchesExactStoreNames: false, entryBudget: directorySensitiveWalkEntryBudget,
-                                        timeBudget: directorySensitiveWalkTimeBudget)
+                                        timeBudget: directorySensitiveWalkTimeBudget, skipsPackages: true)
+        /// Cache entries have hashed names, so the full name markers stay on.
+        static let browserCache = WalkRules(matchesExactStoreNames: false, entryBudget: browserCacheWalkEntryBudget,
+                                            timeBudget: browserCacheWalkTimeBudget)
         static let sourceNamedCache = WalkRules(matchesExactStoreNames: true, entryBudget: sourceNamedCacheWalkEntryBudget,
                                                 timeBudget: sourceNamedCacheWalkTimeBudget)
         static let oldAppCopy = WalkRules(matchesExactStoreNames: true, entryBudget: oldAppCopyWalkEntryBudget,
@@ -131,13 +140,14 @@ extension ScanPolicy {
             case nil: break
             }
             if isSourceNamedCache(root, home: home) { return .sourceNamedCache }
+            if isRebuildableBrowserCache(root, home: home) { return .browserCache }
             return isDeviceBackupFolder(root, home: home) ? .deviceBackup : .standard
         }
     }
 
     /// Walks `root` (no symlink following) looking for sensitive/app-state markers, a Go cache or a VM bundle.
     /// In a source-named cache or a device backup under `home`, or with a `proof`, only exact user-store names count and
-    /// the budgets are larger. Pass a `proof` only right after its gate passed for `root`.
+    /// the budgets are larger; a browser cache gets larger budgets only. Pass a `proof` only right after its gate passed.
     /// `refusesReadErrors` is for permanent deletes, which would stop half-way at a subfolder they cannot read.
     public static func directorySensitiveContent(
         under root: URL,
@@ -154,8 +164,7 @@ extension ScanPolicy {
         guard let enumerator = FileManager.default.enumerator(
             at: root,
             includingPropertiesForKeys: keys,
-            // The relaxed name check and a permanent delete must see everything, app and other packages included.
-            options: rules.matchesExactStoreNames || refusesReadErrors ? [] : [.skipsPackageDescendants],
+            options: rules.skipsPackages && !refusesReadErrors ? [.skipsPackageDescendants] : [],
             errorHandler: { _, _ in
                 hasReadError = true
                 return !refusesReadErrors

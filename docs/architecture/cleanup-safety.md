@@ -37,10 +37,12 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
       persona, wrong-platform or installer allow-list.
 7. **Still exists, no symlink component.**
 8. **Minimum age** for the category. Unreadable dates refuse. Dependency folders skip it (project
-   activity already decided) and so do wrong-platform paths (inert on macOS).
+   activity already decided) and so do wrong-platform paths (inert on macOS) and browser disk, shader and code
+   caches (`isRebuildableBrowserCache`: rewritten all the time, rebuilt on demand).
 9. **Route** (`ScanPolicy.deletionRoute`, only when the caller opted in): permanent for listed caches, else Trash.
 10. **Folder contents** (`directorySensitiveContent`). A folder is refused when anything inside has a sign-in, history
-    or app-state name, or is a Go cache or VM bundle, and, as "too large to check", past 10,000 entries or 2 s.
+    or app-state name, or is a Go cache or VM bundle, and, as "too large to check", past 10,000 entries or 2 s
+    (250,000 and 30 s for a browser cache at its exact location, with the same name check).
     Some folders are judged by exact store names instead (`Cookies`, `Login Data`, `*.keychain-db`, …; real files, not
     folders or links), because packages are full of names like `keychain.rs` and `login.html`. Go caches and VM bundles
     still refuse there. Two things unlock it:
@@ -55,7 +57,8 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
 
     On the permanent route, and with a proof, any read error refuses too.
 11. **In use** (one `lsof` snapshot per batch, re-taken after 30 s, and before every folder deleted for good). Any open
-    file at or under the path blocks it. Dependency folders check the whole project. Without a snapshot, folders,
+    file at or under the path blocks it. A running browser blocks its whole cache and profile folders
+    (`ScanPolicy.browserStore(owning:)`, read again per item), because it keeps few cache files open. Dependency folders check the whole project. Without a snapshot, folders,
     dependency folders, version siblings, persona paths, Application Support and permanent deletes are refused; other
     files fail closed only for `*.incomplete`, SQLite files under `Library/Caches` and caches of a running app. The
     result card then says the check was unavailable.
@@ -77,7 +80,10 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
   SQLite file or notes. Git's ignore evidence and the Trash are the protection, so a proof never applies to the permanent
   route.
 - **Always refused means not offered.** `~/Library/Caches/JetBrains` (Local History) and `ms-playwright-mcp` (signed-in
-  profiles) are size-only rows, and `UserCachesRule` skips names the path gate refuses.
+  profiles) are size-only rows, and `UserCachesRule` skips names the path gate refuses. Browser history, cookies,
+  sessions and Firefox profiles are not offered.
+- **A browser cache is one item.** One exclusion inside it keeps the whole folder, and Undo cannot put it back once
+  the browser has made a new one.
 - **Shape, not origin.** Version-sibling, backup, pnpm and dependency routing match on the path, not
   on which rule reported it. A mislabelled finding can only be refused, never widened.
 - **Google and Mozilla cache prefixes are scan-time only.** `userCacheProtectedFolderPrefixes` keeps

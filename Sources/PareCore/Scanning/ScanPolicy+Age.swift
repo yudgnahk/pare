@@ -20,7 +20,7 @@ extension ScanPolicy {
     public static let deviceBackupSingleStaleAgeSeconds: TimeInterval = 180 * 24 * 60 * 60
     /// Orphaned LaunchAgent plists — don't flag recently installed agents.
     public static let launchAgentOrphanMinAgeSeconds: TimeInterval = 30 * 24 * 60 * 60
-    /// Browser review-required data (Local Storage, service workers…).
+    /// Website data and autofill (`BrowserReviewDataRule`).
     public static let browserReviewDataMinAgeSeconds: TimeInterval = 30 * 24 * 60 * 60
     /// Superseded JetBrains IDE version data.
     public static let jetBrainsStaleVersionMinAgeSeconds: TimeInterval = 90 * 24 * 60 * 60
@@ -28,8 +28,13 @@ extension ScanPolicy {
     public static let installerFileMinAgeSeconds: TimeInterval = 7 * 24 * 60 * 60
 
     /// Age gate for cleanup re-checks. Reconstructible package caches use a short
-    /// floor; other categories keep their default.
-    public static func minimumAgeSeconds(forCleanupPath url: URL, category: ScanCategory) -> TimeInterval? {
+    /// floor and rebuildable browser caches under `home` none; other categories keep their default.
+    public static func minimumAgeSeconds(
+        forCleanupPath url: URL,
+        category: ScanCategory,
+        home: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> TimeInterval? {
+        if category == .browserCaches, isRebuildableBrowserCache(url, home: home) { return nil }
         if containsAnyMarker(url.path.lowercased(), reconstructibleToolCacheMarkers, wholeComponents: true) {
             return reconstructibleCacheMinAgeSeconds
         }

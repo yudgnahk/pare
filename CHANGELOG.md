@@ -26,6 +26,8 @@ Changes since `v1.0.0-rc.2`: #99–#145, except #123. Ad-hoc signed, not notariz
 
 ### Changed
 - **Rebuildable caches are deleted for good**, so the space comes back at once. Only a fixed list of package, toolchain, AI tool and browser component caches; everything else still goes to the Trash. The confirmation, the result card and History say which is which, and Undo covers what is in the Trash (#143, #145).
+- **Browser caches are one item per profile and cache folder**, not one per file, so scans and cleans are faster and recent files are no longer refused. While a browser runs, its data stays and the result says which browser to quit.
+- Browser history, cookies, sessions and Firefox profiles are no longer listed: Pare always refused to clean them.
 - Package caches with tens of thousands of files, or with source files named like `keychain.rs`, are no longer refused (#143).
 - **Old app versions** now include hidden staged copies (e.g. `.2026.10.05-…` beside `2026.09.18-…` in `~/.local/share/cursor-agent/versions`); a staged copy is never one of the two versions kept, and a folder with no live version offers none.
 - **Old app versions** with a `current`/`latest` symlink beside them (e.g. `~/.local/share/devin/cli/_versions`) are now offered instead of skipped: the link's target is kept in addition to the newest two, and a link that resolves to no version offers nothing.

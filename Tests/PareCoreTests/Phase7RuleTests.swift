@@ -216,47 +216,17 @@ final class Phase7RuleTests: XCTestCase {
         XCTAssertTrue(findings!.isEmpty)
     }
 
-    func testBrowserReviewDataRuleSafariPaths() async throws {
-        let tmp = FileManager.default.temporaryDirectory.appending(path: "pare_test_\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: tmp) }
-
-        // Create Safari history.db old enough to pass the age gate.
-        let safariDir = tmp.appending(path: "Library/Safari")
-        try FileManager.default.createDirectory(at: safariDir, withIntermediateDirectories: true)
-        let historyDB = safariDir.appending(path: "History.db")
-        try Data(repeating: 0x00, count: 2048).write(to: historyDB)
-        let oldDate = Date().addingTimeInterval(-31 * 24 * 60 * 60)
-        try FileManager.default.setAttributes([.modificationDate: oldDate], ofItemAtPath: historyDB.path)
-
-        let rule = BrowserReviewDataRule()
-        let env = ScanEnvironment(homeDirectory: tmp)
-        let findings = await rule.customScan(environment: env)
-
-        XCTAssertNotNil(findings)
-        let safariFindings = findings!.filter { $0.path.contains("History.db") }
-        XCTAssertEqual(safariFindings.count, 1)
-        XCTAssertEqual(safariFindings[0].riskLevel, .review)
-        XCTAssertEqual(safariFindings[0].category, .browserCaches)
-        XCTAssertTrue(safariFindings[0].reason.contains("Safari browsing history"))
-    }
-
     func testBrowserReviewDataRuleAgeGate() async throws {
         let tmp = FileManager.default.temporaryDirectory.appending(path: "pare_test_\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: tmp) }
 
-        // Create a Safari History.db that is too new (< 30 days).
-        let safariDir = tmp.appending(path: "Library/Safari")
-        try FileManager.default.createDirectory(at: safariDir, withIntermediateDirectories: true)
-        let historyDB = safariDir.appending(path: "History.db")
-        try Data(repeating: 0x00, count: 2048).write(to: historyDB)
-        // No backdating — file is freshly created (too new).
+        let profile = tmp.appending(path: "Library/Application Support/Google/Chrome/Default")
+        try FileManager.default.createDirectory(at: profile, withIntermediateDirectories: true)
+        try Data(repeating: 0x00, count: 2048).write(to: profile.appending(path: "Web Data"))
 
-        let rule = BrowserReviewDataRule()
-        let env = ScanEnvironment(homeDirectory: tmp)
-        let findings = await rule.customScan(environment: env)
+        let findings = await BrowserReviewDataRule().customScan(environment: ScanEnvironment(homeDirectory: tmp))
 
-        XCTAssertNotNil(findings)
-        XCTAssertTrue(findings!.isEmpty, "Freshly created History.db should not be flagged")
+        XCTAssertEqual(findings?.map(\.path), [], "Fresh autofill data should not be flagged")
     }
 
     func testBrowserReviewDataRuleOnlyInstalledBrowsers() async throws {
@@ -266,10 +236,10 @@ final class Phase7RuleTests: XCTestCase {
         // Only create Chrome data, no other browsers.
         let chromeDir = tmp.appending(path: "Library/Application Support/Google/Chrome/Default")
         try FileManager.default.createDirectory(at: chromeDir, withIntermediateDirectories: true)
-        let historyFile = chromeDir.appending(path: "History")
-        try Data(repeating: 0x00, count: 1024).write(to: historyFile)
+        let webData = chromeDir.appending(path: "Web Data")
+        try Data(repeating: 0x00, count: 1024).write(to: webData)
         let oldDate = Date().addingTimeInterval(-31 * 24 * 60 * 60)
-        try FileManager.default.setAttributes([.modificationDate: oldDate], ofItemAtPath: historyFile.path)
+        try FileManager.default.setAttributes([.modificationDate: oldDate], ofItemAtPath: webData.path)
 
         let rule = BrowserReviewDataRule()
         let env = ScanEnvironment(homeDirectory: tmp)

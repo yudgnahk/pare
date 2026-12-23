@@ -3,15 +3,15 @@ import Foundation
 /// Targets extended browser artifacts not covered by `BrowserCachesRule`:
 ///   - **Safe** (auto-cleanable): shader / GPU caches stored in Application Support
 ///     (GrShaderCache directories used by Chromium-based browsers).
-///   - **Review**: session restore files, WebSQL databases, IndexedDB stores, and
-///     local storage for Chrome, Edge, Brave, Arc, and Opera.
+///   - **Review**: service workers, WebSQL databases, IndexedDB stores, and local storage for Chrome, Edge,
+///     Brave, Arc, and Opera, where the engine's path gate allows them. Session files are never offered.
 ///
 /// Uses `customScan` so that findings can carry mixed risk levels and the rule can
 /// skip browsers that are not installed without any traversal overhead.
 public struct BrowserExtendedArtifactsRule: ScanRule {
     public let id = "browser-extended-artifacts"
     public let title = "Browser Extended Artifacts"
-    public let reason = "Browser session, storage, or shader cache artifact"
+    public let reason = "Browser site storage or shader cache"
     public let category: ScanCategory = .browserCaches
     public let riskLevel: RiskLevel = .review  // most conservative; individual findings vary
     public let confidence: Double = 0.85
@@ -68,12 +68,11 @@ public struct BrowserExtendedArtifactsRule: ScanRule {
             }
         }
 
-        // -- Session restore, WebSQL, IndexedDB, local storage (.review) --
+        // -- Service workers, WebSQL, IndexedDB, local storage (.review) --
         // Local Storage / IndexedDB can hold site state and auth tokens — never auto-clean.
         let reviewProfileSuffixes: [(String, String)] = [
             // Holds service worker registrations and offline data; deleting it drops web push subscriptions.
             ("Service Worker", "service worker scripts and offline data"),
-            ("Sessions", "session restore"),
             ("databases", "WebSQL databases"),
             ("IndexedDB", "IndexedDB"),
             ("Local Storage", "local storage (may include site logins)"),
@@ -83,8 +82,11 @@ public struct BrowserExtendedArtifactsRule: ScanRule {
             for profile in Self.chromiumProfileDirs(under: root) {
                 let profileName = profile.lastPathComponent
                 for (suffix, label) in reviewProfileSuffixes {
+                    let folder = profile.appending(path: suffix)
+                    // The engine takes site storage from the Default profile only; a row it always refuses is no offer.
+                    guard ScanPolicy.isCleanupPersonaPath(folder) else { continue }
                     findings += artifactFindings(
-                        at: profile.appending(path: suffix),
+                        at: folder,
                         reason: "\(browser) \(profileName) \(label)",
                         riskLevel: .review,
                         applyAgeGate: true,

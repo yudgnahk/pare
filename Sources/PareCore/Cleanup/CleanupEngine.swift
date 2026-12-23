@@ -283,7 +283,7 @@ public actor CleanupEngine {
         // The .gitignore can change, or files be force-added, between scan and clean.
         let gitStatuses = await gitInspector.cleanupEvidence(for: findings)
         let goCacheRoots = await goCacheLocations.resolveIfNeeded().all
-        let inUse = InUseBatchCheck(openFiles: openFiles, runningApps: runningApps, now: now)
+        let inUse = InUseBatchCheck(openFiles: openFiles, runningApps: runningApps, home: homeDirectory, now: now)
         // Checked once per batch, and only when it contains Codex staging paths.
         let codexIdle = findings.contains { ScanPolicy.codexStagingRoot(containing: $0.path) != nil }
             ? !(await isCodexRunning())
@@ -542,12 +542,19 @@ public actor CleanupEngine {
                 continue
             }
 
+            // Checked before the content walk, which can take seconds, and again by the in-use gate after it.
+            if let holder = await inUse.runningBrowserHolder(forPath: finding.path) {
+                skipped.append(CleanupSkippedItem(path: finding.path, error: .inUse(finding.path, holder: holder)))
+                continue
+            }
+
             // Re-verify minimum age for categories that require it.
             // Wrong-platform binaries/dirs are exempted: a Windows installer in ~/Downloads
             // or a win32/ native tree is inert on macOS from day zero — age is irrelevant.
             // Reconstructible package caches use a short floor (active download safety).
             if !isProjectDependency, !ScanPolicy.isCleanableWrongPlatformPath(url),
-               let minAge = ScanPolicy.minimumAgeSeconds(forCleanupPath: url, category: finding.category) {
+               let minAge = ScanPolicy.minimumAgeSeconds(
+                   forCleanupPath: url, category: finding.category, home: homeDirectory) {
                 if ScanPolicy.isReconstructibleCachePath(url) {
                     // Reconstructible caches have no multi-day age gate (minAge may be 0).
                     if minAge > 0, !ScanPolicy.passesUnusedAge(for: url, minimumAgeSeconds: minAge, now: now()) {

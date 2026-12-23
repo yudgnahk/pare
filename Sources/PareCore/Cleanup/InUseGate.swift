@@ -77,6 +77,8 @@ actor InUseBatchCheck {
 
     private let openFiles: any OpenFileSnapshotProviding
     private let runningAppsProvider: any RunningAppsProviding
+    /// Browser folders are recognised only under this home.
+    private let home: URL
     private let log: @Sendable (String) -> Void
     private let now: @Sendable () -> Date
     private let refreshInterval: TimeInterval
@@ -89,12 +91,14 @@ actor InUseBatchCheck {
     init(
         openFiles: any OpenFileSnapshotProviding,
         runningApps: any RunningAppsProviding,
+        home: URL = FileManager.default.homeDirectoryForCurrentUser,
         now: @escaping @Sendable () -> Date = { Date() },
         refreshInterval: TimeInterval = InUseBatchCheck.snapshotRefreshInterval,
         log: @escaping @Sendable (String) -> Void = { InUseBatchCheck.logger.notice("\($0, privacy: .public)") }
     ) {
         self.openFiles = openFiles
         self.runningAppsProvider = runningApps
+        self.home = home
         self.now = now
         self.refreshInterval = refreshInterval
         self.log = log
@@ -112,6 +116,7 @@ actor InUseBatchCheck {
     func holder(
         forPath path: String, failClosedWithoutSnapshot: Bool = false, takesFreshSnapshot: Bool = false
     ) async -> String? {
+        if let browser = runningBrowserHolder(forPath: path) { return browser }
         let isStale = snapshotTakenAt.map { now().timeIntervalSince($0) >= refreshInterval } ?? true
         if snapshot == nil || isStale || takesFreshSnapshot {
             let taken = await openFiles.snapshot()
@@ -130,5 +135,13 @@ actor InUseBatchCheck {
             apps = current
             return current
         }
+    }
+
+    /// A running browser keeps most of its caches without an open file, so the snapshot alone would let them go.
+    func runningBrowserHolder(forPath path: String) -> String? {
+        guard let browser = ScanPolicy.browserStore(owning: URL(fileURLWithPath: path), home: home) else { return nil }
+        // Read again for every item: a browser can start in the middle of a clean.
+        let running = Set(runningAppsProvider.runningApps().map { $0.bundleIdentifier.lowercased() })
+        return browser.bundleIdentifiers.contains { running.contains($0.lowercased()) } ? browser.openHolder : nil
     }
 }
