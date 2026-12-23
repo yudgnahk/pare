@@ -64,8 +64,8 @@ enum SnapshotFixtures {
     private static let diagnosticFindings: [ScanFinding] = [
         ScanFinding(
             category: .diagnostics, riskLevel: .advanced,
-            reason: "4.1 GB of swap in use — close memory-heavy apps or restart to release it",
-            path: root + "/private/var/vm", sizeBytes: 4 * gb + 100 * mb, lastUsed: nil, confidence: 1,
+            reason: "4.5 GB of swap in use — close memory-heavy apps or restart to release it",
+            path: root + "/private/var/vm", sizeBytes: 4_608 << 20, lastUsed: nil, confidence: 1,
             annotations: [.explainOnly(action: "Restart Chrome")]
         ),
         ScanFinding(

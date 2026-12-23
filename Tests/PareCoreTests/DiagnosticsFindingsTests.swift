@@ -149,13 +149,13 @@ final class DiagnosticsFindingsTests: XCTestCase {
         }
     }
 
-    func testSwapFindingOnlyAboveThreshold() async throws {
-        let threshold = SwapUsageRule.minimumReportedSwapBytes
+    func testSwapFindingOnlyFromTheSharedLimit() async throws {
+        let threshold = HeavySwap.limitBytes
         let below = "vm.swapusage: total = 8192.00M  used = \(threshold / Self.megabyte - 1).00M  free = 1.00M"
-        let above = "vm.swapusage: total = 8192.00M  used = \(threshold / Self.megabyte + 1).00M  free = 1.00M"
+        let atLimit = "vm.swapusage: total = 8192.00M  used = \(threshold / Self.megabyte).00M  free = 1.00M"
 
         let none = await SwapUsageRule(listing: { below }).customScan(environment: .current()) ?? []
-        let some = await SwapUsageRule(listing: { above }).customScan(environment: .current()) ?? []
+        let some = await SwapUsageRule(listing: { atLimit }).customScan(environment: .current()) ?? []
         let unavailable = await SwapUsageRule(listing: { nil }).customScan(environment: .current()) ?? []
 
         XCTAssertTrue(none.isEmpty)

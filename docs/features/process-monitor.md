@@ -86,7 +86,7 @@ Read-only, sampled with the tree only while the tab is visible; no root, no spaw
 | CPU | `HOST_CPU_LOAD_INFO` tick deltas, all cores (rows count one core as 100 %) |
 | GPU | IOAccelerator `PerformanceStatistics["Device Utilization %"]` (undocumented key; missing → "—") |
 | Memory | `HOST_VM_INFO64`: internal − purgeable + wired + compressed, of `hw.memsize`; badge from `kern.memorystatus_vm_pressure_level` |
-| Swap | `sysctlbyname("vm.swapusage")` |
+| Swap | `sysctlbyname("vm.swapusage")`; "heavy" from 4 GB (`HeavySwap`, shared with Smart Scan) |
 | Free space | the shared `VolumeUsageModel` |
 | Network | `NET_RT_IFLIST2` 64-bit counters of the primary physical interface only (VPN tunnels would double count) |
 | Thermals | AppleSMC read-only: hottest CPU key for the chip (table from Stats, MIT), fan `FNum`/`F<i>Ac`; unknown chip → `ProcessInfo.thermalState` |

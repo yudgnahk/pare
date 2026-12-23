@@ -106,7 +106,7 @@ public struct MemoryPressureRule: ScanRule {
     }
 
     private func lowDiskWithHighSwapWarning() async -> String? {
-        guard let swap = await swapUsedBytes(), swap > SwapUsageRule.minimumReportedSwapBytes,
+        guard let swap = await swapUsedBytes(), HeavySwap.isReached(swap),
               let free = freeDiskBytes(), free < Self.lowDiskWarningBytes else { return nil }
         return "Low disk and heavy swap: free up disk space."
     }

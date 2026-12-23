@@ -8,7 +8,6 @@ struct SystemStatusLine: Equatable {
         static func < (lhs: Severity, rhs: Severity) -> Bool { lhs.rawValue < rhs.rawValue }
     }
 
-    static let heavySwapBytes: UInt64 = 4 << 30
     /// Same threshold as the sidebar meter's "running low", so the two never disagree.
     static let lowDiskFraction = StorageMeter.lowSpaceThreshold
     static let lowDiskBytes: Int64 = 5 << 30
@@ -28,7 +27,7 @@ struct SystemStatusLine: Equatable {
             if vitals.thermal >= .serious {
                 candidates.append(.init(text: "Your Mac is running hot.", severity: vitals.thermal == .critical ? .critical : .warning))
             }
-            if let swap = vitals.swapUsedBytes, swap >= heavySwapBytes {
+            if let swap = vitals.swapUsedBytes, HeavySwap.isReached(Int64(clamping: swap)) {
                 candidates.append(.init(text: "Heavy swap: \(ProcessFormat.memory(swap)).", severity: .notice))
             }
             if let cpu = vitals.cpuPercent, cpu >= busyCPUPercent {

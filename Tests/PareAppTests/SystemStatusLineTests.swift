@@ -22,6 +22,12 @@ final class SystemStatusLineTests: XCTestCase {
         XCTAssertEqual(SystemStatusLine.make(swapping, volume: roomy).text, "Heavy swap: \(ProcessFormat.memory(8 << 30)).")
     }
 
+    func testSwapUsesTheLimitSmartScanUses() {
+        let limit = UInt64(HeavySwap.limitBytes)
+        XCTAssertEqual(SystemStatusLine.make(SystemVitalsReading(swapUsedBytes: limit - 1), volume: roomy).severity, .normal)
+        XCTAssertEqual(SystemStatusLine.make(SystemVitalsReading(swapUsedBytes: limit), volume: roomy).severity, .notice)
+    }
+
     func testLowDiskByBytesOrShare() {
         let tight = VolumeUsage(name: "HD", totalBytes: 228 << 30, availableBytes: 4 << 30)
         XCTAssertEqual(SystemStatusLine.make(nil, volume: tight), SystemStatusLine(text: "Disk space is low.", severity: .warning))

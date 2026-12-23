@@ -10,8 +10,6 @@ public struct SwapUsageRule: ScanRule {
     public let riskLevel: RiskLevel = .advanced
     public let confidence: Double = 0.9
 
-    /// Below this, swap use is normal background behaviour and not worth a finding.
-    public static let minimumReportedSwapBytes: Int64 = 1024 * 1024 * 1024
     /// Where macOS keeps swap files; root-owned, and diagnostics are blocked from cleanup anyway.
     public static let findingPath = "/private/var/vm"
     static let sysctlPath = "/usr/sbin/sysctl"
@@ -44,7 +42,7 @@ public struct SwapUsageRule: ScanRule {
     public func customScan(environment: ScanEnvironment) async -> [ScanFinding]? {
         guard let output = await listing(),
               let used = Self.usedBytes(fromSysctlOutput: output),
-              used > Self.minimumReportedSwapBytes else { return [] }
+              HeavySwap.isReached(used) else { return [] }
         let size = ByteCountFormatter.string(fromByteCount: used, countStyle: .memory)
         return [ScanFinding(
             category: category,
