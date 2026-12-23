@@ -165,7 +165,7 @@ struct DiskAnalyzerTable: View {
         if entry.isDirectory {
             Button("Open") { onOpen(entry) }
         }
-        Button("Reveal in Finder") { onReveal(entry) }
+        Button("Show in Finder") { onReveal(entry) }
         Button("Copy Path") { onCopyPath(entry) }
         Divider()
         reviewMenuItem(entry)

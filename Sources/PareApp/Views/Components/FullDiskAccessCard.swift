@@ -91,7 +91,7 @@ struct FullDiskAccessCard: View {
         case .fullDiskAccess:
             return "Full Disk Access recommended"
         case .emptyScan(let missing):
-            return missing ? "Scan looks empty — check permissions" : "Nothing reclaimable right now"
+            return missing ? "Scan looks empty" : "Nothing reclaimable right now"
         case .permissionsUpdatedNeedsRescan:
             return "Permissions updated — rescan"
         }
@@ -103,7 +103,7 @@ struct FullDiskAccessCard: View {
             return "Without it, Pare misses many caches and developer folders."
         case .emptyScan(let missing):
             if missing {
-                return "Found ~0. Full Disk Access is probably off."
+                return "Full Disk Access is probably off."
             }
             return "No safe items found; project paths in Settings can find more."
         case .permissionsUpdatedNeedsRescan:

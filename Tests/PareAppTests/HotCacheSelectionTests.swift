@@ -301,7 +301,7 @@ final class HotCacheSelectionTests: XCTestCase {
 
         XCTAssertEqual(
             vm.hotSelectionNotice,
-            "1 item was written to in the last 3 days; its app will rebuild it."
+            "1 item written to in the last 3 days; apps will rebuild it."
         )
     }
 

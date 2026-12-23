@@ -13,17 +13,14 @@ struct SettingsView: View {
     @State private var showProjectPaths = false
 
     var body: some View {
-        ModuleChrome(
-            destination: .settings,
-            subtitle: "Exclusions, project paths, and display preferences"
-        ) {
+        ModuleChrome(destination: .settings) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     fullDiskAccessCard
 
                     settingsCard(
-                        title: "Scan exclusions",
-                        detail: "Paths Pare should never flag or clean.",
+                        title: "Excluded paths",
+                        detail: "Scans and cleanup skip these.",
                         icon: "eye.slash",
                         actionTitle: "Manage…",
                         action: {
@@ -47,11 +44,7 @@ struct SettingsView: View {
                             Label("Text size", systemImage: "textformat.size")
                                 .font(scale.font(14, weight: .semibold))
                                 .foregroundStyle(AppTheme.textPrimary)
-
-                            Text("Shortcuts: ⌘+ / ⌘− / ⌘0.")
-                                .font(scale.caption)
-                                .foregroundStyle(AppTheme.textSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
+                                .help("⌘+ / ⌘− / ⌘0")
 
                             HStack(spacing: 12) {
                                 SecondaryActionButton(

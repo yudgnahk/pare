@@ -6,7 +6,7 @@ import PareCore
 extension CleanupRouteTotals {
     /// Nil when nothing is deleted for good.
     var freesNowLine: String? {
-        permanent.isEmpty ? nil : "Frees now: \(Self.size(permanent)) · deleted for good, can't be undone"
+        permanent.isEmpty ? nil : "Deleted for good: \(Self.size(permanent)) · can't be undone"
     }
 
     /// Nil when nothing goes to the Trash.

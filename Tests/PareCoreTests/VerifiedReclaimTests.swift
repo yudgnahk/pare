@@ -136,11 +136,11 @@ final class VerifiedReclaimTests: XCTestCase {
         let estimate = format(2 * gb)
         let cases: [(name: String, measured: Int64?, text: String)] = [
             ("not measured", nil, "Estimated \(estimate)"),
-            ("gained", 1 * gb, "Estimated \(estimate) · Disk actually gained \(format(gb))"),
-            ("zero", 0, "Estimated \(estimate) · Disk actually gained nothing"),
-            ("negative", -300_000_000, "Estimated \(estimate) · Disk actually gained nothing (free space fell by \(format(300_000_000)))"),
-            ("drift up", 3_000_000, "Estimated \(estimate) · Disk actually gained nothing"),
-            ("drift down", -3_000_000, "Estimated \(estimate) · Disk actually gained nothing"),
+            ("gained", 1 * gb, "Estimated \(estimate) · Disk gained \(format(gb))"),
+            ("zero", 0, "Estimated \(estimate) · Disk gained nothing"),
+            ("negative", -300_000_000, "Estimated \(estimate) · Disk gained nothing (free space fell by \(format(300_000_000)))"),
+            ("drift up", 3_000_000, "Estimated \(estimate) · Disk gained nothing"),
+            ("drift down", -3_000_000, "Estimated \(estimate) · Disk gained nothing"),
         ]
         for testCase in cases {
             XCTAssertEqual(

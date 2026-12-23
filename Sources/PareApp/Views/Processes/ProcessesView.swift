@@ -11,10 +11,7 @@ struct ProcessesView: View {
     @State private var isWindowVisible = true
 
     var body: some View {
-        ModuleChrome(
-            destination: .processes,
-            subtitle: "What's using memory and CPU"
-        ) {
+        ModuleChrome(destination: .processes) {
             content
                 .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
                 .padding(.bottom, AppTheme.Spacing.pageVertical)
@@ -67,8 +64,7 @@ struct ProcessesView: View {
         case (.loaded, true):
             EmptyStateView(
                 icon: "cpu",
-                title: "No processes found",
-                message: "None of your processes are running.",
+                message: "No processes found",
                 tint: DestinationStyle.tint(for: .processes)
             )
         case (_, true):

@@ -35,12 +35,12 @@ final class HomebrewManagerViewModel: ObservableObject {
             case .adoptApps: return "Adopt Apps"
             }
         }
-        var operationDescription: String {
+        /// Nil when the title already says everything.
+        var operationDescription: String? {
             switch self {
-            case .uninstallFormulae: return "Remove the selected formulae from Homebrew."
-            case .uninstallCasks: return "Uninstall the selected casks and remove their apps."
-            case .upgradePackages: return "Upgrade the selected Homebrew packages."
-            case .adoptApps: return "Adopt the selected apps into Homebrew casks."
+            case .uninstallFormulae, .upgradePackages: return nil
+            case .uninstallCasks: return "Also removes their apps."
+            case .adoptApps: return "Homebrew will manage these apps."
             }
         }
 

@@ -7,7 +7,7 @@ import PareCore
 /// (incremental FSEvents work — not a full index wipe).
 private enum CleanConfirmationSpotlightWarning {
     static let message =
-        "Spotlight may reindex for a while."
+        "Spotlight may reindex."
 }
 
 // MARK: - Clean confirmation configs
@@ -47,14 +47,12 @@ extension ScanDashboardView {
             .init(
                 icon: "checklist",
                 color: AppTheme.review,
-                text: viewModel.heldOutHotCount(includeReview: true) + viewModel.heldOutProjectCount(includeReview: true) > 0
-                    ? "Every Safe and Review item, even unticked ones, except recent caches and builds."
-                    : "Every Safe and Review item, even unticked ones."
+                text: "Includes unticked items."
             ),
             .init(
                 icon: "exclamationmark.shield",
                 color: AppTheme.warning,
-                text: "Advanced items are never cleaned."
+                text: "Size-only items are never cleaned."
             )
         ]
         var lines = CleanConfirmationSheet.InfoLine.routeLines(for: totals) + notes
@@ -101,7 +99,7 @@ extension ScanDashboardView {
             lines.append(.init(
                 icon: "exclamationmark.triangle",
                 color: AppTheme.warning,
-                text: "\(viewModel.selectedReviewCount) Review item(s) (may include site data)"
+                text: "\(viewModel.selectedReviewCount) Review item\(viewModel.selectedReviewCount == 1 ? "" : "s"), may include site data"
             ))
         }
         if let notice = viewModel.hotSelectionNotice {

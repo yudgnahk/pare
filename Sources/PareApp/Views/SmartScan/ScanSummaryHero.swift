@@ -96,8 +96,7 @@ struct ScanSummaryHero: View {
     private var eyebrow: String {
         if viewModel.isScanning { return "RESCANNING…" }
         guard let date = viewModel.lastScanDate else { return "SCAN RESULTS" }
-        let duration = viewModel.lastScanDuration.map { String(format: " · %.1fs", $0) } ?? ""
-        return "SCANNED \(viewModel.formattedDate(date).uppercased())\(duration)"
+        return "SCANNED \(viewModel.formattedDate(date).uppercased())"
     }
 
     private var controls: some View {

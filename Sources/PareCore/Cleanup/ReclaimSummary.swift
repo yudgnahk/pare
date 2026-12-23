@@ -31,9 +31,9 @@ public struct ReclaimSummary: Sendable, Equatable {
     public var text: String {
         let estimate = "Estimated \(Self.format(estimatedBytes))"
         guard let measured = significantMeasuredBytes else { return estimate }
-        if measured > 0 { return estimate + " · Disk actually gained \(Self.format(measured))" }
-        if measured == 0 { return estimate + " · Disk actually gained nothing" }
-        return estimate + " · Disk actually gained nothing (free space fell by \(Self.format(-measured)))"
+        if measured > 0 { return estimate + " · Disk gained \(Self.format(measured))" }
+        if measured == 0 { return estimate + " · Disk gained nothing" }
+        return estimate + " · Disk gained nothing (free space fell by \(Self.format(-measured)))"
     }
 
     public var trashHint: String? {

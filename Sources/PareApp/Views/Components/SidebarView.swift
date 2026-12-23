@@ -43,14 +43,9 @@ struct SidebarView: View {
     private var brandHeader: some View {
         HStack(spacing: 10) {
             PareBrandLogo(size: 34)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Pare")
-                    .font(scale.font(16, weight: .bold, design: .rounded))
-                    .foregroundStyle(AppTheme.textPrimary)
-                Text("Calm, careful cleanup")
-                    .font(scale.font(11, weight: .medium))
-                    .foregroundStyle(AppTheme.textTertiary)
-            }
+            Text("Pare")
+                .font(scale.font(16, weight: .bold, design: .rounded))
+                .foregroundStyle(AppTheme.textPrimary)
             Spacer(minLength: 0)
         }
         .accessibilityElement(children: .combine)

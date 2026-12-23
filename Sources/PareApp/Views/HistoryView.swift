@@ -13,8 +13,6 @@ struct HistoryView: View {
     var body: some View {
         ModuleChrome(
             destination: .history,
-            title: "Cleanup History",
-            subtitle: "What Pare cleaned and what it can restore",
             actions: { headerActions }
         ) {
             VStack(spacing: 0) {
@@ -203,7 +201,7 @@ private struct TransactionCard: View {
                                         .foregroundStyle(AppTheme.warning)
                                 }
                             }
-                            Text("\(summary.countText) · \(transaction.profileName) profile")
+                            Text(transaction.profileName == "all" ? summary.countText : "\(transaction.profileName) · \(summary.countText)")
                                 .font(scale.font(12, weight: .medium))
                                 .foregroundStyle(AppTheme.textSecondary)
                             if transaction.measuredBytesFreed != nil {

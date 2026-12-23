@@ -131,7 +131,7 @@ final class MemoryPressureRuleTests: XCTestCase {
         let plentyOfDisk = await rule(swap: highSwap, freeDisk: MemoryPressureRule.lowDiskWarningBytes).customScan(environment: .current()) ?? []
         let lowSwap = await rule(swap: 0, freeDisk: lowDisk).customScan(environment: .current()) ?? []
 
-        XCTAssertTrue(warned.first?.reason.contains("Low disk space coincides with high swap use") == true, "\(warned.map(\.reason))")
+        XCTAssertTrue(warned.first?.reason.contains("Low disk and heavy swap") == true, "\(warned.map(\.reason))")
         XCTAssertFalse(plentyOfDisk.first?.reason.contains("Low disk") ?? true)
         XCTAssertFalse(lowSwap.first?.reason.contains("Low disk") ?? true)
     }

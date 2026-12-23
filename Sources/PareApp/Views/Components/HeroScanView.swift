@@ -44,11 +44,6 @@ struct HeroScanView: View {
 
     private var headlineBlock: some View {
         VStack(spacing: 10) {
-            Text(viewModel.isScanning ? "SMART SCAN IN PROGRESS" : "SMART SCAN")
-                .font(scale.eyebrow)
-                .tracking(1.1)
-                .foregroundStyle(AppTheme.accentText)
-
             Text(headline)
                 .font(scale.heroTitle)
                 .foregroundStyle(AppTheme.textPrimary)
@@ -163,7 +158,6 @@ struct HeroScanView: View {
 
     private var trustChips: some View {
         HStack(spacing: 8) {
-            TrustChip(icon: "checkmark.shield.fill", text: "Risk-labelled findings")
             TrustChip(icon: "trash.fill", text: "Only rebuildable caches are deleted")
             TrustChip(icon: "arrow.uturn.backward", text: "Undo from the Trash")
         }
@@ -193,9 +187,6 @@ struct HeroScanView: View {
     }
 
     private var subheadline: String {
-        if viewModel.isFinalizingScan {
-            return "Grouping findings by folder and app."
-        }
         if viewModel.isScanning {
             return "Nothing is touched while scanning."
         }

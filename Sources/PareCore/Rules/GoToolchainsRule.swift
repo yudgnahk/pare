@@ -12,7 +12,7 @@ public struct GoToolchainsRule: ScanRule {
 
     public static let defaultMinimumBytes: Int64 = 100 * 1024 * 1024
     static let toolchainPrefix = "toolchain@v0.0.1-go"
-    public static let moduleCacheAction = "Go keeps every toolchain it fetched; `go clean -modcache` removes them with all cached modules"
+    public static let moduleCacheAction = "`go clean -modcache` removes them with all cached modules"
     public static func sdkAction(for name: String) -> String {
         "Delete ~/sdk/\(name) in Finder if no project uses \(name)"
     }

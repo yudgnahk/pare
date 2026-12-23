@@ -163,12 +163,11 @@ extension ScanDashboardViewModel {
         return "\(name) · \(CategoryStyle.kindLabel(for: row.record.category, risk: row.record.riskLevel))"
     }
 
-    /// `~/path`, then project activity and why the row is held, when known.
+    /// `~/path`, then why the row is held, else its project activity when known.
     func rowSubtitle(_ row: CleanRow) -> String {
         let parts = [
             FolderRollup.abbreviatePath(row.record.folderPath),
-            projectActivityText(for: row.owner),
-            holdReason(forFolderId: row.id),
+            holdReason(forFolderId: row.id) ?? projectActivityText(for: row.owner),
         ]
         return parts.compactMap { $0 }.joined(separator: " · ")
     }

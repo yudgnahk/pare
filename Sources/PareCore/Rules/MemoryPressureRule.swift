@@ -108,7 +108,7 @@ public struct MemoryPressureRule: ScanRule {
     private func lowDiskWithHighSwapWarning() async -> String? {
         guard let swap = await swapUsedBytes(), swap > SwapUsageRule.minimumReportedSwapBytes,
               let free = freeDiskBytes(), free < Self.lowDiskWarningBytes else { return nil }
-        return "Low disk space coincides with high swap use; free disk so swap can grow."
+        return "Low disk and heavy swap: free up disk space."
     }
 
     private func finding(for event: JetsamEvent, at url: URL, shortageCount: Int, isCountFloor: Bool, warning: String?) -> ScanFinding {
@@ -118,7 +118,7 @@ public struct MemoryPressureRule: ScanRule {
         var sentences = ["Ran out of memory on \(when); largest process was \(largest)\(largestSize)."]
         let others = event.topProcesses.filter { $0.name != largest }
         if !others.isEmpty {
-            sentences.append("Other large processes: \(others.map { "\($0.name) (\(Self.memory($0.residentBytes)))" }.joined(separator: ", ")).")
+            sentences.append("Also large: \(others.map { "\($0.name) (\(Self.memory($0.residentBytes)))" }.joined(separator: ", ")).")
         }
         if isCountFloor {
             sentences.append("At least \(shortageCount) memory \(shortageCount == 1 ? "shortage" : "shortages") in the last 7 days.")

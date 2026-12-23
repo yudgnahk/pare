@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension CleanConfirmationSheet.InfoLine {
-    /// "Frees now" and "Moves to Trash", each only when it applies.
+    /// "Deleted for good" and "Moves to Trash", each only when it applies.
     static func routeLines(for totals: CleanupRouteTotals) -> [CleanConfirmationSheet.InfoLine] {
         [
             totals.freesNowLine.map { Self(icon: "xmark.bin", color: AppTheme.warning, text: $0) },

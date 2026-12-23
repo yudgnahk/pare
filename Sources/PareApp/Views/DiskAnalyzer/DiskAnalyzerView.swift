@@ -78,13 +78,10 @@ struct DiskAnalyzerView: View {
         }
     }
 
-    private var headerSubtitle: String {
-        guard let url = viewModel.currentURL else {
-            return "See what's taking up space, folder by folder."
-        }
+    private var headerSubtitle: String? {
+        guard let url = viewModel.currentURL else { return nil }
         guard let level = viewModel.level else { return url.path }
-        let unaccounted = viewModel.volumeAccounting.map { " \u{00B7} Unaccounted \(viewModel.formattedBytes($0.unaccountedBytes))" } ?? ""
-        return "\(url.path) \u{00B7} \(levelSummary(level))\(unaccounted)"
+        return levelSummary(level)
     }
 
     private func levelSummary(_ level: DiskLevelLoader.Level) -> String {
@@ -200,8 +197,7 @@ struct DiskAnalyzerView: View {
     private var emptyBody: some View {
         EmptyStateView(
             icon: "externaldrive.fill",
-            title: "Pick a folder to explore",
-            message: "Measures one folder level at a time.",
+            message: "See what's taking up space, folder by folder.",
             maxTextWidth: 400,
             tint: DestinationStyle.tint(for: .disk),
             actionTitle: "Choose Folder…",
@@ -270,10 +266,7 @@ struct DiskAnalyzerView: View {
         if viewModel.visibleEntries.isEmpty {
             EmptyStateView(
                 icon: "line.3.horizontal.decrease.circle",
-                title: hasActiveFilter ? "No matches" : "Empty folder",
-                message: hasActiveFilter
-                    ? "No items match the current search and filters."
-                    : "This folder has no items to show."
+                message: hasActiveFilter ? "No matches" : "Empty folder"
             )
         } else {
             DiskAnalyzerTable(

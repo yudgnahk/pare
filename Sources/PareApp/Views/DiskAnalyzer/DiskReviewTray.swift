@@ -99,7 +99,7 @@ struct DiskReviewTray: View {
         let itemWord = count == 1 ? "item" : "items"
         var text = "Review: \(count) \(itemWord) · \(formatBytes(totalBytes))"
         if reviewRiskCount > 0 {
-            text += " · \(reviewRiskCount) review-risk"
+            text += " · \(reviewRiskCount) Review"
         }
         return text
     }
@@ -113,7 +113,7 @@ enum DiskReviewTrayConfirmation {
         reviewRiskCount: Int,
         paths: [String]
     ) -> CleanConfirmationSheet.Config {
-        let itemWord = count == 1 ? "Smart Scan finding" : "Smart Scan findings"
+        let itemWord = count == 1 ? "finding" : "findings"
         var infoLines = CleanConfirmationSheet.InfoLine.routeLines(for: totals)
         infoLines.append(.init(
             icon: "folder",
@@ -121,15 +121,6 @@ enum DiskReviewTrayConfirmation {
             text: "Each finding is cleaned whole, unselected parts too."
         ))
         let hasReviewRisk = reviewRiskCount > 0
-        if hasReviewRisk {
-            infoLines.append(
-                .init(
-                    icon: "exclamationmark.triangle",
-                    color: AppTheme.review,
-                    text: "\(reviewRiskCount) review-risk \(reviewRiskCount == 1 ? "item" : "items") included."
-                )
-            )
-        }
         if paths.isEmpty {
             infoLines.append(.init(icon: "exclamationmark.triangle", color: AppTheme.warning, text: "Not in the latest scan; skipped."))
         }
@@ -143,11 +134,11 @@ enum DiskReviewTrayConfirmation {
 
         return CleanConfirmationSheet.Config(
             title: "Review & Clean",
-            subtitle: "\(count) \(itemWord) selected",
+            subtitle: "\(count) \(itemWord)",
             headerIcon: "tray.and.arrow.down.fill",
             headerTint: hasReviewRisk ? AppTheme.review : AppTheme.accent,
             warningText: hasReviewRisk
-                ? "Includes Review items."
+                ? "Includes \(reviewRiskCount) Review \(reviewRiskCount == 1 ? "item" : "items")."
                 : nil,
             infoLines: infoLines,
             confirmTint: hasReviewRisk ? AppTheme.review : AppTheme.success

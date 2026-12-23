@@ -9,7 +9,7 @@ struct MaintenanceView: View {
         VStack(spacing: 0) {
             PageHeader(
                 destination: .maintenance,
-                subtitle: "Prune actions skip the Trash."
+                subtitle: viewModel.visibleActions.contains(where: \.isDocker) ? "Prune actions skip the Trash." : nil
             )
             ScrollView {
                 actionCards

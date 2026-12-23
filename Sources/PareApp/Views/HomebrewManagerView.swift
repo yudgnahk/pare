@@ -100,8 +100,7 @@ struct HomebrewManagerView: View {
     private var headerBar: some View {
         PageHeader(
             destination: .homebrew,
-            title: "Homebrew Manager",
-            subtitle: "Formulae, casks and updates"
+            subtitle: nil
         ) {
             headerActions
         }
@@ -269,7 +268,7 @@ struct HomebrewManagerView: View {
             return n > 0 ? "Outdated (\(n))" : "Outdated"
         case .migrate:
             let n = viewModel.migrationCandidates.count
-            return n > 0 ? "Migrate (\(n))" : "Migrate"
+            return n > 0 ? "Adopt (\(n))" : "Adopt"
         }
     }
 
@@ -457,7 +456,7 @@ struct HomebrewManagerView: View {
                 VStack(spacing: 12) {
                     ProgressView()
                         .controlSize(.small)
-                    Text("Looking for apps that can be adopted into Homebrew…")
+                    Text("Looking for apps to adopt…")
                         .font(.system(size: 12))
                         .foregroundColor(AppTheme.textSecondary)
                 }
@@ -560,7 +559,7 @@ struct HomebrewManagerView: View {
     // MARK: - Shared helpers
 
     private var loadingView: some View {
-        LoadingStateView(message: "Loading Homebrew packages…", detail: "Asking brew for formulae and casks")
+        LoadingStateView(message: "Loading Homebrew packages…")
     }
 
     private func emptyPrompt(icon: String, text: String) -> some View {
@@ -653,8 +652,10 @@ private struct HomebrewConfirmationSheet: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text(pending.action.operationDescription)
-                        .font(scale.font(13))
+                    if let description = pending.action.operationDescription {
+                        Text(description)
+                            .font(scale.font(13))
+                    }
 
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Affected")
@@ -825,15 +826,10 @@ private struct CaskRow: View {
                     }
                 }
                 if cask.isOrphaned {
-                    Text("App not found — removed without brew uninstall")
+                    Text("App not found")
+                        .help("Removed without brew uninstall.")
                         .font(scale.font(10, weight: .regular))
                         .foregroundStyle(AppTheme.warning.opacity(0.8))
-                } else if cask.autoUpdates {
-                    Text("Updates itself")
-                        .help("Leave Homebrew if brew upgrade breaks sessions.")
-                        .font(scale.font(10, weight: .regular))
-                        .foregroundStyle(AppTheme.textSecondary.opacity(0.75))
-                        .lineLimit(1)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -858,7 +854,7 @@ private struct CaskRow: View {
             }
 
             // Always retain Last Used as a table column, even in compact windows.
-            Text(cask.isOrphaned ? "Orphaned" : (cask.lastUsed.map { Self.dateFormatter.string(from: $0) } ?? "Never"))
+            Text(cask.isOrphaned ? "—" : (cask.lastUsed.map { Self.dateFormatter.string(from: $0) } ?? "Never"))
                 .font(scale.rowMeta)
                 .foregroundStyle(cask.isOrphaned ? AppTheme.warning : (cask.lastUsed == nil ? AppTheme.textSecondary.opacity(0.5) : AppTheme.textSecondary))
                 .frame(width: scale.colDate, alignment: .trailing)

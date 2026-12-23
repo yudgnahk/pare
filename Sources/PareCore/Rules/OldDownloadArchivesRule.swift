@@ -14,7 +14,7 @@ public struct OldDownloadArchivesRule: ScanRule {
     public static let minimumAgeDays = 90
     /// Each finding is a warning row in the diagnostics block, so only the largest few are listed.
     public static let maxFindings = 5
-    public static let action = "Open or move it elsewhere if you still need it; otherwise delete it in Finder"
+    public static let action = "Move it elsewhere if you need it, or delete it in Finder"
     static let archiveExtensions: Set<String> = [
         "zip", "tar", "tgz", "txz", "tbz2", "7z", "rar", "gz", "xz", "bz2", "zst",
     ]

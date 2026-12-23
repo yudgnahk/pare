@@ -23,8 +23,8 @@ extension ScanDashboardViewModel {
         guard count > 0 else { return nil }
         let days = CacheActivityClassifier.defaultHotDays
         return count == 1
-            ? "1 build is from a project edited in the last \(days) days."
-            : "\(count) builds are from projects edited in the last \(days) days."
+            ? "1 build held back: project edited in the last \(days) days."
+            : "\(count) builds held back: projects edited in the last \(days) days."
     }
 
     static var recentlyEditedReason: String {
@@ -44,6 +44,6 @@ extension ScanDashboardViewModel {
         guard !safeFolderIds.isEmpty, safeFolderIds.allSatisfy(selection.isFullyHot) else { return nil }
         let reasons = safeFolderIds.sorted().compactMap(holdReason(forFolderId:))
         guard let reason = reasons.first(where: { $0 == Self.recentlyEditedReason }) ?? reasons.first else { return nil }
-        return "Held out: \(reason)"
+        return "Held back: \(reason)"
     }
 }

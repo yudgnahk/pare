@@ -250,7 +250,7 @@ final class ActiveProjectSelectionTests: XCTestCase {
 
         XCTAssertEqual(
             vm.groupHoldReason(safeFolderIds: try group(shopRoot, in: vm).safeFolderIds),
-            "Held out: Edited in the last 3 days"
+            "Held back: Edited in the last 3 days"
         )
         XCTAssertNil(vm.groupHoldReason(safeFolderIds: try group(blogRoot, in: vm).safeFolderIds))
         XCTAssertNil(vm.groupHoldReason(safeFolderIds: []))
@@ -264,8 +264,8 @@ final class ActiveProjectSelectionTests: XCTestCase {
         vm.applyCacheActivity([npm: hotCache], generation: vm.currentScanGeneration)
 
         XCTAssertEqual(vm.heldOutProjectCount(includeReview: false), 1)
-        XCTAssertEqual(vm.heldOutProjectNotice(includeReview: false), "1 build is from a project edited in the last 3 days.")
-        XCTAssertEqual(vm.heldOutProjectNotice(includeReview: true), "2 builds are from projects edited in the last 3 days.")
+        XCTAssertEqual(vm.heldOutProjectNotice(includeReview: false), "1 build held back: project edited in the last 3 days.")
+        XCTAssertEqual(vm.heldOutProjectNotice(includeReview: true), "2 builds held back: projects edited in the last 3 days.")
         XCTAssertEqual(vm.heldOutHotCount(includeReview: true), 1)
     }
 

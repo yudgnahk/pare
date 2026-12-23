@@ -35,18 +35,17 @@ struct DiskReviewBatchSummary: Equatable {
 
     var findingCount: Int { findingPaths.count }
 
-    /// e.g. "Add 1 finding (2.3 GB) covering 3 selected items".
+    /// e.g. "Add 1 finding (2.3 GB) to Review".
     func addLabel(formatBytes: (Int64) -> String) -> String {
         let findingWord = findingCount == 1 ? "finding" : "findings"
-        let itemWord = selectedItemCount == 1 ? "item" : "items"
-        return "Add \(findingCount) \(findingWord) (\(formatBytes(totalBytes))) covering \(selectedItemCount) selected \(itemWord)"
+        return "Add \(findingCount) \(findingWord) (\(formatBytes(totalBytes))) to Review"
     }
 
     /// Non-nil when the batch stages `.review`-risk findings.
     var reviewRiskWarning: String? {
         guard reviewRiskCount > 0 else { return nil }
         let findingWord = reviewRiskCount == 1 ? "finding" : "findings"
-        return "Includes \(reviewRiskCount) Review-risk \(findingWord)"
+        return "Includes \(reviewRiskCount) Review \(findingWord)"
     }
 
     private static func isStrictAncestor(_ ancestor: String, of child: String) -> Bool {

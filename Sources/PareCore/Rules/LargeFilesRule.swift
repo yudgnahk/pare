@@ -22,7 +22,7 @@ public struct LargeFilesRule: ScanRule {
     static let dumpSuffixes = [".rdb", ".aof", ".sql", ".sql.gz", ".sql.zst", ".dump", ".pgdump", ".bson"]
     static let skippedFolderNames: Set<String> = ["node_modules", "library"]
 
-    public static let fileAction = "Open it, or move it to external storage if you no longer need it here"
+    public static let fileAction = "Move it to external storage if you don't need it here"
     public static let dumpAction = "Delete the dump in Finder once you no longer need to restore it"
 
     private let largeFileBytes: Int64

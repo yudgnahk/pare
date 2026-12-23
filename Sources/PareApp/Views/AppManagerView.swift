@@ -64,8 +64,7 @@ struct AppManagerView: View {
     private var headerBar: some View {
         PageHeader(
             destination: .apps,
-            title: "App Manager",
-            subtitle: "Update and uninstall apps"
+            subtitle: nil
         ) {
             if viewModel.loadState == .loading {
                 ProgressView()
@@ -187,12 +186,12 @@ struct AppManagerView: View {
         HStack(spacing: 12) {
             metricChip(
                 label: "\(viewModel.apps.count)",
-                sub: "apps installed",
+                sub: "apps",
                 color: AppTheme.accent
             )
             metricChip(
                 label: ByteCountFormatter.string(fromByteCount: viewModel.totalSizeBytes, countStyle: .file),
-                sub: "total size",
+                sub: "total",
                 color: AppTheme.textSecondary
             )
             if viewModel.checkingUpdates {
@@ -337,7 +336,7 @@ struct AppManagerView: View {
     }
 
     private var loadingPlaceholder: some View {
-        LoadingStateView(message: "Scanning installed applications…", detail: "Reading sizes and last-used dates")
+        LoadingStateView(message: "Scanning installed applications…")
     }
 
     private func emptyPrompt(icon: String, text: String) -> some View {
@@ -451,8 +450,8 @@ private struct AppRow: View {
                         .foregroundStyle(AppTheme.textSecondary)
                 }
                 .buttonStyle(.borderless)
-                .help("Reveal in Finder")
-                .accessibilityLabel("Reveal \(app.name) in Finder")
+                .help("Show in Finder")
+                .accessibilityLabel("Show \(app.name) in Finder")
 
                 Button(action: onUninstall) {
                     Image(systemName: "trash")
@@ -477,7 +476,7 @@ private struct AppRow: View {
                     configuration: NSWorkspace.OpenConfiguration()
                 )
             }
-            Button("Reveal in Finder") {
+            Button("Show in Finder") {
                 NSWorkspace.shared.selectFile(app.path, inFileViewerRootedAtPath: "")
             }
             Divider()
