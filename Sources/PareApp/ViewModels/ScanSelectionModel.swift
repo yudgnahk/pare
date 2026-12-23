@@ -42,7 +42,7 @@ struct ScanSelectionModel {
     }
 
     // Aggregate-derived context (rebuilt per scan / exclusion).
-    private var folderIdByPath: [String: String] = [:]
+    private(set) var folderIdByPath: [String: String] = [:]
     private var metaByFolderId: [String: FolderMeta] = [:]
     private var safeFolderIds: Set<String> = []
     private var safeFolderIdsByCategory: [ScanCategory: Set<String>] = [:]

@@ -1,6 +1,12 @@
 import Foundation
 import PareCore
 
+/// One category's share of a clean.
+struct CategoryTotal: Equatable {
+    let group: CleanCategory
+    let part: CleanupRouteTotals.Part
+}
+
 // MARK: - Deletion route totals (action bar and confirmation sheet)
 
 extension ScanDashboardViewModel {
@@ -16,6 +22,17 @@ extension ScanDashboardViewModel {
         (findingsToClean(for: kind) ?? []).filter { finding in
             finding.riskLevel == .safe || (kind != .quick && finding.riskLevel == .review)
         }
+    }
+
+    /// What a confirm of `kind` takes from each category, in list order; sums to `cleanTotals(for:)`.
+    func categoryTotals(for kind: PendingCleanup) -> [CategoryTotal] {
+        let groups = Dictionary(cleanRows.map { ($0.id, $0.group) }, uniquingKeysWith: { first, _ in first })
+        var parts: [CleanCategory: CleanupRouteTotals.Part] = [:]
+        for finding in takenFindings(for: kind) {
+            guard let group = selection.folderIdByPath[finding.path].flatMap({ groups[$0] }) else { continue }
+            parts[group] = (parts[group] ?? .zero).adding(bytes: finding.sizeBytes, isSizeComplete: finding.isSizeComplete)
+        }
+        return parts.map { CategoryTotal(group: $0.key, part: $0.value) }.sorted { $0.group < $1.group }
     }
 
     // MARK: Confirmation copy
@@ -36,6 +53,6 @@ extension ScanDashboardViewModel {
     var selectedReviewNotice: String? {
         let count = selectedReviewCount - selectedOnlyCopies.count
         guard count > 0 else { return nil }
-        return "\(count) Review item\(count == 1 ? "" : "s"), may include site data"
+        return count == 1 ? "1 Review item. Check it first." : "\(count) Review items. Check them first."
     }
 }

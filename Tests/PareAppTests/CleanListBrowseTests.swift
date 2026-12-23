@@ -495,7 +495,48 @@ final class CleanListBrowseTests: XCTestCase {
         XCTAssertNil(vm.selectedReviewNotice, "both already have their own line")
 
         vm.toggleFolder(ScanDashboardViewModel.folderRow(try row(installer, in: vm)))
-        XCTAssertEqual(vm.selectedReviewNotice, "1 Review item, may include site data")
+        XCTAssertEqual(vm.selectedReviewNotice, "1 Review item. Check it first.")
+    }
+
+    func testEverySheetListsWhatItTakesPerCategory() throws {
+        let vm = loaded()
+        markHot(smallHot, in: vm)
+        vm.toggleFolder(ScanDashboardViewModel.folderRow(try row(npm, in: vm)))
+        let expected: [(kind: PendingCleanup, groups: [CleanCategory])] = [
+            (.quick, [.appCaches, .developerTools, .projects, .system]),
+            (.deep, [.appCaches, .developerTools, .projects, .siteData, .oldVersions, .system]),
+            (.selected, [.appCaches, .projects, .system]),
+        ]
+        for (kind, groups) in expected {
+            let lines = vm.categoryTotals(for: kind)
+            let totals = vm.cleanTotals(for: kind)
+            XCTAssertEqual(lines.map(\.group), groups, "\(kind)")
+            XCTAssertEqual(lines.reduce(0) { $0 + $1.part.count }, totals.count, "\(kind)")
+            XCTAssertEqual(lines.reduce(Int64(0)) { $0 + $1.part.bytes }, totals.bytes, "\(kind)")
+        }
+        XCTAssertEqual(
+            vm.categoryTotals(for: .deep).first { $0.group == .projects }?.part, .init(count: 2, bytes: 1_100 * Self.mb)
+        )
+    }
+
+    func testOnlySiteDataWarnsAboutSignIn() {
+        let notes = CleanCategory.allCases.map {
+            CleanConfirmationSheet.CategoryLine(CategoryTotal(group: $0, part: .init(count: 1, bytes: 1))).note
+        }
+        XCTAssertEqual(notes.compactMap { $0 }, ["May sign you out."])
+        XCTAssertNotNil(notes[CleanCategory.siteData.rawValue])
+    }
+
+    func testSheetsSaySelectedAndHideAZeroReviewCount() throws {
+        let vm = loaded()
+        let view = ScanDashboardView(viewModel: vm, volume: VolumeUsageModel())
+        XCTAssertEqual(view.selectedCleanConfig.subtitle, "6 items selected")
+        XCTAssertEqual(view.deepCleanConfig.subtitle, "9 items, 3 Review")
+
+        vm.applySnapshotResults(
+            ScanReport(findings: [finding(.developerPackageCaches, .safe, npm, 5_000)], summaries: []), owners: inputs)
+        XCTAssertEqual(view.deepCleanConfig.subtitle, "1 item")
+        XCTAssertNil(view.deepCleanConfig.warningText)
     }
 
     func testQuickAndDeepCleanCountTheUntickedItemsTheyTake() throws {

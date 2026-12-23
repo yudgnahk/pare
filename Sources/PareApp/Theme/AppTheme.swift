@@ -242,12 +242,14 @@ enum AppTheme {
         static let narrowWidth: CGFloat = 460
         /// Standard management sheets (exclusions, project paths, bulk confirm).
         static let standardWidth: CGFloat = 520
-        /// Detail-heavy confirmations (uninstall with leftovers, deep clean).
+        /// Detail-heavy confirmations (uninstall with leftovers).
         static let wideWidth: CGFloat = 560
         /// Streaming operation log sheet.
         static let operationWidth: CGFloat = 620
         static let standardHeight: CGFloat = 420
         static let operationHeight: CGFloat = 480
+        /// Fits under the title bar of the smallest window.
+        static let confirmMaxHeight: CGFloat = 560
     }
 
     // MARK: - Control sizes

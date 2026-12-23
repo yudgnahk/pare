@@ -105,20 +105,22 @@ struct CleanSectionView: View {
             .padding(.top, 2)
     }
 
+    static func iconStyle(_ group: CleanCategory) -> (symbol: String, tint: Color) {
+        switch group {
+        case .appCaches: return ("tray.full.fill", AppTheme.accent)
+        case .communication: return ("message.fill", AppTheme.accent)
+        case .developerTools: return ("hammer.fill", AppTheme.accent)
+        case .projects: return ("folder.fill", AppTheme.accent)
+        case .aiTools: return ("brain.head.profile", AppTheme.accent)
+        case .siteData: return ("globe", AppTheme.warning)
+        case .oldVersions: return ("archivebox.fill", AppTheme.warning)
+        case .system: return ("applelogo", AppTheme.textSecondary)
+        case .sizeOnly: return ("ruler", AppTheme.textTertiary)
+        }
+    }
+
     static func groupIcon(_ group: CleanCategory, scale: DisplayScale) -> some View {
-        let (symbol, tint): (String, Color) = {
-            switch group {
-            case .appCaches: return ("tray.full.fill", AppTheme.accent)
-            case .communication: return ("message.fill", AppTheme.accent)
-            case .developerTools: return ("hammer.fill", AppTheme.accent)
-            case .projects: return ("folder.fill", AppTheme.accent)
-            case .aiTools: return ("brain.head.profile", AppTheme.accent)
-            case .siteData: return ("globe", AppTheme.warning)
-            case .oldVersions: return ("archivebox.fill", AppTheme.warning)
-            case .system: return ("applelogo", AppTheme.textSecondary)
-            case .sizeOnly: return ("ruler", AppTheme.textTertiary)
-            }
-        }()
+        let (symbol, tint) = iconStyle(group)
         return Image(systemName: symbol)
             .font(scale.font(14, weight: .semibold))
             .foregroundStyle(tint)

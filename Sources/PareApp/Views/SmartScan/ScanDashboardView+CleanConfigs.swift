@@ -36,19 +36,15 @@ extension ScanDashboardView {
             headerIcon: "checkmark.shield.fill",
             headerTint: AppTheme.success,
             infoLines: lines,
-            size: .init(minHeight: 320, idealHeight: 360)
+            categories: categoryLines(for: .quick)
         )
         .confirming(totals)
     }
 
     var deepCleanConfig: CleanConfirmationSheet.Config {
         let totals = viewModel.cleanTotals(for: .deep)
+        let reviewCount = viewModel.reviewRiskCandidatesCount
         var lines = CleanConfirmationSheet.InfoLine.routeLines(for: totals) + untickedLines(for: .deep)
-        lines.append(.init(
-            icon: "exclamationmark.shield",
-            color: AppTheme.warning,
-            text: "Size-only items are never cleaned."
-        ))
         if let notice = viewModel.heldOutHotNotice(includeReview: true) {
             lines.append(.init(icon: "clock.arrow.circlepath", color: AppTheme.textSecondary, text: notice))
         }
@@ -68,22 +64,15 @@ extension ScanDashboardView {
 
         return .init(
             title: "Deep Clean",
-            subtitle: "\(Self.itemCount(totals.count)), \(viewModel.reviewRiskCandidatesCount) Review",
-            subtitleColor: AppTheme.review,
+            subtitle: Self.itemCount(totals.count) + (reviewCount > 0 ? ", \(reviewCount) Review" : ""),
+            subtitleColor: reviewCount > 0 ? AppTheme.review : AppTheme.textSecondary,
             headerIcon: "bolt.fill",
             headerTint: AppTheme.review,
-            warningText: viewModel.reviewRiskCandidatesCount > 0 ? "Includes Review items. Check them first." : nil,
+            warningText: reviewCount > 0 ? "Includes Review items. Check them first." : nil,
             infoLines: lines,
+            categories: categoryLines(for: .deep),
             confirmTint: AppTheme.review,
-            confirmForeground: AppTheme.onAccent,
-            size: .init(
-                minWidth: 420,
-                idealWidth: 480,
-                maxWidth: AppTheme.Sheet.wideWidth,
-                minHeight: 380,
-                idealHeight: 420,
-                maxHeight: 560
-            )
+            confirmForeground: AppTheme.onAccent
         )
         .confirming(totals)
     }
@@ -108,12 +97,17 @@ extension ScanDashboardView {
 
         return .init(
             title: "Clean Selected",
-            subtitle: "\(Self.itemCount(totals.count)) you ticked",
+            subtitle: "\(Self.itemCount(totals.count)) selected",
             headerIcon: "checkmark.circle.fill",
             headerTint: AppTheme.accent,
-            infoLines: lines
+            infoLines: lines,
+            categories: categoryLines(for: .selected)
         )
         .confirming(totals)
+    }
+
+    private func categoryLines(for kind: PendingCleanup) -> [CleanConfirmationSheet.CategoryLine] {
+        viewModel.categoryTotals(for: kind).map(CleanConfirmationSheet.CategoryLine.init)
     }
 
     private func untickedLines(for kind: PendingCleanup) -> [CleanConfirmationSheet.InfoLine] {
