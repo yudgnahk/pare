@@ -32,6 +32,17 @@ struct ExclusionListView: View {
                 .padding(.top, 24)
                 .padding(.bottom, 16)
 
+                HStack {
+                    Button(action: viewModel.addFolder) {
+                        Label("Add Folder…", systemImage: "folder.badge.plus")
+                            .font(scale.font(13, weight: .semibold))
+                    }
+                    .buttonStyle(.bordered)
+                    Spacer()
+                }
+                .padding(.horizontal, 24)
+                .padding(.bottom, 12)
+
                 Divider().opacity(0.15)
 
                 if let errorMessage = viewModel.errorMessage {
@@ -56,7 +67,7 @@ struct ExclusionListView: View {
                     EmptyStateView(
                         icon: "eye.slash",
                         title: "No exclusions yet",
-                        message: "Right-click a finding → Exclude from Scans."
+                        message: "Add a folder, or right-click a finding → Exclude from Scans."
                     )
                 } else {
                     ScrollView {

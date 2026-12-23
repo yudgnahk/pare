@@ -6,7 +6,7 @@ import PareCore
 struct ScanDashboardView: View {
     @ObservedObject var viewModel: ScanDashboardViewModel
     @ObservedObject var volume: VolumeUsageModel
-    @StateObject private var exclusionListViewModel = ExclusionListViewModel()
+    @ObservedObject var exclusions: ExclusionListViewModel
     @Environment(\.pareDisplayScale) private var scale
     @State private var showSettings = false
     @State private var showProjectPaths = false
@@ -45,7 +45,7 @@ struct ScanDashboardView: View {
             )
         }
         .sheet(isPresented: $showSettings) {
-            ExclusionListView(viewModel: exclusionListViewModel)
+            ExclusionListView(viewModel: exclusions)
         }
         // An alert, because the row can be far below a banner at the top.
         .alert("Exclusion not saved", isPresented: Binding(
@@ -138,7 +138,7 @@ struct ScanDashboardView: View {
     }
 
     private func openExclusions() {
-        exclusionListViewModel.load()
+        exclusions.load()
         showSettings = true
     }
 

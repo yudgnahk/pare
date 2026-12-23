@@ -21,6 +21,8 @@ final class AppModelStore: ObservableObject {
     let processes: ProcessMonitorViewModel
     /// Shared by the sidebar meter and Smart Scan so every disk readout agrees.
     let volume = VolumeUsageModel()
+    /// One list behind both Excluded Paths sheets; a folder added there leaves the results at once.
+    lazy var exclusions = ExclusionListViewModel(onAdded: { [weak scan] in scan?.applyExclusions(of: $0) })
     lazy var disk = DiskAnalyzerViewModel(
         findingsProvider: { [scan] in scan.latestFindingsSnapshot },
         smartScanRunning: scan.$state.map { $0 == .scanning }.eraseToAnyPublisher(),

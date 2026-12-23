@@ -3,9 +3,9 @@ import PareCore
 import SwiftUI
 
 struct SettingsView: View {
+    @ObservedObject var exclusions: ExclusionListViewModel
     @EnvironmentObject private var textZoom: TextZoomController
     @Environment(\.pareDisplayScale) private var scale
-    @StateObject private var exclusionVM = ExclusionListViewModel()
     /// Shared FDA state machine (same implementation the scan dashboard uses).
     @StateObject private var permissions = PermissionCoachingModel()
     @StateObject private var developerTools = DeveloperToolsViewModel()
@@ -24,7 +24,7 @@ struct SettingsView: View {
                         icon: "eye.slash",
                         actionTitle: "Manage…",
                         action: {
-                            exclusionVM.load()
+                            exclusions.load()
                             showExclusions = true
                         }
                     )
@@ -94,7 +94,7 @@ struct SettingsView: View {
             }
         }
         .sheet(isPresented: $showExclusions) {
-            ExclusionListView(viewModel: exclusionVM)
+            ExclusionListView(viewModel: exclusions)
         }
         .sheet(isPresented: $showProjectPaths) {
             ProjectScanPathsView()

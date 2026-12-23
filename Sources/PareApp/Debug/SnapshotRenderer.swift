@@ -151,7 +151,7 @@ extension SnapshotRenderer {
 
     /// Quick Clean, Deep Clean and Clean Selected side by side.
     private static func cleanSheets(_ store: AppModelStore) -> AnyView {
-        let view = ScanDashboardView(viewModel: store.scan, volume: store.volume)
+        let view = ScanDashboardView(viewModel: store.scan, volume: store.volume, exclusions: store.exclusions)
         return AnyView(HStack(spacing: 0) {
             sheet(view.quickCleanConfig)
             sheet(view.deepCleanConfig)
@@ -181,6 +181,20 @@ extension SnapshotRenderer {
             .init(tool: .docker, state: .available(path: "/usr/local/bin/docker", changed: false)),
         ])
         return AnyView(DeveloperToolsCard(model: model).padding(24))
+    }
+
+    /// Empty, then filled with a folder that could not be saved; the lists live in a temporary folder.
+    private static func exclusionSheets(_: AppModelStore) -> AnyView {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("pare-shots-\(UUID().uuidString)")
+        let empty = ExclusionListViewModel(store: ExclusionStore(fileURL: folder.appendingPathComponent("empty.json")))
+        let filled = ExclusionListViewModel(store: ExclusionStore(fileURL: folder.appendingPathComponent("filled.json")))
+        ["/Users/you/Projects/site", "/Users/you/Movies"].forEach { filled.add(folder: URL(fileURLWithPath: $0)) }
+        filled.errorMessage = "Not saved: You don’t have permission to save the file “exclusions.json”."
+        try? FileManager.default.removeItem(at: folder)
+        return AnyView(HStack(spacing: 0) {
+            ExclusionListView(viewModel: empty)
+            ExclusionListView(viewModel: filled)
+        })
     }
 
     static var scenes: [Scene] {
@@ -339,6 +353,7 @@ extension SnapshotRenderer {
             Scene(name: "09c-settings-no-disk-access", destination: .settings) { _ in
                 PermissionCoachingModel.snapshotStatusOverride = .denied
             },
+            Scene(name: "09d-excluded-paths", destination: .settings, width: 2 * AppTheme.Sheet.standardWidth, height: AppTheme.Sheet.standardHeight, sheet: exclusionSheets) { _ in },
             Scene(name: "11-processes", destination: .processes) { store in
                 store.processes.applySnapshotTree(SnapshotFixtures.processTree, expanded: SnapshotFixtures.processSnapshotExpanded)
             }

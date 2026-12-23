@@ -140,6 +140,89 @@ final class RowActionsTests: XCTestCase {
         XCTAssertEqual(sheet.entries.map(\.path), [solo])
     }
 
+    // MARK: - Add Folder…
+
+    private func finding(_ path: String, _ bytes: Int64, risk: RiskLevel = .safe) -> ScanFinding {
+        ScanFinding(
+            category: .userCaches, riskLevel: risk, reason: "test", path: path,
+            sizeBytes: bytes, lastUsed: nil, confidence: 0.9
+        )
+    }
+
+    func testAnAddedFolderLeavesTheResultsAtOnce() throws {
+        let (store, dir) = temporaryStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let vm = loaded(labels: [:], store: store)
+        let sheet = ExclusionListViewModel(store: store, onAdded: { vm.applyExclusions(of: $0) })
+
+        sheet.add(folder: URL(fileURLWithPath: Self.caches + "/Mixed"))
+
+        XCTAssertNil(sheet.errorMessage)
+        XCTAssertEqual(sheet.entries.map(\.path), [Self.caches + "/Mixed"])
+        XCTAssertTrue(try store.load().isExcluded(mixedOne))
+        XCTAssertEqual(vm.latestFindingsSnapshot.map(\.path), [solo])
+        XCTAssertEqual(vm.totalReclaimableBytes, 100)
+        XCTAssertEqual(vm.selectedCandidatesBytes, 100)
+    }
+
+    func testAnUnsavedFolderSaysSoAndKeepsTheRows() throws {
+        let (store, dir) = temporaryStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try Data("not a folder".utf8).write(to: dir)
+        let vm = loaded(labels: [:], store: store)
+        let sheet = ExclusionListViewModel(store: store, onAdded: { vm.applyExclusions(of: $0) })
+
+        sheet.add(folder: URL(fileURLWithPath: Self.caches))
+
+        XCTAssertTrue(try XCTUnwrap(sheet.errorMessage).hasPrefix("Not saved: "))
+        XCTAssertTrue(sheet.entries.isEmpty)
+        XCTAssertEqual(vm.totalReclaimableBytes, 130)
+    }
+
+    /// The scanner reads the list when it starts, so its results can still hold the folder.
+    func testAFolderAddedDuringAScanIsLeftOutOfItsResults() {
+        let vm = loaded(labels: [:])
+        vm.applySnapshotScanning(step: 1, completed: 1, total: 2, title: "")
+
+        vm.applyExclusions(of: [solo])
+        XCTAssertEqual(Set(vm.latestFindingsSnapshot.map(\.path)), [mixedOne, mixedTwo])
+
+        vm.applySnapshotResults(ScanReport(findings: findings, summaries: []))
+        XCTAssertEqual(Set(vm.latestFindingsSnapshot.map(\.path)), [mixedOne, mixedTwo])
+    }
+
+    /// Cleanup refuses a folder that holds an excluded path; a size-only row is never cleaned, so it stays.
+    func testRowsHoldingAnExcludedFolderGoLikeInAScan() {
+        let folder = "/private/var/folders/xy/T"
+        let rows = [
+            finding(folder, 1), finding(folder + "/pare/a", 2), finding(folder + "/pare-old", 3),
+            finding("/private/var/folders", 4, risk: .advanced),
+        ]
+        let cases: [(excluded: String, held: [String])] = [
+            (folder + "/pare", [folder, folder + "/pare/a"]),
+            ("/var/folders/xy/T/PARE", [folder, folder + "/pare/a"]),
+            ("/", rows.map(\.path)),
+            ("/private/var/folders/zz", []),
+        ]
+        for (excluded, held) in cases {
+            XCTAssertEqual(ScanDashboardViewModel.findings(rows, heldBy: [excluded]).map(\.path), held, excluded)
+        }
+    }
+
+    func testALinkedFolderIsExcludedByItsRealPathToo() throws {
+        let (store, dir) = temporaryStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let real = dir.appendingPathComponent("real"), link = dir.appendingPathComponent("link")
+        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+
+        ExclusionListViewModel(store: store).add(folder: link)
+
+        let saved = try store.load()
+        XCTAssertTrue(saved.isExcluded(link.path))
+        XCTAssertTrue(saved.isExcluded(ScanPolicy.canonicalPathURL(real).path))
+    }
+
     /// Trap: a file finding rolls up to its parent, so excluding the row's folder would hide all of `~/Downloads`.
     func testExcludingARolledUpRowWritesTheFindingNotItsParentFolder() throws {
         let (store, dir) = temporaryStore()

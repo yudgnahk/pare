@@ -529,7 +529,7 @@ final class CleanListBrowseTests: XCTestCase {
 
     func testSheetsSaySelectedAndHideAZeroReviewCount() throws {
         let vm = loaded()
-        let view = ScanDashboardView(viewModel: vm, volume: VolumeUsageModel())
+        let view = ScanDashboardView(viewModel: vm, volume: VolumeUsageModel(), exclusions: ExclusionListViewModel())
         XCTAssertEqual(view.selectedCleanConfig.subtitle, "6 items selected")
         XCTAssertEqual(view.deepCleanConfig.subtitle, "9 items, 3 Review")
         XCTAssertEqual(view.deepCleanConfig.infoLines.first?.text, "3 Review items. Check them first.")

@@ -95,7 +95,7 @@ struct MainShellView: View {
     private var detailContent: some View {
         switch selection {
         case .smartScan:
-            ScanDashboardView(viewModel: models.scan, volume: models.volume)
+            ScanDashboardView(viewModel: models.scan, volume: models.volume, exclusions: models.exclusions)
         case .apps:
             AppManagerView(viewModel: models.apps, homebrew: models.homebrew)
         case .homebrew:
@@ -112,7 +112,7 @@ struct MainShellView: View {
         case .history:
             HistoryView(viewModel: models.history)
         case .settings:
-            SettingsView()
+            SettingsView(exclusions: models.exclusions)
         }
     }
 }

@@ -104,6 +104,8 @@ final class ScanDashboardViewModel: ObservableObject {
     /// Installed app bundle path per app owner key, for row and chip icons.
     private(set) var appIconPathByOwnerKey: [String: String] = [:]
     private let exclusionStore: ExclusionStore
+    /// Excluded after the running scan read the list, so its results still hold them.
+    private var excludedDuringScan: [String] = []
     /// Precomputed at scan finish (background pass) — see `revealabilityIndex`.
     private var revealablePaths: Set<String> = []
     private var folderFindingPaths: Set<String> = []
@@ -524,6 +526,7 @@ final class ScanDashboardViewModel: ObservableObject {
         scanGeneration += 1
         let generation = scanGeneration
         isLabelingCacheActivity = false
+        excludedDuringScan = []
         state = .scanning
         showEmptyScanCoaching = false
         emptyScanCoachingStyle = .genuinelyEmpty
@@ -751,6 +754,7 @@ final class ScanDashboardViewModel: ObservableObject {
             permanentPaths: prepared.permanentPaths,
             resetToSafeSelection: true
         )
+        dropRows(excluded: excludedDuringScan)
         holdOnlyCopies()
         lastScanDate = finishedAt
         lastScanDuration = finishedAt.timeIntervalSince(startedAt)
@@ -860,17 +864,26 @@ final class ScanDashboardViewModel: ObservableObject {
 
     private func exclude(paths: [String]) {
         guard !paths.isEmpty else { return }
-        let entries = paths.map { ExclusionEntry(path: $0) }
         do {
-            try exclusionStore.addEntries(entries)
+            try exclusionStore.addEntries(paths.map { ExclusionEntry(path: $0) })
         } catch {
             // The rows stay: the next scan would offer them again.
             exclusionError = error.localizedDescription
             return
         }
+        applyExclusions(of: paths)
+    }
+
+    /// For paths already saved to the exclusion list, wherever they were added.
+    func applyExclusions(of paths: [String]) {
+        if isScanning { excludedDuringScan += paths }
+        dropRows(excluded: paths)
+    }
+
+    private func dropRows(excluded paths: [String]) {
+        guard !paths.isEmpty else { return }
         // Capture findings before removal so totals can be adjusted (R0.6).
-        let roots = Set(paths.map { $0.lowercased() })
-        let excluded = latestFindings.filter { Self.isCovered($0.path, byAnyOf: roots) }
+        let excluded = Self.findings(latestFindings, heldBy: paths)
         let excludedPaths = Set(excluded.map(\.path))
         guard !excludedPaths.isEmpty else { return }
         latestFindings.removeAll { excludedPaths.contains($0.path) }
@@ -908,6 +921,20 @@ final class ScanDashboardViewModel: ObservableObject {
         foundCandidateStats = CandidateStats.compute(from: latestFindings)
     }
 
+    /// Same as the scanner: what an exclusion covers goes, and so does a cleanable folder that holds one.
+    nonisolated static func findings(_ findings: [ScanFinding], heldBy excludedPaths: [String]) -> [ScanFinding] {
+        let roots = Set(excludedPaths.flatMap { [$0.lowercased(), ScanPolicy.canonicalPathKey($0)] })
+        let holders = Set(roots.flatMap(ancestors))
+        return findings.filter {
+            isCovered($0.path, byAnyOf: roots) || ($0.riskLevel != .advanced && holders.contains($0.path.lowercased()))
+        }
+    }
+
+    nonisolated private static func ancestors(of path: String) -> [String] {
+        let components = path.split(separator: "/")
+        return components.indices.map { "/" + components[..<$0].joined(separator: "/") }
+    }
+
     /// Ancestor walk against lowercased roots: O(depth) per finding however many paths a row excludes.
     nonisolated static func isCovered(_ path: String, byAnyOf roots: Set<String>) -> Bool {
         var url = URL(fileURLWithPath: path.lowercased())
@@ -915,7 +942,7 @@ final class ScanDashboardViewModel: ObservableObject {
             if roots.contains(url.path) { return true }
             url = url.deletingLastPathComponent()
         }
-        return false
+        return roots.contains("/")
     }
 
     /// Category totals after `excluded` leave; a category with no findings left drops out.

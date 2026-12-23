@@ -133,6 +133,8 @@ the used space (not twice it), and other disks are listed without a size. Press 
 Select a video in Movies: "Pare only cleans what Smart Scan checked. Show in Finder to remove it yourself."; select System: only the first sentence.
 No screen crashes or shows clipped text in either appearance.
 ⌘, opens the Settings page from any tab. Open Excluded paths → Manage…: ⌘, only beeps, and Esc closes the sheet. Esc closes Project scan paths too.
+After a scan, add a folder with listed caches (for example `~/.npm`) in Excluded paths → **Add Folder…** (⇧⌘. shows hidden folders):
+Smart Scan drops its rows and the total at once. Remove it again; the next scan lists it.
 
 **14. Maintenance → Docker (#130, #141).** Needs Docker Desktop. Before you start, quit Docker
 Desktop and Forget docker in Settings → Developer tools if it is confirmed.
