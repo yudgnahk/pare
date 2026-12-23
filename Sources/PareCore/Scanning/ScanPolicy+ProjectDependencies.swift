@@ -77,8 +77,8 @@ extension ScanPolicy {
 
     /// Newest mtime among the project's git markers (its own repo, a worktree's `gitdir:`, or the enclosing
     /// repo) and every file below it, skipping dependency and build folders. Nil when unknown, or when the walk
-    /// runs out of budget, passes the caller's overall `deadline`, or hits an unreadable folder: callers treat
-    /// nil as active.
+    /// runs out of budget, passes the caller's overall `deadline`, or hits an unreadable folder or a file without
+    /// a date: callers treat nil as active.
     public static func projectActivityDate(
         projectRoot: URL,
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,

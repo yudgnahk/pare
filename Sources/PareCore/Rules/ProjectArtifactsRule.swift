@@ -118,10 +118,7 @@ public struct ProjectArtifactsRule: ScanRule {
             }
         }
 
-        var notices: [String] = []
-        if statuses.values.contains(.gitTooOld) {
-            notices.append("Git is older than 2.45, so build folders can't be checked and aren't listed. Update the Command Line Tools.")
-        }
+        var notices = Self.gitNotices(for: statuses)
         if discoveryTimedOut {
             notices.append("Project discovery timed out; some projects may be missing.")
         }
@@ -135,6 +132,22 @@ public struct ProjectArtifactsRule: ScanRule {
             findings: findings,
             incompleteMessage: notices.isEmpty ? nil : notices.joined(separator: " ")
         )
+    }
+
+    /// A cancelled scan is discarded, and git refuses a folder with its own `.git` in every scan, so neither is reported.
+    private static func gitNotices(for statuses: [String: GitArtifactStatus]) -> [String] {
+        guard !Task.isCancelled else { return [] }
+        var notices: [String] = []
+        if statuses.values.contains(.gitTooOld) {
+            notices.append("Git is older than 2.45, so build folders can't be checked and aren't listed. Update the Command Line Tools.")
+        }
+        let unchecked = statuses.filter { $0.value == .failed && !GitCandidateChecks.holdsOwnGitEntry($0.key) }.count
+        if unchecked > 0 {
+            notices.append(unchecked == 1
+                ? "Git couldn't check 1 build folder, so it isn't listed."
+                : "Git couldn't check \(unchecked) build folders, so they aren't listed.")
+        }
+        return notices
     }
 
     /// Drops roots the walk of another root already reaches, so nested projects are not walked twice.

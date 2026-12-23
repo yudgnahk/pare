@@ -94,6 +94,27 @@ final class GoWorkingSetTests: XCTestCase {
         XCTAssertEqual(locations.resolvedRoots, [])
     }
 
+    func testCancelledQueryIsAskedAgain() async {
+        let queries = LockedQueryCount()
+        let locations = GoCacheLocations(query: {
+            queries.increment()
+            return queries.value == 1 ? nil : "/opt/gocache\n/opt/gomodcache\n"
+        }, environment: [:], home: tmp)
+
+        let cancelled = Task { () -> GoCachePaths in
+            while !Task.isCancelled { await Task.yield() }
+            return await locations.resolveIfNeeded()
+        }
+        cancelled.cancel()
+        let first = await cancelled.value
+        let second = await locations.resolveIfNeeded()
+
+        XCTAssertEqual(first, .empty)
+        XCTAssertEqual(second.all.map(\.path), ["/opt/gocache", "/opt/gomodcache"])
+        XCTAssertEqual(locations.resolvedRoots, second.all)
+        XCTAssertEqual(queries.value, 2)
+    }
+
     // MARK: - Declared locations (go unconfirmed, so never spawned)
 
     private func writeGoEnvFile(_ text: String, at relative: String = "home/Library/Application Support/go/env") throws {

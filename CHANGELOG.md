@@ -99,7 +99,7 @@ Release candidate `release/2026-10`: pull requests #37–#80 (#38–#69 via `int
 - Smart Scan: warm full scan ~35 s → about 5–7 s on an idle Mac (release build) and peak memory ~700 MB → ~130 MB. Listing-only walks read directories with `readdir`, the Go build- and module-cache sizes are remembered, and project discovery skips `$HOME`, app bundles, SDKs and toolchain trees (#71, #76). Results appear without the post-scan stall (#37).
 - App Manager uninstall matches leftovers on bundle-ID boundaries (uninstalling Chrome no longer touches Chrome Canary), only reports system launchd jobs, unloads user launch agents before trashing them, and records the uninstall in History so it can be undone (#75).
 - A folder holding a report-only finding or a never-clean location is never trashed as a whole (#72).
-- The git ignore check has a 20 s total deadline and fails closed (#72); tiny-file queues have a 20 s deadline (#74).
+- The git ignore check has a 20 s total deadline and fails closed (#72), and a scan now says when git couldn't check a build folder; tiny-file queues have a 20 s deadline (#74).
 - Homebrew commands run with `HOMEBREW_NO_AUTOREMOVE=1`, so cleanup, uninstall and upgrade never remove formulae the preview did not show; brew runs time out and can be stopped (#74).
 - Version managers (fnm, proto, rye, juliaup, swiftly…) and pinned/aliased versions are never offered as old versions (#74).
 - The in-use check decodes lsof's `\xNN` escapes, so non-ASCII paths are recognised as open (#74).

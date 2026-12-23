@@ -23,7 +23,7 @@ final class BulkDirectoryReader {
     }
 
     enum Outcome {
-        /// `hadErrors` when a child's attributes could not be read, so its size is missing.
+        /// `hadErrors` when a child was left out: its attributes could not be read, or a file came without date or size.
         case finished(hadErrors: Bool)
         case unreadable
         case stopped
@@ -76,8 +76,9 @@ final class BulkDirectoryReader {
         }
     }
 
-    /// Attributes are packed in bit order after the returned-attributes set; an absent one takes no space. Nil on a per-entry error.
-    private static func parse(_ start: UnsafeRawPointer) -> Entry? {
+    /// Attributes are packed in bit order after the returned-attributes set; an absent one takes no space.
+    /// Nil on a per-entry error, and for a file without date or size: a default would read as 1970 or as empty.
+    static func parse(_ start: UnsafeRawPointer) -> Entry? {
         var cursor = start + unsignedSize
         let returned = cursor.loadUnaligned(as: attribute_set_t.self)
         cursor += MemoryLayout<attribute_set_t>.size
@@ -92,8 +93,11 @@ final class BulkDirectoryReader {
         guard returned.commonattr & attrgroup_t(ATTR_CMN_OBJTYPE) != 0 else { return nil }
         let kind = kind(of: cursor.loadUnaligned(as: UInt32.self))
         cursor += unsignedSize
+        let hasDate = returned.commonattr & attrgroup_t(ATTR_CMN_MODTIME) != 0
+        let hasSize = returned.fileattr & attrgroup_t(ATTR_FILE_ALLOCSIZE) != 0
+        guard kind != .regularFile || (hasDate && hasSize) else { return nil }
         var modified = timespec()
-        if returned.commonattr & attrgroup_t(ATTR_CMN_MODTIME) != 0 {
+        if hasDate {
             modified = cursor.loadUnaligned(as: timespec.self)
             cursor += MemoryLayout<timespec>.size
         }
@@ -102,10 +106,7 @@ final class BulkDirectoryReader {
             isMountPoint = cursor.loadUnaligned(as: UInt32.self) & mountFlags != 0
             cursor += unsignedSize
         }
-        var allocated: Int64 = 0
-        if kind == .regularFile, returned.fileattr & attrgroup_t(ATTR_FILE_ALLOCSIZE) != 0 {
-            allocated = cursor.loadUnaligned(as: off_t.self)
-        }
+        let allocated = kind == .regularFile ? cursor.loadUnaligned(as: off_t.self) : 0
         return Entry(name: name, kind: kind, allocatedBytes: allocated, modified: modified, isMountPoint: isMountPoint)
     }
 

@@ -35,8 +35,7 @@ public final class DirectorySizeIndex: @unchecked Sendable {
         let key = url.standardizedFileURL.path
         if let cached = cached(key), cached.isComplete { return cached.bytes }
         let computed = DirectorySizeResult(bytes: FileSystemUtils.directorySize(url: url), isComplete: true)
-        store(computed, for: key)
-        return computed.bytes
+        return store(computed, for: key).bytes
     }
 
     /// Like `directorySize(url:)` but stops after `budgetSeconds`; an unfinished result is memoized as is.
@@ -45,8 +44,7 @@ public final class DirectorySizeIndex: @unchecked Sendable {
         if let cached = cached(key) { return cached }
         let deadline = now().addingTimeInterval(budgetSeconds)
         let computed = FileSystemUtils.directorySize(at: url, deadline: deadline, now: now)
-        store(computed, for: key)
-        return computed
+        return store(computed, for: key)
     }
 
     // The lock is only held around dictionary access, never during the walk.
@@ -56,9 +54,12 @@ public final class DirectorySizeIndex: @unchecked Sendable {
         return resultsByPath[key]
     }
 
-    private func store(_ result: DirectorySizeResult, for key: String) {
+    /// Two rules can size one folder at once; a cut-short size never replaces a complete one.
+    private func store(_ result: DirectorySizeResult, for key: String) -> DirectorySizeResult {
         lock.lock()
         defer { lock.unlock() }
+        if !result.isComplete, let kept = resultsByPath[key], kept.isComplete { return kept }
         resultsByPath[key] = result
+        return result
     }
 }

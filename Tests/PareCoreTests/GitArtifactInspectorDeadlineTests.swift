@@ -56,6 +56,30 @@ final class GitArtifactInspectorDeadlineTests: XCTestCase {
         XCTAssertEqual(statuses, [build.path: .failed])
     }
 
+    func testOneCallGetsTenSecondsButNeverMoreThanIsLeft() {
+        let cases: [(remaining: TimeInterval, timeout: TimeInterval)] = [(20, 10), (10, 10), (4, 4), (0, 0), (-3, 0)]
+        for testCase in cases {
+            XCTAssertEqual(SystemGitArtifactInspector.callTimeout(remaining: testCase.remaining), testCase.timeout)
+        }
+    }
+
+    func testStuckGitIsStoppedAtTheTotalDeadlineAndFailsClosed() async throws {
+        let base = FileManager.default.temporaryDirectory.appending(path: "pare-git-stuck-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: base) }
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        let stuck = base.appending(path: "git")
+        try Data("#!/bin/sh\nexec sleep 30\n".utf8).write(to: stuck)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: stuck.path)
+        let inspector = SystemGitArtifactInspector(locateGit: { stuck }, totalDeadline: 0.5)
+        let dirs = (0..<3).map { URL(fileURLWithPath: base.path + "/p\($0)/build") }
+
+        let started = Date()
+        let statuses = await inspector.statuses(for: dirs)
+
+        XCTAssertLessThan(Date().timeIntervalSince(started), 4, "the 10 s of one call must not outlast the total")
+        XCTAssertEqual(statuses, Dictionary(uniqueKeysWithValues: dirs.map { ($0.path, .failed) }))
+    }
+
     func testFoldersOfOneRepositoryShareOneLookupButNestedRepositoriesGetTheirOwn() async throws {
         let tmp = FileManager.default.temporaryDirectory
             .appending(path: "pare_gitgroup_\(UUID().uuidString)").resolvingSymlinksInPath()

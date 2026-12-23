@@ -104,12 +104,12 @@ final class DirectoryUsageTests: XCTestCase {
         try writeFile(named: "nested/a.bin", byteCount: 1024)
         try writeFile(named: "nested/deeper/b.bin", byteCount: 4096)
 
-        let staying = FileSystemUtils.directoryUsage(url: tempDir, mountPoints: .fileSystem)
-        let crossing = FileSystemUtils.directoryUsage(url: tempDir)
+        let usage = FileSystemUtils.directoryUsage(url: tempDir)
 
-        XCTAssertEqual(staying.itemCount, 2)
-        XCTAssertEqual(staying.allocatedBytes, crossing.allocatedBytes)
-        XCTAssertFalse(staying.isPartial)
+        let files = ["nested/a.bin", "nested/deeper/b.bin"].map { tempDir.appendingPathComponent($0) }
+        XCTAssertEqual(usage.itemCount, 2)
+        XCTAssertEqual(usage.allocatedBytes, files.map(FileSystemUtils.fileSize(url:)).reduce(0, +))
+        XCTAssertFalse(usage.isPartial)
     }
 
     /// Cancellation is checked before the first entry, so a cancelled walk counts nothing.
