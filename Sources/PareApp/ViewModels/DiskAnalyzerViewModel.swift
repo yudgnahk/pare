@@ -39,7 +39,11 @@ final class DiskAnalyzerViewModel: ObservableObject {
 
     let coordinator: CleanupCoordinator
 
+    private static let startupDisk = URL(fileURLWithPath: "/")
+
     private var breadcrumb: DiskBreadcrumb?
+    /// Where `level` was measured; nil before the first one and after a clean, when its rows are outdated.
+    private var measuredBreadcrumb: DiskBreadcrumb?
     private let findingsProvider: () -> [ScanFinding]
     private let levelLoader: DiskLevelLoader
     private let containerReader: @Sendable () async -> APFSContainerUsage?
@@ -146,14 +150,24 @@ final class DiskAnalyzerViewModel: ObservableObject {
     // MARK: - Navigation
 
     func chooseDirectory() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.message = "Choose a directory to analyze"
-        panel.prompt = "Analyze"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let url = FolderPicker.pick(message: "Choose a folder to analyze", prompt: "Analyze") else { return }
         open(root: url)
+    }
+
+    func openHomeFolder() {
+        open(root: FileManager.default.homeDirectoryForCurrentUser)
+    }
+
+    func openStartupDisk() {
+        open(root: Self.startupDisk)
+    }
+
+    /// What Finder calls the startup disk, e.g. "Macintosh HD".
+    var startupDiskName: String { VolumeUsage.name(of: Self.startupDisk) }
+
+    /// Path of the shown folder; the disk's own name instead of "/".
+    var currentLocation: String? {
+        currentURL.map { $0.path == Self.startupDisk.path ? startupDiskName : $0.path }
     }
 
     func open(root url: URL) {
@@ -266,6 +280,15 @@ final class DiskAnalyzerViewModel: ObservableObject {
         coordinator.confirm(.diskReview, findings: current)
     }
 
+    #if DEBUG
+    /// Snapshot renderer only: the measuring state, with no walk behind it.
+    func applySnapshotMeasuring(_ url: URL, progress: DiskLevelLoader.Progress) {
+        show(DiskBreadcrumb(root: url, current: url))
+        isLoading = true
+        loadingProgress = progress
+    }
+    #endif
+
     // MARK: - Private
 
     private func merge(_ findings: [ScanFinding]) {
@@ -291,13 +314,36 @@ final class DiskAnalyzerViewModel: ObservableObject {
         volumeAccounting = VolumeAccounting.reconcile(container: container, measuredBytes: level.totalBytes, root: root)
     }
 
+    /// Stops measuring and goes back to the last measured folder, or to the start page.
+    func cancelMeasuring() {
+        guard isLoading else { return }
+        loadTask?.cancel()
+        loadGeneration = UUID()
+        isLoading = false
+        loadingProgress = nil
+        show(measuredBreadcrumb)
+        guard let measuredBreadcrumb, let level else {
+            level = nil
+            return
+        }
+        let generation = loadGeneration
+        loadTask = Task { await updateVolumeAccounting(for: measuredBreadcrumb.current, level: level, generation: generation) }
+    }
+
+    private func show(_ breadcrumb: DiskBreadcrumb?) {
+        self.breadcrumb = breadcrumb
+        rootURL = breadcrumb?.root
+        currentURL = breadcrumb?.current
+        crumbs = (breadcrumb?.crumbs ?? []).map { crumb in
+            guard crumb.url.path == Self.startupDisk.path else { return crumb }
+            return DiskBreadcrumb.Crumb(id: crumb.id, url: crumb.url, name: startupDiskName)
+        }
+    }
+
     private func loadLevel(breadcrumb: DiskBreadcrumb) {
         loadGeneration = UUID()
         let generation = loadGeneration
-        self.breadcrumb = breadcrumb
-        rootURL = breadcrumb.root
-        currentURL = breadcrumb.current
-        crumbs = breadcrumb.crumbs
+        show(breadcrumb)
         isLoading = true
         loadingProgress = nil
         errorMessage = nil
@@ -314,6 +360,7 @@ final class DiskAnalyzerViewModel: ObservableObject {
                 }
                 guard !Task.isCancelled, generation == loadGeneration else { return }
                 self.level = level
+                measuredBreadcrumb = breadcrumb
                 isLoading = false
                 loadingProgress = nil
                 await updateVolumeAccounting(for: breadcrumb.current, level: level, generation: generation)
@@ -331,6 +378,7 @@ final class DiskAnalyzerViewModel: ObservableObject {
     /// Clears the tray and re-walks the current level so it reflects what cleanup just moved.
     private func handleCleanupCompleted() {
         selection = []
+        measuredBreadcrumb = nil
         let succeededPaths = Set(coordinator.lastResult?.succeeded.map(\.originalPath) ?? [])
         reviewFindingsByPath = reviewFindingsByPath.filter { !succeededPaths.contains($0.key) }
         let latestPaths = Set(findingsProvider().map(\.path))

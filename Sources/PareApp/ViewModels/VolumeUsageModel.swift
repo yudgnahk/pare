@@ -9,6 +9,12 @@ struct VolumeUsage: Equatable, Sendable {
     let totalBytes: Int64
     let availableBytes: Int64
 
+    static let fallbackName = "Macintosh HD"
+
+    static func name(of volume: URL) -> String {
+        (try? volume.resourceValues(forKeys: [.volumeLocalizedNameKey]))?.volumeLocalizedName ?? fallbackName
+    }
+
     var usedBytes: Int64 { max(totalBytes - availableBytes, 0) }
 
     var usedFraction: Double {
@@ -66,7 +72,7 @@ final class VolumeUsageModel: ObservableObject {
         }
         let available = values.volumeAvailableCapacityForImportantUsage ?? 0
         usage = VolumeUsage(
-            name: values.volumeLocalizedName ?? "Macintosh HD",
+            name: values.volumeLocalizedName ?? VolumeUsage.fallbackName,
             totalBytes: Int64(total),
             availableBytes: available
         )

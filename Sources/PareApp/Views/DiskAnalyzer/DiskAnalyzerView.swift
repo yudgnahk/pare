@@ -79,8 +79,9 @@ struct DiskAnalyzerView: View {
     }
 
     private var headerSubtitle: String? {
-        guard let url = viewModel.currentURL else { return nil }
-        guard let level = viewModel.level else { return url.path }
+        guard let location = viewModel.currentLocation else { return nil }
+        // While measuring, `level` still belongs to the previous folder.
+        guard !viewModel.isLoading, let level = viewModel.level else { return location }
         return levelSummary(level)
     }
 
@@ -189,7 +190,8 @@ struct DiskAnalyzerView: View {
     private var loadingBody: some View {
         LoadingStateView(
             message: "Measuring folders…",
-            detail: viewModel.loadingProgress.map { "\($0.scanned) of \($0.total) items" }
+            detail: viewModel.loadingProgress.map { "\($0.scanned) of \($0.total) items" },
+            onCancel: { viewModel.cancelMeasuring() }
         )
     }
 
@@ -201,9 +203,11 @@ struct DiskAnalyzerView: View {
             message: "See what's taking up space, folder by folder.",
             maxTextWidth: 400,
             tint: DestinationStyle.tint(for: .disk),
-            actionTitle: "Choose Folder…",
-            actionIcon: "folder",
-            action: { viewModel.chooseDirectory() }
+            actions: [
+                .init(title: "Home Folder", icon: "house") { viewModel.openHomeFolder() },
+                .init(title: viewModel.startupDiskName, icon: "internaldrive") { viewModel.openStartupDisk() },
+                .init(title: "Choose Folder…", icon: "folder") { viewModel.chooseDirectory() },
+            ]
         )
     }
 
@@ -277,6 +281,8 @@ struct DiskAnalyzerView: View {
                 selection: $viewModel.selection,
                 sortOrder: $viewModel.sortOrder,
                 kindStyle: DiskKindStyle.style(for:),
+                // The details pane names the kind, and both don't fit the default window.
+                showsKind: !showsInspector,
                 onOpen: { viewModel.open($0) },
                 onReveal: { viewModel.revealInFinder($0.url) },
                 onCopyPath: copyPath,

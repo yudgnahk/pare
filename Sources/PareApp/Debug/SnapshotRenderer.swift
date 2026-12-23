@@ -135,6 +135,19 @@ extension SnapshotRenderer {
         })
     }
 
+    /// The details pane of a file no Smart Scan rule covers; the app's own folder, so it exists and can be removed.
+    private static func notCheckedPane(_ store: AppModelStore) -> AnyView {
+        let url = Bundle.main.bundleURL
+        return AnyView(DiskInspectorPane(
+            entry: DiskEntry(
+                id: DiskEntry.standardizedID(for: url), url: url, name: "Holiday video.mov", isDirectory: false,
+                isPackage: false, sizeBytes: 4_300_000_000, itemCount: 1, modified: nil, kind: .video
+            ),
+            resolution: .notCandidate, formatBytes: store.disk.formattedBytes,
+            onReveal: { _ in }, onCopyPath: { _ in }, onAddToReview: { _ in }, onRunSmartScan: {}
+        ))
+    }
+
     /// Quick Clean, Deep Clean and Clean Selected side by side.
     private static func cleanSheets(_ store: AppModelStore) -> AnyView {
         let view = ScanDashboardView(viewModel: store.scan, volume: store.volume)
@@ -245,6 +258,10 @@ extension SnapshotRenderer {
                 store.scan.applySnapshotResults(SnapshotFixtures.scanReport, owners: SnapshotFixtures.ownerInputs)
                 store.disk.open(root: URL(fileURLWithPath: FileManager.default.currentDirectoryPath))
             },
+            Scene(name: "05d-disk-analyzer-measuring", destination: .disk) { store in
+                store.disk.applySnapshotMeasuring(URL(fileURLWithPath: "/"), progress: .init(scanned: 9, total: 23))
+            },
+            Scene(name: "05e-disk-analyzer-not-checked", destination: .disk, width: 280, height: 560, sheet: notCheckedPane) { _ in },
             Scene(name: "05c-review-tray-sheet", destination: .disk, sheet: reviewTraySheet) { store in
                 store.scan.applySnapshotResults(SnapshotFixtures.onlyCopyReport, owners: SnapshotFixtures.ownerInputs)
                 SnapshotFixtures.trayEntries.forEach { store.disk.addToReview($0) }

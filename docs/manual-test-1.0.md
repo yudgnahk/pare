@@ -127,6 +127,9 @@ Copy any small app to `~/Library/Application Support/Pare/leaving/test/0/` and o
 Applications and Scan. Switch appearance and visit every tab.
 *Expected:* uv cache and Go caches (report-only) appear as they do from Terminal. Disk Analyzer only
 adds items a Smart Scan finding covers, and every delete goes through a confirmation and the Trash.
+Disk Analyzer opens with Home Folder, Macintosh HD (your disk's name) and Choose Folder…. Open the disk: the total is close to
+the used space (not twice it), and other disks are listed without a size. Press Refresh, then Cancel: the measured list is back.
+Select a video in Movies: "Pare only cleans what Smart Scan checked. Show in Finder to remove it yourself."; select System: only the first sentence.
 No screen crashes or shows clipped text in either appearance.
 
 **14. Maintenance → Docker (#130, #141).** Needs Docker Desktop. Before you start, quit Docker

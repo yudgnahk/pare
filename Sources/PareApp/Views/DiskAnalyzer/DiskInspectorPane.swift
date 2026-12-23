@@ -148,7 +148,7 @@ struct DiskInspectorPane: View {
         case .holdsOnlyCopies:
             reasonText(OnlyCopyText.insideFolder)
         case .notCandidate:
-            reasonText("Not in Smart Scan")
+            reasonText(DiskReviewText.notChecked(path: entry.url.path))
         case .noScan:
             SecondaryActionButton(title: "Run Smart Scan", systemImage: "sparkle.magnifyingglass", role: .accent) {
                 onRunSmartScan()

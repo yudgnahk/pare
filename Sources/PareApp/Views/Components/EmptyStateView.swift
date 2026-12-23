@@ -11,15 +11,20 @@ struct EmptyStateView: View {
         case inline
     }
 
+    struct Action: Identifiable {
+        let title: String
+        let icon: String
+        let run: () -> Void
+        var id: String { title }
+    }
+
     let icon: String
     var title: String? = nil
     let message: String
     var layout: Layout = .expanded
     var maxTextWidth: CGFloat = 400
     var tint: Color = AppTheme.accentText
-    var actionTitle: String? = nil
-    var actionIcon: String = "arrow.right"
-    var action: (() -> Void)? = nil
+    var actions: [Action] = []
 
     @Environment(\.pareDisplayScale) private var scale
 
@@ -64,9 +69,13 @@ struct EmptyStateView: View {
                 .frame(maxWidth: maxTextWidth)
                 .fixedSize(horizontal: false, vertical: true)
 
-            if let actionTitle, let action {
-                SecondaryActionButton(title: actionTitle, systemImage: actionIcon, role: .accent, action: action)
-                    .padding(.top, 4)
+            if !actions.isEmpty {
+                HStack(spacing: AppTheme.Spacing.sm) {
+                    ForEach(actions) { action in
+                        SecondaryActionButton(title: action.title, systemImage: action.icon, role: .accent, action: action.run)
+                    }
+                }
+                .padding(.top, 4)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

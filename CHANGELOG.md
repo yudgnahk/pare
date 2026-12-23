@@ -67,10 +67,14 @@ Changes since `v1.0.0-rc.2`: #99–#145, except #123. Ad-hoc signed, not notariz
 - The two "Docker Build Cache" actions from rc.4 are gone, because a `builder` alias in Docker's config.json can send `docker builder prune` to any CLI plugin (#141).
 - Processes stop sampling while their window is minimised or covered, and each window samples on its own (#129).
 - The Disk Analyzer sorts by size, largest first (#129).
+- **The Disk Analyzer starts with one click**: Home Folder, your startup disk by its name, or Choose Folder…. Measuring can be cancelled, which goes back to the last folder. The Kind column hides while the details pane, which names the kind, is open.
+- An item no scan rule covers now says "Pare only cleans what Smart Scan checked. Show in Finder to remove it yourself." The second sentence is left out for macOS files and for data Pare protects, such as VM disks.
 - The uninstall sheet opens at once and shows "Checking leftovers…"; Move to Trash waits until the check ends (#131).
 
 ### Fixed
 - **Homebrew's Upgrade All counts and upgrades the same packages.** Casks that update themselves have their own section and button, pinned casks are left alone, and the result says what was really upgraded, uninstalled or adopted. The sheet says that Homebrew may also upgrade related packages.
+- **The Disk Analyzer no longer counts the whole disk twice** when it measures the startup disk: macOS has a hidden folder there that leads back to the disk itself.
+- Sizing a folder no longer waits for cloud folders whose contents are not on this Mac.
 - **Every Homebrew operation has a Stop button.** Stop ends the current command the way Ctrl-C does, says what was done and reloads the list. Quitting while Homebrew works asks first and waits for it to stop.
 - **An upgrade that loses an app is never called a success.** Stopping Homebrew, or a failed rollback, can leave a cask's app missing or half installed. Pare checks the disk, names the app and gives the command that brings it back.
 - **Update in Apps no longer says "Updated" when nothing changed.** For an app from Homebrew it now asks Homebrew first, says when Homebrew has no newer version yet, and otherwise opens the same sheet as the Homebrew screen, which warns that open apps may be closed. An upgrade counts only when the app on disk was really replaced.

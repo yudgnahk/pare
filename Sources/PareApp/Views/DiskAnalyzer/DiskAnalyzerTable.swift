@@ -7,6 +7,7 @@ struct DiskAnalyzerTable: View {
     let entries: [DiskEntry]
     let levelTotalBytes: Int64
     let kindStyle: (DiskKind) -> (symbol: String, swatch: ThemeSwatch)
+    let showsKind: Bool
     let onOpen: (DiskEntry) -> Void
     let onReveal: (DiskEntry) -> Void
     let onCopyPath: (DiskEntry) -> Void
@@ -25,6 +26,7 @@ struct DiskAnalyzerTable: View {
         selection: Binding<Set<DiskEntryID>>,
         sortOrder: Binding<DiskSortDescriptor>,
         kindStyle: @escaping (DiskKind) -> (symbol: String, swatch: ThemeSwatch),
+        showsKind: Bool = true,
         onOpen: @escaping (DiskEntry) -> Void,
         onReveal: @escaping (DiskEntry) -> Void,
         onCopyPath: @escaping (DiskEntry) -> Void,
@@ -36,6 +38,7 @@ struct DiskAnalyzerTable: View {
         self._selection = selection
         self._sortOrder = sortOrder
         self.kindStyle = kindStyle
+        self.showsKind = showsKind
         self.onOpen = onOpen
         self.onReveal = onReveal
         self.onCopyPath = onCopyPath
@@ -45,48 +48,63 @@ struct DiskAnalyzerTable: View {
     }
 
     var body: some View {
-        Table(entries, selection: $selection, sortOrder: $tableSortOrder) {
-            TableColumn("Name", sortUsing: DiskColumnComparator(field: .name)) { entry in
-                nameCell(entry)
+        table
+            .tableStyle(.inset(alternatesRowBackgrounds: true))
+            .contextMenu(forSelectionType: DiskEntryID.self) { ids in
+                contextMenuContent(for: ids)
+            } primaryAction: { ids in
+                guard let id = ids.first, let entry = entry(for: id) else { return }
+                if entry.isDirectory { onOpen(entry) } else { onReveal(entry) }
             }
-            .width(min: 150, ideal: 200)
-            TableColumn("Size", sortUsing: DiskColumnComparator(field: .size)) { entry in
-                sizeCell(entry)
+            .onChange(of: tableSortOrder) { newValue in
+                guard let first = newValue.first else { return }
+                if sortOrder != first.descriptor { sortOrder = first.descriptor }
             }
-            .width(min: 136, ideal: 150)
-            TableColumn("Items", sortUsing: DiskColumnComparator(field: .items)) { entry in
-                itemsCell(entry)
+            .onChange(of: sortOrder) { newValue in
+                let next = [DiskColumnComparator(descriptor: newValue)]
+                if tableSortOrder != next { tableSortOrder = next }
             }
-            .width(min: 52, ideal: 64)
-            TableColumn("Modified", sortUsing: DiskColumnComparator(field: .modified)) { entry in
-                Text(Self.modifiedText(entry.modified))
-                    .font(scale.caption)
-                    .monospacedDigit()
-                    .foregroundStyle(AppTheme.textSecondary)
+    }
+
+    /// Two tables, because a column can't be conditional before macOS 14.4.
+    @ViewBuilder
+    private var table: some View {
+        if showsKind {
+            Table(entries, selection: $selection, sortOrder: $tableSortOrder) {
+                mainColumns
+                TableColumn("Kind", sortUsing: DiskColumnComparator(field: .kind)) { entry in
+                    Text(entry.kind.label)
+                        .font(scale.caption)
+                        .foregroundStyle(AppTheme.textSecondary)
+                }
+                .width(min: 64, ideal: 80)
             }
-            .width(min: 88, ideal: 100)
-            TableColumn("Kind", sortUsing: DiskColumnComparator(field: .kind)) { entry in
-                Text(entry.kind.label)
-                    .font(scale.caption)
-                    .foregroundStyle(AppTheme.textSecondary)
-            }
-            .width(min: 64, ideal: 80)
+        } else {
+            Table(entries, selection: $selection, sortOrder: $tableSortOrder) { mainColumns }
         }
-        .tableStyle(.inset(alternatesRowBackgrounds: true))
-        .contextMenu(forSelectionType: DiskEntryID.self) { ids in
-            contextMenuContent(for: ids)
-        } primaryAction: { ids in
-            guard let id = ids.first, let entry = entry(for: id) else { return }
-            if entry.isDirectory { onOpen(entry) } else { onReveal(entry) }
+    }
+
+    @TableColumnBuilder<DiskEntry, DiskColumnComparator>
+    private var mainColumns: some TableColumnContent<DiskEntry, DiskColumnComparator> {
+        TableColumn("Name", sortUsing: DiskColumnComparator(field: .name)) { entry in
+            nameCell(entry)
         }
-        .onChange(of: tableSortOrder) { newValue in
-            guard let first = newValue.first else { return }
-            if sortOrder != first.descriptor { sortOrder = first.descriptor }
+        .width(min: 150, ideal: 200)
+        TableColumn("Size", sortUsing: DiskColumnComparator(field: .size)) { entry in
+            sizeCell(entry)
         }
-        .onChange(of: sortOrder) { newValue in
-            let next = [DiskColumnComparator(descriptor: newValue)]
-            if tableSortOrder != next { tableSortOrder = next }
+        .width(min: 136, ideal: 150)
+        TableColumn("Items", sortUsing: DiskColumnComparator(field: .items)) { entry in
+            itemsCell(entry)
         }
+        .width(min: 52, ideal: 64)
+        TableColumn("Modified", sortUsing: DiskColumnComparator(field: .modified)) { entry in
+            Text(Self.modifiedText(entry.modified))
+                .font(scale.caption)
+                .monospacedDigit()
+                .foregroundStyle(AppTheme.textSecondary)
+        }
+        .width(min: 88, ideal: 100)
     }
 
     // MARK: - Cells

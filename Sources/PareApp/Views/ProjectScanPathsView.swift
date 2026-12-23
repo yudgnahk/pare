@@ -116,13 +116,7 @@ private final class ProjectScanPathsViewModel: ObservableObject {
     }
 
     func addPath() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.message = "Choose a project folder"
-        panel.prompt = "Add"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let url = FolderPicker.pick(message: "Choose a project folder", prompt: "Add") else { return }
         store.add(url.path)
         paths = store.paths
     }

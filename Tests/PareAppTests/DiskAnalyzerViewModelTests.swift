@@ -79,6 +79,71 @@ final class DiskAnalyzerViewModelTests: XCTestCase {
         XCTAssertEqual(vm.currentURL?.standardizedFileURL.path, tempRoot.standardizedFileURL.path)
     }
 
+    // MARK: - Start page and cancel
+
+    func testCancellingTheFirstMeasureGoesBackToTheStartPage() {
+        let vm = makeViewModel()
+        vm.open(root: tempRoot)
+        XCTAssertTrue(vm.isLoading)
+
+        vm.cancelMeasuring()
+
+        XCTAssertFalse(vm.isLoading)
+        XCTAssertNil(vm.currentURL)
+        XCTAssertNil(vm.level)
+        XCTAssertTrue(vm.crumbs.isEmpty)
+        XCTAssertNil(vm.errorMessage)
+    }
+
+    func testCancellingALaterMeasureGoesBackToTheLastFolder() async throws {
+        let subDir = tempRoot.appending(path: "Sub")
+        try FileManager.default.createDirectory(at: subDir, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: subDir.appending(path: "file.txt"))
+        let vm = makeViewModel()
+        vm.open(root: tempRoot)
+        await waitUntilLoaded(vm)
+        let measured = vm.currentURL
+
+        vm.open(try XCTUnwrap(vm.visibleEntries.first { $0.name == "Sub" }))
+        XCTAssertEqual(vm.crumbs.count, 2)
+        vm.cancelMeasuring()
+
+        XCTAssertFalse(vm.isLoading)
+        XCTAssertEqual(vm.currentURL, measured)
+        XCTAssertEqual(vm.crumbs.count, 1)
+        XCTAssertEqual(vm.visibleEntries.map(\.name), ["Sub"])
+    }
+
+    /// Cancelled before the walk starts, so the test never measures a real disk.
+    func testStartButtonsOpenTheHomeFolderAndTheNamedStartupDisk() {
+        let vm = makeViewModel()
+
+        vm.openHomeFolder()
+        XCTAssertEqual(vm.currentURL?.path, FileManager.default.homeDirectoryForCurrentUser.resolvingSymlinksInPath().path)
+        vm.openStartupDisk()
+        XCTAssertEqual(vm.currentURL?.path, "/")
+        XCTAssertFalse(vm.startupDiskName.isEmpty)
+        XCTAssertEqual(vm.crumbs.map(\.name), [vm.startupDiskName])
+        XCTAssertEqual(vm.currentLocation, vm.startupDiskName)
+        vm.cancelMeasuring()
+    }
+
+    // MARK: - Items Smart Scan did not check
+
+    func testOnlyRemovableAndUnprotectedItemsPointAtFinder() {
+        let cases: [(path: String, isDeletable: Bool, pointsAtFinder: Bool)] = [
+            ("/Users/k/Movies/clip.mov", true, true),
+            ("/System/Library", false, false),
+            ("/Users/k/.lima/default/diffdisk", true, false),
+            ("/Users/k/Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw", true, false),
+        ]
+        for testCase in cases {
+            let text = DiskReviewText.notChecked(path: testCase.path, isDeletable: testCase.isDeletable)
+            XCTAssertTrue(text.hasPrefix(DiskReviewText.notChecked), testCase.path)
+            XCTAssertEqual(text.hasSuffix(DiskReviewText.removeYourself), testCase.pointsAtFinder, testCase.path)
+        }
+    }
+
     // MARK: - Filter and sort pipeline
 
     func testFilterAndSortPipelineWiresIntoDiskTableQuery() async throws {
