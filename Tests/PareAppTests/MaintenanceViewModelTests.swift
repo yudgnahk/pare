@@ -44,13 +44,13 @@ final class MaintenanceViewModelTests: XCTestCase {
         let stub = RecordingProcessRunner()
         let viewModel = MaintenanceViewModel(runner: MaintenanceRunner(processRunner: stub))
 
-        viewModel.requestRun(MaintenanceCatalog.flushDNS)
+        viewModel.requestRun(MaintenanceCatalog.restartFinder)
 
         XCTAssertNil(viewModel.pendingConfirmation)
         for _ in 0..<40 where stub.executables.isEmpty {
             try await Task.sleep(nanoseconds: 50_000_000)
         }
-        XCTAssertEqual(stub.executables, ["/usr/bin/dscacheutil"])
+        XCTAssertEqual(stub.executables, ["/usr/bin/killall"])
     }
 
     func testDockerActionsHiddenWhileDockerIsNotRunning() async throws {
@@ -107,7 +107,7 @@ final class MaintenanceViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.visibleActions.filter(\.isDocker).count, 1)
         XCTAssertEqual(viewModel.visibleActions.count, MaintenanceCatalog.all.count)
         XCTAssertTrue(viewModel.confirmationMessage(for: MaintenanceCatalog.dockerPrune).contains("desktop-linux"))
-        XCTAssertFalse(viewModel.confirmationMessage(for: MaintenanceCatalog.flushDNS).contains("desktop-linux"))
+        XCTAssertFalse(viewModel.confirmationMessage(for: MaintenanceCatalog.restartFinder).contains("desktop-linux"))
 
         viewModel.requestRun(MaintenanceCatalog.dockerPrune)
         viewModel.confirmPending()

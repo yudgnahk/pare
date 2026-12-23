@@ -30,13 +30,15 @@ One-shot repair actions (`MaintenanceCatalog`), streamed into a per-card log. No
 
 | Action | Command |
 |---|---|
-| Flush DNS cache | `dscacheutil -flushcache; killall -HUP mDNSResponder` |
 | Restart Finder | `killall Finder` |
 | Vacuum SQLite databases | Mail `Envelope Index` (every `V*`) and Safari `History.db` |
 | Docker system prune | `docker system prune -f`, never `--volumes`; shown only while Docker runs on a local `unix://` context |
 
 **Removed: Rebuild Launch Services.** `lsregister -kill -r …` dropped active VPN tunnels and forced a
 Spotlight reindex.
+
+**Removed: Flush DNS.** The system resolver's cache needs admin rights, so the action could not do what
+its name says.
 
 **Removed: Docker build cache (> 7 days / > 1 day).** A `builder` alias in Docker's config.json can
 send `docker builder prune` to any CLI plugin (#141).

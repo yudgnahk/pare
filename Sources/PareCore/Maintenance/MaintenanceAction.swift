@@ -43,15 +43,6 @@ public struct MaintenanceAction: Identifiable, Sendable, Equatable {
 /// No `docker builder prune`: a `builder` alias in config.json reroutes it to any plugin.
 /// No Launch Services rebuild: it drops VPN tunnels and forces a Spotlight reindex.
 public enum MaintenanceCatalog {
-    public static let flushDNS = MaintenanceAction(
-        id: "flush-dns",
-        title: "Flush DNS Cache",
-        description: "Clears the directory service cache.",
-        detail: "Clears the per-user lookup cache. The system resolver needs admin rights and is untouched.",
-        systemImage: "network.badge.shield.half.filled",
-        estimatedSeconds: 2
-    )
-
     public static let restartFinder = MaintenanceAction(
         id: "restart-finder",
         title: "Restart Finder",
@@ -87,7 +78,6 @@ public enum MaintenanceCatalog {
 
     /// All actions, including Docker ones; callers filter on availability.
     public static let all: [MaintenanceAction] = [
-        flushDNS,
         restartFinder,
         vacuumDatabases,
         dockerPrune,

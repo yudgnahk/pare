@@ -91,10 +91,6 @@ processes (for example anything under `/usr/libexec`) have a greyed-out checkbox
 the reason ("Can't quit: Part of macOS.", "Can't quit: This is Pare."). With Paseo running, agents
 show their project and "Open in Paseo"; their checkbox is greyed out ("Close it in Paseo.").
 
-**10. Maintenance → Flush DNS (#119).** Run it.
-*Expected:* no password prompt and no error. The log shows "Clearing directory service cache…",
-then "Directory cache cleared. The system resolver needs admin rights and was not flushed."
-
 **11. History.** Open History after steps 6–7.
 *Expected:* each real cleanup from this session is listed with its items; none carries a
 **DRY RUN** tag (dry runs are no longer recorded). Expand the step 6 entry: **Restore** on an item

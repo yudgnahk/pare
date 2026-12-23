@@ -135,8 +135,6 @@ public struct MaintenanceRunner: Sendable {
     /// Docker actions need the endpoint the user confirmed and run only while it is still the current context.
     public func run(action: MaintenanceAction, docker endpoint: LocalDockerEndpoint? = nil) -> AsyncThrowingStream<String, Error> {
         switch action.id {
-        case MaintenanceCatalog.flushDNS.id:
-            return runFlushDNS()
         case MaintenanceCatalog.restartFinder.id:
             return runRestartFinder()
         case MaintenanceCatalog.vacuumDatabases.id:
@@ -149,14 +147,6 @@ public struct MaintenanceRunner: Sendable {
     }
 
     // MARK: - Action implementations
-
-    // mDNSResponder runs as root, so `killall -HUP` fails (exit 1) without admin rights.
-    private func runFlushDNS() -> AsyncThrowingStream<String, Error> {
-        sequence([
-            Step(label: "Clearing directory service cache…",
-                 executable: "/usr/bin/dscacheutil", args: ["-flushcache"]),
-        ], doneMessage: "Directory cache cleared. The system resolver needs admin rights and was not flushed.")
-    }
 
     private func runRestartFinder() -> AsyncThrowingStream<String, Error> {
         sequence([

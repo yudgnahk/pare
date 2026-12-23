@@ -28,7 +28,6 @@ Universal build: Apple silicon and Intel.
 - **Safer cleanup:** if Pare can't check which files are open, it holds back folders and app data
   instead of trashing them. Browser Service Worker data needs review and is never in Quick Clean.
   iCloud Drive is never cleaned.
-- **Flush DNS** clears the directory service cache only; the system resolver needs admin rights.
 - **VM and emulator disks** (Lima, Colima, minikube, Podman, Android emulators, Parallels, UTM,
   VMware Fusion) and old archives in Downloads show up in Diagnostics with advice. Pare never
   deletes them.

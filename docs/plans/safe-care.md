@@ -37,8 +37,7 @@ full results. If Full Disk Access is missing, the FDA card shows first and Safe 
 
 Only actions that delete nothing and need no admin rights:
 
-- Clear the directory service cache (today's Flush DNS action).
-- Nothing else by default. Restart Finder interrupts the user; database vacuum needs apps quit; Docker
+- None today. Restart Finder interrupts the user; database vacuum needs apps quit; Docker
   prune deletes permanently and stays a separate, confirmed action.
 
 ## Rules it must keep

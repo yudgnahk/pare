@@ -55,7 +55,6 @@ Changes since `v1.0.0-rc.2`: #99–#145, except #123. Ad-hoc signed, not notariz
 - Chromium `Service Worker` data (Chrome, Edge, Brave, Arc, Opera) is Review with a 3-day age gate; no clean path trashes it while it is labelled Safe, and the skip says why (#104, #118).
 - iCloud Drive (`~/Library/Mobile Documents`, `CloudDocs`) is never cleaned and no longer searched for installers (#105).
 - Smart Scan: categories start collapsed; the Largest items card is gone (activity labels, Exclude from Scans and reveal feedback moved to the rows); one "Move X to Trash" button, with Quick Clean and Deep Clean in its menu (#120).
-- Flush DNS clears only the directory service cache. The system resolver needs admin rights, so Pare leaves it alone and says so; the old step always failed (#119).
 - Settings folders of older JetBrains versions are Review, not Safe: they can hold scratch files (#145).
 - Shorter text on every screen (#110–#115, #119).
 - Playwright, Cypress and Selenium browser downloads in `~/Library/Caches` are Review, not Safe; Quick Clean skips them (#122).

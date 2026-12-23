@@ -159,20 +159,17 @@ final class BrewRunnerSeamTests: XCTestCase {
 
 final class MaintenanceRunnerSeamTests: XCTestCase {
 
-    func testFlushDNSRunsOnlyUnprivilegedStep() async throws {
+    func testRestartFinderRunsOneUnprivilegedStep() async throws {
         let stub = StubProcessRunner(lines: [.stdout("ok")])
         let runner = MaintenanceRunner(processRunner: stub)
 
         var collected: [String] = []
-        for try await line in runner.run(action: MaintenanceCatalog.flushDNS) {
+        for try await line in runner.run(action: MaintenanceCatalog.restartFinder) {
             collected.append(line)
         }
 
-        XCTAssertEqual(stub.invocations, [
-            .init(executablePath: "/usr/bin/dscacheutil", arguments: ["-flushcache"]),
-        ])
-        XCTAssertEqual(collected.first, "→ Clearing directory service cache…")
-        XCTAssertEqual(collected.last, "✓ Directory cache cleared. The system resolver needs admin rights and was not flushed.")
+        XCTAssertEqual(stub.invocations, [.init(executablePath: "/usr/bin/killall", arguments: ["Finder"])])
+        XCTAssertEqual(collected.first, "→ Restarting Finder…")
         XCTAssertTrue(collected.contains("ok"))
     }
 
