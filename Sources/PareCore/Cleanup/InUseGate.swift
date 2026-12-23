@@ -77,7 +77,8 @@ actor InUseBatchCheck {
 
     private let openFiles: any OpenFileSnapshotProviding
     private let runningAppsProvider: any RunningAppsProviding
-    /// Browser folders are recognised only under this home.
+    private let runningExecutables: any RunningExecutablesProviding
+    /// Browser folders and DerivedData are recognised only under this home.
     private let home: URL
     private let log: @Sendable (String) -> Void
     private let now: @Sendable () -> Date
@@ -91,6 +92,7 @@ actor InUseBatchCheck {
     init(
         openFiles: any OpenFileSnapshotProviding,
         runningApps: any RunningAppsProviding,
+        runningExecutables: any RunningExecutablesProviding = LibprocRunningExecutablesProvider(),
         home: URL = FileManager.default.homeDirectoryForCurrentUser,
         now: @escaping @Sendable () -> Date = { Date() },
         refreshInterval: TimeInterval = InUseBatchCheck.snapshotRefreshInterval,
@@ -98,6 +100,7 @@ actor InUseBatchCheck {
     ) {
         self.openFiles = openFiles
         self.runningAppsProvider = runningApps
+        self.runningExecutables = runningExecutables
         self.home = home
         self.now = now
         self.refreshInterval = refreshInterval
@@ -116,7 +119,7 @@ actor InUseBatchCheck {
     func holder(
         forPath path: String, failClosedWithoutSnapshot: Bool = false, takesFreshSnapshot: Bool = false
     ) async -> String? {
-        if let browser = runningBrowserHolder(forPath: path) { return browser }
+        if let owner = await runningOwnerHolder(forPath: path) { return owner }
         let isStale = snapshotTakenAt.map { now().timeIntervalSince($0) >= refreshInterval } ?? true
         if snapshot == nil || isStale || takesFreshSnapshot {
             let taken = await openFiles.snapshot()
@@ -137,10 +140,15 @@ actor InUseBatchCheck {
         }
     }
 
-    /// A running browser keeps most of its caches without an open file, so the snapshot alone would let them go.
-    func runningBrowserHolder(forPath path: String) -> String? {
-        guard let browser = ScanPolicy.browserStore(owning: URL(fileURLWithPath: path), home: home) else { return nil }
-        // Read again for every item: a browser can start in the middle of a clean.
+    /// A running browser or Xcode keeps most of its folders without an open file, so the snapshot alone would let them go.
+    /// Read again for every item: either can start in the middle of a clean.
+    func runningOwnerHolder(forPath path: String) async -> String? {
+        let url = URL(fileURLWithPath: path)
+        if ScanPolicy.isXcodeDerivedData(url, home: home) {
+            let executables = await runningExecutables.runningExecutablePaths()
+            return XcodeActivity.current(runningApps: runningAppsProvider.runningApps(), executables: executables)?.openHolder
+        }
+        guard let browser = ScanPolicy.browserStore(owning: url, home: home) else { return nil }
         let running = Set(runningAppsProvider.runningApps().map { $0.bundleIdentifier.lowercased() })
         return browser.bundleIdentifiers.contains { running.contains($0.lowercased()) } ? browser.openHolder : nil
     }

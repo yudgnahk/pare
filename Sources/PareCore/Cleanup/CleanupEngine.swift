@@ -84,7 +84,7 @@ public actor CleanupEngine {
     private let runningApps: any RunningAppsProviding
     /// Measures volume free space around real runs so the UI can show what the disk actually gained.
     private let freeSpace: any VolumeFreeSpaceProviding
-    /// Running executables for the old-version gates; taken at most once per run.
+    /// Running executables: one list per run for the old-version gates, a fresh one per DerivedData item.
     private let runningExecutables: any RunningExecutablesProviding
     /// Codex staging folders are only cleanable while Codex and ChatGPT are not running. Injectable.
     private let isCodexRunning: @Sendable () async -> Bool
@@ -283,7 +283,8 @@ public actor CleanupEngine {
         // The .gitignore can change, or files be force-added, between scan and clean.
         let gitStatuses = await gitInspector.cleanupEvidence(for: findings)
         let goCacheRoots = await goCacheLocations.resolveIfNeeded().all
-        let inUse = InUseBatchCheck(openFiles: openFiles, runningApps: runningApps, home: homeDirectory, now: now)
+        let inUse = InUseBatchCheck(
+            openFiles: openFiles, runningApps: runningApps, runningExecutables: runningExecutables, home: homeDirectory, now: now)
         // Checked once per batch, and only when it contains Codex staging paths.
         let codexIdle = findings.contains { ScanPolicy.codexStagingRoot(containing: $0.path) != nil }
             ? !(await isCodexRunning())
@@ -552,7 +553,7 @@ public actor CleanupEngine {
             }
 
             // Checked before the content walk, which can take seconds, and again by the in-use gate after it.
-            if let holder = await inUse.runningBrowserHolder(forPath: finding.path) {
+            if let holder = await inUse.runningOwnerHolder(forPath: finding.path) {
                 skipped.append(CleanupSkippedItem(path: finding.path, error: .inUse(finding.path, holder: holder)))
                 continue
             }

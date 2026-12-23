@@ -101,15 +101,23 @@ public enum CacheActivityLabeler {
         .designerCaches, .videoBuilderCaches, .aiToolCaches, .productivityCaches,
     ]
 
+    /// Archives share DerivedData's category but are never rebuilt, so only DerivedData counts as a cache there.
+    private static func isCache(_ finding: ScanFinding, home: URL) -> Bool {
+        cacheCategories.contains(finding.category)
+            || (finding.category == .developerBuildArtifacts
+                && ScanPolicy.isXcodeDerivedData(URL(fileURLWithPath: finding.path), home: home))
+    }
+
     public static func labels(
         for findings: [ScanFinding],
+        home: URL = FileManager.default.homeDirectoryForCurrentUser,
         now: Date = Date(),
         budgetSeconds: TimeInterval = defaultBudgetSeconds,
         maxEntries: Int = CacheActivitySampler.defaultMaxEntries
     ) -> [String: CacheActivityLabel] {
         let overall = Date().addingTimeInterval(budgetSeconds)
         let candidates = findings
-            .filter { $0.riskLevel != .advanced && cacheCategories.contains($0.category) }
+            .filter { $0.riskLevel != .advanced && isCache($0, home: home) }
             .sorted { $0.sizeBytes > $1.sizeBytes }
         var labels: [String: CacheActivityLabel] = [:]
         for finding in candidates {

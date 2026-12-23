@@ -160,14 +160,23 @@ extension ScanDashboardViewModel {
         let name = row.owner.kind == .other
             ? URL(fileURLWithPath: row.record.folderPath).lastPathComponent
             : row.owner.displayName
-        return "\(name) · \(CategoryStyle.kindLabel(for: row.record.category, risk: row.record.riskLevel))"
+        let kind = isXcodeArchive(row)
+            ? "app archive" : CategoryStyle.kindLabel(for: row.record.category, risk: row.record.riskLevel)
+        return "\(name) · \(kind)"
     }
 
-    /// `~/path`, then why the row is held, else its project activity when known.
+    static let xcodeArchiveNote = "May be your only copy of this build and its dSYMs"
+
+    private nonisolated static func isXcodeArchive(_ row: CleanRow) -> Bool {
+        ScanPolicy.isInXcodeArchives(URL(fileURLWithPath: row.record.folderPath))
+    }
+
+    /// `~/path`, then the archive warning or why the row is held, else its project activity when known.
     func rowSubtitle(_ row: CleanRow) -> String {
         let parts = [
             FolderRollup.abbreviatePath(row.record.folderPath),
-            holdReason(forFolderId: row.id) ?? projectActivityText(for: row.owner),
+            Self.isXcodeArchive(row) ? Self.xcodeArchiveNote
+                : holdReason(forFolderId: row.id) ?? projectActivityText(for: row.owner),
         ]
         return parts.compactMap { $0 }.joined(separator: " · ")
     }

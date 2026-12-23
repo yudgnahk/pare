@@ -187,7 +187,7 @@ final class BrowserCacheFolderTests: XCTestCase {
         let skip = try XCTUnwrap(result.skipped.first)
         guard case .inUse = skip.error else { return XCTFail("\(skip.error)") }
         XCTAssertTrue(skip.reason.contains("in use by Chrome; quit Chrome first"), skip.reason)
-        XCTAssertEqual(BrowserSkipSummary.message(for: result.skipped), "1 item skipped: quit Chrome first.")
+        XCTAssertEqual(RunningAppSkipSummary.message(for: result.skipped), "1 item skipped: quit Chrome first.")
     }
 
     func testARunningBrowserKeepsItsShaderCachesAndSiteData() async throws {
@@ -211,7 +211,7 @@ final class BrowserCacheFolderTests: XCTestCase {
 
         XCTAssertTrue(result.succeeded.isEmpty)
         XCTAssertTrue(result.skipped.first?.reason.contains("backupd (pid 9)") == true)
-        XCTAssertNil(BrowserSkipSummary.message(for: result.skipped))
+        XCTAssertNil(RunningAppSkipSummary.message(for: result.skipped))
     }
 
     func testAnExcludedPathInsideACacheFolderKeepsTheWholeFolder() async throws {
@@ -273,9 +273,9 @@ final class BrowserCacheFolderTests: XCTestCase {
         }
         let other = CleanupSkippedItem(path: "/y", error: .tooNew("/y"))
 
-        XCTAssertEqual(BrowserSkipSummary.message(for: held), "3 items skipped: quit Chrome and Safari first.")
-        XCTAssertEqual(BrowserSkipSummary.message(for: held + [other]), "3 of 4 items skipped: quit Chrome and Safari first.")
-        XCTAssertNil(BrowserSkipSummary.message(for: [other]))
+        XCTAssertEqual(RunningAppSkipSummary.message(for: held), "3 items skipped: quit Chrome and Safari first.")
+        XCTAssertEqual(RunningAppSkipSummary.message(for: held + [other]), "3 of 4 items skipped: quit Chrome and Safari first.")
+        XCTAssertNil(RunningAppSkipSummary.message(for: [other]))
     }
 
     // MARK: - Helpers

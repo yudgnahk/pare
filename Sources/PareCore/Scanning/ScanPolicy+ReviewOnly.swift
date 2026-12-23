@@ -62,6 +62,7 @@ extension ScanPolicy {
         return components.contains { reviewOnlyComponentNames.contains($0) }
             || isReviewRequiredUserCacheFolder(components: components)
             || holdsInstalledTools(url)
+            || isInXcodeArchives(url)
     }
 
     /// True for npx and `pnpm dlx` installs, and for pnpm's cache while it holds any: tools run from there, and some

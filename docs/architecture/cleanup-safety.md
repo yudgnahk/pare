@@ -52,7 +52,8 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
     folders or links), because packages are full of names like `keychain.rs` and `login.html`. Go caches and VM bundles
     still refuse there. Two things unlock it:
     - **Exact location**, on both routes: at or under `ScanPolicy.sourceNamedCachePaths` (package and toolchain
-      downloads, DerivedData, `~/.m2/repository`, Poetry's two download folders), 250,000 entries and 30 s; one device's folder directly in
+      downloads, DerivedData, `~/.m2/repository`, Poetry's two download folders) and one `.xcarchive` in Xcode's Archives
+      folder, 250,000 entries and 30 s; one device's folder directly in
       `MobileSync/Backup`, 1,000,000 entries and 120 s.
     - **A `FolderProof`**, on the Trash route only, set in the branch whose gate just passed for that folder: an old app
       copy (50,000 entries, 10 s), a dependency folder after its git evidence, an old pnpm store, or a project artifact
@@ -74,7 +75,9 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
     scan looks for it for up to 3 s and then shows the folder as size only.
 11. **In use** (one `lsof` snapshot per batch, re-taken after 30 s, and before every folder deleted for good). Any open
     file at or under the path blocks it. A running browser blocks its whole cache and profile folders
-    (`ScanPolicy.browserStore(owning:)`, read again per item), because it keeps few cache files open. Dependency folders check the whole project. Without a snapshot, folders,
+    (`ScanPolicy.browserStore(owning:)`, read again per item), because it keeps few cache files open. For the same reason
+    all of DerivedData is kept while Xcode, `xcodebuild` or their build service runs (`XcodeActivity`, read again per item),
+    or when the process list cannot be read. Dependency folders check the whole project. Without a snapshot, folders,
     dependency folders, version siblings, persona paths, Application Support and permanent deletes are refused; other
     files fail closed only for `*.incomplete`, SQLite files under `Library/Caches` and caches of a running app. The
     result card then says the check was unavailable.
@@ -100,6 +103,12 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
   sessions and Firefox profiles are not offered.
 - **A browser cache is one item.** One exclusion inside it keeps the whole folder, and Undo cannot put it back once
   the browser has made a new one.
+- **DerivedData is one item per folder.** A project (`<Name>-<hash>`) or shared cache (`*.noindex`) is Safe, on the Trash
+  route. A folder with any other name is Review: someone may have put it there. One exclusion inside a project keeps the
+  whole project. Projects written to in the last 3 days start unticked, like other recent caches. A custom DerivedData
+  location, or a DerivedData folder that is a link, is neither reported nor cleaned.
+- **Xcode archives are Review, never Safe** (`requiresReview`): an `.xcarchive` can be the only copy of a shipped build and
+  the dSYMs its crash reports need. They always go to the Trash, whole.
 - **Shape, not origin.** Version-sibling, backup, pnpm and dependency routing match on the path, not
   on which rule reported it. A mislabelled finding can only be refused, never widened.
 - **Google and Mozilla cache prefixes are scan-time only.** `userCacheProtectedFolderPrefixes` keeps

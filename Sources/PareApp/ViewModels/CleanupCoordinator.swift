@@ -41,11 +41,11 @@ final class CleanupCoordinator: ObservableObject {
     /// One line replacing the skip rows a shared symlinked ancestor (e.g. home) blocked.
     @Published private(set) var symlinkSkipExplanation: String?
 
-    /// Notes for the result card: shared-symlink skips, running browsers and an unavailable open-file check.
+    /// Notes for the result card: shared-symlink skips, running browsers or Xcode, and an unavailable open-file check.
     var resultExplanation: String? {
         let unavailable = lastResult?.inUseCheckUnavailable == true ? CleanupResult.inUseCheckUnavailableNote : nil
-        let browsers = lastResult.flatMap { BrowserSkipSummary.message(for: $0.skipped) }
-        let notes = [symlinkSkipExplanation, browsers, unavailable].compactMap { $0 }
+        let runningApps = lastResult.flatMap { RunningAppSkipSummary.message(for: $0.skipped) }
+        let notes = [symlinkSkipExplanation, runningApps, unavailable].compactMap { $0 }
         return notes.isEmpty ? nil : notes.joined(separator: " ")
     }
 

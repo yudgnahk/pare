@@ -1,5 +1,6 @@
 import Foundation
 
+/// Reports each project folder and shared cache in DerivedData as one item, so a clean never leaves half a project.
 public struct XcodeDerivedDataRule: ScanRule {
     public let id = "xcode-derived-data"
     public let title = "Xcode DerivedData"
@@ -10,20 +11,40 @@ public struct XcodeDerivedDataRule: ScanRule {
 
     public init() {}
 
-    public func targetDirectories(environment: ScanEnvironment) -> [URL] {
-        [
-            environment.homeDirectory.appending(path: "Library/Developer/Xcode/DerivedData")
-        ]
+    public func targetDirectories(environment: ScanEnvironment) -> [URL] { [] }
+    public func include(fileURL: URL, resourceValues: URLResourceValues) -> Bool { false }
+
+    public func customScanResult(environment: ScanEnvironment) async throws -> ScanRuleResult? {
+        let root = environment.homeDirectory.appending(path: ScanPolicy.xcodeDerivedDataPath)
+        guard FileManager.default.fileExists(atPath: root.path), !ScanPolicy.hasSymbolicLinkComponent(atPath: root.path) else {
+            return ScanRuleResult(findings: [])
+        }
+        guard let listing = DirectoryListing.contents(of: root) else {
+            return ScanRuleResult(findings: [], incompleteMessage: "Couldn't read Xcode's DerivedData folder.")
+        }
+        let folders = listing.entries.filter { $0.kind == .directory }.map(\.name).sorted()
+            .map { root.appending(path: $0) }
+            .filter(ScanPolicy.isOfferableXcodeFolder)
+        return ScanRuleResult(findings: folders.flatMap { findings(for: $0, sizeIndex: environment.sizeIndex) })
     }
 
-    public func include(fileURL: URL, resourceValues: URLResourceValues) -> Bool {
-        guard ScanPolicy.isLowImpactPath(fileURL) else {
-            return false
-        }
-
-        return ScanPolicy.passesMinimumAge(
-            for: resourceValues,
-            minimumAgeSeconds: ScanPolicy.defaultMinimumAgeSeconds(for: category)
+    private func findings(for folder: URL, sizeIndex: DirectorySizeIndex) -> [ScanFinding] {
+        let kind = ScanPolicy.DerivedDataFolder(folderName: folder.lastPathComponent)
+        return ScanFindingBuilder.directoryFindings(
+            at: folder,
+            category: category,
+            riskLevel: kind == .unknown ? .review : riskLevel,
+            reason: Self.reason(for: kind),
+            confidence: confidence,
+            sizeIndex: sizeIndex
         )
+    }
+
+    private static func reason(for kind: ScanPolicy.DerivedDataFolder) -> String {
+        switch kind {
+        case .project(let name): return "Xcode build files of \(name) (rebuilt on next build)"
+        case .sharedCache: return "Xcode cache shared by all projects (rebuilt on next build)"
+        case .unknown: return "Folder in DerivedData that Xcode may not have made"
+        }
     }
 }

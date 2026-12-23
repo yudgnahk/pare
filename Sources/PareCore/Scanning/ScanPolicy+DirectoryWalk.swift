@@ -52,7 +52,7 @@ extension ScanPolicy {
     /// Caches full of other people's source, where a name like `keychain.rs` or `session.o` says nothing about user data.
     /// The ones added here stay on the Trash route.
     public static let sourceNamedCachePaths: [String] = packageDownloadCachePaths + [
-        "Library/Developer/Xcode/DerivedData",
+        xcodeDerivedDataPath,
         ".m2/repository",
     ] + poetryDownloadFolderNames.map { "Library/Caches/pypoetry/" + $0 }
 
@@ -124,6 +124,7 @@ extension ScanPolicy {
                                           timeBudget: oldAppCopyWalkTimeBudget)
         static let provenFolder = WalkRules(matchesExactStoreNames: true, entryBudget: provenFolderWalkEntryBudget,
                                             timeBudget: provenFolderWalkTimeBudget)
+        static let xcodeArchive = provenFolder
         static let deviceBackup = WalkRules(matchesExactStoreNames: true, entryBudget: deviceBackupWalkEntryBudget,
                                             timeBudget: deviceBackupWalkTimeBudget)
 
@@ -136,12 +137,14 @@ extension ScanPolicy {
             }
             if isSourceNamedCache(root, home: home) { return .sourceNamedCache }
             if isRebuildableBrowserCache(root, home: home) { return .browserCache }
+            // Shipped apps and dSYMs are named after source, e.g. `LoginKit.framework.dSYM`.
+            if isXcodeArchive(root, home: home) { return .xcodeArchive }
             return isDeviceBackupFolder(root, home: home) ? .deviceBackup : .standard
         }
     }
 
     /// Walks `root` (no symlink following) looking for sensitive/app-state markers, a Go cache or a VM bundle.
-    /// In a source-named cache or a device backup under `home`, or with a `proof`, only exact user-store names count and
+    /// In a source-named cache, an Xcode archive or a device backup under `home`, or with a `proof`, only exact user-store names count and
     /// the budgets are larger; a browser cache gets larger budgets only. Pass a `proof` only right after its gate passed.
     /// `refusesReadErrors` is for permanent deletes, which would stop half-way at a subfolder they cannot read.
     public static func directorySensitiveContent(

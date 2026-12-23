@@ -354,6 +354,26 @@ final class CleanListBrowseTests: XCTestCase {
         XCTAssertEqual(vm.rowSubtitle(try row(small, in: vm)), FolderRollup.abbreviatePath(try row(small, in: vm).record.folderPath))
     }
 
+    func testXcodeRowsAreSeparateAndAnArchiveSaysItMayBeTheOnlyCopy() throws {
+        let xcode = Self.home + "/Library/Developer/Xcode/"
+        let hash = "-abcdefghijklmnopqrstuvwxyzab"
+        let archive = xcode + "Archives/2026-01-01/Shop 01-01-26, 10.00.xcarchive"
+        let (hot, cold) = (xcode + "DerivedData/Hot" + hash, xcode + "DerivedData/Cold" + hash)
+        let vm = ScanDashboardViewModel()
+        vm.applySnapshotResults(ScanReport(findings: [
+            finding(.developerBuildArtifacts, .safe, hot, 300 * Self.mb),
+            finding(.developerBuildArtifacts, .safe, cold, 200 * Self.mb),
+            finding(.developerBuildArtifacts, .review, archive, 100 * Self.mb),
+        ], summaries: []), owners: inputs)
+        markHot(hot, in: vm)
+
+        XCTAssertEqual(vm.cleanRows.map(\.record.folderPath).sorted(), [archive, cold, hot].sorted())
+        XCTAssertEqual(ScanDashboardViewModel.rowTitle(try row(archive, in: vm)), "Xcode · app archive")
+        XCTAssertTrue(vm.rowSubtitle(try row(archive, in: vm)).hasSuffix(ScanDashboardViewModel.xcodeArchiveNote))
+        XCTAssertEqual(ScanDashboardViewModel.rowTitle(try row(cold, in: vm)), "Xcode · build output")
+        XCTAssertEqual(try XCTUnwrap(vm.findingsToClean(for: .quick)).map(\.path), [cold])
+    }
+
     func testAppOwnersGetTheirInstalledIconPath() throws {
         let vm = loaded()
 

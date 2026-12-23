@@ -194,6 +194,9 @@ public enum FolderRollup {
         // Codex staging roots: one row per root, however many abandoned folders it holds.
         if let root = ScanPolicy.codexStagingRoot(containing: path) { return root }
 
+        // One row per project, so a recently built one can be held back on its own.
+        if let row = ScanPolicy.xcodeRowPath(containing: path) { return row }
+
         // Package manager / tool cache roots — one row per root, not per blob.
         let singleSegmentRoots = [
             "_cacache", "_npx", "Yarn", "pnpm", "CocoaPods", "org.swift.swiftpm",

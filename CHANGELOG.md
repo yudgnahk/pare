@@ -27,6 +27,8 @@ Changes since `v1.0.0-rc.2`: #99–#145, except #123. Ad-hoc signed, not notariz
 ### Changed
 - **Rebuildable caches are deleted for good**, so the space comes back at once. Only a fixed list of package, toolchain, AI tool and browser component caches; everything else still goes to the Trash. The confirmation, the result card and History say which is which, and Undo covers what is in the Trash (#143, #145).
 - **Browser caches are one item per profile and cache folder**, not one per file, so scans and cleans are faster and recent files are no longer refused. While a browser runs, its data stays and the result says which browser to quit.
+- **Xcode DerivedData is one item per project and shared cache**, with its full size, so a clean never leaves half a project. Nothing there is cleaned while Xcode or an Xcode build runs, and the result says so. Projects built in the last 3 days start unticked.
+- Each Xcode archive is its own Review item, and its row says it may be your only copy of that build.
 - Browser history, cookies, sessions and Firefox profiles are no longer listed: Pare always refused to clean them.
 - A device backup that was renewed after the scan, or became the device's only one, is kept.
 - Dependency folders holding a git repository, build folders holding a git worktree, pnpm stores that installed tools run from, and a Maven repository with locally installed artifacts are kept. Coursier's cache is Review: it can hold installed JDKs.
