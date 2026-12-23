@@ -57,7 +57,10 @@ final class HomebrewManagerViewModel: ObservableObject {
     struct PendingConfirmation: Identifiable {
         let id = UUID()
         let action: ConfirmationAction
-        let steps: [BrewStep]
+        private(set) var steps: [BrewStep]
+        /// Adopt only: the apps, and what Homebrew says about each by cask; nil until it has answered.
+        private(set) var candidates: [MigrationCandidate] = []
+        private(set) var verdicts: [String: AdoptVerdict]?
         /// The casks as the user saw them; a reload while the sheet is open must not change what was agreed to.
         var casks: [BrewCask] = []
 
@@ -69,6 +72,26 @@ final class HomebrewManagerViewModel: ObservableObject {
         /// Checked right before each command, because the app may be back since the list was read.
         func hasReturned(_ target: BrewTarget) -> Bool {
             casks.contains { $0.token == target.token && $0.hasReturned }
+        }
+
+        init(action: ConfirmationAction, steps: [BrewStep], casks: [BrewCask] = []) {
+            self.action = action
+            self.steps = steps
+            self.casks = casks
+        }
+
+        init(adopting candidates: [MigrationCandidate]) {
+            self.init(action: .adoptApps, steps: candidates.map(BrewBulkPlanning.adoptStep(for:)))
+            self.candidates = candidates
+        }
+
+        var isChecking: Bool { !candidates.isEmpty && verdicts == nil }
+        var canConfirm: Bool { !isChecking && !steps.isEmpty }
+
+        /// Leaves only the apps Homebrew can take over.
+        mutating func resolve(_ verdicts: [String: AdoptVerdict]) {
+            self.verdicts = verdicts
+            steps = candidates.filter { verdicts[$0.caskToken]?.canAdopt == true }.map(BrewBulkPlanning.adoptStep(for:))
         }
 
         var targets: [BrewTarget] { steps.flatMap(\.targets) }
@@ -220,6 +243,7 @@ final class HomebrewManagerViewModel: ObservableObject {
     private let runner: BrewRunner
     private let activity: HomebrewActivity
     private var operationTask: Task<Void, Never>?
+    private var adoptCheck: Task<Void, Never>?
     private let migrationAdvisor = MigrationAdvisor()
     private let appInventory = AppInventory()
     /// Streamed brew output pending publication (batched to avoid one
@@ -355,7 +379,20 @@ final class HomebrewManagerViewModel: ObservableObject {
     }
 
     func migrate(candidate: MigrationCandidate) {
-        requestConfirmation(action: .adoptApps, steps: [BrewBulkPlanning.adoptStep(for: candidate)])
+        requestAdopt([candidate])
+    }
+
+    /// Opens the sheet at once; its button waits until Homebrew has said what it would do with each app.
+    private func requestAdopt(_ candidates: [MigrationCandidate]) {
+        guard !isOperationRunning, !candidates.isEmpty else { return }
+        let pending = PendingConfirmation(adopting: candidates)
+        pendingConfirmation = pending
+        adoptCheck?.cancel()
+        adoptCheck = Task {
+            let verdicts = await AdoptChecker(runner: runner).verdicts(for: candidates)
+            guard !Task.isCancelled, pendingConfirmation?.id == pending.id else { return }
+            pendingConfirmation?.resolve(verdicts)
+        }
     }
 
     // MARK: - Selection
@@ -406,14 +443,17 @@ final class HomebrewManagerViewModel: ObservableObject {
             requestConfirmation(action: .upgradePackages, steps: values.map(BrewBulkPlanning.upgradeStep(for:)))
         case .migrate:
             let values = migrationCandidates.filter { selected.contains($0.id) }
-            requestConfirmation(action: .adoptApps, steps: values.map(BrewBulkPlanning.adoptStep(for:)))
+            requestAdopt(values)
         }
     }
 
-    func cancelConfirmation() { pendingConfirmation = nil }
+    func cancelConfirmation() {
+        adoptCheck?.cancel()
+        pendingConfirmation = nil
+    }
 
     func confirmPendingOperation() {
-        guard let pending = pendingConfirmation else { return }
+        guard let pending = pendingConfirmation, pending.canConfirm else { return }
         pendingConfirmation = nil
         Task { @MainActor in
             self.runBatch(pending)
@@ -497,6 +537,11 @@ final class HomebrewManagerViewModel: ObservableObject {
             appendLog("Kept \(returned.name): its app is installed again.")
             return false
         }
+        if let changed = await changedCandidate(in: step, of: pending) {
+            appendLog("Skipped \(changed.appName): it changed after you confirmed.")
+            return false
+        }
+        guard !Task.isCancelled else { return false }
         appendLog("==> brew \(step.command.joined(separator: " "))")
         do {
             for try await line in runner.stream(step.command) { appendLog(line) }
@@ -506,6 +551,15 @@ final class HomebrewManagerViewModel: ObservableObject {
             appendLog("Failed: \(error.localizedDescription)")
             return false
         }
+    }
+
+    /// Asked again right before the command: the app or the cask may no longer be what the sheet showed.
+    private func changedCandidate(in step: BrewStep, of pending: PendingConfirmation) async -> MigrationCandidate? {
+        for candidate in pending.candidates where step.targets.contains(where: { $0.token == candidate.caskToken }) {
+            let verdict = await AdoptChecker(runner: runner).verdict(for: candidate)
+            if !Task.isCancelled, verdict != pending.verdicts?[candidate.caskToken] { return candidate }
+        }
+        return nil
     }
 
     private func finish(_ report: BrewBatchReport, after: BrewState?) {

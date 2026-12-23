@@ -12,6 +12,10 @@ struct HomebrewConfirmationSheet: View {
         pending.action == .uninstallFormulae || pending.action == .uninstallCasks
     }
 
+    private var selectedCount: Int {
+        pending.candidates.isEmpty ? pending.names.count : pending.candidates.count
+    }
+
     private var namesPreview: String {
         let preview = pending.names.prefix(5).joined(separator: ", ")
         let remainder = pending.names.count - min(pending.names.count, 5)
@@ -30,6 +34,37 @@ struct HomebrewConfirmationSheet: View {
         return BrewBulkPlanning.commandPatternSummary(commands: pending.commands)
     }
 
+    private var affected: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Affected")
+                .font(scale.font(12, weight: .semibold))
+                .foregroundStyle(.secondary)
+            Text(namesPreview)
+                .font(scale.font(12, design: .monospaced))
+                .textSelection(.enabled)
+        }
+    }
+
+    private var commandPreview: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(pending.commands.count > 1 ? "Homebrew commands" : "Homebrew command")
+                .font(scale.font(12, weight: .semibold))
+                .foregroundStyle(.secondary)
+            if let patternSummary {
+                Text(patternSummary)
+                    .font(scale.font(12))
+                    .foregroundStyle(.secondary)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(Array(commandLines.enumerated()), id: \.offset) { _, line in
+                    Text(line)
+                        .font(scale.font(12, design: .monospaced))
+                        .textSelection(.enabled)
+                }
+            }
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 12) {
@@ -39,7 +74,7 @@ struct HomebrewConfirmationSheet: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(pending.action.title)
                         .font(scale.font(18, weight: .semibold))
-                    Text("\(pending.names.count) selected")
+                    Text("\(selectedCount) selected")
                         .font(scale.font(13))
                         .foregroundStyle(.secondary)
                 }
@@ -52,32 +87,13 @@ struct HomebrewConfirmationSheet: View {
                             .font(scale.font(13))
                     }
 
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Affected")
-                            .font(scale.font(12, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                        Text(namesPreview)
-                            .font(scale.font(12, design: .monospaced))
-                            .textSelection(.enabled)
+                    if pending.candidates.isEmpty {
+                        affected
+                    } else {
+                        AdoptCheckList(pending: pending)
                     }
 
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(pending.commands.count > 1 ? "Homebrew commands" : "Homebrew command")
-                            .font(scale.font(12, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                        if let patternSummary {
-                            Text(patternSummary)
-                                .font(scale.font(12))
-                                .foregroundStyle(.secondary)
-                        }
-                        VStack(alignment: .leading, spacing: 2) {
-                            ForEach(Array(commandLines.enumerated()), id: \.offset) { _, line in
-                                Text(line)
-                                    .font(scale.font(12, design: .monospaced))
-                                    .textSelection(.enabled)
-                            }
-                        }
-                    }
+                    if !pending.commands.isEmpty { commandPreview }
 
                     if pending.mayQuitApps {
                         Label("Homebrew may quit open apps. Save your work first.", systemImage: "exclamationmark.arrow.circlepath")
@@ -102,6 +118,7 @@ struct HomebrewConfirmationSheet: View {
                     Button(pending.action.title, action: onConfirm)
                         .keyboardShortcut(.defaultAction)
                         .buttonStyle(.borderedProminent)
+                        .disabled(!pending.canConfirm)
                 }
             }
         }

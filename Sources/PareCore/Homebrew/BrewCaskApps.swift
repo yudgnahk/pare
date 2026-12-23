@@ -57,10 +57,13 @@ struct BrewCaskApps: Equatable {
         isConfirmed = !self.paths.isEmpty && receipt != nil && Self.appEntries(artifacts) == Self.appEntries(receipt)
     }
 
+    static func installsOnlyApps(_ artifacts: [[String: Any]]) -> Bool {
+        artifacts.allSatisfy { Set($0.keys).isSubset(of: artifactsBesideApps) }
+    }
+
     private static func leavesOtherFilesAlone(_ artifacts: [[String: Any]]?) -> Bool {
-        guard let artifacts else { return false }
+        guard let artifacts, installsOnlyApps(artifacts) else { return false }
         return artifacts.allSatisfy { artifact in
-            guard Set(artifact.keys).isSubset(of: artifactsBesideApps) else { return false }
             guard let uninstall = artifact["uninstall"] else { return true }
             guard let steps = uninstall as? [[String: Any]] else { return false }
             return steps.allSatisfy { Set($0.keys).isSubset(of: harmlessUninstallDirectives) }

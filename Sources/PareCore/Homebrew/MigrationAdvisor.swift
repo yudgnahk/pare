@@ -25,95 +25,29 @@ public actor MigrationAdvisor {
 
         guard let catalog = await fetchCatalog() else { return [] }
 
-        // Already-adopted / installed casks must never reappear in the migrate list.
-        // (AppInventory may also set isHomebrewManaged; this is the definitive gate.)
-        let installedCaskTokens = HomebrewCaskroom.installedTokens()
-        let installedArtifacts = HomebrewCaskroom.installedArtifactPaths()
+        return Self.candidates(
+            for: installedApps, catalog: catalog, installedTokens: HomebrewCaskroom.installedTokens(),
+            installedArtifactPaths: HomebrewCaskroom.installedArtifactPaths(),
+            exists: { FileManager.default.fileExists(atPath: $0) }
+        )
+    }
 
-        // Build lookup sets from cask catalog
-        var appNameToCask: [String: String] = [:]   // lowercase app name → cask token
-        var bundleIDToCask: [String: String] = [:]  // bundle ID → cask token
-
-        for cask in catalog {
-            guard let token = cask["token"] as? String else { continue }
-            if let artifacts = cask["artifacts"] as? [[String: Any]] {
-                for artifact in artifacts {
-                    if let apps = artifact["app"] as? [String] {
-                        for app in apps {
-                            let key = app.lowercased().replacingOccurrences(of: ".app", with: "")
-                            appNameToCask[key] = token
-                        }
-                    }
-                    if let uninstalls = artifact["uninstall"] as? [[String: Any]] {
-                        for uninstall in uninstalls {
-                            if let quit = uninstall["quit"] as? String {
-                                bundleIDToCask[quit] = token
-                            }
-                            if let quits = uninstall["quit"] as? [String] {
-                                for q in quits { bundleIDToCask[q] = token }
-                            }
-                        }
-                    }
-                }
-            }
+    static func candidates(
+        for installedApps: [InstalledApp], catalog: [[String: Any]], installedTokens: Set<String>,
+        installedArtifactPaths: Set<String>, exists: (String) -> Bool
+    ) -> [MigrationCandidate] {
+        let casks = AdoptableCasks(catalog: catalog)
+        return installedApps.compactMap { app -> MigrationCandidate? in
+            // An App Store app loses its receipt, and with it its updates, once Homebrew replaces the bundle.
+            guard !app.isHomebrewManaged, !app.isSystemApp, !app.isMAS,
+                  !HomebrewCaskroom.manages(
+                      appName: app.name, path: app.path,
+                      installedTokens: installedTokens, installedArtifactPaths: installedArtifactPaths
+                  ),
+                  let token = casks.token(for: app, exists: exists), !installedTokens.contains(token) else { return nil }
+            return MigrationCandidate(caskToken: token, appName: app.name, bundleID: app.bundleID, currentPath: app.path)
         }
-
-        var seen = Set<String>()  // deduplicate by cask token
-        var results: [MigrationCandidate] = []
-
-        for app in installedApps {
-            guard !app.isHomebrewManaged, !app.isSystemApp else { continue }
-
-            // Path already under Caskroom → managed even if flag is stale.
-            if HomebrewCaskroom.manages(
-                appName: app.name,
-                path: app.path,
-                installedTokens: installedCaskTokens,
-                installedArtifactPaths: installedArtifacts
-            ) {
-                continue
-            }
-
-            var matchedToken: String?
-
-            // Match by bundle ID first (most precise)
-            if let bid = app.bundleID, let token = bundleIDToCask[bid] {
-                matchedToken = token
-            }
-
-            // Fallback: match by app name
-            if matchedToken == nil {
-                let nameKey = app.name.lowercased()
-                if let token = appNameToCask[nameKey] {
-                    matchedToken = token
-                }
-            }
-
-            // Also try normalized path basename (e.g. "Antigravity.app")
-            if matchedToken == nil {
-                let base = URL(fileURLWithPath: app.path)
-                    .deletingPathExtension()
-                    .lastPathComponent
-                    .lowercased()
-                if let token = appNameToCask[base] {
-                    matchedToken = token
-                }
-            }
-
-            guard let token = matchedToken,
-                  !seen.contains(token),
-                  !installedCaskTokens.contains(token) else { continue }
-            seen.insert(token)
-
-            results.append(MigrationCandidate(
-                caskToken: token,
-                appName: app.name,
-                bundleID: app.bundleID,
-                currentPath: app.path
-            ))
-        }
-
-        return results.sorted { $0.appName.localizedCaseInsensitiveCompare($1.appName) == .orderedAscending }
+        .sorted { $0.appName.localizedCaseInsensitiveCompare($1.appName) == .orderedAscending }
     }
 
     // MARK: - Catalog fetch + cache

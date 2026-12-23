@@ -85,7 +85,8 @@ struct HomebrewManagerView: View {
         }
         .sheet(item: $viewModel.pendingConfirmation) { pending in
             HomebrewConfirmationSheet(
-                pending: pending,
+                // Read live: Adopt fills in what Homebrew says while the sheet is open.
+                pending: viewModel.pendingConfirmation ?? pending,
                 onCancel: { viewModel.cancelConfirmation() },
                 onConfirm: { viewModel.confirmPendingOperation() }
             )

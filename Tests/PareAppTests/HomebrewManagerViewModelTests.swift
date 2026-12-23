@@ -322,6 +322,25 @@ final class HomebrewManagerViewModelTests: XCTestCase {
         XCTAssertEqual(brew.commands.filter { $0.first == "upgrade" }, [["upgrade", "--formula", "wget"], ["upgrade", "--cask", "vlc"]])
     }
 
+    // MARK: - Adopt
+
+    /// The button waits for Homebrew's answer, and an app it can't confirm is never adopted.
+    func testAdoptWaitsForTheCheckAndDropsSkippedApps() async throws {
+        let brew = ScriptedBrew { _ in ScriptedBrew.emptyInfo }
+        let vm = HomebrewManagerViewModel(runner: brew.runner, activity: HomebrewActivity())
+
+        vm.migrate(candidate: makeCandidate(token: "vlc", appName: "VLC"))
+        XCTAssertEqual(vm.pendingConfirmation?.isChecking, true)
+        XCTAssertEqual(vm.pendingConfirmation?.canConfirm, false)
+        try await waitUntil { vm.pendingConfirmation?.isChecking == false }
+
+        XCTAssertEqual(vm.pendingConfirmation?.verdicts, ["vlc": .skipped])
+        XCTAssertEqual(vm.pendingConfirmation?.commands, [])
+        vm.confirmPendingOperation()
+        XCTAssertNotNil(vm.pendingConfirmation, "nothing to confirm")
+        XCTAssertFalse(brew.commands.contains { $0.first == "install" })
+    }
+
     // MARK: - Stop
 
     /// `first` finishes, `second` hangs until it is stopped, `third` must never start.
