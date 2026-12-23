@@ -517,7 +517,7 @@ final class HomebrewManagerViewModelTests: XCTestCase {
 
     /// The button waits for Homebrew's answer, and an app it can't confirm is never adopted.
     func testAdoptWaitsForTheCheckAndDropsSkippedApps() async throws {
-        let brew = ScriptedBrew { _ in ScriptedBrew.emptyInfo }
+        let brew = ScriptedBrew { $0 == ["--version"] ? ScriptedBrew.version : ScriptedBrew.emptyInfo }
         let vm = HomebrewManagerViewModel(runner: brew.runner, activity: HomebrewActivity())
 
         vm.migrate(candidate: makeCandidate(token: "vlc", appName: "VLC"))

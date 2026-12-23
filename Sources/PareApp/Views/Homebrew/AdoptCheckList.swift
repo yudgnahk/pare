@@ -43,7 +43,7 @@ struct AdoptCheckList: View {
     private func color(for verdict: AdoptVerdict) -> Color {
         switch verdict {
         case .sameVersion, .skipped: return AppTheme.textSecondary
-        case .mayReplace, .mayRefuse: return AppTheme.warning
+        case .mayReplace, .mayRefuse, .oldHomebrew: return AppTheme.warning
         }
     }
 }

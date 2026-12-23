@@ -16,7 +16,7 @@ extension SnapshotRenderer {
             },
             Scene(name: "10f-homebrew-uninstall-sheets", destination: .homebrew, width: 2180, height: 460, sheet: uninstallSheets) { _ in },
             Scene(name: "10g-homebrew-upgrade-sheets", destination: .homebrew, width: 1100, height: 460, sheet: upgradeSheets) { _ in },
-            Scene(name: "10h-homebrew-adopt-sheets", destination: .homebrew, width: 1100, height: 600, sheet: adoptSheets) { _ in },
+            Scene(name: "10h-homebrew-adopt-sheets", destination: .homebrew, width: 1640, height: 600, sheet: adoptSheets) { _ in },
             Scene(name: "10i-homebrew-operation-sheets", destination: .homebrew, width: 1300, height: 1000, sheet: operationSheets) { _ in },
         ]
     }
@@ -69,9 +69,12 @@ extension SnapshotRenderer {
         let checking = HomebrewManagerViewModel.PendingConfirmation(adopting: Array(SnapshotFixtures.brewCandidates.prefix(2)))
         var checked = HomebrewManagerViewModel.PendingConfirmation(adopting: SnapshotFixtures.brewCandidates)
         checked.resolve(SnapshotFixtures.brewVerdicts)
+        var refused = checking
+        refused.resolve(Dictionary(uniqueKeysWithValues: checking.candidates.map { ($0.caskToken, .oldHomebrew) }))
         return AnyView(HStack(alignment: .top, spacing: 12) {
             HomebrewConfirmationSheet(pending: checking, onCancel: {}, onConfirm: {})
             HomebrewConfirmationSheet(pending: checked, onCancel: {}, onConfirm: {})
+            HomebrewConfirmationSheet(pending: refused, onCancel: {}, onConfirm: {})
         }.padding(12))
     }
 

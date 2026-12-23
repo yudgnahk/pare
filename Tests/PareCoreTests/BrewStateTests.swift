@@ -19,6 +19,11 @@ final class ScriptedBrew: ProcessRunning, @unchecked Sendable {
         ProcessResult(standardOutput: output, standardError: "", exitCode: 0)
     }
 
+    /// First lines of a real `brew --version`.
+    static func version(_ version: String = "7.0.22-46-ga697335") -> ProcessResult {
+        ok("Homebrew \(version)\nHomebrew/homebrew-core (git revision ab12cb68db6d; last commit 2026-12-23)\n")
+    }
+
     private func respond(to arguments: [String]) -> ProcessResult {
         lock.withLock { recorded.append(arguments) }
         return answer(arguments)

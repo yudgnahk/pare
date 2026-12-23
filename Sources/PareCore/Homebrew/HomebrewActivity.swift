@@ -11,7 +11,7 @@ public final class HomebrewActivity: @unchecked Sendable {
         let stop: @Sendable () -> Void
     }
 
-    private static let readOnlySubcommands: Set<String> = ["info", "outdated", "list"]
+    private static let readOnlySubcommands: Set<String> = ["info", "outdated", "list", "--version"]
 
     private let lock = NSLock()
     private var entries: [UUID: Entry] = [:]

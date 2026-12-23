@@ -121,12 +121,46 @@ final class AdoptTests: XCTestCase {
     }
 
     /// `brew info --json=v2 --cask` for a cask that is not installed: `installed` is null, `auto_updates` true or null.
-    private func info(_ version: String, target: String, autoUpdates: Bool = true, installed: String? = nil) -> String {
+    private func info(
+        _ version: String, target: String, autoUpdates: Bool = true, installed: String? = nil, extra: String = ""
+    ) -> String {
         """
         {"formulae": [], "casks": [{"token": "vlc", "version": "\(version)", "installed": \(installed.map { "\"\($0)\"" } ?? "null"),
           "auto_updates": \(autoUpdates ? "true" : "null"), "disabled": false,
-          "artifacts": [{"app": ["VLC.app"], "target": "\(target)"}]}]}
+          "artifacts": [{"app": ["VLC.app"], "target": "\(target)"}\(extra)]}]}
         """
+    }
+
+    private func brew(version: ProcessResult = ScriptedBrew.version(), info: String) -> ScriptedBrew {
+        ScriptedBrew { $0 == ["--version"] ? version : ScriptedBrew.ok(info) }
+    }
+
+    /// Before 7.0.13 a failed install deleted the adopted app, and a binary link is enough to make one fail.
+    func testAdoptingNeedsAHomebrewThatKeepsTheApp() async throws {
+        let path = try makeBundle(version: "3.0").path
+        let candidate = MigrationCandidate(caskToken: "vlc", appName: "VLC", bundleID: "org.videolan.vlc", currentPath: path)
+        let answer = info("3.0", target: path, extra: #", {"binary": ["vlc.wrapper.sh", {"target": "vlc"}]}"#)
+        let cases: [(ProcessResult, AdoptVerdict)] = [
+            (ScriptedBrew.version("7.0.13"), .sameVersion("3.0")),
+            (ScriptedBrew.version("7.0.13-2-gabcdef0"), .sameVersion("3.0")),
+            (ScriptedBrew.version("7.1.0"), .sameVersion("3.0")),
+            (ScriptedBrew.version("10.0.0"), .sameVersion("3.0")),
+            (ScriptedBrew.version("7.0.12"), .oldHomebrew),
+            (ScriptedBrew.version("7.0.12-80-gabcdef0"), .oldHomebrew),
+            (ScriptedBrew.version("6.9.99"), .oldHomebrew),
+            (ScriptedBrew.version(">=4.3.0 (shallow or no git repository)"), .oldHomebrew),
+            (ScriptedBrew.ok(""), .oldHomebrew),
+            (ProcessResult(standardOutput: "", standardError: "Error", exitCode: 1), .oldHomebrew),
+        ]
+        for (version, expected) in cases {
+            let checker = AdoptChecker(runner: brew(version: version, info: answer).runner)
+            let single = await checker.verdict(for: candidate)
+            let all = await checker.verdicts(for: [candidate])
+            XCTAssertEqual(single, expected, version.standardOutput)
+            XCTAssertEqual(all, ["vlc": expected], version.standardOutput)
+        }
+        XCTAssertFalse(AdoptVerdict.oldHomebrew.canAdopt)
+        XCTAssertEqual(AdoptVerdict.oldHomebrew.line, "Update Homebrew first.")
     }
 
     func testVerdictComparesHomebrewsVersionWithTheAppOnDisk() async throws {
@@ -141,13 +175,13 @@ final class AdoptTests: XCTestCase {
             ("not json", .skipped),
         ]
         for (output, expected) in cases {
-            let verdict = await AdoptChecker(runner: ScriptedBrew { _ in ScriptedBrew.ok(output) }.runner).verdict(for: candidate)
+            let verdict = await AdoptChecker(runner: brew(info: output).runner).verdict(for: candidate)
             XCTAssertEqual(verdict, expected, output)
         }
 
         let other = MigrationCandidate(caskToken: "vlc", appName: "VLC", bundleID: "com.example.other", currentPath: path)
         let answer = info("3.0", target: path)
-        let changed = await AdoptChecker(runner: ScriptedBrew { _ in ScriptedBrew.ok(answer) }.runner).verdict(for: other)
+        let changed = await AdoptChecker(runner: brew(info: answer).runner).verdict(for: other)
         XCTAssertEqual(changed, .skipped, "another app took its place")
     }
 
@@ -156,7 +190,8 @@ final class AdoptTests: XCTestCase {
         let path = try makeBundle(version: "3.0").path
         let answer = info("3.0", target: path)
         let brew = ScriptedBrew { arguments in
-            arguments.contains("newcomer")
+            if arguments == ["--version"] { return ScriptedBrew.version() }
+            return arguments.contains("newcomer")
                 ? ProcessResult(standardOutput: "", standardError: "Error: Cask 'newcomer' is unavailable: No Cask with this name exists.", exitCode: 1)
                 : ScriptedBrew.ok(answer)
         }
@@ -167,7 +202,7 @@ final class AdoptTests: XCTestCase {
         ])
 
         XCTAssertEqual(verdicts, ["vlc": .sameVersion("3.0"), "newcomer": .skipped])
-        XCTAssertEqual(brew.commands.first, ["info", "--json=v2", "--cask", "vlc", "newcomer"])
+        XCTAssertEqual(brew.commands.first { $0.first == "info" }, ["info", "--json=v2", "--cask", "vlc", "newcomer"])
     }
 
     func testVerdictLines() {

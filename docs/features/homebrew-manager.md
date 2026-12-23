@@ -61,6 +61,9 @@ picks the one cask that installs an app to that exact path. Bundle IDs only narr
 an app's ID just to quit it. Variants (`@beta`, `@esr`), App Store apps, casks that install more than apps,
 and apps two casks fit are not offered.
 
+Adopting needs Homebrew 7.0.13 (`BrewVersion`): before it, an install that failed after the app step, for example on a
+command link, deleted the adopted app for good. With an older or unreadable version the sheet says "Update Homebrew first."
+
 Before the sheet can run, `AdoptChecker` asks the local Homebrew (`brew info`, no download) for the version
 and shows one line per app. Adopting runs `brew install --cask --adopt <token>`. For a self-updating cask
 Homebrew does not compare versions, so a later upgrade may replace the app; for others it refuses a different version.

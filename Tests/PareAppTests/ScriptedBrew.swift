@@ -20,6 +20,9 @@ final class ScriptedBrew: ProcessRunning, @unchecked Sendable {
         ProcessResult(standardOutput: output, standardError: "", exitCode: 0)
     }
 
+    /// First line of a real `brew --version`.
+    static let version = ok("Homebrew 7.0.22\n")
+
     static let emptyInfo = info(casks: [])
 
     /// `brew info --json=v2 --installed` for casks that installed no app.

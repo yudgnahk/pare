@@ -15,6 +15,7 @@ final class HomebrewActivityTests: XCTestCase {
             (["info", "--json=v2", "--installed"], false),
             (["outdated", "--json=v2", "--greedy"], false),
             (["cleanup", "-n"], false),
+            (["--version"], false),
             (["cleanup"], true),
             (["upgrade", "--cask", "vlc"], true),
             (["update"], true),
