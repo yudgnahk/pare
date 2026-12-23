@@ -3,6 +3,7 @@ import AppKit
 
 /// Errors raised while detaching a cask from Homebrew without deleting the app.
 public enum CaskLeaveError: Error, LocalizedError, Equatable {
+    case cannotKeepApp(token: String)
     case appsRunning([String])
     case stageFailed(path: String, message: String)
     case uninstallFailed(message: String)
@@ -10,6 +11,8 @@ public enum CaskLeaveError: Error, LocalizedError, Equatable {
 
     public var errorDescription: String? {
         switch self {
+        case .cannotKeepApp(let token):
+            return "Pare can't find everything \(token) installed, so leaving Homebrew could delete it. Nothing was changed."
         case .appsRunning(let names):
             let list = names.joined(separator: ", ")
             return "Quit \(list) before leaving Homebrew, or choose Force Quit."
@@ -44,7 +47,7 @@ public struct CaskLeaveResult: Sendable, Equatable {
 /// 2. `brew uninstall --cask <token>` (never `--zap`)
 /// 3. Restore the app(s) to their original paths
 ///
-/// Orphaned casks (receipt but no app) skip stage/restore and only uninstall.
+/// Refuses unless every app of the cask was found, because `brew uninstall` deletes what is not staged.
 public struct CaskLeaveHomebrew {
 
     public static let defaultApplicationSearchPaths: [String] = [
@@ -137,11 +140,11 @@ public struct CaskLeaveHomebrew {
     ) throws -> [(original: URL, staged: URL)] {
         try fileManager.createDirectory(at: stagingRoot, withIntermediateDirectories: true)
         var pairs: [(original: URL, staged: URL)] = []
-        for original in appPaths {
-            let staged = stagingRoot.appendingPathComponent(original.lastPathComponent)
-            if fileManager.fileExists(atPath: staged.path) {
-                try fileManager.removeItem(at: staged)
-            }
+        for (index, original) in appPaths.enumerated() {
+            // One folder each: the same app name can exist in two places.
+            let folder = stagingRoot.appendingPathComponent(String(index), isDirectory: true)
+            try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+            let staged = folder.appendingPathComponent(original.lastPathComponent)
             do {
                 try fileManager.copyItem(at: original, to: staged)
             } catch {
@@ -155,28 +158,60 @@ public struct CaskLeaveHomebrew {
         return pairs
     }
 
-    /// Moves staged apps back to their original paths (replacing if Brew left nothing).
+    /// Moves staged apps back to their original paths; tries every app before throwing the first failure.
     public static func restoreApps(
         pairs: [(original: URL, staged: URL)],
         fileManager: FileManager = .default
     ) throws {
+        var firstFailure: CaskLeaveError?
         for (original, staged) in pairs {
             do {
-                if fileManager.fileExists(atPath: original.path) {
-                    try fileManager.removeItem(at: original)
-                }
-                let parent = original.deletingLastPathComponent()
-                if !fileManager.fileExists(atPath: parent.path) {
-                    try fileManager.createDirectory(at: parent, withIntermediateDirectories: true)
-                }
-                try fileManager.moveItem(at: staged, to: original)
+                try restore(original: original, staged: staged, fileManager: fileManager)
             } catch {
-                throw CaskLeaveError.restoreFailed(
+                firstFailure = firstFailure ?? .restoreFailed(
                     path: original.path,
-                    message: error.localizedDescription
+                    message: "\(error.localizedDescription) A copy is at \(staged.path); move it before you restart."
                 )
             }
         }
+        if let firstFailure { throw firstFailure }
+    }
+
+    /// Whatever is still at `original` goes aside first and comes back if the staged copy can't take its place.
+    private static func restore(original: URL, staged: URL, fileManager: FileManager) throws {
+        let aside = staged.deletingLastPathComponent().appendingPathComponent("replaced", isDirectory: true)
+        let hadOriginal = fileManager.fileExists(atPath: original.path)
+        if hadOriginal {
+            try fileManager.moveItem(at: original, to: aside)
+        } else {
+            try fileManager.createDirectory(at: original.deletingLastPathComponent(), withIntermediateDirectories: true)
+        }
+        do {
+            try fileManager.moveItem(at: staged, to: original)
+        } catch {
+            if hadOriginal { try? fileManager.moveItem(at: aside, to: original) }
+            throw error
+        }
+    }
+
+    /// Every app `brew uninstall` would delete, or an error when one can't be found.
+    private func appsToKeep(of cask: BrewCask) throws -> [URL] {
+        let refusal = CaskLeaveError.cannotKeepApp(token: cask.token)
+        guard cask.canLeaveHomebrew, !cask.installedAppNames.isEmpty else { throw refusal }
+        let found: [URL]
+        if cask.installedAppPaths.isEmpty {
+            let perName = cask.installedAppNames.map {
+                Self.resolveInstalledAppPaths(appNames: [$0], searchPaths: applicationSearchPaths, fileManager: fileManager)
+            }
+            guard perName.allSatisfy({ !$0.isEmpty }) else { throw refusal }
+            found = perName.flatMap { $0 }
+        } else {
+            found = cask.installedAppPaths.map { URL(fileURLWithPath: $0) }
+        }
+        guard found.allSatisfy({ fileManager.fileExists(atPath: $0.path) && !ScanPolicy.isSymbolicLink(atPath: $0.path) }) else {
+            throw refusal
+        }
+        return found
     }
 
     // MARK: - Leave
@@ -194,29 +229,7 @@ public struct CaskLeaveHomebrew {
     ) async throws -> CaskLeaveResult {
         var messages: [String] = []
 
-        let appPaths = Self.resolveInstalledAppPaths(
-            appNames: cask.installedAppNames,
-            searchPaths: applicationSearchPaths,
-            fileManager: fileManager
-        )
-
-        // Orphaned or CLI-only: just drop the cask receipt.
-        if appPaths.isEmpty {
-            onProgress("No app bundle found for \(cask.token) — removing Homebrew record only…")
-            messages.append("No app bundle found; uninstalling cask receipt only.")
-            do {
-                try await uninstall(cask.token)
-            } catch {
-                throw CaskLeaveError.uninstallFailed(message: error.localizedDescription)
-            }
-            onProgress("Left Homebrew: \(cask.token) (receipt removed).")
-            messages.append("Cask \(cask.token) uninstalled from Homebrew.")
-            return CaskLeaveResult(
-                token: cask.token,
-                preservedAppPaths: [],
-                messages: messages
-            )
-        }
+        let appPaths = try appsToKeep(of: cask)
 
         let running = Self.runningApps(
             among: appPaths,
@@ -268,7 +281,8 @@ public struct CaskLeaveHomebrew {
         } catch {
             // Attempt to restore from stage even if uninstall failed.
             onProgress("Uninstall failed — restoring staged apps…")
-            try? Self.restoreApps(pairs: pairs, fileManager: fileManager)
+            // Throws and keeps the staged copies when they may be all that is left.
+            try Self.restoreApps(pairs: pairs, fileManager: fileManager)
             try? fileManager.removeItem(at: stagingRoot)
             throw CaskLeaveError.uninstallFailed(message: error.localizedDescription)
         }

@@ -864,7 +864,7 @@ private struct CaskRow: View {
                 .frame(width: scale.colDate, alignment: .trailing)
 
             HStack(spacing: 10) {
-                if !cask.isOrphaned {
+                if cask.canLeaveHomebrew {
                     Button(action: onLeaveHomebrew) {
                         Image(systemName: "link.badge.minus")
                             .foregroundStyle(AppTheme.accent)

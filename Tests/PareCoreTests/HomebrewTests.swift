@@ -814,26 +814,102 @@ final class HomebrewTests: XCTestCase {
         XCTAssertEqual(restored, "hello")
     }
 
-    func testLeaveOrphanedCaskOnlyUninstalls() async throws {
-        let uninstalled = Recorder<[String]>([])
-        let leaver = CaskLeaveHomebrew(
-            applicationSearchPaths: ["/tmp/nonexistent-pare-apps"],
-            fileManager: .default,
-            uninstall: { token in uninstalled.mutate { $0.append(token) } },
-            runningAppPaths: { [] }
-        )
-        let cask = BrewCask(
-            token: "missing-app",
-            version: "1.0",
-            autoUpdates: false,
-            installedAppNames: ["Missing.app"],
-            installDate: nil,
-            isOrphaned: true
-        )
-        let result = try await leaver.leave(cask: cask)
-        XCTAssertEqual(uninstalled.value, ["missing-app"])
-        XCTAssertTrue(result.preservedAppPaths.isEmpty)
-        XCTAssertEqual(result.token, "missing-app")
+    /// `brew uninstall` deletes every app that was not staged, so one missing app must stop the whole operation.
+    func testLeaveNeverUninstallsWhenAnAppIsNotFound() async throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("LeaveMissing-\(UUID().uuidString)")
+        let apps = root.appendingPathComponent("Applications")
+        let present = apps.appendingPathComponent("Present.app")
+        try fm.createDirectory(at: present, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let elsewhere = root.appendingPathComponent("Elsewhere.app")
+        try fm.createDirectory(at: elsewhere, withIntermediateDirectories: true)
+        let link = apps.appendingPathComponent("Link.app")
+        try fm.createSymbolicLink(at: link, withDestinationURL: elsewhere)
+
+        let cases: [(names: [String], paths: [String], canLeave: Bool)] = [
+            ([], [], true),
+            (["Missing.app"], [], true),
+            (["Present.app", "Missing.app"], [], true),
+            (["Present.app"], [root.appendingPathComponent("Other/Present.app").path], true),
+            (["Link.app"], [link.path], true),
+            (["Present.app"], [present.path], false),
+        ]
+        for testCase in cases {
+            let uninstalled = Recorder<[String]>([])
+            let leaver = CaskLeaveHomebrew(
+                applicationSearchPaths: [apps.path],
+                fileManager: fm,
+                uninstall: { token in uninstalled.mutate { $0.append(token) } },
+                runningAppPaths: { [] }
+            )
+            let cask = BrewCask(
+                token: "demo", version: "1.0", autoUpdates: false, installedAppNames: testCase.names, installDate: nil,
+                installedAppPaths: testCase.paths, canLeaveHomebrew: testCase.canLeave
+            )
+            do {
+                _ = try await leaver.leave(cask: cask)
+                XCTFail("Expected a refusal for \(testCase)")
+            } catch {
+                XCTAssertEqual(error as? CaskLeaveError, .cannotKeepApp(token: "demo"), "\(testCase)")
+            }
+            XCTAssertEqual(uninstalled.value, [], "\(testCase)")
+        }
+    }
+
+    func testCaskAppsFollowRenamesAndFailClosed() {
+        let renamed = BrewCaskApps(artifacts: [
+            ["app": ["Telegram.app", ["target": "Telegram Desktop.app"]], "target": "/Applications/Telegram Desktop.app"],
+            ["zap": [["trash": ["~/Library/Example"]]]],
+        ])
+        XCTAssertEqual(renamed.names, ["Telegram Desktop.app"])
+        XCTAssertEqual(renamed.paths, ["/Applications/Telegram Desktop.app"])
+        XCTAssertTrue(renamed.isAppsOnly)
+
+        let withoutPath = BrewCaskApps(artifacts: [["app": ["Tool.app", ["target": "Tool 2.app"]]]])
+        XCTAssertEqual(withoutPath.names, ["Tool 2.app"])
+        XCTAssertEqual(withoutPath.paths, [])
+
+        for other in ["pkg", "suite", "font", "prefpane", "something_new"] {
+            let apps = BrewCaskApps(artifacts: [["app": ["Tool.app"], "target": "/Applications/Tool.app"], [other: ["x"]]])
+            XCTAssertFalse(apps.isAppsOnly, other)
+        }
+        XCTAssertFalse(BrewCaskApps(artifacts: [["binary": ["tool"]]]).isAppsOnly)
+        XCTAssertFalse(BrewCaskApps(artifacts: nil).isAppsOnly)
+    }
+
+    func testRestoreHandlesTheSameAppNameInTwoPlaces() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("LeaveTwin-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: root) }
+        let originals = ["A", "B"].map { root.appendingPathComponent("\($0)/Twin.app") }
+        for original in originals {
+            try fm.createDirectory(at: original, withIntermediateDirectories: true)
+            try original.path.write(to: original.appendingPathComponent("id"), atomically: true, encoding: .utf8)
+        }
+        let pairs = try CaskLeaveHomebrew.stageApps(appPaths: originals, stagingRoot: root.appendingPathComponent("stage"))
+        try fm.removeItem(at: originals[0])
+
+        try CaskLeaveHomebrew.restoreApps(pairs: pairs)
+
+        for original in originals {
+            XCTAssertEqual(try String(contentsOf: original.appendingPathComponent("id"), encoding: .utf8), original.path)
+        }
+    }
+
+    func testAFailedRestoreKeepsTheOriginalAndTheOthers() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("LeaveBroken-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: root) }
+        let originals = ["First.app", "Second.app"].map { root.appendingPathComponent($0) }
+        for original in originals { try fm.createDirectory(at: original, withIntermediateDirectories: true) }
+        let pairs = try CaskLeaveHomebrew.stageApps(appPaths: originals, stagingRoot: root.appendingPathComponent("stage"))
+        try fm.removeItem(at: pairs[0].staged)
+        try fm.removeItem(at: originals[1])
+
+        XCTAssertThrowsError(try CaskLeaveHomebrew.restoreApps(pairs: pairs))
+
+        for original in originals { XCTAssertTrue(fm.fileExists(atPath: original.path), original.path) }
     }
 
     func testLeavePreservesAppAndUninstallsCask() async throws {
@@ -862,7 +938,8 @@ final class HomebrewTests: XCTestCase {
             version: "2.0",
             autoUpdates: true,
             installedAppNames: ["DemoApp.app"],
-            installDate: nil
+            installDate: nil,
+            canLeaveHomebrew: true
         )
         let result = try await leaver.leave(cask: cask)
         XCTAssertEqual(uninstalled.value, ["demo-app"])
@@ -891,7 +968,8 @@ final class HomebrewTests: XCTestCase {
             version: "1.0",
             autoUpdates: true,
             installedAppNames: ["Busy.app"],
-            installDate: nil
+            installDate: nil,
+            canLeaveHomebrew: true
         )
         do {
             _ = try await leaver.leave(cask: cask, forceQuitRunning: false)
@@ -931,7 +1009,8 @@ final class HomebrewTests: XCTestCase {
             version: "1.0",
             autoUpdates: false,
             installedAppNames: ["Keep.app"],
-            installDate: nil
+            installDate: nil,
+            canLeaveHomebrew: true
         )
         do {
             _ = try await leaver.leave(cask: cask)
