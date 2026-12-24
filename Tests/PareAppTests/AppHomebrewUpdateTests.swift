@@ -39,7 +39,7 @@ final class AppHomebrewUpdateTests: XCTestCase {
                 return ScriptedBrew.ok(ScriptedBrew.outdated(casks: ["paint"]).standardOutput
                     .replacingOccurrences(of: "\"pinned\": false", with: "\"pinned\": \(pinned)"))
             default:
-                XCTAssertNoThrow(try upgrade())
+                do { try upgrade() } catch { XCTFail("upgrade failed: \(error)") }
                 XCTAssertTrue(FileManager.default.createFile(atPath: marker.path, contents: nil))
                 return ScriptedBrew.ok("Warning: Not upgrading paint, the latest version is already installed")
             }
