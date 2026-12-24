@@ -2,7 +2,6 @@ import Foundation
 
 // MARK: - CleanupResult
 
-/// Summary of a completed cleanup run.
 public struct CleanupResult: Sendable {
     /// Items moved to the Trash or, per `CleanupItem.route`, deleted permanently (or dry-run candidates).
     public let succeeded: [CleanupItem]

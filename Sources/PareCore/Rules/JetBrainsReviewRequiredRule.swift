@@ -19,7 +19,6 @@ public struct JetBrainsReviewRequiredRule: ScanRule {
     public func include(fileURL: URL, resourceValues: URLResourceValues) -> Bool {
         let path = fileURL.path.lowercased()
 
-        // Marker pairs live in ScanPolicy (R1.4).
         guard ScanPolicy.isJetBrainsReviewRequiredPath(fileURL) else {
             return false
         }

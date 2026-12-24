@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Top-level destinations for the left sidebar.
 enum AppDestination: String, Hashable, CaseIterable, Identifiable {
     case smartScan
     case apps

@@ -67,7 +67,6 @@ public struct CrashLoopRule: ScanRule {
         )
     }
 
-    /// Largest number of sorted dates that fit inside one `window`.
     static func densestWindowCount(_ sorted: [Date]) -> Int {
         var best = 0
         var start = 0

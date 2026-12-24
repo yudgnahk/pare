@@ -1,8 +1,7 @@
 import Foundation
 import PareCore
 
-/// Which cleanup confirmation sheet is pending. One value replaces the three
-/// `@Published Bool` sheet flags (quick / deep / selected).
+/// Which cleanup confirmation sheet is pending.
 enum PendingCleanup: String, Identifiable, Equatable {
     case quick
     case deep
@@ -159,7 +158,7 @@ final class CleanupCoordinator: ObservableObject {
             let retryable = result.failed.filter(\.canRetry).map(\.path)
             undoTransaction = CleanupUndoPlan.remaining(in: tx, failedPaths: Set(retryable))
             undoReport = RestoreReport(result: result)
-            // Undo honesty (R0.7): failed restores must never be presented as success.
+            // A failed restore must never look like success.
             state = .undone(restoredCount: result.restored.count, failedCount: result.failed.count)
             notifyCompletion()
         }

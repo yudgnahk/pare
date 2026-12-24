@@ -33,7 +33,6 @@ public struct RubyCachesRule: ScanRule {
             }
         }
 
-        // Fixed dotfile cache dirs
         for path in [".bundle/cache", ".rbenv/cache"] {
             appendFinding(for: home.appending(path: path), sizeIndex: environment.sizeIndex, to: &findings)
         }

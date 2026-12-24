@@ -119,7 +119,6 @@ public struct ScanEnvironment: Sendable {
     }
 }
 
-/// Traversal output including the locations that could not be read (R1.3).
 public struct TraversalResult: Sendable {
     public let files: [ScannedFile]
     /// Paths (files or directories) skipped because of permission/read errors.
@@ -134,8 +133,7 @@ public struct TraversalResult: Sendable {
 public protocol FileTraversing: Sendable {
     func collectFiles(in directories: [URL]) async -> [ScannedFile]
 
-/// Like `collectFiles`, but also reports unreadable locations so callers can
-    /// distinguish "empty" from "not allowed to look" (R1.3 / Full Disk Access).
+/// Like `collectFiles`, but tells an empty folder from one it was not allowed to read.
     func collectFilesReportingErrors(in directories: [URL]) async -> TraversalResult
 
     /// Single-folder variant, so callers with one folder don't pay for a task group.

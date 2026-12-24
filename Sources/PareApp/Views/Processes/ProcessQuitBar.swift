@@ -77,7 +77,6 @@ struct ProcessQuitBar: View {
     }
 }
 
-/// Confirmation sheets for Quit and Force Quit.
 enum ProcessQuitSheets {
     static let maxListedNames = 5
 

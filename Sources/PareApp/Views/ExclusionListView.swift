@@ -11,7 +11,6 @@ struct ExclusionListView: View {
             AppBackgroundView()
 
             VStack(spacing: 0) {
-                // Header
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Excluded Paths")

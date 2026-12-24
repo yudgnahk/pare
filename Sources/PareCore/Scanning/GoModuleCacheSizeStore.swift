@@ -33,7 +33,6 @@ public final class GoModuleCacheSizeStore: @unchecked Sendable {
         return entry.bytes
     }
 
-    /// Records a complete size measured just now.
     public func remember(_ bytes: Int64, for root: URL) {
         let key = root.standardizedFileURL.path
         let entry = Entry(bytes: bytes, measuredAt: now(), fingerprint: Self.fingerprint(of: root))

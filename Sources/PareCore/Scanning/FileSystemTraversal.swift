@@ -48,8 +48,7 @@ public struct FileSystemTraversal: FileTraversing {
             return TraversalResult(files: [])
         }
 
-        // Existing-but-unreadable root (typical Full Disk Access gap) — report it
-        // instead of silently returning nothing (R1.3).
+        // An existing but unreadable root usually means no Full Disk Access, so it is reported, not skipped.
         guard fileManager.isReadableFile(atPath: directory.path) else {
             return TraversalResult(files: [], unreadablePaths: [directory.path])
         }
@@ -71,7 +70,6 @@ public struct FileSystemTraversal: FileTraversing {
             includingPropertiesForKeys: Array(keys),
             options: [.skipsHiddenFiles, .skipsPackageDescendants],
             errorHandler: { url, _ in
-                // Record permission-denied entries instead of dropping them silently (R1.3).
                 unreadableBox.paths.insert(url.path)
                 return true
             }
@@ -83,7 +81,6 @@ public struct FileSystemTraversal: FileTraversing {
         var checkedCount = 0
 
         while let item = enumerator.nextObject() as? URL {
-            // Check cancellation periodically to allow the scan to be aborted.
             checkedCount += 1
             if checkedCount % 200 == 0, Task.isCancelled {
                 break

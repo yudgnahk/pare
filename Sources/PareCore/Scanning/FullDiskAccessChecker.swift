@@ -4,7 +4,6 @@ import Foundation
 public enum FullDiskAccessStatus: String, Sendable, Equatable {
     /// At least one probe path was listable and no probe returned a permission error.
     case granted
-    /// At least one probe path returned a permission error.
     case denied
     /// No probe paths exist on this Mac, or only non-permission failures occurred (cannot decide).
     case unknown

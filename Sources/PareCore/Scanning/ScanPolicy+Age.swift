@@ -1,6 +1,6 @@
 import Foundation
 
-// MARK: - Age thresholds and gates (R1.7 split)
+// MARK: - Age thresholds and gates
 
 extension ScanPolicy {
 
@@ -9,8 +9,8 @@ extension ScanPolicy {
     /// No age gate for download caches: they are rebuilt on demand.
     public static let reconstructibleCacheMinAgeSeconds: TimeInterval = 0
 
-    // MARK: Named per-rule age thresholds (R1.5)
-    // Single source of truth — rules must reference these, never inline literals.
+    // MARK: Named per-rule age thresholds
+    // Rules must use these, never inline literals.
 
     /// Older sibling backup of a device that has a newer backup.
     public static let deviceBackupStaleAgeSeconds: TimeInterval = 30 * 24 * 60 * 60

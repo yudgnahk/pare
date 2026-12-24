@@ -10,11 +10,9 @@ public struct CleanupItem: Codable, Hashable, Sendable {
     public let trashedPath: String?
     /// Nil in records written before identities were saved.
     public let trashedIdentity: TrashedItemIdentity?
-    /// File size at the time of cleanup.
     public let sizeBytes: Int64
     /// Human-readable reason the file was flagged (from the matching `ScanRule`).
     public let reason: String
-    /// Risk level at the time of cleanup.
     public let riskLevelRaw: String
     /// Nil means Trash: records written before permanent deletes existed lack the field.
     public let routeRaw: String?
@@ -126,11 +124,9 @@ public struct CleanupTransaction: Codable, Sendable, Identifiable {
     public let id: UUID
     /// ISO-8601 timestamp when the cleanup ran.
     public let timestamp: Date
-    /// Profile name used for the scan that produced these findings.
     public let profileName: String
     /// Whether this was a dry-run (no actual files were moved).
     public let isDryRun: Bool
-    /// All items included in this transaction.
     public private(set) var items: [CleanupItem]
     /// Volume free space just before and after the trash moves; nil for dry runs and older records.
     public let freeBytesBefore: Int64?

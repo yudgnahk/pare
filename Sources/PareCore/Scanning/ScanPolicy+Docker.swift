@@ -1,7 +1,7 @@
 import Foundation
 
-// MARK: - Docker safety policy (R1.7 split)
-// See docs/features/docker-safety.md — Docker.raw / the vms tree is never a cache.
+// MARK: - Docker safety policy
+// Docker.raw and the vms tree are never a cache: see docs/features/docker-safety.md.
 
 extension ScanPolicy {
 

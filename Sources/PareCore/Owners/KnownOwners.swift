@@ -26,7 +26,6 @@ public struct KnownOwner: Sendable {
         self.traits = traits
     }
 
-    /// The same owner with an extra trait.
     func with(_ trait: OwnerTrait) -> KnownOwner {
         KnownOwner(id, name, kind, home: homePrefixes, root: rootPrefixes, bundle: bundleIDs, traits: traits.union([trait]))
     }

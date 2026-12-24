@@ -27,7 +27,6 @@ public struct WorkspaceRunningAppsProvider: RunningAppsProviding {
     }
 }
 
-/// Decides whether a cleanup item is in use by another process.
 public enum InUseGate {
     static let sqliteFileSuffixes = [".db", ".sqlite", ".sqlite3", "-wal", "-shm", "-journal"]
 

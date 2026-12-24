@@ -17,7 +17,6 @@ public struct SwapUsageRule: ScanRule {
     /// Returns `sysctl vm.swapusage` output, or nil when it failed or timed out.
     public typealias Listing = @Sendable () async -> String?
 
-    /// The real `sysctl vm.swapusage` reading, shared with other diagnostics.
     public static let systemListing: Listing = {
         await ToolCommandRunner().capture(
             executable: URL(fileURLWithPath: sysctlPath),

@@ -1,6 +1,6 @@
 import Foundation
 
-// MARK: - Marker / name data (R1.7 split — data only, predicates live in +Safety)
+// MARK: - Marker / name data
 
 extension ScanPolicy {
 
@@ -289,7 +289,6 @@ extension ScanPolicy {
         "/library/application support/com.operasoftware.opera/default/databases",
     ]
 
-    /// iOS / iPadOS backup directory markers.
     public static let mobileSyncBackupPathMarkers: [String] = [
         "/library/application support/mobilesync/backup",
     ]
@@ -317,7 +316,6 @@ extension ScanPolicy {
         "/documents/zoom",
     ]
 
-    /// Path marker for user-level launch agents.
     public static let launchAgentPathMarkers: [String] = [
         "/library/launchagents/",
     ]

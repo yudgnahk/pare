@@ -3,7 +3,6 @@ import Foundation
 // MARK: - CleanupError
 
 public enum CleanupError: Error, LocalizedError, Sendable {
-    /// The file path failed the safety guardrail check.
     case unsafePath(String)
     /// The file is younger than the minimum-age threshold.
     case tooNew(String)
@@ -15,7 +14,6 @@ public enum CleanupError: Error, LocalizedError, Sendable {
     case dockerNeverDelete(String)
     /// A tool-managed working set (Go build/module cache) or protected app user data — never trash it.
     case workingSetProtected(String)
-    /// The path is excluded by the user's exclusion list.
     case excludedByUser(String)
     /// The exclusion list exists but cannot be read, so nothing the user excluded can be recognised.
     case exclusionsUnreadable
@@ -41,13 +39,11 @@ public enum CleanupError: Error, LocalizedError, Sendable {
     case notGitIgnored(String)
     /// Git gave no answer about a folder that needs one: missing, too old, timed out or rejecting the repository.
     case gitCheckFailed(String)
-    /// The Trash move failed with an underlying system error.
     case trashFailed(String, Error)
     /// A permanent delete threw; `mayBePartial` is false only when the item is known to be untouched.
     case permanentDeleteFailed(String, Error, mayBePartial: Bool)
     /// A volume is mounted at or inside the item, or the mount list was unreadable.
     case mountPointBlocked(String)
-    /// Another process has a file open at or under the path.
     case inUse(String, holder: String)
     /// An old version or device backup that must stay, with the reason its `ScanPolicy` gate gave.
     case versionKept(String, reason: String)
@@ -121,7 +117,6 @@ public enum CleanupError: Error, LocalizedError, Sendable {
     }
 }
 
-/// One skipped cleanup item with its typed reason (R1.1).
 public struct CleanupSkippedItem: Sendable {
     public let path: String
     public let error: CleanupError

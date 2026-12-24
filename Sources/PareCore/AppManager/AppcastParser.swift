@@ -2,7 +2,6 @@ import Foundation
 
 /// One update a Sparkle feed offers.
 struct AppcastItem: Equatable {
-    /// Compared with `CFBundleVersion`.
     var build: String?
     /// Compared with `CFBundleShortVersionString`, and only when no build is given.
     var shortVersion: String?

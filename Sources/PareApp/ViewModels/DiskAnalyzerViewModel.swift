@@ -249,7 +249,6 @@ final class DiskAnalyzerViewModel: ObservableObject {
         isSmartScanRunning ? "Wait for Smart Scan to finish before cleaning." : nil
     }
 
-    /// Opens the confirmation sheet for the tray's contents.
     func requestReviewCleanup() {
         guard !reviewFindingsByPath.isEmpty, !cleanupIsBusy, !isSmartScanRunning else { return }
         let latestByPath = Dictionary(findingsProvider().map { ($0.path, $0) }, uniquingKeysWith: { _, latest in latest })

@@ -30,10 +30,8 @@ public enum CaskLeaveError: Error, LocalizedError, Equatable {
     }
 }
 
-/// Result of a successful leave operation.
 public struct CaskLeaveResult: Sendable, Equatable {
     public let token: String
-    /// Absolute paths of `.app` bundles that were preserved on disk.
     public let preservedAppPaths: [String]
     public let messages: [String]
 
@@ -104,7 +102,6 @@ public struct CaskLeaveHomebrew {
 
     // MARK: - Path helpers (pure / testable)
 
-    /// Resolves absolute paths for cask app artifacts under the search roots.
     public static func resolveInstalledAppPaths(
         appNames: [String],
         searchPaths: [String],
@@ -133,7 +130,6 @@ public struct CaskLeaveHomebrew {
             .sorted { $0.path < $1.path }
     }
 
-    /// Whether any resolved app path is currently running.
     public static func runningApps(
         among appPaths: [URL],
         runningPaths: [String]
@@ -354,7 +350,6 @@ public struct CaskLeaveHomebrew {
         for app in apps {
             app.terminate()
         }
-        // Brief wait for graceful quit.
         try? await Task.sleep(nanoseconds: 800_000_000)
         guard !Task.isCancelled else { return }
         for app in apps where !app.isTerminated {

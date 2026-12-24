@@ -18,7 +18,6 @@ final class HomebrewManagerViewModel: ObservableObject {
         case idle
         case running(label: String)
         case succeeded
-        /// Some items succeeded and some failed in a multi-item batch.
         case partiallySucceeded
         case stopped
         case failed(String)
@@ -131,8 +130,7 @@ final class HomebrewManagerViewModel: ObservableObject {
         var commands: [[String]] { steps.map(\.command) }
     }
 
-    /// One selection container for all four tabs — replaces the previous four
-    /// parallel `Set<String>` properties and their per-method `switch` dispatchers.
+    /// List state of one tab.
     struct TabState {
         private var selections: [Tab: Set<String>] = [:]
 
@@ -192,7 +190,6 @@ final class HomebrewManagerViewModel: ObservableObject {
     @Published private(set) var canStopOperation = false
     @Published var showOperationSheet = false
 
-    /// Cask pending confirmation for Leave Homebrew.
     @Published var leaveConfirmCask: BrewCask?
     @Published var leaveForceQuit = false
     @Published var pendingConfirmation: PendingConfirmation?
@@ -203,7 +200,6 @@ final class HomebrewManagerViewModel: ObservableObject {
     @Published private(set) var passwordCommands: [String] = []
     /// Casks the upgrade left without a working app.
     @Published private(set) var repairs: [CaskRepair] = []
-    /// Non-nil when a background formulae refresh failed (R0.9 — no silent failures).
     @Published var reloadError: String?
     /// When Homebrew last fetched its list of newest versions.
     @Published private(set) var listDate: Date?
@@ -409,8 +405,6 @@ final class HomebrewManagerViewModel: ObservableObject {
                 tabSelections.clear(.casks)
                 reloadError = nil
             } catch {
-                // R0.9: never fail silently — keep the existing list but say why
-                // the refresh didn't happen.
                 reloadError = "Could not refresh packages: \(error.localizedDescription)"
             }
         }

@@ -9,7 +9,6 @@ struct StorageMeter: View {
 
     @Environment(\.pareDisplayScale) private var scale
 
-    /// Below this share of free space the meter turns apricot.
     static let lowSpaceThreshold = 0.10
 
     private var isLow: Bool {

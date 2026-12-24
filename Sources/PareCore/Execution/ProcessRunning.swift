@@ -2,7 +2,6 @@ import Foundation
 
 // MARK: - ProcessResult
 
-/// Captured output of a completed subprocess run.
 public struct ProcessResult: Sendable, Equatable {
     public let standardOutput: String
     public let standardError: String
@@ -22,7 +21,6 @@ public enum ProcessOutputLine: Sendable, Equatable {
     case stdout(String)
     case stderr(String)
 
-    /// The line text regardless of stream.
     public var text: String {
         switch self {
         case .stdout(let line), .stderr(let line):

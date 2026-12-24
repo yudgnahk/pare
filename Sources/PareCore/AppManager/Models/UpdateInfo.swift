@@ -37,7 +37,6 @@ public struct UpdateInfo: Sendable {
     }
 }
 
-/// Result of one update check.
 public struct UpdateCheckReport: Sendable {
     /// By app path; includes apps that are up to date.
     public let updates: [String: UpdateInfo]

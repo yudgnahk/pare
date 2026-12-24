@@ -24,7 +24,6 @@ public struct StaleAppVersionRule: ScanRule {
     public func targetDirectories(environment: ScanEnvironment) -> [URL] { [] }
     public func include(fileURL: URL, resourceValues: URLResourceValues) -> Bool { false }
 
-    /// Directories scanned at depth 1 for `.app` bundles.
     public func scanDirectories(environment: ScanEnvironment) -> [URL] {
         environment.applicationDirectories
     }

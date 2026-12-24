@@ -64,7 +64,6 @@ public actor BrewInventory {
         .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
-    /// Homebrew Cellar roots for Apple Silicon and Intel prefixes.
     private static func cellarRoots() -> [String] {
         ["/opt/homebrew/Cellar", "/usr/local/Cellar"]
             .filter { FileManager.default.fileExists(atPath: $0) }
@@ -151,7 +150,6 @@ public actor BrewInventory {
         return urls
     }
 
-    /// Most recent Spotlight last-used date among app bundles.
     static func mostRecentLastUsedDate(
         among urls: [URL],
         dateProvider: (URL) -> Date? = lastUsedDate(for:)

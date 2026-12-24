@@ -14,7 +14,6 @@ struct ProjectScanPathsView: View {
             AppBackgroundView()
 
             VStack(spacing: 0) {
-                // Header
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Project Scan Paths")
@@ -37,7 +36,6 @@ struct ProjectScanPathsView: View {
                 .padding(.top, 24)
                 .padding(.bottom, 16)
 
-                // Add button row
                 HStack {
                     Button(action: viewModel.addPath) {
                         Label("Add Folder…", systemImage: "folder.badge.plus")

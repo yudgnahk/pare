@@ -159,7 +159,6 @@ public actor ProcessQuitter {
     }
 }
 
-/// Live process facts from libproc.
 public struct LibprocProcessInspector: ProcessInspecting {
     public init() {}
 

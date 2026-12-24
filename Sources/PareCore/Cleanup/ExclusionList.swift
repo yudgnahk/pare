@@ -91,7 +91,6 @@ public struct ExclusionList: Codable, Sendable {
         entries.append(entry)
     }
 
-    /// Removes all entries whose `id` matches.
     public mutating func remove(id: UUID) {
         entries.removeAll { $0.id == id }
     }
@@ -149,7 +148,6 @@ public final class ExclusionStore: Sendable {
 
     // MARK: Convenience mutators
 
-    /// Loads, adds `entry`, and saves.
     public func addEntry(_ entry: ExclusionEntry) throws {
         try addEntries([entry])
     }
@@ -161,7 +159,6 @@ public final class ExclusionStore: Sendable {
         try save(list)
     }
 
-    /// Loads, removes the entry with the given `id`, and saves.
     public func removeEntry(id: UUID) throws {
         var list = try load()
         list.remove(id: id)

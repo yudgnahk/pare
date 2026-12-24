@@ -1,6 +1,6 @@
 import Foundation
 
-// MARK: - Path safety predicates (R1.7 split — data lives in +Markers)
+// MARK: - Path safety predicates
 
 extension ScanPolicy {
 
@@ -176,8 +176,7 @@ extension ScanPolicy {
     ) -> Bool {
         // Tool-managed working sets beat every allow-marker below.
         if isNeverCleanPath(url) { return false }
-        // Parity with isLowImpactPath (R1.6): search-index stores must never pass
-        // the persona gate either — deleting them forces a costly reindex.
+        // Search indexes must not pass this gate either: deleting them forces a costly reindex.
         if isSearchIndexSensitivePath(url) { return false }
 
         let path = url.path.lowercased()

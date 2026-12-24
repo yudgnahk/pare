@@ -139,8 +139,7 @@ public struct ScanRunner: Sendable {
                 }
             )
         case .failed(let message):
-            // R1.2: a throwing rule is a failed rule — report it, never mask it
-            // as "found nothing".
+            // A throwing rule is reported as failed, never as "found nothing".
             return RuleOutcome(failure: ScanRuleFailure(ruleID: rule.id, ruleTitle: rule.title, message: message))
         case .needsTraversal:
             return await traverse(rule, environment: environment, traversal: traversal)

@@ -9,7 +9,6 @@ public enum BrewListFiltering {
         case installed = "Installed"
     }
 
-    /// Case-insensitive name/description search + configurable sort.
     public static func filterFormulae(
         _ formulae: [BrewFormula],
         search: String,

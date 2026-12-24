@@ -36,7 +36,6 @@ public struct LocalDockerEndpoint: Sendable, Equatable {
     }
 }
 
-/// Runs maintenance actions and streams their output.
 public struct MaintenanceRunner: Sendable {
     public static let shared = MaintenanceRunner()
 

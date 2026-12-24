@@ -23,7 +23,6 @@ extension ScanDashboardViewModel {
         let totalReclaimableBytes: Int64
         /// True when some reclaimable finding's size is a lower bound (sizing hit its deadline).
         let isTotalSizePartial: Bool
-        /// Human-readable scan warnings (rule failures, unreadable locations — R1.2/R1.3).
         let scanWarnings: [String]
         /// Rendered paths that existed on disk at scan finish (reveal button state).
         /// Precomputed here so SwiftUI row bodies never call FileManager.
@@ -77,7 +76,6 @@ extension ScanDashboardViewModel {
         )
     }
 
-    /// Builds user-facing warnings from the report's error channels (R1.2/R1.3).
     nonisolated static func makeScanWarnings(from report: ScanReport) -> [String] {
         var warnings: [String] = []
         if !report.unreadableLocations.isEmpty {

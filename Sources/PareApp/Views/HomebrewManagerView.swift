@@ -21,7 +21,6 @@ struct HomebrewManagerView: View {
 
     var body: some View {
         ZStack {
-            // Shell provides AppBackgroundView.
 
             if !viewModel.isInstalled {
                 notInstalledPlaceholder

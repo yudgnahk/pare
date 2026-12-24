@@ -47,7 +47,6 @@ public struct AdoptChecker: Sendable {
         self.runner = runner
     }
 
-    /// Verdicts by cask token.
     public func verdicts(for candidates: [MigrationCandidate]) async -> [String: AdoptVerdict] {
         guard await adoptsSafely() else {
             return Dictionary(candidates.map { ($0.caskToken, .oldHomebrew) }, uniquingKeysWith: { first, _ in first })

@@ -14,7 +14,6 @@ extension CleanupRouteTotals {
         trash.isEmpty ? nil : "Moves to Trash: \(Self.size(trash)) · can be undone"
     }
 
-    /// Label of the sheet's confirm button.
     var confirmTitle: String {
         switch kind {
         case .permanentOnly: return "Delete Now"

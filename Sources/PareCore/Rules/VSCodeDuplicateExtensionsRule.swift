@@ -47,7 +47,6 @@ public struct VSCodeDuplicateExtensionsRule: ScanRule {
             parsed.append(extDir)
         }
 
-        // Group by extensionID.
         var grouped: [String: [ExtDir]] = [:]
         for ext in parsed {
             grouped[ext.extensionID, default: []].append(ext)

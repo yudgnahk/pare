@@ -29,7 +29,6 @@ final class PermissionCoachingModel: ObservableObject {
     static var snapshotStatusOverride: FullDiskAccessStatus?
     #endif
 
-    /// Re-probe Full Disk Access and update banner visibility.
     func refresh() {
         #if DEBUG
         if let forced = Self.snapshotStatusOverride {

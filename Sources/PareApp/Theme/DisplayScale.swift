@@ -83,13 +83,11 @@ struct DisplayScale: Equatable {
     var caption: Font { font(13, weight: .medium) }
     /// Compact chips, badges, meta labels.
     var micro: Font { font(12, weight: .semibold) }
-    /// List / table primary row text.
     var rowTitle: Font { font(14, weight: .semibold) }
     /// List secondary line (dates, descriptions).
     var rowMeta: Font { font(12, weight: .regular) }
     /// Monospaced version / path fragments in rows.
     var rowMono: Font { font(13, weight: .regular, design: .monospaced) }
-    /// Column headers in Apps / Homebrew tables.
     var tableHeader: Font { font(12, weight: .semibold) }
     var chip: Font { font(14, weight: .bold, design: .rounded) }
     var chipSub: Font { font(12, weight: .medium) }
@@ -120,7 +118,6 @@ struct DisplayScale: Equatable {
         (base * spacingFactor).rounded(.toNearestOrAwayFromZero)
     }
 
-    /// Column widths used by Apps / Homebrew tables.
     var colVersion: CGFloat { scaled(124) }
     var colSize: CGFloat { scaled(90) }
     var colDate: CGFloat { scaled(100) }

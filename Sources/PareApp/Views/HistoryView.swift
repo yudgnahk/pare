@@ -142,7 +142,6 @@ struct HistoryView: View {
             let data = try HistoryJSON.data(for: viewModel.transactions)
             try data.write(to: url, options: .atomicWrite)
         } catch {
-            // R0.9: export failures must be visible, not silently dropped.
             exportError = "Could not export JSON: \(error.localizedDescription)"
         }
     }

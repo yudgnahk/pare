@@ -59,7 +59,6 @@ public struct ProjectArtifactsRule: ScanRule {
         let discoveryRan = await discovery.discoverIfNeeded()
         let discoveryTimedOut = discoveryRan ? await discovery.lastDiscoveryTimedOut : false
         let discovered = await discovery.confirmedRoots()
-        // Fold in manually configured scan paths (Phase 5 store), deduplicated by path.
         var seen = Set<String>()
         let roots = Self.droppingCoveredRoots((discovered + pathStore.paths.map { URL(fileURLWithPath: $0) })
             .filter { !ScanPolicy.isHomeOrAncestor($0, home: environment.homeDirectory) }

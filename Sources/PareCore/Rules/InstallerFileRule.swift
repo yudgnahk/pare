@@ -10,7 +10,7 @@ public struct InstallerFileRule: ScanRule {
     public let riskLevel: RiskLevel = .review
     public let confidence: Double = 0.80
 
-    // 7 days — gives users time to install before the file is flagged (ScanPolicy, R1.5).
+    // Leaves time to install before the file is flagged.
     static let minimumAgeSeconds = ScanPolicy.installerFileMinAgeSeconds
 
     public init() {}
@@ -25,7 +25,6 @@ public struct InstallerFileRule: ScanRule {
     public func include(fileURL: URL, resourceValues: URLResourceValues) -> Bool {
         let ext = fileURL.pathExtension.lowercased()
 
-        // ZIP files require binary inspection to confirm they contain an app bundle.
         if ext == "zip" {
             guard ScanPolicy.passesMinimumAge(for: resourceValues, minimumAgeSeconds: Self.minimumAgeSeconds) else {
                 return false

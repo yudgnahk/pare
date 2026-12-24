@@ -4,7 +4,6 @@ import Foundation
 
 extension ScanPolicy {
 
-    /// Entry/time budgets for the walk under a directory finding.
     public static let directorySensitiveWalkEntryBudget = 10_000
     public static let directorySensitiveWalkTimeBudget: TimeInterval = 2.0
 
@@ -94,7 +93,6 @@ extension ScanPolicy {
     public enum DirectorySensitiveContent: Sendable, Equatable {
         /// No marker found within budget.
         case clear
-        /// A descendant path matched a sensitive or app-state marker.
         case found
         /// Work of the user's own that no tool can bring back.
         case userWork(UserWorkInFolder)

@@ -8,7 +8,6 @@ public struct BrowserStore: Sendable, Equatable {
         case chromium
         /// `<root>/Profiles/<profile>/<cache>`.
         case firefox
-        /// The root is one cache.
         case single
     }
 

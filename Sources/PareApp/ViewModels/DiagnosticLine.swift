@@ -7,7 +7,6 @@ struct DiagnosticLine: Identifiable, Equatable {
     let headline: String
     let action: String
     let sizeBytes: Int64
-    /// The rule's full reason, for the tooltip.
     var detail = ""
     /// The one place the line's button opens; nil = no button.
     var button: DiagnosticAction?

@@ -182,7 +182,6 @@ public struct UninstallBatch: Identifiable, Sendable {
         items.count == 1 ? items[0].app.name : "\(items.count) apps"
     }
 
-    /// Label for the "All apps" control.
     public var choiceTitle: String {
         let titles = Set(items.map(\.choiceTitle))
         return titles.count == 1 ? titles.first ?? "Mixed" : "Mixed"

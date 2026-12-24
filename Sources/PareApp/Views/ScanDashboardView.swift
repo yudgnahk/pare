@@ -142,7 +142,6 @@ struct ScanDashboardView: View {
         showSettings = true
     }
 
-    /// Scan warnings — rule failures and unreadable locations (R1.2/R1.3).
     @ViewBuilder
     private var scanWarningsSection: some View {
         if !viewModel.scanWarnings.isEmpty {

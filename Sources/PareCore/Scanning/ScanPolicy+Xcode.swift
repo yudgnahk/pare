@@ -37,7 +37,6 @@ extension ScanPolicy {
         }
     }
 
-    /// True for DerivedData in `home` and everything inside it.
     public static func isXcodeDerivedData(
         _ url: URL, home: URL = FileManager.default.homeDirectoryForCurrentUser
     ) -> Bool {

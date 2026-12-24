@@ -23,7 +23,6 @@ enum HistoryItemStatus: Equatable, Sendable {
     var offersRestore: Bool { self == .restorable || self == .diskNotConnected }
 }
 
-/// One history record as the card shows it.
 struct HistoryRecordSummary {
     struct Row: Identifiable {
         /// Position in the record: an unfinished delete can repeat a path.

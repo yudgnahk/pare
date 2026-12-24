@@ -12,7 +12,6 @@ extension ScanPolicy {
         case projectDependency
         /// `isReclaimableProjectArtifact` and `provesProjectArtifact` held.
         case projectArtifact
-        /// `isReclaimableOldPnpmStore` held.
         case oldPnpmStore
     }
 

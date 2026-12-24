@@ -12,7 +12,6 @@ final class ScanDashboardViewModel: ObservableObject {
         case success
     }
 
-    /// What the Smart Scan tab shows.
     enum Screen: Equatable {
         case start
         case results
@@ -30,7 +29,6 @@ final class ScanDashboardViewModel: ObservableObject {
     @Published private(set) var isTotalSizePartial = false
     /// "Grew since last scan: …" for the results summary; nil on the first scan or when nothing grew.
     @Published private(set) var growthSinceLastScan: String?
-    /// Non-empty when the last scan had rule failures or unreadable locations (R1.2/R1.3).
     @Published private(set) var scanWarnings: [String] = []
     /// Cache activity by finding path, filled after results appear; hot rows the user has not clicked get unticked.
     @Published private(set) var cacheActivity: [String: CacheActivityLabel] = [:]
@@ -110,7 +108,6 @@ final class ScanDashboardViewModel: ObservableObject {
     private var revealablePaths: Set<String> = []
     private var folderFindingPaths: Set<String> = []
     private let scanCache = ScanMetadataCache()
-    /// The running scan task — kept so we can cancel it on demand.
     private var scanTask: Task<Void, Never>?
     private let growthStore: GrowthSnapshotStore
     private let cacheActivityLabeler: @Sendable ([ScanFinding]) async -> [String: CacheActivityLabel]
@@ -314,7 +311,7 @@ final class ScanDashboardViewModel: ObservableObject {
         selection.selectionState(of: selection.safeFolderIds(in: category))
     }
 
-    // MARK: - Browser expansion (absorbed from view-local @State)
+    // MARK: - Browser expansion
 
     func isCategoryExpanded(_ category: ScanCategory) -> Bool {
         selection.expandedCategories.contains(category.rawValue)
@@ -877,7 +874,7 @@ final class ScanDashboardViewModel: ObservableObject {
 
     private func dropRows(excluded paths: [String]) {
         guard !paths.isEmpty else { return }
-        // Capture findings before removal so totals can be adjusted (R0.6).
+        // Captured before removal, so the totals can be adjusted.
         let excluded = Self.findings(latestFindings, heldBy: paths)
         let excludedPaths = Set(excluded.map(\.path))
         guard !excludedPaths.isEmpty else { return }
@@ -898,7 +895,7 @@ final class ScanDashboardViewModel: ObservableObject {
         categoryToolGroups = aggregate.toolGroupsByCategory
         ownerSections = owned.sections
         applyCleanRows(owned.cleanRows)
-        // `.advanced` findings were never counted as reclaimable, so they don't reduce totals (R0.6).
+        // `.advanced` findings were never counted as reclaimable, so they don't reduce totals.
         let reclaimed = excluded.filter { $0.riskLevel != .advanced }
         totalReclaimableBytes = max(0, totalReclaimableBytes - reclaimed.reduce(0) { $0 + $1.sizeBytes })
         summaries = Self.summaries(

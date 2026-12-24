@@ -4,7 +4,6 @@ import PareCore
 @MainActor
 final class ExclusionListViewModel: ObservableObject {
     @Published private(set) var entries: [ExclusionEntry] = []
-    /// Non-nil when a store operation failed (R0.9 — no silent failures).
     @Published var errorMessage: String?
 
     private let store: ExclusionStore

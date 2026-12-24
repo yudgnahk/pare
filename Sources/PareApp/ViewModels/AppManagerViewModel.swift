@@ -31,11 +31,9 @@ final class AppManagerViewModel: ObservableObject {
     @Published var checkingUpdates = false
     /// True after the user has run at least one successful update check this session.
     @Published var hasCheckedUpdates = false
-    /// Apps Homebrew is being asked about.
     @Published var updatingAppIDs: Set<String> = []
     @Published var updateFeedback: String?
 
-    // Uninstall flow
     @Published private(set) var selectedAppIDs: Set<String> = []
     @Published var uninstallState: UninstallState = .idle
     @Published var uninstallBatch: UninstallBatch?

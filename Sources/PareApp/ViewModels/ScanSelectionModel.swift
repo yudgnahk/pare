@@ -303,7 +303,6 @@ struct ScanSelectionModel {
         return hotSelected > 0 ? .partial : .none
     }
 
-    /// Hot paths under one folder row.
     func hotPaths(inFolder folderId: String) -> Set<String> {
         hotPathsByFolderId[folderId] ?? []
     }

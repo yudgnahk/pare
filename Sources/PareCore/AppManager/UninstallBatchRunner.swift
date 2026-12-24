@@ -96,7 +96,6 @@ extension AppUninstallOutcome {
     }
 }
 
-/// Totals for one finished batch.
 public struct UninstallSummary: Sendable, Equatable {
     public let appCount: Int
     public let trashedItems: Int

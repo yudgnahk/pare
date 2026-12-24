@@ -1,6 +1,5 @@
 import Foundation
 
-/// Size filter buckets for the Disk Analyzer's Size picker.
 enum DiskSizeFloor: CaseIterable, Sendable {
     case any
     case oneMB
@@ -18,7 +17,6 @@ enum DiskSizeFloor: CaseIterable, Sendable {
     }
 }
 
-/// Column the Disk Analyzer table can be sorted by.
 enum DiskSortField: CaseIterable, Sendable {
     case name, size, items, modified, kind
 }
@@ -32,9 +30,7 @@ struct DiskSortDescriptor: Sendable, Hashable {
     static let sizeDescending = DiskSortDescriptor(field: .size, ascending: false)
 }
 
-/// Pure filter/sort pipeline for one Disk Analyzer level's rows.
 enum DiskTableQuery {
-    /// Filters and sorts all entries in the current directory level.
     static func apply(
         entries: [DiskEntry],
         search: String,

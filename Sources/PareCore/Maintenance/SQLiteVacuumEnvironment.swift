@@ -6,7 +6,6 @@ public protocol FreeSpaceProviding: Sendable {
     func availableBytes(atPath path: String) -> Int64?
 }
 
-/// Whether an app with the given bundle identifier is currently running.
 public protocol RunningAppChecking: Sendable {
     func isRunning(bundleIdentifier: String) -> Bool
 }

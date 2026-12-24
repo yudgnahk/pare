@@ -23,7 +23,6 @@ struct AppManagerView: View {
 
     var body: some View {
         ZStack {
-            // Shell provides AppBackgroundView.
 
             // Fixed chrome (header / filters / metrics) + list region below.
             // Only the list scrolls — chrome never rides the scroll view.
@@ -373,7 +372,6 @@ private struct AppRow: View {
                 .accessibilityLabel("Select \(app.name)")
                 .frame(width: scale.scaled(Self.checkboxWidth), alignment: .leading)
 
-            // Icon + name
             HStack(spacing: 10) {
                 appIcon
                 VStack(alignment: .leading, spacing: 2) {
@@ -405,7 +403,6 @@ private struct AppRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            // Version
             Text(app.version.isEmpty ? "—" : app.version)
                 .font(scale.rowMono)
                 .foregroundStyle(AppTheme.textSecondary)
@@ -414,14 +411,12 @@ private struct AppRow: View {
                 .truncationMode(.middle)
                 .help(app.version)
 
-            // Size
             Text(ByteCountFormatter.string(fromByteCount: app.sizeBytes, countStyle: .file))
                 .font(scale.font(12, weight: .semibold, design: .rounded))
                 .foregroundStyle(app.sizeBytes > 500_000_000 ? AppTheme.warmText : AppTheme.textPrimary)
                 .frame(width: scale.colSize, alignment: .trailing)
 
             if scale.sizeClass != .compact {
-                // Install date
                 Text(app.installDate.map { Self.dateFormatter.string(from: $0) } ?? "—")
                     .font(scale.rowMeta)
                     .foregroundStyle(AppTheme.textSecondary)
@@ -435,7 +430,6 @@ private struct AppRow: View {
                 .frame(width: scale.colDate, alignment: .trailing)
                 .help(app.lastUsed == nil ? "macOS has no date for this app" : "")
 
-            // Actions
             HStack(spacing: 8) {
                 if hasUpdate {
                     updateButton

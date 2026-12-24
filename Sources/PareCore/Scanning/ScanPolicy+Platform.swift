@@ -1,6 +1,6 @@
 import Foundation
 
-// MARK: - Wrong-platform binaries and native trees (R1.7 split)
+// MARK: - Wrong-platform binaries and native trees
 
 extension ScanPolicy {
 

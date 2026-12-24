@@ -24,7 +24,6 @@ struct DiskEntryID: Hashable, Sendable, ExpressibleByStringLiteral {
     }
 }
 
-/// One row in the Disk Analyzer table for a real file or folder.
 struct DiskEntry: Identifiable, Sendable, Hashable {
     let id: DiskEntryID
     let url: URL

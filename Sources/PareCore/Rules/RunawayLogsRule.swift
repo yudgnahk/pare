@@ -58,8 +58,7 @@ public struct RunawayLogsRule: ScanRule {
             + [(environment.tempDirectory, 2)]
     }
 
-    /// Pre-order like the `FileManager` enumerator it replaces, so a spent budget stops at the same entry;
-    /// only log-named files are stat'ed. False once the budget is spent or the scan is cancelled.
+    /// Pre-order walk that stats only log-named files; false once the budget is spent or the scan is cancelled.
     @discardableResult
     private func walk(
         _ directory: URL, level: Int, maxDepth: Int, activeSince: Date,

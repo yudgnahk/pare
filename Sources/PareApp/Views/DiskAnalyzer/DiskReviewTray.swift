@@ -141,7 +141,6 @@ struct DiskReviewTray: View {
     }
 }
 
-/// Builds the confirmation sheet config for the review tray's contents.
 enum DiskReviewTrayConfirmation {
     static func config(findings: [ScanFinding], totals: CleanupRouteTotals) -> CleanConfirmationSheet.Config {
         let itemWord = findings.count == 1 ? "finding" : "findings"

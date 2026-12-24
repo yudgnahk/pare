@@ -132,7 +132,6 @@ public actor ProjectRootDiscovery {
                 knownRoots[root.path] = true  // new root defaults to confirmed
             }
         }
-        // Prune roots that no longer exist on disk.
         knownRoots = knownRoots.filter { FileManager.default.fileExists(atPath: $0.key) }
         dropNestedConfirmedRoots()
 

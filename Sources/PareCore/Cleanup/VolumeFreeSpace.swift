@@ -1,6 +1,5 @@
 import Foundation
 
-/// One reading of a volume's free space.
 public struct VolumeFreeSpace: Sendable, Equatable {
     /// What Finder reports: includes purgeable space the system frees on demand.
     public let importantUsageBytes: Int64?
