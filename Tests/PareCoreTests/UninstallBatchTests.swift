@@ -79,6 +79,7 @@ final class UninstallBatchTests: XCTestCase {
             .groupContainers: (false, false),
             .launchAgents: (false, false),
             .launchDaemons: (false, false),
+            .privilegedHelpers: (false, false),
             .other: (false, false),
         ]
         for category in AppLeftoverCategory.allCases {
