@@ -164,19 +164,13 @@ public struct SystemProcessRunner: ProcessRunning {
 
                 await withTaskGroup(of: Void.self) { group in
                     group.addTask {
-                        do {
-                            for try await line in stdoutPipe.fileHandleForReading.bytes.lines {
-                                continuation.yield(.stdout(line))
-                            }
-                        } catch {}
+                        await PipeLineReader.readLines(from: stdoutPipe) { continuation.yield(.stdout($0)) }
                     }
                     group.addTask {
-                        do {
-                            for try await line in stderrPipe.fileHandleForReading.bytes.lines {
-                                stderrBuffer.append(line + "\n")
-                                continuation.yield(.stderr(line))
-                            }
-                        } catch {}
+                        await PipeLineReader.readLines(from: stderrPipe) { line in
+                            stderrBuffer.append(line + "\n")
+                            continuation.yield(.stderr(line))
+                        }
                     }
                 }
 
