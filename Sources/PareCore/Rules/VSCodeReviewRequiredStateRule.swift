@@ -1,8 +1,6 @@
 import Foundation
 
-/// VS Code workspace/history state that may hold project-specific data.
-/// Does **not** flag installed extensions under `~/.vscode/extensions/` —
-/// those are live installs; only duplicate/old versions are handled separately.
+/// VS Code workspace and history state that may hold project data; never installed extensions.
 public struct VSCodeReviewRequiredStateRule: ScanRule {
     public let id = "vscode-review-required-state"
     public let title = "VS Code State (Review Required)"

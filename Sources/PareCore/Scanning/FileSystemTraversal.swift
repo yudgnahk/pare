@@ -36,9 +36,7 @@ public struct FileSystemTraversal: FileTraversing {
         await collect(in: directory)
     }
 
-    /// Collects permission-error paths reported by the directory enumerator.
-    /// The handler runs synchronously on the enumerating thread, so plain
-    /// accumulation behind a reference box is safe.
+    /// Collects unreadable paths; unlocked because the enumerator calls its handler on the enumerating thread.
     private final class UnreadablePathBox: @unchecked Sendable {
         var paths: Set<String> = []
     }

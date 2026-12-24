@@ -1,8 +1,7 @@
 import Foundation
 
-/// Old app versions kept side by side (e.g. `releases/0.9.0-…`, `0.10.0-…`, `0.10.1-…`): offered as `.safe`,
-/// keeping the newest two and any version a running process, a command link or a launch agent uses. Only app installs are offered,
-/// never versioned user data (launcher instances, saves); no process snapshot, no findings.
+/// Old side-by-side app versions (`releases/0.9.0-…`), except the newest two and any version in use.
+/// Only app installs, never versioned user data (saves, launcher instances); no process list, no findings.
 public struct VersionSiblingsRule: ScanRule {
     public let id = "version-siblings"
     public let title = "Old App Versions"

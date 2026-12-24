@@ -1,8 +1,6 @@
 import Foundation
 
-/// Targets stale log files written by JetBrains IDEs (GoLand, DataGrip, IntelliJ, etc.)
-/// under `~/Library/Logs/JetBrains/`. These are pure log artefacts — no project state,
-/// no configuration — and are safe to remove without restarting the IDE.
+/// Old JetBrains IDE logs, which hold no project state or settings.
 public struct JetBrainsSafeCachesRule: ScanRule {
     public let id = "jetbrains-safe-caches"
     public let title = "JetBrains IDE Logs"

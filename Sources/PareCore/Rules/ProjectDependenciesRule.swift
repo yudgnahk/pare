@@ -1,8 +1,7 @@
 import Foundation
 
-/// Offers `node_modules` / `venv` / `.venv` / `.bundle` of projects idle longer than the disk-pressure
-/// tier allows, for review only. Every condition lives in `ScanPolicy.isReclaimableProjectDependency`,
-/// which `CleanupEngine` re-checks; a reinstall is needed before the project builds again.
+/// `node_modules`, `venv`, `.venv` and `.bundle` of idle projects, for review: the project then needs a reinstall.
+/// Every condition is in `ScanPolicy.isReclaimableProjectDependency`, which `CleanupEngine` re-checks.
 public struct ProjectDependenciesRule: ScanRule {
     public let id = "project-dependencies"
     public let title = "Dependencies of Inactive Projects"

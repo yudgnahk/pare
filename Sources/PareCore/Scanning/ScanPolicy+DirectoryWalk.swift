@@ -143,10 +143,9 @@ extension ScanPolicy {
         }
     }
 
-    /// Walks `root` (no symlink following) looking for sensitive/app-state markers, a Go cache or a VM bundle.
-    /// In a source-named cache, an Xcode archive or a device backup under `home`, or with a `proof`, only exact user-store names count and
-    /// the budgets are larger; a browser cache gets larger budgets only. Pass a `proof` only right after its gate passed.
-    /// `refusesReadErrors` is for permanent deletes, which would stop half-way at a subfolder they cannot read.
+    /// Looks under `root`, never through symlinks, for sensitive names, a Go cache or a VM bundle.
+    /// Known caches, Xcode archives, device backups and a `proof` (pass it only right after its gate) relax the
+    /// names to exact user stores; `refusesReadErrors` stops a permanent delete from ending half-way.
     public static func directorySensitiveContent(
         under root: URL,
         home: URL = FileManager.default.homeDirectoryForCurrentUser,

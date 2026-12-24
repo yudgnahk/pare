@@ -1,8 +1,7 @@
 import Foundation
 
 /// Reads a child's pipe line by line on its own thread.
-///
-/// `FileHandle.bytes` reads every handle in the process on one shared actor, so a silent pipe holds up all others.
+// `FileHandle.bytes` reads every handle in the process on one shared actor, so a silent pipe blocks the rest.
 enum PipeLineReader {
     private static let chunkSize = 16 * 1024
 

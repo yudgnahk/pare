@@ -1,8 +1,7 @@
 import Foundation
 
-/// Folders holding a huge number of tiny files whose disk blocks far exceed their content
-/// (e.g. 318k × ~250 B using 1.2 GB), left untouched for a month. Explain-only: the owning app
-/// has to clear its own queue. Direct children only; bounded by an entry budget, a per-folder and a total deadline.
+/// Folders of very many tiny, month-old files that take far more disk than content (318k × 250 B = 1.2 GB).
+/// Explain-only: the owning app has to clear its own queue.
 public struct TinyFileQueueRule: ScanRule {
     public let id = "tiny-file-queues"
     public let title = "Folders of Tiny Files"

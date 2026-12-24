@@ -19,9 +19,8 @@ enum DiskReviewResolution {
 /// items can reach the cleanup review tray.
 enum DiskReviewResolver {
 
-    /// A possible only copy counts as covered only for its own entry. `.advanced` findings are excluded up front so they can never surface as covered or as
-    /// the blocking finding for `.insideFinding` — CleanupEngine hard-blocks their deletion anyway.
-    /// `isCaseSensitive` answers for the entry's volume; injected so tests need no case-sensitive volume.
+    /// `isCaseSensitive` answers for the entry's volume; a possible only copy is covered only by its own entry.
+    // `.advanced` findings are dropped up front: the engine blocks them, so they must not count as covered.
     static func resolve(
         entryPath: String,
         findings: [ScanFinding],

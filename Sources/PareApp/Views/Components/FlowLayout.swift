@@ -1,8 +1,6 @@
 import SwiftUI
 
-/// Simple left-to-right wrapping layout for action toolbars.
-/// Prefer this over a fixed `HStack` when button counts change at runtime
-/// (e.g. Scan / Quick Clean / Deep Clean appearing after a successful scan).
+/// Left-to-right wrapping layout for toolbars whose button count changes.
 struct FlowLayout: Layout {
     var spacing: CGFloat = 10
     var lineSpacing: CGFloat = 10

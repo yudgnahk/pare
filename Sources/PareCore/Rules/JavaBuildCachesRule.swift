@@ -1,9 +1,7 @@
 import Foundation
 
-/// Removes caches written by Java/JVM build tools.
-/// Gradle caches and wrapper distributions are `.safe` (always reconstructed from build scripts).
-/// The Ivy2 cache is `.safe` too. Maven's local repository is `.review`, or size-only while it holds artifacts
-/// without a record of a download, which may exist only on this Mac.
+/// Gradle and Ivy caches (`.safe`) and Maven's local repository (`.review`).
+/// Maven's is size-only while an artifact has no download record: it may exist only on this Mac.
 public struct JavaBuildCachesRule: ScanRule {
     public let id = "java-build-caches"
     public let title = "Java/JVM Build Caches"

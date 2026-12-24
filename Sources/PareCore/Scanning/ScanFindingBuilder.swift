@@ -1,16 +1,8 @@
 import Foundation
 
-/// Shared "stat directory → age gate → size → mtime → finding" pipeline for
-/// whole-folder cache rules.
-///
-/// Every rule that reports a directory as a single reclaimable unit must build
-/// its finding here so the exists / minimum-age / non-empty gates cannot drift
-/// between rules (they previously did: three rules shipped gate-free copies).
+/// Builds every whole-folder cache finding, so the exists, age and non-empty gates cannot drift between rules.
 public enum ScanFindingBuilder {
-    /// Builds a whole-folder finding for `url`.
-    ///
-    /// Returns `[]` when the directory is missing, was used more recently than
-    /// `minimumAgeSeconds` allows (see `ScanPolicy.passesUnusedAge`), or is empty.
+    /// A finding for `url`, or `[]` when it is missing, empty or used too recently.
     public static func directoryFindings(
         at url: URL,
         category: ScanCategory,

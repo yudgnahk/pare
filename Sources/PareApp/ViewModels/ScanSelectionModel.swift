@@ -5,12 +5,7 @@ enum CategorySelectState: Equatable {
     case none, partial, all
 }
 
-/// Value-type selection domain for the scan dashboard: selected folder ids +
-/// individual paths, cached totals, tri-state helpers, and browser expansion
-/// state (absorbed from view-local `@State`).
-///
-/// Owned by `ScanDashboardViewModel` as a single `@Published` property so every
-/// mutation publishes exactly once.
+/// Selection state of the scan dashboard; a value type so each mutation publishes exactly once.
 struct ScanSelectionModel {
     /// Folder-level selection (dozens of ids — never tens of thousands of file paths).
     private(set) var selectedFolderIds: Set<String> = []
@@ -56,9 +51,7 @@ struct ScanSelectionModel {
 
     // MARK: - Context lifecycle
 
-    /// Swap in a fresh aggregate. When `resetToSafeSelection` is true the selection
-    /// becomes "all SAFE folders" (post-scan default); otherwise the existing
-    /// selection is intersected with the new context (post-exclusion rebuild).
+    /// Swaps in a fresh aggregate and selects all safe folders, or keeps what is left of the old selection.
     mutating func updateContext(
         aggregate: FolderAggregate,
         findingsByPath: [String: ScanFinding],

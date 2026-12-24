@@ -1,11 +1,7 @@
 import PareCore
 import SwiftUI
 
-/// Parameterized, appearance-adaptive clean confirmation sheet.
-///
-/// One component replaces the three ~85%-identical sheets (Quick Clean,
-/// Deep Clean, Clean Selected): icon header, optional warning banner,
-/// info lines, one line per category, and Cancel / confirm footer.
+/// The one confirmation sheet for Quick Clean, Deep Clean and Clean Selected.
 struct CleanConfirmationSheet: View {
     struct InfoLine: Identifiable {
         let id = UUID()

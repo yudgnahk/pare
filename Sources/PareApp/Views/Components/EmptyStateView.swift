@@ -1,10 +1,6 @@
 import SwiftUI
 
-/// Unified empty state. Two layouts:
-/// - `.expanded`: centered icon + optional title + message, fills the region
-///   (module lists, Disk Analyzer, History, management sheets).
-/// - `.inline`: compact leading-aligned placeholder inside a card
-///   (dashboard sections before a scan has run).
+/// Empty state: `.expanded` fills the region, `.inline` is a placeholder inside a card.
 struct EmptyStateView: View {
     enum Layout {
         case expanded

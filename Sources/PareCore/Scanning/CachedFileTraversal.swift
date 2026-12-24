@@ -45,9 +45,6 @@ struct CachedFileTraversal: FileTraversing {
             return TraversalResult(files: cached)
         }
 
-        // Single-directory call keeps results per-directory without the inner
-        // traversal spinning up a task group for exactly one child, while still
-        // reporting unreadable paths (R1.3).
         let result = await inner.collectFilesReportingErrors(in: directory)
 
         // Only cache complete results — skip if the task was cancelled mid-traversal.

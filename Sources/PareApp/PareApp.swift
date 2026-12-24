@@ -75,9 +75,7 @@ struct MainShellView: View {
 
             ZStack {
                 AppBackgroundView()
-                // No `.id(selection)` here: stamping the pane with the selection
-                // destroyed every screen's state on tab switch (the switch below
-                // already gives each destination its own identity).
+                // No `.id(selection)` here: it would destroy a screen's state on every tab switch.
                 detailContent
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -87,9 +85,7 @@ struct MainShellView: View {
         .ignoresSafeArea()
     }
 
-    // Explicitly main-actor isolated: the destination views are @MainActor, and
-    // older Swift toolchains do not infer isolation for a computed property
-    // outside `body` (errors under strict concurrency on the macOS 13/14 CI legs).
+    // Explicit: older toolchains do not infer main-actor isolation outside `body` and fail to compile.
     @MainActor
     @ViewBuilder
     private var detailContent: some View {

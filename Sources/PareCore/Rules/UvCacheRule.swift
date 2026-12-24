@@ -1,14 +1,7 @@
 import Foundation
 
-/// Detects uv's package/tool cache wherever it actually lives — platform cache
-/// root, XDG root (`~/.cache/uv` on modern Homebrew installs), `UV_CACHE_DIR`,
-/// or the directory `uv cache dir` reports — and emits one whole-folder finding
-/// per unique physical directory.
-///
-/// **Report-only (Phase A):** findings are `.advanced`, so `CleanupEngine`
-/// hard-blocks Trash deletion. uv requires its own cache commands
-/// (`uv cache prune` / `uv cache clean`) because it manages locks and in-use
-/// state Pare cannot see; the native Maintenance action arrives in Phase B.
+/// uv's cache wherever it lives, one finding per physical folder.
+/// Report-only: uv manages locks and in-use state Pare cannot see, so only its own commands may clean it.
 public struct UvCacheRule: ScanRule {
     public let id = "uv-cache"
     public let title = "uv Cache"
@@ -39,10 +32,7 @@ public struct UvCacheRule: ScanRule {
         let home = environment.homeDirectory
         let descriptor = ToolCacheDescriptor.uv
 
-        // Candidate order = explanatory confidence: the tool's own answer first
-        // (it sees the same configuration uv uses), then environment override,
-        // then static XDG/platform roots as fallbacks for machines where uv is
-        // absent or not executable from a GUI context. Dedupe keeps the first.
+        // Best explanation first, because dedupe keeps the first: uv's own answer, `UV_CACHE_DIR`, then known roots.
         var candidates: [(url: URL, sourceLabel: String)] = []
 
         if let raw = await toolCacheDirProvider(),

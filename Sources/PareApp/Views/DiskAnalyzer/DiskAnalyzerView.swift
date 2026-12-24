@@ -2,9 +2,7 @@ import SwiftUI
 import AppKit
 import PareCore
 
-/// Composes the Disk Analyzer screen: header summary, filter bar, breadcrumb, the
-/// table/inspector split (inspector collapses below `inspectorCollapseWidth`), the
-/// review tray, the cleanup confirmation sheet and the result banner.
+/// The Disk Analyzer screen; the inspector collapses below `inspectorCollapseWidth`.
 struct DiskAnalyzerView: View {
     @ObservedObject var viewModel: DiskAnalyzerViewModel
     /// Lets the inspector's "Run Smart Scan" action reach `ScanDashboardViewModel` without this

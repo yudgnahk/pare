@@ -36,9 +36,7 @@ public struct LocalDockerEndpoint: Sendable, Equatable {
     }
 }
 
-/// Executes maintenance actions and streams output lines as they arrive.
-/// Subprocess execution goes through an injected `ProcessRunning` seam
-/// (real `SystemProcessRunner` by default; tests inject a stub).
+/// Runs maintenance actions and streams their output.
 public struct MaintenanceRunner: Sendable {
     public static let shared = MaintenanceRunner()
 

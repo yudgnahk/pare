@@ -36,9 +36,7 @@ public enum FileSystemUtils {
         )
     }
 
-    /// Compares numeric version component arrays; missing components are 0.
-    /// The single comparison loop backing every version check (rules parse
-    /// their own components, e.g. VS Code extension directory names).
+    /// Compares numeric version components; missing ones count as 0.
     public static func compareVersionComponents(_ a: [Int], _ b: [Int]) -> ComparisonResult {
         let count = max(a.count, b.count)
         for i in 0..<count {
@@ -85,9 +83,7 @@ public enum FileSystemUtils {
         }
     }
 
-    /// Allocated bytes, regular-file count and newest modification, in one enumerator pass
-    /// (avoids walking large trees twice for the Disk Analyzer's size + item-count + date columns).
-    /// Other volumes are skipped, so they are never double-counted.
+    /// Allocated bytes, file count and newest change in one walk; other volumes are skipped, not counted twice.
     public static func directoryUsage(url: URL, mountPoints: MountPointCheck = .fileSystem) -> DirectoryUsage {
         measureDirectory(url: url, mountPoints: mountPoints).usage
     }
@@ -127,9 +123,7 @@ public enum FileSystemUtils {
         return (usage, finished)
     }
 
-    /// Bytes actually allocated on disk for a file.
-    /// Prefers `totalFileAllocatedSize` so sparse files (e.g. Docker.raw) report real usage,
-    /// not the huge logical capacity. Matches `FileSystemTraversal` sizing.
+    /// Bytes allocated on disk, because a sparse file (Docker.raw) reports a huge logical size.
     public static func fileSize(url: URL) -> Int64 {
         guard let vals = try? url.resourceValues(
             forKeys: [.totalFileAllocatedSizeKey, .fileSizeKey]

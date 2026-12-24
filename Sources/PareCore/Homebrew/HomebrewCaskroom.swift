@@ -1,11 +1,6 @@
 import Foundation
 
-/// Shared helpers for detecting Homebrew-managed casks on disk.
-///
-/// After `brew install --cask --adopt <token>`, a receipt appears under
-/// `/opt/homebrew/Caskroom/<token>` (or `/usr/local/Caskroom`).  The migrate
-/// list must exclude any token already present there, and App Manager should
-/// mark matching apps as Homebrew-managed.
+/// Detects Homebrew-managed casks by their receipt folder in the Caskroom.
 public enum HomebrewCaskroom: Sendable {
 
     public static let searchPaths = [

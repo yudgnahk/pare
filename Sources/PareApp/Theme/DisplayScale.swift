@@ -1,10 +1,6 @@
 import SwiftUI
 
-/// Window-driven base scale for type and control density, multiplied by the
-/// user zoom factor (`TextZoomController`).
-///
-/// Automatic size classes keep 13" laptops compact and 27" desktops readable;
-/// users can further adjust with ⌘+/⌘− (persisted).
+/// Type and control scale from the window size, multiplied by the user's zoom (`TextZoomController`).
 struct DisplayScale: Equatable {
     enum Class: String, Equatable {
         case compact      // ~13–14"
@@ -65,9 +61,7 @@ struct DisplayScale: Equatable {
     }
 
     // MARK: - Scaled fonts
-    //
-    // Hierarchy is intentionally tight so module titles don’t dwarf body/list text.
-    // pageTitle (modules) < heroTitle (welcome only); body/rows sit close to section.
+    // The steps are small on purpose, so module titles don't dwarf body and list text.
 
     /// Hero numbers (reclaimable total, freed bytes).
     var display: Font { font(44, weight: .bold, design: .rounded) }
@@ -140,10 +134,7 @@ private struct DisplayScaleKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// Pare's window-driven type/density scale.
-    ///
-    /// Named `pareDisplayScale` so it no longer shadows SwiftUI's built-in
-    /// `\.displayScale` (`CGFloat` backing-scale factor).
+    /// Window-driven scale, not named `displayScale` because that would shadow SwiftUI's backing-scale factor.
     var pareDisplayScale: DisplayScale {
         get { self[DisplayScaleKey.self] }
         set { self[DisplayScaleKey.self] = newValue }

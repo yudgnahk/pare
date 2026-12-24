@@ -10,15 +10,8 @@ public enum FullDiskAccessStatus: String, Sendable, Equatable {
     case unknown
 }
 
-/// Heuristic Full Disk Access detection for non-sandboxed macOS apps.
-///
-/// There is no public TCC API for FDA. Pare probes user-library paths that macOS
-/// typically protects (Safari, Mail, Messages, TCC database, etc.). If listing
-/// any probe path fails with a permission error, FDA is treated as denied.
-///
-/// Probes always attempt `listDirectory` first (no hard `fileExists` gate), so
-/// TCC that masks protected trees as missing still surfaces as permission errors
-/// when the list call fails with EPERM/EACCES rather than not-found.
+/// Guesses Full Disk Access by listing protected folders, because macOS has no API for it.
+// Always lists first: macOS can make a protected folder look missing, and only listing gives EPERM.
 public enum FullDiskAccessChecker {
     /// Relative paths under the user's home that usually require Full Disk Access.
     public static let defaultProbeRelativePaths: [String] = [
@@ -41,13 +34,7 @@ public enum FullDiskAccessChecker {
         ].compactMap { $0 }
     }
 
-    /// Evaluate FDA status using injectable filesystem callbacks (unit-testable).
-    ///
-    /// - Parameters:
-    ///   - homeDirectory: User home root used to resolve probe paths.
-    ///   - relativePaths: Paths relative to `homeDirectory`.
-    ///   - fileExists: Soft existence check used only when list fails with a non-permission error.
-    ///   - listDirectory: Attempt to list a directory; throw on denial/IO error.
+    /// Access status from injected callbacks; `fileExists` matters only when listing fails without a permission error.
     public static func status(
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         relativePaths: [String] = defaultProbeRelativePaths,

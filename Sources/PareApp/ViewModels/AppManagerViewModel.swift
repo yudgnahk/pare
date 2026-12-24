@@ -146,9 +146,7 @@ final class AppManagerViewModel: ObservableObject {
             guard !Task.isCancelled else { return }
 
             guard !found.isEmpty else {
-                // An empty inventory means the scan itself failed (at minimum
-                // /System/Applications always exists) — surface it instead of
-                // showing a silent empty list.
+                // /System/Applications always exists, so an empty inventory means the scan failed.
                 self.loadState = .error(
                     "No apps found. Check permissions and try again."
                 )

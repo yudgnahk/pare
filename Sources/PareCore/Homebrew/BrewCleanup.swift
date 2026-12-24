@@ -103,9 +103,8 @@ public struct BrewCleanupAction: Sendable {
         }
     }
 
-    /// Only with explicit confirmation: re-runs the preview, refuses when nothing is left, then streams
-    /// `brew cleanup`. Returns the preview it acted on, for the "about X freed" estimate.
-    /// Cancelling the calling task or hitting the timeout terminates brew and throws.
+    /// Re-runs the preview, then `brew cleanup`, and returns that preview; needs explicit confirmation.
+    /// Cancelling the task or hitting the timeout terminates brew and throws.
     public func run(confirmed: Bool, onLine: @escaping @Sendable (String) -> Void) async throws -> BrewCleanupPreview {
         guard confirmed else { throw BrewCleanupError.notConfirmed }
         let fresh = try await preview()

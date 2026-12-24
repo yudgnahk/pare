@@ -10,10 +10,8 @@ extension ScanPolicy {
     static let nonMacOSDownloadExtensions: Set<String> =
         windowsExecutableExtensions.union(linuxExecutableExtensions)
 
-    /// Simple directory names used by multi-platform native trees (Node prebuilds,
-    /// JetBrains plugins, VS Code extension bins, etc.). Alone these can collide with
-    /// source folders (e.g. `win32` type stubs), so callers should require a macOS
-    /// sibling unless the root is a known native-only tree (JetBrains plugins).
+    /// Folder names of multi-platform native trees; source folders use them too, so callers need a macOS sibling
+    /// unless the root holds only native trees (JetBrains plugins).
     public static let nonMacPlatformDirectoryNames: Set<String> = [
         "win", "win32", "win64", "windows",
         "linux", "linux-x86_64", "linux-aarch64", "linux-arm64",
@@ -28,10 +26,8 @@ extension ScanPolicy {
         "mac-x64", "mac-arm64",
     ]
 
-    /// Home-relative roots that ship multi-platform natives where the *parent* tree
-    /// is NOT fully reclaimable (installed editor extensions / IDE plugins).
-    /// Fully reclaimable caches (npx, Yarn, pnpm, Bun) are owned by package-manager
-    /// rules as whole folders — listing win32/ under them would double-count.
+    /// Installed editor and IDE trees with natives for several platforms.
+    /// Not npx, Yarn, pnpm or Bun: those caches are findings as a whole, so a folder inside would count twice.
     public static let wrongPlatformScanRootRelativePaths: [String] = [
         ".vscode/extensions",
         ".cursor/extensions",
@@ -71,10 +67,7 @@ extension ScanPolicy {
         url.pathComponents.contains { isNonMacPlatformDirectoryName($0) }
     }
 
-    /// Returns `true` for files that are unambiguously non-macOS platform binaries
-    /// sitting at the TOP LEVEL of `~/Downloads`. This anchoring is intentional:
-    /// it avoids falsely matching `.exe` files inside project `downloads/` subdirs
-    /// or nested tool caches.
+    /// True for a non-macOS binary directly in `~/Downloads`, never in a project's own `downloads/` folder.
     public static func isWrongPlatformBinary(_ url: URL) -> Bool {
         let ext = url.pathExtension.lowercased()
         guard nonMacOSDownloadExtensions.contains(ext) else { return false }
@@ -86,19 +79,13 @@ extension ScanPolicy {
         return !path.dropFirst(downloadsPrefix.count).contains("/")
     }
 
-    /// Downloads top-level wrong-platform files **or** paths inside non-macOS native
-    /// platform directories (whole-folder reclaim). Age gates are skipped for both.
-    /// NOTE: scan-time helper (double-count avoidance). For cleanup decisions use
-    /// `isCleanableWrongPlatformPath`, which restricts native-dir matches to the
-    /// trees `WrongPlatformBinariesRule` actually scans (fail-closed).
+    /// Scan-time check against double counting; cleanup must use the stricter `isCleanableWrongPlatformPath`.
     public static func isWrongPlatformPath(_ url: URL) -> Bool {
         isWrongPlatformBinary(url) || isUnderWrongPlatformNativeDirectory(url)
     }
 
-    /// Cleanup-time gate for wrong-platform paths. Fail-closed: a bare `linux/` or
-    /// `win32/` path component anywhere on disk (e.g. `~/Documents/linux/notes`) must
-    /// NOT unlock cleanup. Only top-level `~/Downloads` binaries and native platform
-    /// directories under the editor/IDE scan roots of `WrongPlatformBinariesRule` pass.
+    /// Cleanup gate: only files at the top of `~/Downloads` and native folders under the scanned editor roots pass.
+    /// A bare `linux/` or `win32/` elsewhere (`~/Documents/linux/notes`) must not unlock cleanup.
     public static func isCleanableWrongPlatformPath(_ url: URL) -> Bool {
         if isWrongPlatformBinary(url) { return true }
         guard isUnderWrongPlatformNativeDirectory(url) else { return false }

@@ -1,8 +1,6 @@
 import Foundation
 
-/// User launch agents that launchd keeps relaunching after they fail. Read-only: one
-/// `launchctl print gui/<uid>` to find services whose last status is non-zero, then one
-/// `launchctl print gui/<uid>/<label>` per candidate, capped. Explain-only; nothing is ever touched.
+/// User launch agents that launchd keeps relaunching after they fail; read-only and explain-only.
 public struct LaunchdRestartLoopRule: ScanRule {
     public let id = "launchd-restart-loops"
     public let title = "Launch Agents in a Restart Loop"

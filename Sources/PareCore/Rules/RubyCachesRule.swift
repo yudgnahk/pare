@@ -1,10 +1,6 @@
 import Foundation
 
-/// Removes reconstructible download caches written by Ruby package managers.
-/// Expands ~/.gem/ruby/*/cache/ (versioned RubyGems archives), ~/.bundle/cache/,
-/// and ~/.rbenv/cache/.
-/// Does NOT touch ~/.gem/ruby/*/gems/ (installed gem source) or
-/// ~/.rbenv/versions/ (installed Ruby runtimes).
+/// Download caches of RubyGems, Bundler and rbenv, never installed gems or Ruby versions.
 public struct RubyCachesRule: ScanRule {
     public let id = "ruby-caches"
     public let title = "Ruby Package Manager Caches"

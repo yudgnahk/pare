@@ -1,9 +1,6 @@
 import SwiftUI
 
-/// Central design tokens for Pare — "Tidewater": calm seafoam with a sunlit apricot accent.
-///
-/// Color source of truth: `docs/brand-guide.html` + `docs/design/ui-wow-audit.md`.
-/// Views must never hardcode colors, radii, or paddings.
+/// Design tokens, documented in `docs/brand-guide.html`; views never hardcode colors, radii or paddings.
 enum AppTheme {
     // MARK: - Adaptive swatches (light/dark pairs; source of truth for semantic colors)
 

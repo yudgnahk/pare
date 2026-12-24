@@ -38,18 +38,8 @@ public struct CleanupResult: Sendable {
 
 // MARK: - CleanupEngine
 
-/// Moves selected `ScanFinding` items to the Trash, records a `CleanupTransaction`,
-/// and supports dry-run mode and undo/restore. With `deletesCachesPermanently`, items that
-/// `ScanPolicy.deletionRoute` routes `.permanent` are removed for good instead.
-///
-/// Safety rules applied to every finding before deletion:
-/// 1. Docker VM disk paths (`Docker.raw` / `…/data/vms/…`) are always blocked — never Trash them;
-///    they hold images, containers, **and volumes**. Reclaim only via Docker CLI without `--volumes`.
-/// 2. `ADVANCED`-risk findings are always blocked — they require app-native prune flows.
-/// 3. The path must pass `ScanPolicy.isLowImpactPath` OR persona markers, or be an Xcode folder by place —
-///    whichever gate the matching rule used originally.  We re-verify here as a belt-and-suspenders check.
-/// 4. The file must exist on disk.
-/// 5. The minimum age threshold from `ScanPolicy.defaultMinimumAgeSeconds` must still be satisfied.
+/// Moves findings to the Trash with an undo record; only `ScanPolicy.deletionRoute` may route one `.permanent`.
+/// Every path is re-checked against `ScanPolicy` here, because a finding can be stale or mislabelled.
 public actor CleanupEngine {
     private let store: CleanupTransactionStore
     /// Supplies the registered project scan roots (Spotlight-discovered + manual) used by
@@ -188,9 +178,7 @@ public actor CleanupEngine {
 
     // MARK: - Quick Clean (safe-risk only)
 
-    /// Moves all `.safe`-risk findings to Trash. Skips `.review` and `.advanced` findings.
-    /// Returns a `CleanupResult` and persists a `CleanupTransaction`.
-    /// `deletesCachesPermanently`: see `clean(findings:profileName:dryRun:deletesCachesPermanently:)`.
+    /// Cleans only the `.safe` findings.
     public func quickClean(
         findings: [ScanFinding],
         profileName: String,
@@ -206,12 +194,8 @@ public actor CleanupEngine {
 
     // MARK: - Deep Clean (safe + review-risk)
 
-    /// Moves both `.safe` and `.review`-risk findings to Trash, except possible only copies: those need their own tick,
-    /// so only `clean` takes them.
-    /// `.advanced` findings are still always blocked.
-    ///
-    /// Callers **must** present an explicit user-facing warning before invoking this method
-    /// — the `confirmed` parameter acts as an API-level assertion that the warning was shown.
+    /// Cleans `.safe` and `.review` findings, except possible only copies: those need their own tick.
+    /// `confirmed` asserts that the caller showed the user an explicit warning.
     public func deepClean(
         findings: [ScanFinding],
         profileName: String,
@@ -231,13 +215,8 @@ public actor CleanupEngine {
 
     // MARK: - Full Clean
 
-    /// Moves the given findings to Trash after applying all safety guards.
-    /// - Parameters:
-    ///   - findings: The findings to clean. `ADVANCED`-risk items are always skipped.
-    ///   - profileName: Name of the scan profile (recorded in the transaction log).
-    ///   - dryRun: When `true`, no files are moved and nothing is persisted.
-    ///   - deletesCachesPermanently: When `true`, items routed `.permanent` are deleted with no undo;
-    ///     callers must have told the user so.
+    /// Cleans the given findings after all safety gates; a dry run moves and saves nothing.
+    /// With `deletesCachesPermanently` some items have no undo, and callers must have told the user so.
     public func clean(
         findings: [ScanFinding],
         profileName: String,
@@ -292,10 +271,7 @@ public actor CleanupEngine {
             ? await pnpmActiveStore()
             : nil
 
-        // Durable-undo guarantee: for real runs, the transaction record is written
-        // BEFORE anything is trashed and re-written incrementally during the loop.
-        // If the initial record cannot be persisted, abort — never delete without
-        // a durable undo record.
+        // The undo record is written before anything is trashed; if that fails, nothing is deleted.
         let transactionID = UUID()
         let transactionTimestamp = Date()
         if !dryRun { store.beginWriting(id: transactionID) }
@@ -562,10 +538,7 @@ public actor CleanupEngine {
                 continue
             }
 
-            // Re-verify minimum age for categories that require it.
-            // Wrong-platform binaries/dirs are exempted: a Windows installer in ~/Downloads
-            // or a win32/ native tree is inert on macOS from day zero — age is irrelevant.
-            // Reconstructible package caches use a short floor (active download safety).
+            // Wrong-platform files are inert on macOS from day zero, so their age does not matter.
             if !isProjectDependency, !ScanPolicy.isCleanableWrongPlatformPath(url),
                let minAge = ScanPolicy.minimumAgeSeconds(
                    forCleanupPath: url, category: finding.category, home: homeDirectory) {
@@ -619,10 +592,9 @@ public actor CleanupEngine {
                 }
             }
 
-            // Last gate before trashing, so the batch's single snapshot is only taken when needed.
-            // A dependency folder is in use when anything inside its project is, e.g. a dev server's cwd.
-            // Without a snapshot: permanent deletes, directories and persona paths fail closed — heuristics cannot
-            // see open files under them (App Support is also covered inside InUseGate itself).
+            // Last gate, so the single snapshot is taken only when needed. A dependency folder is in use when anything
+            // in its project is (a dev server's cwd). Without a snapshot, kinds whose open files the heuristics
+            // cannot see fail closed.
             let inUsePath = isProjectDependency ? url.deletingLastPathComponent().path : finding.path
             let failClosedWithoutSnapshot = isProjectDependency || isVersionSibling
                 || isDirectoryFinding || route == .permanent || isPersonaPath(url)
@@ -716,8 +688,7 @@ public actor CleanupEngine {
 
     // MARK: - Undo / Restore
 
-    /// Moves the transaction's items out of the Trash back to where they were and marks them in the stored record.
-    /// Never overwrites or merges with what is at the old path; every item left behind is in `failed` with a reason.
+    /// Moves the record's items back out of the Trash, never overwriting or merging; `failed` says what stayed.
     /// Pass a transaction reduced to some items to restore only those.
     public func restore(transaction: CleanupTransaction) async -> RestoreResult {
         TrashRestorer(store: store).restore(transaction)

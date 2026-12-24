@@ -37,10 +37,9 @@ public enum InUseGate {
     /// True for a holder that says nobody could check, not who has the item open.
     static func isUnverified(holder: String) -> Bool { holder.hasSuffix(" unavailable)") }
 
-    /// The holder blocking `path`, or nil. With a snapshot, any open file at or under the path blocks it.
-    /// Without one: incomplete downloads, SQLite under Caches, running-app cache folders, and any
-    /// Application Support path fail closed; callers can also force fail-closed (directories, persona
-    /// paths, project deps, version siblings). Everything else fails open.
+    /// The holder blocking `path`, or nil; with a snapshot, any open file at or under the path blocks it.
+    /// Without one, partial downloads, cached databases, running apps' caches, Application Support and
+    /// `failClosedWithoutSnapshot` callers fail closed, everything else open.
     public static func holder(
         forPath path: String,
         snapshot: OpenFileSnapshot?,

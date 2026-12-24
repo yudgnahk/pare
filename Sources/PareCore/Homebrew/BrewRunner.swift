@@ -17,10 +17,7 @@ public enum BrewError: Error, LocalizedError {
     }
 }
 
-/// Thin wrapper around the `brew` binary.
-/// Detects the prefix, sets required env vars, and delegates subprocess
-/// execution to an injected `ProcessRunning` (real `SystemProcessRunner`
-/// by default; tests inject a stub).
+/// Runs `brew` with the environment it needs, through an injected `ProcessRunning`.
 public struct BrewRunner: Sendable {
 
     public static let shared = BrewRunner()

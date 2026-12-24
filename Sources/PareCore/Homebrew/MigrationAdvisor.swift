@@ -1,9 +1,6 @@
 import Foundation
 
-/// Identifies non-Homebrew apps that have a matching cask and can be adopted
-/// via `brew install --cask --adopt <token>`.
-///
-/// Fetches the full cask catalog from formulae.brew.sh with a 24-hour on-disk cache.
+/// Finds apps a cask could adopt, from the formulae.brew.sh catalog cached on disk for 24 hours.
 public actor MigrationAdvisor {
 
     private static let catalogURL = URL(string: "https://formulae.brew.sh/api/cask.json")!

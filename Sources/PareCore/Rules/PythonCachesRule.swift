@@ -1,10 +1,7 @@
 import Foundation
 
-/// Removes reconstructible download caches written by Python package managers.
-/// Targets pip, Poetry's downloads (under ~/Library/Caches/) and pyenv's build-time cache (~/.pyenv/cache/).
-/// Does NOT touch Poetry's `virtualenvs`, which sits beside its downloads.
-/// Does NOT touch ~/.pyenv/versions/ (installed Python runtimes) or any site-packages/ directory.
-/// uv is owned by `UvCacheRule` (multi-root discovery, report-only) — not listed here.
+/// Download caches of pip, Poetry and pyenv; `UvCacheRule` owns uv.
+/// Never Poetry's `virtualenvs`, which sits beside its downloads, or pyenv's installed `versions`.
 public struct PythonCachesRule: ScanRule {
     public let id = "python-caches"
     public let title = "Python Package Manager Caches"

@@ -115,9 +115,8 @@ extension ScanPolicy {
         return targets.pointInto(url) || ownTargets.pointInto(url) ? .linkedCommand : nil
     }
 
-    /// Inside the rule's own roots and nowhere protected: a dot directory directly in a home folder (one
-    /// holding `Library`) or `Library/Application Support/<app>/`. Never Documents, Desktop, Downloads,
-    /// containers or iCloud Drive, whatever the finding's category.
+    /// True in a home dot folder or `Library/Application Support/<app>/`.
+    /// Never Documents, Desktop, Downloads, containers or iCloud Drive, whatever the finding's category.
     public static func isVersionSiblingLocation(_ url: URL) -> Bool {
         let lower = url.path.lowercased()
         if protectedPathMarkers.contains(where: { $0 != "/library/application support/" && lower.contains($0) }) {

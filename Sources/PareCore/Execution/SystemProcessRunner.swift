@@ -1,13 +1,8 @@
 import Foundation
 
-/// Real `Foundation.Process` implementation of `ProcessRunning`.
-///
-/// Pipe draining uses DispatchQueue (OS-managed pthread pool) rather than Swift
-/// cooperative threads so blocking reads never starve the concurrency runtime.
-/// `terminationHandler` replaces `waitUntilExit()` for the same reason.
-/// `standardInput = .nullDevice` prevents the child from inheriting the
-/// terminal's stdin and becoming the foreground process group, which would
-/// intercept keystrokes before macOS routes them to the GUI window.
+/// Runs subprocesses with `Foundation.Process`.
+// Pipes drain on DispatchQueue and exit comes from `terminationHandler`: blocking calls would starve Swift's
+// cooperative threads. stdin is null, or the child takes the terminal and swallows the app's keystrokes.
 public struct SystemProcessRunner: ProcessRunning {
 
     /// How a cancelled child is asked to stop.
@@ -65,9 +60,8 @@ public struct SystemProcessRunner: ProcessRunning {
             process.standardOutput = stdoutPipe
             process.standardError = stderrPipe
 
-            // Register completion before launch so an immediately exiting child
-            // cannot terminate before its handler exists. The setup gate keeps
-            // completion behind pipe-reader installation after a successful run.
+            // The handler exists before launch, so a child that exits at once is not missed; the group makes it wait
+            // for the pipe readers.
             let drainGroup = DispatchGroup()
             let stdoutBuffer = LockedDataBuffer()
             let stderrBuffer = LockedDataBuffer()

@@ -1,13 +1,7 @@
 import Foundation
 
-/// Targets extended browser artifacts not covered by `BrowserCachesRule`:
-///   - **Safe** (auto-cleanable): shader / GPU caches stored in Application Support
-///     (GrShaderCache directories used by Chromium-based browsers).
-///   - **Review**: service workers, WebSQL databases, IndexedDB stores, and local storage for Chrome, Edge,
-///     Brave, Arc, and Opera, where the engine's path gate allows them. Session files are never offered.
-///
-/// Uses `customScan` so that findings can carry mixed risk levels and the rule can
-/// skip browsers that are not installed without any traversal overhead.
+/// Chromium shader and GPU caches in Application Support (`.safe`), and site storage (`.review`).
+/// Session files are never offered.
 public struct BrowserExtendedArtifactsRule: ScanRule {
     public let id = "browser-extended-artifacts"
     public let title = "Browser Extended Artifacts"

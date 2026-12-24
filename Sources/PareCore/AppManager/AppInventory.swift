@@ -1,8 +1,6 @@
 import Foundation
 
-/// Discovers all installed applications and collects per-app metadata.
-/// Scans /Applications, /System/Applications and ~/Applications with their subfolders, and uses
-/// NSMetadataQuery results for apps in non-standard locations (e.g. Setapp).
+/// Lists installed apps from the standard folders, plus those Spotlight finds elsewhere (e.g. Setapp).
 public actor AppInventory {
 
     public init() {}
@@ -134,14 +132,8 @@ public actor AppInventory {
 
     // MARK: - Spotlight bridge
 
-    /// Bridges NSMetadataQuery (requires a RunLoop) to async/await for apps in
-    /// non-standard locations (Setapp, etc.).
-    ///
-    /// The finish-gathering observer and the 5-second timeout race each other;
-    /// a locked `finished` flag guarantees the continuation is resumed exactly
-    /// once (the previous implementation could double-resume and crash).
-    /// All query interaction happens on the main queue. The runner retains
-    /// itself until `finish` runs so callbacks can never outlive it.
+    /// Finds apps outside the standard folders (Setapp, …) by bridging `NSMetadataQuery` to async.
+    // The observer and the timeout race: the locked `finished` flag resumes the continuation exactly once.
     private final class MetadataQueryRunner: NSObject, @unchecked Sendable {
         private let query = NSMetadataQuery()
         private let lock = NSLock()

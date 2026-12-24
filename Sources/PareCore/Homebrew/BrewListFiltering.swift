@@ -1,8 +1,6 @@
 import Foundation
 
-/// Pure filter/sort predicates for the Homebrew manager lists.
-/// Lives next to `BrewBulkPlanning` so PareCore tests can cover list
-/// presentation logic without a PareApp test target.
+/// Filters and sorts the Homebrew lists, without UI so PareCore tests can cover it.
 public enum BrewListFiltering {
 
     public enum FormulaSortField: String, CaseIterable, Sendable {

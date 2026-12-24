@@ -559,10 +559,7 @@ final class ScanDashboardViewModel: ObservableObject {
             // If the task was cancelled, don't update UI with partial results.
             guard !Task.isCancelled else { return }
 
-            // `Task { }` on this @MainActor type inherits MainActor isolation.
-            // Aggregation over large finding sets (path index, folder rollups, tool
-            // attribution) must run in a detached task or the app beachballs with
-            // “Not Responding” while still completing correctly afterward.
+            // Detached: a plain `Task` here inherits the main actor, and aggregating many findings would freeze the app.
             let finishedAt = Date()
             beginFinalizingScan()
             let owners = await Self.gatherOwnerInputs(installedApps)
@@ -780,9 +777,7 @@ final class ScanDashboardViewModel: ObservableObject {
         revealFeedback = nil
     }
 
-    /// Set lookup against the scan-finish snapshot — called from SwiftUI row
-    /// bodies, so it must never touch the filesystem. `revealInFinder` still
-    /// re-checks existence live and surfaces feedback for stale entries.
+    /// Answers from the scan-time snapshot: row bodies call this, so it must never touch the disk.
     func canReveal(path: String) -> Bool {
         revealablePaths.contains(path)
     }

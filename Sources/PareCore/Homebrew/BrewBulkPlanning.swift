@@ -1,8 +1,6 @@
 import Foundation
 
-/// Pure helpers for Homebrew bulk-action planning.
-/// Kept free of UI so PareCore tests can cover US-7 command construction and
-/// previews without a PareApp test target.
+/// Plans Homebrew bulk actions, without UI so PareCore tests can cover it.
 public enum BrewBulkPlanning {
 
     public static func upgradeStep(for package: BrewOutdatedPackage) -> BrewStep {

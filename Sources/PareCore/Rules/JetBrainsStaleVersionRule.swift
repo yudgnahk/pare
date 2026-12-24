@@ -1,16 +1,7 @@
 import Foundation
 
-/// Detects Application Support data for superseded JetBrains IDE versions.
-///
-/// When multiple version-stamped folders exist for the same product (e.g. GoLand2024.3
-/// alongside GoLand2025.1), every folder except the newest is a candidate for removal.
-/// JetBrains migrates settings to the new version on first launch, so old version folders
-/// are usually inert after migration, but they can hold scratch files the user wrote. A 90-day age gate prevents false-positives during the
-/// transition period immediately after an IDE upgrade.
-///
-/// This rule uses `customScan` because it needs to compare sibling directories to
-/// determine which version is newest — the standard per-file `include` hook cannot
-/// express that relationship.
+/// Settings folders of JetBrains IDE versions older than the newest one of the same product.
+/// They can hold scratch files the user wrote; the 90-day gate covers the switch right after an upgrade.
 public struct JetBrainsStaleVersionRule: ScanRule {
     public let id = "jetbrains-stale-version"
     public let title = "JetBrains Stale IDE Version Data"

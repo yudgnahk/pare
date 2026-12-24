@@ -44,13 +44,7 @@ public struct CaskLeaveResult: Sendable, Equatable {
     }
 }
 
-/// Detaches a Homebrew cask while keeping its installed application(s).
-///
-/// Inverse of `brew install --cask --adopt`:
-/// 1. Stage each installed `.app` aside
-/// 2. `brew uninstall --cask <token>` (never `--zap`)
-/// 3. Restore the app(s) to their original paths
-///
+/// Detaches a cask but keeps its apps: stage them, `brew uninstall --cask` (never `--zap`), restore them.
 /// Refuses unless every app of the cask was found, because `brew uninstall` deletes what is not staged.
 public struct CaskLeaveHomebrew {
 
@@ -240,12 +234,7 @@ public struct CaskLeaveHomebrew {
 
     // MARK: - Leave
 
-    /// Detach `cask` from Homebrew while preserving installed apps.
-    ///
-    /// - Parameters:
-    ///   - cask: Cask inventory row.
-    ///   - forceQuitRunning: When true, terminates running apps that match staged paths before leave.
-    ///   - onProgress: Human-readable log lines for the operation sheet.
+    /// Detaches `cask` from Homebrew; `forceQuitRunning` kills its running apps first, otherwise they refuse it.
     public func leave(
         cask: BrewCask,
         forceQuitRunning: Bool = false,

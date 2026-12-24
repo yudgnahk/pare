@@ -132,8 +132,7 @@ struct HomebrewManagerView: View {
     }
 
     // MARK: - Tab picker
-    // Uses plain Buttons instead of Picker(.segmented) — NSSegmentedControl
-    // auto-grabs key focus and swallows keystrokes before the TextField sees them.
+    // Not a segmented `Picker`: NSSegmentedControl grabs key focus and swallows what is typed in the search field.
 
     private var tabPickerRow: some View {
         // Single-row scroll keeps chrome height fixed on narrow windows.

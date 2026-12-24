@@ -81,17 +81,8 @@ public struct DiagnosticsBundle: Codable, Sendable, Equatable {
 public enum DiagnosticsExporter {
     public static let schemaVersion = 1
 
-    /// Build a bundle from an optional last scan report.
-    ///
-    /// - Parameters:
-    ///   - report: Last scan results; pass `nil` if the user has not scanned yet.
-    ///   - profileUsed: Profile or `"all"` for the unified app catalog.
-    ///   - scanDate / scanDurationSeconds: Optional timing metadata from the UI.
-    ///   - appVersion: Marketing version (e.g. from Info.plist).
-    ///   - macOSVersion: Host OS product version string.
-    ///   - ruleIds: Registered rule ids for the scan that was (or would be) run.
-    ///   - homeDirectory: Used only to anonymize sample path prefixes.
-    ///   - pathSamples: Optional finding paths used solely to derive anonymized prefixes.
+    /// Builds a bundle, with a nil `report` when nothing was scanned yet.
+    /// `homeDirectory` and `pathSamples` are used only to derive anonymized path prefixes.
     public static func makeBundle(
         report: ScanReport?,
         profileUsed: String,

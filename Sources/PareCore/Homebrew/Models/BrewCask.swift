@@ -10,10 +10,7 @@ public struct BrewCask: Identifiable, Sendable {
     /// Spotlight's last-used metadata for a matching installed app bundle.
     /// `nil` means no matching application (or Spotlight has no activity data).
     public let lastUsed: Date?
-    /// True when Homebrew records the cask as installed but none of its .app
-    /// bundles are found in the standard application directories.  This happens
-    /// when the app was removed manually (Trash / third-party uninstaller)
-    /// without running `brew uninstall --cask`.
+    /// Homebrew lists the cask but none of its apps exist, as after a removal without `brew uninstall`.
     public let isOrphaned: Bool
     /// Where Homebrew put each app; empty when it didn't say.
     public let installedAppPaths: [String]

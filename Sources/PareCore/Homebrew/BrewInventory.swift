@@ -135,12 +135,8 @@ public actor BrewInventory {
         return ["/Applications", "\(home)/Applications", "/System/Applications"]
     }
 
-    /// A cask is orphaned when it has at least one .app artifact listed but
-    /// none of those apps can be found in any standard application directory.
-    /// Casks with no .app artifacts (CLI tools, fonts, etc.) are not flagged.
-    ///
-    /// Multi-app casks return every existing bundle (order follows Homebrew
-    /// artifact order, then search-dir order) so last-used can take the max.
+    /// Every existing bundle of a cask, so last-used can take the newest; none found means orphaned.
+    /// Casks without an .app artifact (CLI tools, fonts) are never orphaned.
     static func matchingAppURLs(appNames: [String], searchDirs: [String]) -> [URL] {
         var urls: [URL] = []
         for appName in appNames {

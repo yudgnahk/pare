@@ -1,11 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Brand mark for Pare — the disk-with-a-cut logo from `scripts/icon.svg`.
-///
-/// Loaded from the app bundle (`PareLogo.png` or `AppIcon.icns`) when packaged
-/// via `make run-app` / `make release`. Falls back to a compact drawn mark if
-/// the resource is missing (e.g. raw `swift run` without a `.app` wrapper).
+/// The Pare logo from the app bundle, or a drawn mark when it is missing (plain `swift run`).
 struct PareBrandLogo: View {
     var size: CGFloat = 34
 

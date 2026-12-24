@@ -48,9 +48,7 @@ public struct CacheActivityLabel: Sendable, Equatable {
     }
 }
 
-/// Newest modification date under a cache, sampled within an entry cap, a depth limit and a deadline;
-/// writes below the depth limit are not seen.
-/// Uses mtime only: `atime` is unreliable on APFS.
+/// Newest mtime under a cache, within entry, depth and time limits; `atime` is unreliable on APFS.
 public enum CacheActivitySampler {
     public static let defaultMaxEntries = 2_000
     public static let defaultMaxDepth = 2

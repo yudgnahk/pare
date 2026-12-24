@@ -52,10 +52,9 @@ public struct MaintenanceAction: Identifiable, Sendable, Equatable {
     public var isDocker: Bool { id.hasPrefix("docker-") }
 }
 
-/// Static catalog of all available maintenance actions.
-/// Docker actions (ids prefixed `docker-`) are hidden unless a local-socket Docker daemon answers.
-/// No `docker builder prune`: a `builder` alias in config.json reroutes it to any plugin.
-/// No Launch Services rebuild: it drops VPN tunnels and forces a Spotlight reindex.
+/// Every maintenance action; `docker-` ones stay hidden unless a local-socket Docker daemon answers.
+// No `docker builder prune`: a `builder` alias in config.json reroutes it to any plugin.
+// No Launch Services rebuild: it drops VPN tunnels and forces a Spotlight reindex.
 public enum MaintenanceCatalog {
     public static let restartFinder = MaintenanceAction(
         id: "restart-finder",

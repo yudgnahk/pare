@@ -6,9 +6,8 @@ extension ScanPolicy {
     /// macOS roots that are symlinks into `/private`; Foundation reports both spellings.
     private static let privateAliasRoots = ["/tmp", "/var", "/etc"]
 
-    /// Standardized path with `/tmp`, `/var` and `/etc` spelled under `/private`, purely lexically.
-    /// Firmlinked `/System/Volumes/Data/<root>` spellings become `/<root>` unless `normalizingFirmlinks` is false
-    /// (Disk Analyzer navigation keeps the physical spelling so breadcrumbs stay inside the browsed tree).
+    /// Standardized path with `/tmp`, `/var` and `/etc` under `/private`, without reading the disk.
+    /// Also maps `/System/Volumes/Data/<root>` to `/<root>`, except in the Disk Analyzer, whose breadcrumbs need it.
     public static func canonicalPathURL(_ url: URL, normalizingFirmlinks: Bool = true) -> URL {
         var path = url.standardizedFileURL.path
         if normalizingFirmlinks {

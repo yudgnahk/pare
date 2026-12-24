@@ -1,8 +1,7 @@
 import Foundation
 
-/// Files deleted while a process still has them open keep their space until that process exits.
-/// One `lsof +L1` run, deduplicated by device and inode, summed per holding command. Explain-only:
-/// the space comes back by restarting the holder, never by deleting anything.
+/// Deleted files keep their space while a process holds them open.
+/// Explain-only: restarting the holder frees it, deleting anything does not.
 public struct DeletedOpenFilesRule: ScanRule {
     public let id = "deleted-open-files"
     public let title = "Deleted Files Still Open"

@@ -40,11 +40,7 @@ enum SelectAccessibility {
     }
 }
 
-/// Shared anatomy of the expandable "Browse by category" section headers:
-/// [tri-state select] [leading visual · title · count chip … size · chevron].
-///
-/// `.category` style renders the top-level category row; `.tool` style renders
-/// the nested tool-group row (denser, on a recessed background).
+/// Expandable section header with a tri-state select; `.tool` is the denser style nested under `.category`.
 struct DisclosureSelectRow<Leading: View>: View {
     enum Style {
         case category

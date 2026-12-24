@@ -46,9 +46,7 @@ extension ScanPolicy {
         return nil
     }
 
-    /// Scan- and cleanup-time gate (the caller also checks that Codex and ChatGPT are not running):
-    /// a direct child of a staging root, a staging prefix and not a backup, a physical path, and
-    /// last written more than `codexStagingMinAgeSeconds` ago.
+    /// Scan and cleanup gate; the caller also checks that Codex and ChatGPT are not running.
     public static func isReclaimableCodexStagingEntry(_ url: URL, now: Date = Date()) -> Bool {
         guard isCodexStagingEntryName(url.lastPathComponent), isCodexStagingEntryLocation(url),
               !hasSymbolicLinkComponent(atPath: url.path),

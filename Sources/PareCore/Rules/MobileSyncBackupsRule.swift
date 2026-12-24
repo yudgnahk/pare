@@ -1,10 +1,6 @@
 import Foundation
 
-/// Detects old iPhone/iPad backups stored locally by Finder (or iTunes) in
-/// `~/Library/Application Support/MobileSync/Backup/`.
-///
-/// Which backups are offered is `ScanPolicy.deviceBackupDecision`, which `CleanupEngine` applies again.
-/// A backup without a readable device and date is not offered, nor is an unfinished one without a newer complete one.
+/// Old local iPhone and iPad backups, chosen by `ScanPolicy.deviceBackupDecision`, which the engine applies again.
 public struct MobileSyncBackupsRule: ScanRule {
     public let id = "mobile-sync-backups"
     public let title = "iOS / iPadOS Device Backups"

@@ -1,16 +1,7 @@
 import Foundation
 
-/// Per-scan memoized directory-size index.
-///
-/// Many rules independently size overlapping directory trees (e.g. several rules
-/// each walk subtrees of `~/Library/Caches`). Threading one index through
-/// `ScanEnvironment` for the duration of a single `ScanRunner.run` means each
-/// distinct directory is walked at most once per scan.
-///
-/// Implemented as a lock-guarded class (not an actor) so the synchronous rule
-/// helpers that call it — deep inside `customScan` loops — don't all have to
-/// become `async`. Rules run side by side, so the lock is only held around
-/// dictionary access, never during the filesystem walk itself.
+/// Folder sizes for one scan, so rules with overlapping trees walk each folder once.
+// A locked class, not an actor: synchronous rule helpers call it. The lock never covers a walk.
 public final class DirectorySizeIndex: @unchecked Sendable {
     /// Longest one directory may take to size before its finding is reported as "at least".
     public static let defaultPerDirectoryBudgetSeconds: TimeInterval = 10
@@ -28,9 +19,7 @@ public final class DirectorySizeIndex: @unchecked Sendable {
         self.now = now
     }
 
-    /// Returns the allocated size of the directory tree at `url`, computing it
-    /// via `FileSystemUtils.directorySize` on first request and serving the
-    /// memoized value on every subsequent request for the same path. Unbounded.
+    /// Allocated size of the tree at `url`, walked once per scan and without a time limit.
     public func directorySize(url: URL) -> Int64 {
         let key = url.standardizedFileURL.path
         if let cached = cached(key), cached.isComplete { return cached.bytes }

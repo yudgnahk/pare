@@ -75,10 +75,8 @@ extension ScanPolicy {
         projectDependencyRestoreCommands[lockfile]
     }
 
-    /// Newest mtime among the project's git markers (its own repo, a worktree's `gitdir:`, or the enclosing
-    /// repo) and every file below it, skipping dependency and build folders. Nil when unknown, or when the walk
-    /// runs out of budget, passes the caller's overall `deadline`, or hits an unreadable folder or a file without
-    /// a date: callers treat nil as active.
+    /// Newest mtime among the project's git markers and files, skipping dependency and build folders.
+    /// Nil when unknown, unreadable or out of budget, which callers treat as active.
     public static func projectActivityDate(
         projectRoot: URL,
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
@@ -141,9 +139,8 @@ extension ScanPolicy {
             || projectArtifactDirectoryNames.contains(lowercasedName)
     }
 
-    /// Cleanup- and scan-time gate. Fail-closed: a dependency name directly under a project inside a confirmed
-    /// root, with a matching lockfile, idle for the tier's threshold. Unknown activity is never idle, and so is
-    /// activity not read before `activityDeadline` (measured on `clock`).
+    /// Scan and cleanup gate: directly under a project in a confirmed root, matching lockfile, idle for the tier.
+    /// Fails closed: activity that is unknown or not read before `activityDeadline` is never idle.
     public static func isReclaimableProjectDependency(
         _ url: URL,
         registeredRootPaths: [String],

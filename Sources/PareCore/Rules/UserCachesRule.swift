@@ -1,9 +1,7 @@
 import Foundation
 
-/// User and system app caches under ~/Library/Caches (and a few Container caches).
-/// Reported as **whole top-level folders** (e.g. GeoServices, helpd) so the UI can
-/// show lines like “User app cache · N items, X GB” rather than thousands of files.
-/// Browser and developer package caches are owned by other rules and excluded here.
+/// App caches under ~/Library/Caches, one finding per top-level folder.
+/// Browser and developer package caches are left to their own rules.
 public struct UserCachesRule: ScanRule {
     public let id = "user-caches"
     public let title = "User Cache Folders"
@@ -12,9 +10,6 @@ public struct UserCachesRule: ScanRule {
     public let riskLevel: RiskLevel = .safe
     public let confidence: Double = 0.95
 
-    /// Rule-ownership policy lives in `ScanPolicy` (single source of truth):
-    /// top-level Library/Caches names owned by other rules or never-clean
-    /// search-index stores (Spotlight / Help).
     private static let excludedTopLevelNames = ScanPolicy.userCachesExcludedTopLevelFolderNames
 
     public init() {}
@@ -29,9 +24,7 @@ public struct UserCachesRule: ScanRule {
         let cachesRoot = home.appending(path: "Library/Caches")
         findings += scanTopLevelCacheFolders(in: cachesRoot, sizeIndex: environment.sizeIndex)
 
-        // Container app caches commonly reclaimable (parity with common cleaners).
-        // Intentionally omit mediaanalysisd and Library/Suggestions — deleting them
-        // forces Photos/visual search and Siri Suggestions re-indexing (see ScanPolicy).
+        // No mediaanalysisd or Library/Suggestions: deleting them makes Photos and Siri index everything again.
         let containerCaches: [String] = [
             "Library/Containers/com.apple.wallpaper.agent/Data/Library/Caches/com.apple.wallpaper.caches",
         ]

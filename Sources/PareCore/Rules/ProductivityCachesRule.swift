@@ -1,14 +1,7 @@
 import Foundation
 
-/// Cleans caches and review-category artifacts from common productivity and
-/// collaboration apps: Slack, Zoom, Google Drive FS, Dropbox, Microsoft Teams,
-/// OneDrive, and Office.
-///
-/// Safe paths (`.safe`): App caches in ~/Library/Caches/ and Application Support
-/// cache subdirectories — always reconstructible on next launch.
-///
-/// Review paths (`.review`): Zoom cloud recordings folder (~/Documents/Zoom) —
-/// 30-day age gate; user must confirm before deletion.
+/// Caches of Slack, Zoom, Google Drive, Dropbox, Teams, OneDrive and Office (`.safe`).
+/// Zoom's recordings folder is `.review`.
 public struct ProductivityCachesRule: ScanRule {
     public let id = "productivity-caches"
     public let title = "Productivity App Caches"

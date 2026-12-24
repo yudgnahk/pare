@@ -1,11 +1,7 @@
 import SwiftUI
 import PareCore
 
-/// Single source of truth for category tile swatches, symbols, and ordered chart colors.
-///
-/// The category list ("Browse by category"), finding rows, and the Device Backups card
-/// all consume this palette so tiles never disagree between views. `ScanCategory`
-/// lives in PareCore (no UI dependencies), so the color mapping lives here.
+/// Tile swatches, symbols and chart colors per category, here because PareCore has no UI dependencies.
 enum CategoryStyle {
     // MARK: - Swatch (light/dark tile fill)
 

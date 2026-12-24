@@ -95,9 +95,7 @@ extension ScanDashboardViewModel {
         return warnings
     }
 
-    /// Stats every rendered path once, off the main actor, so row bodies can use
-    /// set lookups instead of per-render FileManager calls. One stat per folder row
-    /// (any owner filter can show any of them), top findings capped at 40.
+    /// Stats every rendered path once, off the main actor, so row bodies never touch the disk.
     nonisolated static func revealabilityIndex(
         aggregate: FolderAggregate,
         cleanRows: [CleanRow],

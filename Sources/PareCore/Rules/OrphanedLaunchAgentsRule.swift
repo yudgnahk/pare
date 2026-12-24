@@ -1,13 +1,7 @@
 import Foundation
 
-/// Scans `~/Library/LaunchAgents/` for `.plist` files whose declared program binary
-/// no longer exists on disk — left behind by apps that did not clean up on uninstall.
-/// Report-only (`.advanced`): a missing binary may just have moved or live on an unmounted volume.
-///
-/// Skipped plists:
-///   - Less than 30 days old (recently installed, binary may still be on its way)
-///   - Program path contains `$` or starts with `~` (shell expansion required)
-///   - No `Program` or `ProgramArguments` key present
+/// User LaunchAgents whose program is missing, ignoring recent plists and paths that need shell expansion.
+/// Report-only: the binary may have moved or live on an unmounted volume.
 public struct OrphanedLaunchAgentsRule: ScanRule {
     public let id = "orphaned-launch-agents"
     public let title = "Orphaned Launch Agents"

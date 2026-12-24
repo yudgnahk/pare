@@ -174,9 +174,8 @@ public struct AppUninstaller: Sendable {
         ScanPolicy.linkedAppBundle(forRow: app.path).map { .appIsLink(app: app.name, target: $0) }
     }
 
-    /// Leftovers for `app`, matched on bundle-ID dot boundaries, plus unticked name matches. Files a more specific bundle ID in
-    /// `otherBundleIDs` also claims are dropped, everything is report-only while another copy
-    /// (from `otherCopyPaths` or LaunchServices) exists or the row is only a symlink, and symlinks are never offered.
+    /// Leftovers by bundle ID on dot boundaries, plus unticked name matches; never symlinks or another app's files.
+    /// Everything is report-only while another copy of the app exists or the row is only a symlink.
     public func findLeftovers(
         for app: InstalledApp,
         otherBundleIDs: Set<String> = [],
@@ -319,10 +318,9 @@ public struct AppUninstaller: Sendable {
 
     // MARK: - Uninstall
 
-    /// Moves the app bundle, then each of `leftovers` the user kept ticked, to Trash.
-    /// Every leftover is re-checked here and refused while another copy exists; a symlinked row, running or
-    /// in-use app, unreadable exclusion list, missing open-file listing or unsaved undo record refuses
-    /// the whole uninstall, and a leftover with anything open at or under it is skipped.
+    /// Moves the app bundle, then each ticked leftover, to Trash, re-checking every one first.
+    /// A symlinked row, running or in-use app, unreadable exclusion list, missing open-file listing or
+    /// unsaved undo record refuses the whole uninstall; a leftover in use is only skipped.
     public func uninstall(
         app: InstalledApp,
         leftovers: [AppLeftover],

@@ -88,10 +88,7 @@ public struct BrewBatchReport: Sendable, Equatable {
     public let wasStopped: Bool
     public let isVerified: Bool
 
-    /// - Parameters:
-    ///   - exitedCleanly: Targets whose command exited 0; only used when `after` could not be read.
-    ///   - casksBefore: The casks as listed before the batch.
-    ///   - appChanges: By cask token, what happened to its apps on disk; casks without known apps are left out.
+    /// `exitedCleanly` counts only when `after` could not be read; `appChanges` omits casks without known apps.
     public init(
         kind: BrewBatchKind, targets: [BrewTarget], exitedCleanly: Set<BrewTarget>,
         outdatedBefore: [BrewOutdatedPackage], casksBefore: [BrewCask] = [], appChanges: [String: CaskAppChange] = [:],

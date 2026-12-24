@@ -1,10 +1,7 @@
 import Foundation
 
-/// Finds macOS installer files (.dmg, .pkg, .iso, .xip) in ~/Downloads and ~/Desktop, plus
-/// .zip files whose central directory contains a .app bundle or iOS Payload/ folder. Files must
-/// be at least 7 days old. iCloud Drive is skipped: trashing a file there deletes it on every device.
-///
-/// Risk is `.review` — installer files may be intentionally kept, so the user must confirm.
+/// Installer files and app-holding .zip files in Downloads and Desktop, `.review` as they may be kept on purpose.
+/// iCloud Drive is skipped: trashing a file there deletes it on every device.
 public struct InstallerFileRule: ScanRule {
     public let id = "installer-files"
     public let title = "Installer Files"
@@ -45,9 +42,7 @@ public struct InstallerFileRule: ScanRule {
         )
     }
 
-    /// Returns true when `url` is a ZIP file whose central directory contains an entry
-    /// named `*.app/<anything>` (macOS app bundle) or starting with `Payload/` (iOS IPA).
-    /// Uses EOCD-located central directory parsing — no full file read required.
+    /// True when the ZIP's central directory lists a `*.app/` bundle or an iOS `Payload/` folder.
     static func isInstallerZip(at url: URL) -> Bool {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
         defer { handle.closeFile() }

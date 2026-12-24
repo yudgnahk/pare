@@ -1,14 +1,6 @@
 import Foundation
 
-/// Discovers project root directories by running an NSMetadataQuery Spotlight search
-/// for well-known signal files (`ScanPolicy.projectDiscoverySignalNames`) under the user's
-/// home directory.
-///
-/// Discovered roots are persisted to ~/Library/Application Support/Pare/project-roots.json.
-/// All discovered roots are included by default; users can exclude individual roots or add
-/// paths that Spotlight missed.
-///
-/// Thread-safety: actor-isolated. Call from any context.
+/// Finds project roots with Spotlight and saves them; the user can exclude roots or add missed ones.
 public actor ProjectRootDiscovery {
     public static let shared = ProjectRootDiscovery()
 
@@ -51,9 +43,7 @@ public actor ProjectRootDiscovery {
         let resolvedURL = storeURL ?? defaultURL
         self.storeURL = resolvedURL
 
-        // Load persisted state synchronously during init.
-        // `loadFromDisk` only reads from disk — no actor-isolated mutable state is mutated
-        // by anyone else at this point (actor is not yet accessible externally).
+        // Safe in init: nothing else can reach the actor yet.
         if let data = try? Data(contentsOf: resolvedURL),
            let decoded = try? JSONDecoder().decode(ProjectRootsStore.self, from: data) {
             knownRoots = [:]
@@ -252,17 +242,9 @@ struct SpotlightSearchResult: Sendable {
     let timedOut: Bool
 }
 
-/// Bridges NSMetadataQuery (requires a RunLoop) to async/await.
-/// Always runs on the main queue.
-///
-/// Lifetime: the runner must stay alive until `finish()` runs. Observer and timeout
-/// callbacks capture `self` strongly so the instance is not deallocated mid-query
-/// (a previous `[weak self]` pattern leaked the async continuation and hung scans forever).
-///
-/// Thread-safety: all mutable state is guarded by `lock`, making the
-/// `@unchecked Sendable` claim sound. The locked `finished` flag guarantees the
-/// completion runs exactly once even if the finish-gathering observer and the
-/// timeout fire concurrently.
+/// Bridges `NSMetadataQuery`, which needs the main run loop, to async.
+// Callbacks hold `self` strongly: a runner freed mid-query never resumes its continuation and hangs the scan.
+// `lock` guards all state, so the observer and the timeout complete only once between them.
 private final class SpotlightQueryRunner: NSObject, @unchecked Sendable {
     private let query = NSMetadataQuery()
     private let lock = NSLock()

@@ -166,12 +166,8 @@ public enum FolderRollup {
         return path
     }
 
-    /// Collapse only **known deep caches** into one row (npm, browser, Library/Caches).
-    ///
-    /// Project trees are different: a monorepo root like
-    /// `/Users/…/Projects/…/<monorepo>` is **not** reclaimable as a whole just because
-    /// a few child apps have `.next` / `target` / `.cache`. Those claimable folders
-    /// must stay separate rows with their full paths — never merge into the monorepo root.
+    /// Collapses only known deep caches (npm, browser, Library/Caches) into one row.
+    /// Project folders stay separate: a monorepo is not reclaimable because some child apps have a `.next`.
     public static func rollupFolderPath(for path: String) -> String {
         let parts = URL(fileURLWithPath: path).pathComponents.filter { $0 != "/" }
         guard !parts.isEmpty else { return path }
@@ -232,9 +228,7 @@ public enum FolderRollup {
             }
         }
 
-        // Project-local reclaimable folders (.next, target, .cache, dist, …):
-        // stop at the artifact segment so each project under a monorepo is its own row.
-        // Example: …/<monorepo>/app-a/.next  →  that path, NOT …/<monorepo>
+        // Stop at the artifact folder, so each project of a monorepo keeps its own row.
         let artifactNames = ScanPolicy.projectLocalArtifactDirectoryNames
         if let i = parts.lastIndex(where: { artifactNames.contains($0.lowercased()) }) {
             return "/" + parts[0...i].joined(separator: "/")
@@ -249,9 +243,7 @@ public enum FolderRollup {
             return "/" + parts[0...i].joined(separator: "/")
         }
 
-        // Default: keep the finding path (or its parent if the leaf looks like a file).
-        // Do **not** apply a shallow depth cap — that merges monorepo children into the root
-        // and falsely presents a large tree as “6 items”.
+        // No depth cap: it would merge a monorepo's children into its root and show one huge "6 items" row.
         let last = parts[parts.count - 1]
         let lastLower = last.lowercased()
         let isArtifactLike = artifactNames.contains(lastLower) || last.hasPrefix(".")
@@ -340,9 +332,7 @@ public enum FolderRollup {
                     aggregate.safeFolderIds.insert(id)
                     aggregate.safeFolderIdsByCategory[category, default: []].insert(id)
                 }
-                // Attribute once from the rolled-up folder path (same chart labels).
-                // Majority-vote over every file path was O(files × pattern checks) and
-                // dominated finalize time on large developer caches.
+                // Once per folder: a vote over every file path dominated the finish of large scans.
                 let toolName = ScanReportAnnotator.sourceApp(forPath: folderPath)
                 if index < maxRowsPerCategory {
                     rows.append(

@@ -1,8 +1,6 @@
 import Foundation
 
-/// Go's build cache (`GOCACHE`) and module cache (`GOMODCACHE`) as whole folders, report-only.
-/// Both are a working set Go manages itself, so findings are `.advanced`: shown with their size,
-/// excluded from reclaimable totals, and hard-blocked by `CleanupEngine`.
+/// Go's build and module caches, report-only: a working set that Go manages itself.
 public struct GoCachesRule: ScanRule {
     public let id = "go-caches"
     public let title = "Go Build & Module Caches"

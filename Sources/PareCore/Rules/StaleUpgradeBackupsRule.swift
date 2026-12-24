@@ -1,8 +1,7 @@
 import Foundation
 
-/// Old upgrade/migration backups under `~` dot directories and `~/Library/Application Support/*`,
-/// offered for review only once the app has written newer live data and a newer backup exists.
-/// Every condition lives in `ScanPolicy.isReclaimableUpgradeBackup`, which `CleanupEngine` re-checks.
+/// Old upgrade backups, offered for review once newer live data and a newer backup exist.
+/// Every condition is in `ScanPolicy.isReclaimableUpgradeBackup`, which `CleanupEngine` re-checks.
 public struct StaleUpgradeBackupsRule: ScanRule {
     public let id = "stale-upgrade-backups"
     public let title = "Old Upgrade Backups"

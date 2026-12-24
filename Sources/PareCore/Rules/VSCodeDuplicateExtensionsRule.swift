@@ -1,12 +1,6 @@
 import Foundation
 
-/// Detects older/duplicate versions of the same VS Code extension installed side-by-side
-/// under `~/.vscode/extensions/`.  VS Code names extension directories as
-/// `<publisher>.<name>-<semver>` (e.g. `ms-python.python-2024.2.1`).  When two or more
-/// directories share the same publisher+name, every version except the newest is reclaimable.
-///
-/// This rule uses `customScan` because it must compare sibling directories against each
-/// other — the standard per-file `include` hook can't express that relationship.
+/// Older versions of a VS Code extension, from folders named `<publisher>.<name>-<semver>`.
 public struct VSCodeDuplicateExtensionsRule: ScanRule {
     public let id = "vscode-duplicate-extensions"
     public let title = "VS Code Duplicate Extension Versions"
@@ -45,9 +39,7 @@ public struct VSCodeDuplicateExtensionsRule: ScanRule {
             (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
         }
 
-        // Parse each directory name into (extensionID, version).
-        // Format: <publisher>.<name>-<semver>
-        // We split on the last occurrence of "-" that is followed by a digit (semver start).
+        // `<publisher>.<name>-<semver>`: names contain dashes too, so split at the last "-" before a digit.
         var parsed: [ExtDir] = []
         for dir in extDirs {
             let name = dir.lastPathComponent

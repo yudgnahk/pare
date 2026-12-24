@@ -3,9 +3,7 @@ import AppKit
 import Combine
 import PareCore
 
-/// Drives one Disk Analyzer level at a time: breadcrumb navigation, the
-/// filter/sort pipeline over `DiskEntry` rows, and a review tray that hands
-/// off to `CleanupCoordinator` (never touches the filesystem directly).
+/// Drives one Disk Analyzer level; its tray cleans only through `CleanupCoordinator`, never the disk directly.
 @MainActor
 final class DiskAnalyzerViewModel: ObservableObject {
 

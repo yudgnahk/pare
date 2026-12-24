@@ -1,24 +1,8 @@
 import Foundation
 
-/// Detects project-**local** build/cache directories (`.cache`, `target`, `.parcel-cache`, …)
-/// inside project roots discovered automatically by Spotlight (via `ProjectRootDiscovery`)
-/// **plus** any manually configured scan paths (`ProjectScanPathStore`).
-///
-/// This is the single project-artifact rule (the Phase 5 path-only `ProjectArtifactRule`
-/// was unregistered and removed in R0.5 — both rules registered together double-counted
-/// every artifact). Manual paths are folded in here so users who configured them keep
-/// their coverage.
-///
-/// Walk strategy:
-///   - Descend up to 8 levels below each confirmed root.
-///   - Treat a directory whose last component matches a **local** artifact name as a finding
-///     (`.cache`, `target`, `__pycache__`, …). **Not** dependency trees (`node_modules`, `.venv`).
-///   - Prune descent into matched artifact directories.
-///   - Dependency dirs are skipped entirely (not reclaimable).
-///   - Hidden directories that are NOT known artifact names are skipped.
-///   - Apply a 7-day age gate for all artifact types.
-///   - `dist/` and `build/` are flagged `.review`; everything else is `.safe`.
-///   - `build`/`dist`/`target` are only reported when git ignores them and tracks nothing inside.
+/// Build and cache folders inside discovered and manually added project roots.
+/// Dependency folders belong to `ProjectDependenciesRule`; `build`, `dist` and `target` are reported only
+/// when git ignores them and tracks nothing inside.
 public struct ProjectArtifactsRule: ScanRule {
     public let id = "project-artifacts-v2"
     public let title = "Project Local Build Caches"

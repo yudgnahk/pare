@@ -54,9 +54,7 @@ extension ScanPolicy {
     /// Top-level `Library/Caches` name prefixes `UserCachesRule` never reports (browser and Google app state).
     public static let userCacheProtectedFolderPrefixes: [String] = ["com.google.", "org.mozilla."]
 
-    /// Rule-ownership policy: top-level `~/Library/Caches` folder names (lowercased)
-    /// that are owned by other scan rules and must not be double-reported by
-    /// `UserCachesRule`. Includes never-clean search-index stores.
+    /// `~/Library/Caches` folders (lowercased) that other rules own or that are never cleaned.
     public static let userCachesExcludedTopLevelFolderNames: Set<String> = Set([
         "google",                       // Chrome — BrowserCachesRule
         "com.apple.safari",             // BrowserCachesRule
@@ -404,9 +402,7 @@ extension ScanPolicy {
     /// Does **not** include dependency trees (`node_modules`, `.venv`, …).
     public static let projectArtifactDirectoryNames: Set<String> = projectLocalArtifactDirectoryNames
 
-    /// Path markers for polyglot package manager caches stored in dotfiles (Python/Ruby/Rust/Go/Java).
-    /// These paths are NOT under ~/Library/Caches/ so they don't pass `isLowImpactPath` without help.
-    /// Registered in `CleanupEngine.isPersonaPath` so findings from the Phase 6 cache rules can be cleaned.
+    /// Package caches in dot folders, which `isLowImpactPath` does not cover because they are outside ~/Library/Caches.
     public static let developerPackageCacheMarkers: [String] = [
         "/.npm/_cacache",
         "/.npm/_npx",

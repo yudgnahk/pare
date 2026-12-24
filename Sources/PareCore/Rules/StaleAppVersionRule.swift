@@ -1,8 +1,7 @@
 import Foundation
 
-/// Older copies of an app that is also installed in a newer version, matched by bundle ID in `/Applications` and
-/// `~/Applications` (depth 1). `.safe` only when `ScanPolicy.oldAppCopyRefusal` has no objection, else `.advanced`:
-/// the engine refuses such a copy whatever its label, so it must never be tickable or counted.
+/// Older copies of an app that is also installed in a newer version, matched by bundle ID.
+/// `.advanced` unless `ScanPolicy.oldAppCopyRefusal` has no objection: the engine would refuse such a copy.
 public struct StaleAppVersionRule: ScanRule {
     public let id = "stale-app-version"
     public let title = "Duplicate App Versions"

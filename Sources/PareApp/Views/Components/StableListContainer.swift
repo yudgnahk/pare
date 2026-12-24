@@ -1,11 +1,7 @@
 import SwiftUI
 
-/// Pinned chrome + vertical-only list scroll.
-///
-/// Dual-axis `ScrollView([.vertical, .horizontal])` is unstable on macOS:
-/// content origin jumps when the data set changes (filters) or when the
-/// parent chrome reflows. This container keeps the column header fixed and
-/// resets vertical offset when `resetToken` changes.
+/// Fixed column header over a vertical-only list that scrolls to the top when `resetToken` changes.
+// A two-axis `ScrollView` is unstable on macOS: its origin jumps when the data or the parent layout changes.
 struct StableListContainer<Header: View, Content: View>: View {
     /// Change this when filters / sort / tab selection change so the list
     /// jumps back to a predictable top position instead of mid-list.

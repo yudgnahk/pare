@@ -91,8 +91,7 @@ struct AppManagerView: View {
     }
 
     // MARK: - Filter Bar
-    // Single-row HStack (not FlowLayout) so toggles never reflow chrome height
-    // and shift where the list starts.
+    // An `HStack`, not `FlowLayout`: reflowing toggles would move where the list starts.
 
     private var filterBar: some View {
         HStack(spacing: 12) {

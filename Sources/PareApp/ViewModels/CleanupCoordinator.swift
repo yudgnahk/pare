@@ -16,9 +16,7 @@ enum PendingCleanup: String, Identifiable, Equatable {
     var isSmartScan: Bool { self != .diskReview }
 }
 
-/// Drives the cleanup lifecycle (confirm → clean → done/undo) against
-/// `CleanupEngine`. One `perform` body replaces the three near-identical
-/// `confirm*Clean` implementations.
+/// Drives one cleanup against `CleanupEngine`: confirm, clean, done, undo.
 @MainActor
 final class CleanupCoordinator: ObservableObject {
     enum CleanupState: Equatable {

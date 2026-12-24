@@ -4,10 +4,9 @@ import Foundation
 
 extension ScanPolicy {
 
-    /// Same answer as `markers.contains { (orSuffix && path.hasSuffix($0)) || path.contains($0) }`.
-    /// ASCII text without CR/LF has one Character per byte, so a byte search agrees with
-    /// the Character-based `contains`; any other path or marker takes the original call.
-    /// `wholeComponents` counts a match only where the marker ends in `/` or is followed by `/` or the path's end.
+    /// Same answer as a plain `contains` per marker (or `hasSuffix` with `orSuffix`), faster for ASCII.
+    /// The byte search is exact only without CR/LF, where one Character is one byte; other text takes the slow path.
+    /// `wholeComponents` needs the marker to end in `/` or at a component's end.
     static func containsAnyMarker(
         _ path: String, _ markers: [String], orSuffix: Bool = false, wholeComponents: Bool = false
     ) -> Bool {
