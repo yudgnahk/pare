@@ -129,6 +129,8 @@ run it again. Quit both and run it once more.
 "Skipped Mail: still open."; then "Done". (On a Mac that never used Mail, only Safari is named.)
 
 Then run Restart Finder. *Expected:* it asks first ("Stops any copy in progress."); Return cancels.
+Under Fix glitches, run the other four cards one by one. *Expected:* only Universal Clipboard asks first; each ends "Done", or
+"Stopped" for Universal Clipboard or Input Menu. Notifications, the input menu, a paste from an iPhone and Space in Finder still work.
 
 **11. History.** Open History after steps 6–7.
 *Expected:* each real cleanup from this session is listed with its items; none carries a

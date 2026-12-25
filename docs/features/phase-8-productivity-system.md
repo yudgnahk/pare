@@ -26,13 +26,28 @@ longer exists. Category `.launchAgents`, `.advanced` (report-only), confidence 0
 
 ## Maintenance tab
 
-One-shot repair actions (`MaintenanceCatalog`), streamed into a per-card log. No sudo.
+One-shot actions (`MaintenanceCatalog.sections`), one card and one button each, streamed into a per-card log. No sudo and
+no "run all".
+
+**Fix glitches**
 
 | Action | Command |
 |---|---|
 | Restart Finder | `killall Finder`; asks first, because it stops any copy in progress |
+| Restart Notification Center | `/usr/bin/killall NotificationCenter` |
+| Restart Universal Clipboard | `/usr/bin/killall useractivityd`; asks first, because it may stop a paste from another device |
+| Restart Input Menu | `/usr/bin/killall TextInputMenuAgent TextInputSwitcher` |
+| Reset Quick Look | `/usr/bin/qlmanage -r`, then `/usr/bin/qlmanage -r cache` |
+
+**Free up space**
+
+| Action | Command |
+|---|---|
 | Vacuum SQLite databases | Mail `Envelope Index` (every `V*`) and Safari `History.db` |
 | Docker system prune | `docker system prune -f`, never `--volumes`; shown only while Docker runs on a local `unix://` context |
+
+Actions on different cards may run at the same time; the same one cannot run twice at once. None starts while a task is in
+Progress, and an uninstall or a Homebrew run waits for every running one (`OutsideWork`).
 
 **Removed: Rebuild Launch Services.** `lsregister -kill -r …` dropped active VPN tunnels and forced a
 Spotlight reindex.
@@ -50,10 +65,28 @@ Each run ends with a `MaintenanceOutcome`; a stream that ends without one is "Fa
 | Badge | When |
 |---|---|
 | Done | Everything the title says was done |
-| Partly done | Some databases were compacted; the card names the skipped ones and why |
-| Nothing done | No databases found, all of them skipped (app open, no Full Disk Access, …), Docker removed nothing, or Finder was not running |
+| Stopped | The process quit, and macOS starts it again only when something needs it |
+| Partly done | Some databases were compacted; the card names the skipped ones and why. A restart Pare cannot confirm, or a thumbnail cache that was not cleared |
+| Nothing done | No databases found, all of them skipped (app open, no Full Disk Access, …), Docker removed nothing, or what the card restarts was not running |
 
 A Mail or Safari folder that cannot be listed counts as "no Full Disk Access", not as "none found".
+
+### Fix glitches safety
+
+`GlitchFixCommands.swift` holds the constant names and arguments; `GlitchFixer` runs them.
+
+- SIGTERM to exact process names only: never `-9`, `-m` or any other option. Never `pboard` (it holds the clipboard),
+  `sharingd` (it would stop an AirDrop transfer), `imklaunchagent` or an input method.
+- After a restart, Pare reads the process list (never arguments) for up to about 5 seconds. "Done" needs a new instance of every process
+  that ran before. The old instance still there is "It has not quit yet."; none is "macOS has not started it again yet."; an
+  unreadable list is "Pare can't tell if it started again." All three are "Partly done".
+- `useractivityd` and `TextInputSwitcher` have no `KeepAlive` in their launchd job, so macOS starts them only when something
+  asks. Staying away is "Stopped" for them, not a failure.
+- launchd waits up to 10 seconds before it starts a process again that quit soon after its last start, so a second run right
+  away can end as "Partly done".
+- Quick Look: a failed reset is "Failed" and leaves the thumbnail cache alone; a failed cache reset is "Partly done".
+- A command that takes over 20 seconds is stopped and reported as "Failed".
+- Restart Finder does not check that Finder came back.
 
 ### Vacuum safety
 
