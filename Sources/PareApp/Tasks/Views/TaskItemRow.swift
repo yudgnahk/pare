@@ -145,6 +145,7 @@ extension TaskItem.State {
         switch self {
         case .waiting: return "Waiting"
         case .running(_, let note): return note ?? "Working…"
+        case .ended(let note): return note
         case .done(let note): return note ?? "Done"
         case .partly(let note): return note
         case .kept(let reason): return reason
@@ -155,7 +156,7 @@ extension TaskItem.State {
     var noteColor: Color {
         switch self {
         case .waiting: return AppTheme.textTertiary
-        case .running, .done: return AppTheme.textSecondary
+        case .running, .ended, .done: return AppTheme.textSecondary
         case .partly, .kept: return AppTheme.warning
         case .failed: return AppTheme.review
         }
@@ -164,6 +165,7 @@ extension TaskItem.State {
     var symbol: String {
         switch self {
         case .waiting, .running: return "circle"
+        case .ended: return "circle.dashed"
         case .done: return "checkmark.circle.fill"
         case .partly: return "exclamationmark.circle.fill"
         case .kept: return "minus.circle.fill"
@@ -173,7 +175,7 @@ extension TaskItem.State {
 
     var markColor: Color {
         switch self {
-        case .waiting, .running: return AppTheme.textTertiary
+        case .waiting, .running, .ended: return AppTheme.textTertiary
         case .done: return AppTheme.success
         case .partly: return AppTheme.warning
         case .kept: return AppTheme.textSecondary
@@ -186,6 +188,7 @@ extension TaskItem.State {
         case .waiting: return "waiting"
         case .running(let fraction, _):
             return fraction.map { "working, \(Int(($0 * 100).rounded())) percent" } ?? "working"
+        case .ended(let note): return "not checked yet. \(note)"
         case .done: return "done"
         case .partly(let note): return "done, something kept. \(note)"
         case .kept(let reason): return "kept. \(reason)"

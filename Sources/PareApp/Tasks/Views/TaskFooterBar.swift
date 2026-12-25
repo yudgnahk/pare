@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Fixed bottom bar: warnings, then the note at the left, extras, Cancel and the primary, or Done.
+/// Fixed bottom bar: Terminal commands and warnings, then the note at the left, extras, Cancel and the primary, or Done.
 struct TaskFooterBar: View {
     let phase: TaskPhase
     let footer: TaskFooterModel
@@ -10,6 +10,9 @@ struct TaskFooterBar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: scale.space(AppTheme.Spacing.sm)) {
+            ForEach(footer.commands) { command in
+                TerminalCommandRow(title: command.title, commands: command.commands, horizontalPadding: 0)
+            }
             ForEach(footer.warnings, id: \.self) { warning in
                 Label(warning, systemImage: "exclamationmark.triangle.fill")
                     .font(scale.caption)

@@ -65,6 +65,8 @@ struct TaskItem: Identifiable, Equatable {
     enum State: Equatable {
         case waiting
         case running(fraction: Double?, note: String?)
+        /// Its work ended, and nothing has checked yet what it changed.
+        case ended(note: String)
         case done(note: String?)
         /// Done, with something kept.
         case partly(note: String)
@@ -120,6 +122,15 @@ struct TaskFooterModel {
     var primary: TaskAction? = nil
     /// What can't be taken back; stays in view above the buttons and is never cut.
     var warnings: [String] = []
+    /// What the user has to do elsewhere, with its command; stays in view above the warnings.
+    var commands: [TaskCommand] = []
+}
+
+/// Commands to run in Terminal, and why.
+struct TaskCommand: Equatable, Identifiable {
+    let title: String
+    let commands: [String]
+    var id: String { title }
 }
 
 struct TaskHeaderModel: Equatable {
