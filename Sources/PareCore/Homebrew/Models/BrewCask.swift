@@ -49,6 +49,9 @@ public struct BrewCask: Identifiable, Sendable {
         isOrphaned && !hasReturned && !removesLaunchItems && !sendsSignals && upgradeLeftovers.isEmpty
     }
 
+    /// True when the receipt shows that `brew uninstall` deletes no file besides the cask's apps.
+    public var deletesOnlyApps: Bool { canLeaveHomebrew || isOrphaned }
+
     /// The first of `apps` that `brew uninstall` would close.
     public func appToQuit(among apps: [RunningApp]) -> RunningApp? {
         apps.first { app in

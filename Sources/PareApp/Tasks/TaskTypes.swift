@@ -118,6 +118,8 @@ struct TaskFooterModel {
     var secondary: [TaskAction] = []
     /// Shown in Review only.
     var primary: TaskAction? = nil
+    /// What can't be taken back; stays in view above the buttons and is never cut.
+    var warnings: [String] = []
 }
 
 struct TaskHeaderModel: Equatable {

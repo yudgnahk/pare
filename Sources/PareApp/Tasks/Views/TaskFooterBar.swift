@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Fixed bottom bar: the note at the left, then extras, then Cancel and the primary, or Done.
+/// Fixed bottom bar: warnings, then the note at the left, extras, Cancel and the primary, or Done.
 struct TaskFooterBar: View {
     let phase: TaskPhase
     let footer: TaskFooterModel
@@ -9,6 +9,21 @@ struct TaskFooterBar: View {
     @Environment(\.pareDisplayScale) private var scale
 
     var body: some View {
+        VStack(alignment: .leading, spacing: scale.space(AppTheme.Spacing.sm)) {
+            ForEach(footer.warnings, id: \.self) { warning in
+                Label(warning, systemImage: "exclamationmark.triangle.fill")
+                    .font(scale.caption)
+                    .foregroundStyle(AppTheme.warning)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            buttonRow
+        }
+        .taskColumn()
+        .padding(.vertical, scale.space(AppTheme.Spacing.md))
+        .background(AppTheme.Fill.subtle)
+    }
+
+    private var buttonRow: some View {
         HStack(spacing: scale.space(10)) {
             Text(note ?? "")
                 .font(scale.caption)
@@ -20,9 +35,6 @@ struct TaskFooterBar: View {
             // The note gives way first: a button title is never cut.
             buttons.fixedSize()
         }
-        .taskColumn()
-        .padding(.vertical, scale.space(AppTheme.Spacing.md))
-        .background(AppTheme.Fill.subtle)
     }
 
     private var note: String? {
