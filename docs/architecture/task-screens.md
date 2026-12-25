@@ -15,7 +15,8 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
 - `TaskFooterModel.warnings` are drawn above the buttons, wrap and never scroll away: what can't be taken back.
   `TaskFooterModel.commands` sit above them the same way: what the user has to run in Terminal, with `Copy Command`.
 - `TaskItem.State.ended` is the neutral row: the work ended and nothing has checked yet what it changed.
-- A destructive primary never has Return. No visible button carries a shortcut: `TaskKeyPlan` decides, `TaskKeyCatcher` listens.
+- A destructive primary never has Return, nor one with `TaskAction.needsClick` (Leave Homebrew: not red, but it can quit an
+  app). No visible button carries a shortcut: `TaskKeyPlan` decides, `TaskKeyCatcher` listens.
 - An open `InlineQuestionCard` takes Esc and Return in every phase, with its safe answer. An armed `InlineConfirm` takes
   both with Cancel. The question wins over the confirm.
 - Leaving a running task is a sidebar click. The task keeps its slot, and its screen is there on return.
@@ -33,15 +34,15 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
 - Pages read `\.runningTaskLabel` from the environment (`TaskCenterReader`) and switch their buttons off with `.waits(for:)`.
   A sheet gets the label as a parameter and shows `TaskWaitingNote`.
 - A start that is refused after Confirm leaves the Review on screen with its waiting line. It never becomes a Result.
-- **Work without a task screen yet** (clean, Undo, restore, Maintenance, a Homebrew upgrade or leave, `brew cleanup`)
+- **Work without a task screen yet** (clean, Undo, restore, Maintenance, a Homebrew upgrade, `brew cleanup`)
   does not stop the other pages. An uninstall, from Apps or Homebrew, waits for it: `OutsideWork.label` derives one label from
   what those view models publish, and `TaskCenter.outsideWork` mirrors it. A slice that gives one of them a task screen
   removes it there.
-- A Homebrew uninstall or adopt is a task in all three phases, so its run is not outside work (`brewRunIsTask`): it would be counted
-  twice and wait for itself. Homebrew's `busyCheck` excuses its own flow and does not read `outsideWork`, which names the
+- A Homebrew uninstall, adopt or leave is a task in all three phases, so its run is not outside work (`brewRunIsTask`): it
+  would be counted twice and wait for itself. Homebrew's `busyCheck` excuses its own flow and does not read `outsideWork`, which names the
   operations that still have a sheet; only the start of a task run reads it, through `outsideWorkCheck`.
-- One view model, two kinds of run: while `taskRun` is set the model refuses every other Homebrew request itself, because
-  no sheet blocks the window any more.
+- One view model, two kinds of run: while `taskRun` or a started `leaving` is set (`hasTaskRun`) the model refuses every other
+  Homebrew request itself, because no sheet blocks the window any more.
 - The excuse is by flow, not by destination: two flows can share a destination, and excusing the destination would let both
   run. A weak `TaskCenter` that is gone must count as busy.
 - `TaskCenter.running` is the task in Progress, also when it holds no slot.
@@ -100,8 +101,8 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
   publish: Smart Scan while scanning; Maintenance while an action runs; Homebrew while it updates its list; Disk Analyzer
   while a folder takes over 0.4 s to measure; and a clean or an Undo on the page that asked for it, because its sheet
   closes when the clean starts. A slice that gives one of these a task screen removes its feed.
-- Uninstall has no feed: it is a task, from Apps and from Homebrew. The other Homebrew operations have none either: their
-  sheets stay open and block the sidebar until they end.
+- Uninstall has no feed: it is a task, from Apps and from Homebrew, as are adopt and Leave Homebrew. An upgrade and
+  `brew cleanup` have none either: their sheets stay open and block the sidebar until they end.
 
 ## Quitting during a task
 
@@ -110,7 +111,13 @@ Undo is in Progress, reveals its destination and shows a `ShellNotice`. The word
 `TaskStatus.quitNotice` when the task says something else. `HomebrewQuitGuard` runs after it, unchanged.
 
 One run gets one question. For a Homebrew task in Progress `TaskQuitGuard` only reveals the page and refuses nothing:
-`HomebrewQuitGuard` asks, stops brew with SIGINT and waits for it.
+`HomebrewQuitGuard` asks, stops brew with SIGINT and waits for it. A leave that still holds the app keeps Pare open, as before.
+
+## A question in Progress
+
+Leave Homebrew is the first flow with one: an app did not quit. The flow passes an `InlineQuestion` to `TaskScreen` and sets
+`TaskStatus.needsAnswer` while it waits. The question is answered once: its buttons carry the question's id, the model drops
+the question before it resumes the work, and Stop or quitting answers with the safe answer. Leaving the page is not an answer.
 
 ## Adding a flow
 

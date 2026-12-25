@@ -23,8 +23,8 @@ casks, and runs `brew cleanup`. Code: `Sources/PareCore/Homebrew/`.
   A cask that had no app before the upgrade gets no command; the sheet points to Clean up.
 - `HomebrewActivity` knows every running brew process. Quitting while one changes something asks first,
   then waits for it to stop (`HomebrewQuitGuard`). If it does not stop, Pare says so before quitting.
-  An uninstall on the task screen is asked about by the same guard, once: `TaskQuitGuard` only shows the Homebrew page.
-  During Leave Homebrew Pare holds the only copy of the app, so there it refuses to quit until the app is back.
+  An uninstall, an adopt or a leave on the task screen is asked about by the same guard, once: `TaskQuitGuard` only shows the
+  Homebrew page. During Leave Homebrew Pare holds the only copy of the app, so there it refuses to quit until the app is back.
 
 ## Refresh
 
@@ -55,8 +55,8 @@ When the update fails, the old list stays and a banner gives its date (`BrewCata
 ## Review before mutations
 
 Every mutating action, single row or bulk, here or from Apps, is reviewed first: operation, packages, command,
-and a warning that Homebrew may quit open apps. An upgrade asks in a sheet; an uninstall and an adopt ask on the task
-screen (below). When a cask needs a password, the operation sheet or the Result offers the command
+and a warning that Homebrew may quit open apps. An upgrade asks in a sheet; an uninstall, an adopt and a leave ask on the
+task screen (below). When a cask needs a password, the operation sheet or the Result offers the command
 for Terminal, naming only what is left to do. Selection survives filtering and clears only when the inventory refreshes.
 
 ## Uninstall Review
@@ -84,8 +84,8 @@ Uninstalling casks or formulae, and removing a record only, replace the Homebrew
 
 ## Progress and Result of an uninstall or an adopt
 
-Confirm keeps the screen: Review, Progress, Result. An uninstall and an adopt never open the operation sheet; upgrade, Leave
-Homebrew and `brew cleanup` still do. State: `HomebrewManagerViewModel.taskRun` (`BrewTaskRun`), set from Confirm until Done.
+Confirm keeps the screen: Review, Progress, Result. An uninstall, an adopt and a leave never open the operation sheet, which
+is for upgrades only; `brew cleanup` has its own. A leave has its own state and screen (see Leave Homebrew). State: `HomebrewManagerViewModel.taskRun` (`BrewTaskRun`), set from Confirm until Done.
 Words and rows: `BrewRunText`, pure, for any batch kind. Views: `BrewRunContent`, `BrewLogDisclosure`, `BrewLogView`.
 
 - **Start.** The run waits for a task in Progress and for work without a task screen (a clean, a restore, Maintenance, another
@@ -159,7 +159,7 @@ The inverse of adopt: stop Homebrew managing a cask but keep the app, so a termi
 `brew upgrade --greedy` can't replace it. `CaskLeaveHomebrew` refuses while the app runs, or
 with "Quit the app if it is running" quits it first (see below), stages the `.app` aside, runs `brew uninstall --cask` (never `--zap`)
 and puts the app back. `brew uninstall` also follows the cask's own steps: it can quit apps by
-bundle ID and remove launch agents or login items, and the sheet says so for such a cask. It deletes for good whatever was not staged, so it refuses unless apps are
+bundle ID and remove launch agents or login items, and the Review says so for such a cask. It deletes for good whatever was not staged, so it refuses unless apps are
 all the cask installed (`BrewCaskApps`), every one is found at the path Homebrew reports, and the install receipt
 (`INSTALL_RECEIPT.json`, which `brew uninstall` follows) names the same apps and deletes nothing else; the button is
 hidden otherwise. "Orphaned" needs the same receipt match, and Clean up looks for the app once more right before it runs.
@@ -173,9 +173,36 @@ Apps are staged in `~/Library/Application Support/Pare/leaving`,
 and a copy that can't be put back stays there. While one is there, each start names it and offers Show in Finder
 (`StrandedAppNotice`); Pare never moves or deletes it by itself. Per cask only, never bulk.
 
+**Second look.** After the copy and right before `brew uninstall`, `refusalBeforeUninstall` asks the process list
+(`RunningExecutablesProviding`, which can say "unknown") whether anything runs from the apps being left: every cask, by path,
+whole components. A hit stops with "X was opened while Pare worked. Quit it and try again. Nothing was changed."; an unreadable
+list with "Pare could not check whether X is open. Nothing was changed." Nothing has moved then, so only the copies go.
+
+### Leave on the task screen
+
+`TaskKind.leaveHomebrew`, a task of the Homebrew flow. State: `HomebrewManagerViewModel.leaving` (`BrewLeaveTask`), from the
+click on the row until Done. Words: `BrewLeaveText`, pure. View: `BrewLeaveScreen`.
+
+- **Review.** Title "Leave Homebrew: <token>", "The app stays · Homebrew stops upgrading it", then "Keeps the app and its
+  data.", "Homebrew stops upgrading it.", the cask's own steps when it has any ("Homebrew may quit open apps, and removes
+  background items."), and the tick "Quit the app if it is running", off each time. The primary is not red and never has
+  Return (`TaskAction.needsClick`): with the box ticked it quits an app.
+- **Start.** Waits like an uninstall (`taskRunWaitsFor`); a refused start leaves the Review with "Waiting for “…”.".
+- **Progress.** The log, open, and Stop. The force-quit question is an `InlineQuestionCard`: "X didn't quit", "Force quit it?
+  Unsaved changes will be lost.", `Cancel` first with Esc and Return, `Force Quit` by click only. Each card answers the
+  question it was drawn for (`answerForceQuit(_:to:)`), and only the first answer counts. Stop, and quitting Pare, answer
+  Cancel. Another page does not answer: the leave waits, and the sidebar shows "needs your answer".
+- **Result.** "<token> left Homebrew" with "The app stays."; "Stopped" with "The app stays installed." or "X is still open.
+  Nothing was changed."; "Operation Failed" with the whole reason in the content, never cut.
+- **A copy Pare still holds.** The staging folder is read before and after the run. A new app in it is named above the buttons,
+  "Pare still has a copy of X.app.", with `Show in Finder`, after every kind of end, and the content says what to do with it.
+  It is set before the Result shows.
+- While the Review, the run or its unread Result holds the screen, the refusals of an uninstall apply in both directions, and
+  no leave opens while an upgrade's sheet asks or reports.
+
 **Quitting the app** (`CaskLeaveHomebrew+Quit.swift`) ends before anything is staged. `BundleProcessQuitter` (`OpenAppQuitting`)
 asks the open app itself, not its background helpers, with a normal Quit and never SIGTERM, and waits up to 10 s. If the app is
-still open, for example at "Save changes?", a dialog over the operation sheet asks to force quit it; Cancel is the default.
+still open, for example at "Save changes?", a card on the task screen asks to force quit it; Cancel is the default.
 Only a process that was asked, has the same pid and start time and still runs from that bundle is forced. An app opened again
 since, or one that survives, stops the leave with "X is still open. Nothing was changed.", and one Pare may not quit (started from
 Terminal, or Paseo) with "Quit X first." Stop, or quitting Pare, ends the wait and counts as Cancel.
