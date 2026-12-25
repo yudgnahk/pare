@@ -183,7 +183,7 @@ final class ThemeContrastTests: XCTestCase {
                     for bar in bars {
                         XCTAssertGreaterThanOrEqual(WCAG.contrastRatio(bar[keyPath: side], control), 3.0, "bar on a \(row) row, \(mode)")
                     }
-                    for graphic in [swatch.success, swatch.accent, swatch.textTertiary] {
+                    for graphic in [swatch.success, swatch.accent, swatch.textTertiary, ProcessRowStyle.focusRing] {
                         XCTAssertGreaterThanOrEqual(WCAG.contrastRatio(graphic[keyPath: side], ground), 3.0, "mark on a \(row) row, \(mode)")
                     }
                 }
