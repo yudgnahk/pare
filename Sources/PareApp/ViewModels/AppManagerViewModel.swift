@@ -263,6 +263,10 @@ final class AppManagerViewModel: ObservableObject {
         updateBatch { $0.settingLeftover(leftover.path, ticked: ticked, forApp: item.id) }
     }
 
+    func setGroup(_ kind: UninstallGroupKind, ticked: Bool, for item: AppUninstallItem) {
+        updateBatch { $0.settingGroup(kind, ticked: ticked, forApp: item.id) }
+    }
+
     private func updateBatch(_ change: (UninstallBatch) -> UninstallBatch) {
         guard uninstallState == .confirming else { return }
         uninstallBatch = uninstallBatch.map(change)

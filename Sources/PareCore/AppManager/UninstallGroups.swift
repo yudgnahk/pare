@@ -89,7 +89,6 @@ public struct UninstallGroup: Identifiable, Sendable {
 public enum UninstallGroups {
     static let signInNote = "Can hold sign-ins."
     static let keptByChoiceNote = "Kept by “\(UninstallChoice.keepData.rawValue)”."
-    static let otherCopyNote = "Only this copy moves; its data stays."
 
     public static func kind(of leftover: AppLeftover) -> UninstallGroupKind {
         if let reason = leftover.reportOnlyReason {
@@ -131,9 +130,7 @@ public enum UninstallGroups {
         switch kind {
         case .userData:
             let keptByChoice = !item.isCustom && item.choice == .keepData
-            return (keptByChoice ? [keptByChoiceNote] : []) + [signInNote] + own
-        case .stays(let reason):
-            return reason.hasPrefix(AppUninstaller.sharedCopyPrefix(appName: item.app.name)) ? [otherCopyNote] : []
+            return [(keptByChoice ? keptByChoiceNote + " " : "") + signInNote] + own
         default:
             return own
         }
@@ -146,6 +143,14 @@ extension AppUninstallItem {
         let prefix = AppUninstaller.sharedCopyPrefix(appName: app.name)
         return (leftovers ?? []).lazy.compactMap(\.reportOnlyReason).first { $0.hasPrefix(prefix) }
             .map { String($0.dropFirst(prefix.count)) }
+    }
+
+    /// Short count for a closed row: what would move now.
+    public var summary: String {
+        let count = tickedLeftovers.count
+        let items = "\(count) item\(count == 1 ? "" : "s")"
+        guard bundleState == .movable else { return items }
+        return count == 0 ? "App only" : "App + \(items)"
     }
 }
 

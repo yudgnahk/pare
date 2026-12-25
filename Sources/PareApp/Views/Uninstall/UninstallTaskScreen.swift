@@ -9,7 +9,7 @@ struct UninstallTaskScreen: View {
     @ObservedObject var tasks: TaskCenter
 
     @Environment(\.pareDisplayScale) private var scale
-    @State private var expandedIDs: Set<String> = []
+    @State private var openKeys: Set<String> = []
 
     var body: some View {
         if let batch = viewModel.uninstallBatch, let phase = UninstallTaskText.phase(of: viewModel.uninstallState) {
@@ -18,7 +18,7 @@ struct UninstallTaskScreen: View {
                 appList(batch)
             }
             .onAppear {
-                if batch.items.count == 1 { expandedIDs = Set(batch.items.map(\.id)) }
+                if batch.items.count == 1 { openKeys = Set(batch.items.map(\.id)) }
             }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 viewModel.recheckBundles()
@@ -73,28 +73,60 @@ struct UninstallTaskScreen: View {
         let currentID = isRunning ? batch.items.first { outcomes[$0.id] == nil }?.id : nil
         return LazyVStack(spacing: 8) {
             ForEach(batch.items) { item in
-                UninstallAppCard(
+                let outcome = outcomes[item.id]
+                UninstallAppRow(
                     item: item,
                     icon: viewModel.uninstallIcon(for: item.app),
-                    outcome: outcomes[item.id],
+                    outcome: outcome,
                     isCurrent: item.id == currentID,
-                    isEditable: viewModel.uninstallState == .confirming,
-                    isExpanded: expandedIDs.contains(item.id),
-                    onToggleExpand: { expandedIDs = expandedIDs.symmetricDifference([item.id]) },
+                    isEditable: isEditable,
+                    canOpen: outcome.map { !$0.kept.isEmpty } ?? item.isChecked,
+                    isOpen: openKeys.contains(item.id),
+                    onToggle: { toggle(item.id) },
                     onChoice: { viewModel.setChoice($0, for: item) },
-                    onTick: { viewModel.setLeftover($0, ticked: $1, for: item) },
-                    nextStep: UninstallNextStep(
-                        item: item, outcome: outcomes[item.id],
-                        canQuit: viewModel.quittableAppIDs.contains(item.id),
-                        homebrew: viewModel.homebrewRecords[item.id],
-                        waitingFor: waitingFor,
-                        onQuit: { viewModel.quitAndContinue(item.app) },
-                        onRemoveRecord: { viewModel.removeHomebrewRecord(of: item.app) }
-                    )
-                )
+                    nextStep: nextStep(item, outcome: outcome)
+                ) {
+                    details(item, outcome: outcome)
+                }
             }
         }
     }
+
+    private var isEditable: Bool { viewModel.uninstallState == .confirming }
+
+    private func toggle(_ key: String) { openKeys = openKeys.symmetricDifference([key]) }
+
+    @ViewBuilder
+    private func details(_ item: AppUninstallItem, outcome: AppUninstallOutcome?) -> some View {
+        if let outcome {
+            ForEach(outcome.kept, id: \.path) { skip in
+                UninstallPathLine(title: "Kept", path: skip.path, note: skip.reason, showsFinder: true)
+            }
+        } else {
+            UninstallGroupList(item: item, isEditable: isEditable, actions: UninstallGroupActions(
+                isOpen: { openKeys.contains(UninstallOpenKey.group($0.id, app: item.id)) },
+                onToggleOpen: { toggle(UninstallOpenKey.group($0.id, app: item.id)) },
+                onTickGroup: { viewModel.setGroup($0.kind, ticked: $1, for: item) },
+                onTickPath: { viewModel.setLeftover($0, ticked: $1, for: item) }
+            ))
+        }
+    }
+
+    private func nextStep(_ item: AppUninstallItem, outcome: AppUninstallOutcome?) -> UninstallNextStep {
+        UninstallNextStep(
+            item: item, outcome: outcome,
+            canQuit: viewModel.quittableAppIDs.contains(item.id),
+            homebrew: viewModel.homebrewRecords[item.id],
+            waitingFor: waitingFor,
+            onQuit: { viewModel.quitAndContinue(item.app) },
+            onRemoveRecord: { viewModel.removeHomebrewRecord(of: item.app) }
+        )
+    }
+}
+
+/// Names what is open in the task: an app's row, or one of its groups.
+enum UninstallOpenKey {
+    static func group(_ groupID: String, app appID: String) -> String { "\(appID)\u{1F}\(groupID)" }
 }
 
 #if DEBUG

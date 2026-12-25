@@ -237,6 +237,13 @@ final class UninstallGroupsTests: XCTestCase {
         XCTAssertTrue(groups(batch([], state: .gone)).isEmpty)
     }
 
+    func testAClosedRowCountsWhatWouldMove() {
+        XCTAssertEqual(batch(everything).items[0].summary, "App + 3 items")
+        XCTAssertEqual(batch([]).items[0].summary, "App only")
+        XCTAssertEqual(batch([leftover(.caches)]).items[0].summary, "App + 1 item")
+        XCTAssertEqual(batch([leftover(.caches), leftover(.logs)], state: .gone).items[0].summary, "2 items")
+    }
+
     func testNoGroupsBeforeTheLeftoverCheckEnds() {
         let unchecked = UninstallBatch(apps: [app])
         XCTAssertEqual(UninstallGroups.groups(for: unchecked.items[0]).map(\.kind), [.app])
@@ -256,7 +263,7 @@ final class UninstallGroupsTests: XCTestCase {
         let start = batch(everything)
 
         XCTAssertEqual(group(.disposable, in: start)?.notes, [])
-        XCTAssertEqual(group(.userData, in: start)?.notes, ["Kept by “Keep data”.", "Can hold sign-ins."])
+        XCTAssertEqual(group(.userData, in: start)?.notes, ["Kept by “Keep data”. Can hold sign-ins."])
         XCTAssertEqual(group(.backgroundHelper, in: start)?.notes, ["May run a helper you still use"])
         // The title of the group already says it.
         XCTAssertEqual(group(.shared, in: start)?.notes, [])
@@ -286,7 +293,7 @@ final class UninstallGroupsTests: XCTestCase {
 
         XCTAssertEqual(shared.items[0].otherCopyPath, "/Applications/Old/Tidepool.app")
         XCTAssertEqual(groups(shared).map(\.kind), [.app, .stays(reason: reason)])
-        XCTAssertEqual(groups(shared).last?.notes, ["Only this copy moves; its data stays."])
+        XCTAssertEqual(groups(shared).last?.kind.title, reason)
         XCTAssertNil(batch(everything).items[0].otherCopyPath)
         XCTAssertEqual(AppUninstaller.sharedCopyReason(appName: "Tidepool", otherCopyPaths: ["/Applications/Old/Tidepool.app"]), reason)
     }
