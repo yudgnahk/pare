@@ -81,14 +81,14 @@ items and diagnostics can't be ticked.
 
 **5. Hot and held rows (#102, #103).** Write to any existing cache folder
 (`touch ~/Library/Caches/<some-folder>/x`) and Rescan. Expand its category.
-*Expected:* that row starts unticked with "Last written …" under its size, and Quick Clean's
-confirmation sheet doesn't include it. Idle-project dependency folders (`node_modules`, `.venv`) are
+*Expected:* that row starts unticked and says "Written to recently", and **Select** → **Safe Items** and
+its category checkbox leave it unticked. The bottom bar has **Select** and one **Clean …** button, no other menu. Idle-project dependency folders (`node_modules`, `.venv`) are
 Review, never pre-ticked, and a project whose only recent git activity is a `git fetch` counts as idle.
 
-**6. Quick Clean smoke test (#101).** Step 3 made the test folder look recently written, so age it again with
+**6. Clean smoke test (#101).** Step 3 made the test folder look recently written, so age it again with
 `touch -t 202610010000 ~/Library/Caches/com.example.pare-test/blob.bin ~/Library/Caches/com.example.pare-test` and Rescan.
-Then make sure `com.example.pare-test` is listed as Safe, then open
-the menu next to **Clean …** → **Quick Clean**, read the sheet and confirm. The sheet shows what frees
+Then make sure `com.example.pare-test` is listed as Safe, then choose **Select** → **Safe Items**,
+press **Clean …**, read the sheet and confirm. The sheet says how many items are selected, shows what frees
 space now and what moves to the Trash, then one line per category with its size; a line with nothing in it is left out.
 *Expected:* the test folder goes to the Trash (it is not on the permanent list); the result card shows
 the space freed and **Undo**, with "Updating results…" below it and no old rows. Cancel there keeps the
@@ -97,15 +97,16 @@ card and its Undo. The card does **not** say "couldn't check if in use".
 prints `0`. **Undo** puts the folder back.
 
 **7. Refused items show a reason.** Run `tail -f ~/Library/Caches/com.example.pare-test/blob.bin`
-in Terminal and leave it running. Rescan, then Quick Clean again.
+in Terminal and leave it running. Rescan, then **Select** → **Safe Items** and **Clean …** again.
 *Expected:* the folder is still listed as Safe (not "came back"), and it stays. The card says
 "1 item skipped: in use."; click the line to see the folder and `tail`. Other reasons have their own
 line. If something else was cleaned, History shows the same lines on that record. Stop `tail` afterwards.
 
-**8. Never offered for Quick Clean (#104, #105, #118).** With Chrome (or Edge/Brave/Arc) used for a
+**8. Never ticked for you (#104, #105, #118).** With Chrome (or Edge/Brave/Arc) used for a
 while, expand Site data. Browser disk caches are under App caches & logs: Safe for Chrome, Brave, Edge and Opera
 (unticked when written to in the last 3 days), Review for Safari and Firefox.
-*Expected:* `Service Worker` folders appear only as Review and stay in place after Quick Clean.
+*Expected:* `Service Worker` folders appear only as Review, stay unticked after **Select** → **Safe Items**,
+and stay in place after the clean.
 Nothing under `~/Library/Mobile Documents` (iCloud Drive) is listed. OpenCode data, Google identity
 caches and the Docker VM disk (if present) can never be ticked.
 

@@ -5,7 +5,7 @@
 
 ## Summary
 
-**Pare never includes browser Local Storage, cookies, history, or autofill in Quick Clean.**
+**Pare never ticks browser Local Storage for you, and never offers cookies, history or autofill.**
 
 History, cookies and sessions are never offered and never cleaned: the engine refuses them on every path. Local Storage,
 autofill and website databases of a Chromium `Default` profile may be shown as **REVIEW** findings, **unchecked by default**.
@@ -28,8 +28,8 @@ Local Storage is **not** macOS Keychain, but it is **credential-adjacent**. The 
   directly in the browser's cache root or in one profile. They hold only what the browser downloads or
   compiles again; cleaning signs nobody out and makes the first page loads slower. They go to the Trash.
 
-Safe is the label, not the tick: a cache written to in the last 3 days starts unticked and stays out of Quick Clean and
-every bulk action ([cache-activity.md](cache-activity.md)), so the cache of a browser in daily use is Safe and unticked.
+Safe is the label, not the tick: a cache written to in the last 3 days starts unticked and stays out of
+every bulk tick ([cache-activity.md](cache-activity.md)), so the cache of a browser in daily use is Safe and unticked.
 
 ## What stays REVIEW (default off in selection)
 

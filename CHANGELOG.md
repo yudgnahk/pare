@@ -43,16 +43,16 @@ Changes since `v1.0.0-rc.2`: #99–#146, except #123. Ad-hoc signed, not notariz
 - **Browser caches are one item per profile and cache folder**, not one per file, so scans and cleans are faster and recent files are no longer refused. While a browser runs, its data stays and the result says which browser to quit.
 - **Xcode DerivedData is one item per project and shared cache**, with its full size, so a clean never leaves half a project. Nothing there is cleaned while Xcode or an Xcode build runs, and the result says so. Projects built in the last 3 days start unticked. A folder there that Xcode did not make is Review, says so, and needs its own tick.
 - Each Xcode archive is its own Review item, and its row says it may be your only copy of that build. Projects and archives with names like `LoginDemo` are listed too.
-- **Deep Clean never takes a possible only copy**: Xcode archives and a device's last (or last encrypted) backup need their own tick and Clean Selected.
+- **Quick Clean and Deep Clean are gone from the app.** A clean takes what is ticked and nothing else, so the bottom bar, the sheet and the result agree. Quick Clean was Select → Safe Items plus the Clean button; Deep Clean took every Review item, ticked or not. The Select menu now reads Safe Items and Nothing.
+- **A possible only copy needs its own tick**: Xcode archives and a device's last (or last encrypted) backup are never ticked by the Select menu or a category checkbox.
 - **The Disk Analyzer names every possible only copy before a clean**, with the reason. Adding a parent folder leaves them out. Clean Selected repeats the reason too.
 - Browser disk caches are listed under App caches & logs. "May sign you out" is only said of site data, where it is true.
 - **Chrome, Brave, Edge and Opera disk caches are Safe.** They hold only what the browser downloads again, so the first page loads are slower and nobody is signed out. A cache written to in the last 3 days still starts unticked, a running browser still keeps its cache, and they go to the Trash. Safari and Firefox caches stay Review.
 - **Smart Scan is shorter.** The "Where space goes" chart is gone, because it repeated the owner chips. Only owners with at least 2 % of the total and 100 MB get a chip, five at most; the rest share one "Other" chip, which replaces the "More…" menu. The bar is hidden when no owner is that big. The chip for developer tools reads "Dev tools".
 - **The Smart Scan total says what it is**: "24,58 GB selected", with one line for what is left to review. With an owner chip active, the bottom bar counts the ticked items you do not see.
 - A category mark is a full tick only when everything in it is selected, one size replaces "3,32 GB / 3,32 GB", and a category you can only tick row by row has no empty circle.
-- **The clean sheets show one line per category with its size**, and say "selected". Deep Clean no longer says "0 Review".
+- **The clean sheet shows one line per category with its size**, and says "selected".
 - **After a clean, only the result card shows until the new results are ready**, with "Updating results…". Cancel keeps the card and its Undo. Cancelling any other rescan keeps the previous results instead of going back to the start screen.
-- The Quick Clean and Deep Clean sheets say how many unticked items they take.
 - A folder holding a path you excluded is no longer offered, because Pare always refused to clean it.
 - Caches of Arc, Vivaldi, Chromium and Opera GX are kept while that browser runs, and a browser started by automation is recognised by its open profile.
 - Browser history, cookies, sessions and Firefox profiles are no longer listed: Pare always refused to clean them.
@@ -65,10 +65,10 @@ Changes since `v1.0.0-rc.2`: #99–#146, except #123. Ad-hoc signed, not notariz
 - Cleanup fails closed when the open-file check (`lsof`) is unavailable: folders, App Support and risky cache items are held back instead of trashed. A folder holding sign-in or app-state files is skipped whole (#101).
 - Chromium `Service Worker` data (Chrome, Edge, Brave, Arc, Opera) is Review with a 3-day age gate; no clean path trashes it while it is labelled Safe, and the skip says why (#104, #118).
 - iCloud Drive (`~/Library/Mobile Documents`, `CloudDocs`) is never cleaned and no longer searched for installers (#105).
-- Smart Scan: categories start collapsed; the Largest items card is gone (activity labels, Exclude from Scans and reveal feedback moved to the rows); one "Move X to Trash" button, with Quick Clean and Deep Clean in its menu (#120).
+- Smart Scan: categories start collapsed; the Largest items card is gone (activity labels, Exclude from Scans and reveal feedback moved to the rows); one clean button, for the selection (#120).
 - Settings folders of older JetBrains versions are Review, not Safe: they can hold scratch files (#145).
 - Shorter text on every screen (#110–#115, #119).
-- Playwright, Cypress and Selenium browser downloads in `~/Library/Caches` are Review, not Safe; Quick Clean skips them (#122).
+- Playwright, Cypress and Selenium browser downloads in `~/Library/Caches` are Review, not Safe, so they start unticked (#122).
 - Restart Finder asks first, because it stops any copy in progress.
 - Flush DNS is gone from Maintenance: clearing the system's DNS cache needs admin rights, so it could not do what it said.
 - **A Maintenance action that did nothing says "Nothing done" and why**, for example when Mail and Safari are open or Pare lacks Full Disk Access. "Partly done" names what was skipped.

@@ -23,10 +23,10 @@ Universal build: Apple silicon and Intel.
 - **Old versions are Safe:** older copies of an app and old versioned installs, always through the Trash.
 - **More explained in Diagnostics:** large files, unfinished downloads, old browser versions, AI models,
   idle home folders and Docker memory, each with one line on what to do.
-- **Smart Scan** lists results in familiar categories, starts collapsed, and has one Clean button with
-  Quick Clean and Deep Clean in its menu.
+- **Smart Scan** lists results in familiar categories, starts collapsed, and has one Clean button.
+  It cleans what is ticked and nothing else; Quick Clean and Deep Clean are gone.
 - **Safer cleanup:** if Pare can't check which files are open, it holds back folders and app data
-  instead of trashing them. Browser Service Worker data needs review and is never in Quick Clean.
+  instead of trashing them. Browser Service Worker data needs review and is never ticked for you.
   iCloud Drive is never cleaned.
 - **VM and emulator disks** (Lima, Colima, minikube, Podman, Android emulators, Parallels, UTM,
   VMware Fusion) and old archives in Downloads show up in Diagnostics with advice. Pare never

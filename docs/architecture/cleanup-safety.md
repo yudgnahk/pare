@@ -9,6 +9,9 @@ gate that refuses wins. Order matters: an early refusal must never be undone by 
 | `deepClean` | `.safe` and `.review`, needs `confirmed: true`, never a possible only copy |
 | `clean` | exactly the findings given; the only way to a possible only copy |
 
+The app calls only `clean`, with the ticked findings: Quick Clean and Deep Clean are gone from it, and `quickClean` and
+`deepClean` stay in the engine.
+
 The Trash is the default. The app passes `deletesCachesPermanently: true` through `CleanupRouter`, for Smart Scan and the Disk
 Analyzer tray, which deletes the caches of step 9 for good.
 
@@ -150,7 +153,7 @@ Undo and History both use `CleanupEngine.restore` (`TrashRestorer`), which marks
   profiles) are size-only rows, and `UserCachesRule` skips names the path gate refuses. Browser history, cookies,
   sessions and Firefox profiles are not offered.
 - **A possible only copy needs its own tick** (`ScanFinding.mayBeOnlyCopy`: Xcode archives, folders in DerivedData that
-  Xcode did not make, a device's last complete or last encrypted backup). `deepClean` drops these, the app holds them out of every bulk action, and the sheet says how many.
+  Xcode did not make, a device's last complete or last encrypted backup). `deepClean` drops these, the app holds them out of every bulk tick (Select → Safe Items, category checkbox), and the clean sheet names each ticked one.
   In the Disk Analyzer, adding a parent folder leaves them out and says how many; added on their own, the tray and its sheet
   name each one and say why.
 - **A folder holding an excluded path is not offered** by any whole-folder rule: the engine always refuses it, whole.
