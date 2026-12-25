@@ -692,7 +692,7 @@ final class HomebrewManagerViewModelTests: XCTestCase {
         XCTAssertTrue(brew.commands.isEmpty)
     }
 
-    func testAnOperationThatMeetsATaskAtItsStartSaysWhyAndRunsNothing() async throws {
+    func testAnOperationThatMeetsATaskAtItsStartRunsNothing() async throws {
         let vm = HomebrewManagerViewModel(runner: ScriptedBrew { _ in ScriptedBrew.ok("") }.runner, activity: HomebrewActivity())
         let ran = CallCounter()
         vm.busyCheck = { "Uninstalling Tidepool" }
@@ -702,8 +702,7 @@ final class HomebrewManagerViewModelTests: XCTestCase {
 
         XCTAssertEqual(ran.value, 0)
         XCTAssertFalse(vm.isOperationRunning)
-        guard case .failed(let message) = vm.operationState else { return XCTFail("expected a refusal, got \(vm.operationState)") }
-        XCTAssertEqual(message, "Waiting for “Uninstalling Tidepool”.")
+        XCTAssertEqual(vm.operationState, .idle, "Not a finished run; the Review says what it waits for")
     }
 
     func testLeaveHomebrewRequestAndCancelResetState() {
