@@ -40,5 +40,10 @@ then:
   selected folders; the clean expands folders without them.
 - **Move to Trash (the selection) warns.** With hot rows ticked, the sheet says "N items were written to in the last
   3 days, so their apps will download or rebuild them again."
+- **Review picks follow the same hold.** A pick (`project-dependency-reclaim.md`, "Review picks") adds through the
+  bulk path: a held row is in no pick, and a partly held folder joins without its held members. No pick is offered
+  while labels are pending or a scan runs (`arePicksWaitingForLabels`). A row a pick ticked does not count as
+  clicked, even if the user had clicked it before, so a hot label that lands later unticks it; a row ticked on its
+  own checkbox keeps its tick.
 - **A new scan starts over.** Labels from an older scan are dropped by scan generation, and a new
   scan resets hot and clicked state.

@@ -51,6 +51,41 @@ because removing one breaks the project until a reinstall, so they return only b
 `pipenv install` (Python); `bundle install` (Ruby). Mapped from the lockfile in
 `ScanPolicy.projectDependencyRestoreCommands`.
 
+## Review picks
+
+Model and selection only (`ReviewPicks`, `ScanSelectionModel.addFolders`, `ScanDashboardViewModel+ReviewPicks`).
+The screen that shows them follows in slice A7.
+
+A pick is a named set of dependency folders in the **Projects** category. One click adds the set to the selection,
+and its label is what that click adds, on top of what is already ticked.
+
+| Pick | Rows | Offered when |
+|---|---|---|
+| `All` | every free dependency folder | at least 2 |
+| one per folder name (`ScanPolicy.projectDependencyDirectoryNames`) | folders with that name | at least 2 names exist; largest first |
+| `Idle 30+ days`, `Idle 90+ days` (`ReviewPicks.idleDayLimits`) | folders of projects not edited for that long | not empty and smaller than `All` |
+
+At most 7 picks. One free folder gives none: its own checkbox is the fast way.
+
+- **Dependency folders only.** A pick takes a selectable `.review` row of `projectArtifacts` whose folder is named
+  like a dependency folder. Other Review rows in Projects (`dist`, `build`) may hold release files that no reinstall
+  brings back, so they stay one click per row. `.advanced`, diagnostics and size-only rows are never taken.
+- **Free means not held.** Recently written, project edited in the last 3 days, activity unknown and possible only
+  copies are in no pick. A project without an idle label counts as active even before the labels are applied.
+  A partly held folder joins without its held members.
+- **An unknown age is never idle.** Idle days come from the project's newest edit (`projectActivity`).
+- **What is listed is what a pick takes.** Picks are built from the Projects section under the active owner filter,
+  rows past the 100-row cap and folded small rows included. When the filter hides Projects, a click does nothing.
+  Ticks stay when the filter changes; an excluded row leaves the selection and the picks.
+- **A click is rebuilt from the list.** The pick is computed again at the click, so a button drawn earlier cannot
+  tick a row that is held by now.
+- **The label is exact.** `pickAddition` uses the rules of the selected totals; `togglePick` returns how far the
+  count and bytes moved.
+- **A ticked pick is a checkbox.** With nothing left to add, a click unticks every row of the pick, also one the
+  user ticked by hand before. A partly ticked pick only adds. Held members ticked on their own row stay.
+- **Same clean.** The selection is the only thing a clean takes, so a pick sends the same findings as ticking each
+  row by hand, and the engine checks every folder again.
+
 ## Not built yet
 
 See the Phase 12 open items in `docs/roadmap.md`: broken venvs, manifest-only projects with a drift
