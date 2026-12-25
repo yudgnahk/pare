@@ -45,7 +45,7 @@ struct BrewLogDisclosure: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                Text("\(lines.count) lines")
+                Text(lines.count == 1 ? "1 line" : "\(lines.count) lines")
                     .font(scale.caption)
                     .foregroundStyle(AppTheme.textSecondary)
             }

@@ -72,7 +72,7 @@ enum BrewLeaveText {
         TaskFooterModel(
             note: waitingFor.map(TaskBusyText.waiting(for:)),
             primary: TaskAction(
-                title: primaryTitle, symbol: "link.badge.minus", needsClick: true, isEnabled: waitingFor == nil, run: confirm
+                title: primaryTitle, symbol: "rectangle.portrait.and.arrow.right", needsClick: true, isEnabled: waitingFor == nil, run: confirm
             )
         )
     }
