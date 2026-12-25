@@ -29,10 +29,24 @@ struct CleanTaskFixture {
         return URL(fileURLWithPath: file.path)
     }
 
-    func finding(_ url: URL) -> ScanFinding {
+    func finding(
+        _ url: URL, risk: RiskLevel = .safe, bytes: Int64 = 4, annotations: [FindingAnnotation] = []
+    ) -> ScanFinding {
         ScanFinding(
-            category: .userCaches, riskLevel: .safe, reason: "Test", path: url.path, sizeBytes: 4, lastUsed: nil,
-            confidence: 1
+            category: .userCaches, riskLevel: risk, reason: "Test", path: url.path, sizeBytes: bytes, lastUsed: nil,
+            confidence: 1, annotations: annotations
+        )
+    }
+
+    func report(_ findings: [ScanFinding]) -> ScanReport {
+        ScanReport(
+            findings: findings,
+            summaries: [
+                ScanCategorySummary(
+                    category: .userCaches, reclaimableBytes: findings.reduce(0) { $0 + $1.sizeBytes },
+                    fileCount: findings.count
+                ),
+            ]
         )
     }
 
@@ -95,6 +109,23 @@ extension XCTestCase {
             .sink { _ in finished.fulfill() }
         await fulfillment(of: [finished], timeout: timeout)
         watch.cancel()
+    }
+}
+
+/// Files a test says are open, as the real listing would name them.
+final class OpenFilesStub: OpenFileSnapshotProviding, @unchecked Sendable {
+    private let lock = NSLock()
+    private var open: [String] = []
+
+    func hold(_ files: [URL]) {
+        lock.withLock { open = files.map(\.path) }
+    }
+
+    func snapshot() async -> OpenFileSnapshot? {
+        let paths = lock.withLock { open }
+        // A well-formed listing even when nothing of the test's is open.
+        let names = (["/nonexistent/pare-fixture"] + paths).map { "n\($0)\n" }.joined()
+        return OpenFileSnapshot(lsofFieldOutput: "p9\nctail\n" + names)
     }
 }
 

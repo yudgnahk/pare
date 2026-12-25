@@ -172,6 +172,70 @@ final class CleanTaskModelTests: XCTestCase {
         XCTAssertEqual(models.cleanup.cleanSerial, 0)
     }
 
+    // MARK: - A scan that lands under the open Review
+
+    func testANewScanTakesOutWhatNowNeedsReviewAndBringsItsSizes() async throws {
+        let models = try makeModels(["one", "two", "three", "four"])
+        XCTAssertTrue(models.flow.open())
+        let log = TaskStatusLog(models.flow)
+
+        // As the rescan after a Disk Analyzer clean does: new results, then their labels.
+        models.scan.applySnapshotResults(fx.report([
+            fx.finding(models.files[0], risk: .review),
+            fx.finding(models.files[1], bytes: 4_000),
+            fx.finding(models.files[2], risk: .advanced),
+        ]))
+
+        let review = try XCTUnwrap(models.flow.review)
+        XCTAssertEqual(sorted(review), [models.files[1].path], "Before the labels land")
+        let reasons = Dictionary(
+            review.leftOut.map { ($0.finding.path, $0.reason) }, uniquingKeysWith: { first, _ in first }
+        )
+        XCTAssertEqual(reasons[models.files[0].path], .needsReview)
+        XCTAssertEqual(reasons[models.files[2].path], .sizeOnly)
+        XCTAssertEqual(reasons[models.files[3].path], .missing)
+        XCTAssertEqual(review.findings.map(\.sizeBytes), [4_000], "Never a size from before the last scan")
+        XCTAssertEqual(review.totals.bytes, 4_000)
+        XCTAssertTrue(CleanTaskText.leftOutLines(review).map(\.text).contains("1 item left out: now needs your review."))
+        XCTAssertEqual(log.phases, [.review])
+
+        models.scan.applyCacheActivity([:], generation: models.scan.currentScanGeneration)
+        models.flow.start()
+        await waitForCleanupToFinish(models.cleanup)
+
+        XCTAssertEqual(try cleanedPaths(), [models.files[1].path])
+        XCTAssertTrue(fx.allExist([models.files[0], models.files[2], models.files[3]]))
+    }
+
+    func testAScanThatOnlyChangesASizeKeepsEveryRow() throws {
+        let models = try makeModels()
+        XCTAssertTrue(models.flow.open())
+
+        models.scan.applySnapshotResults(fx.report([
+            fx.finding(models.files[0], bytes: 9_000), fx.finding(models.files[1]),
+        ]))
+
+        XCTAssertEqual(sorted(models.flow.review), sorted(models.files))
+        XCTAssertEqual(models.flow.review?.totals.bytes, 9_004)
+        XCTAssertEqual(models.flow.review?.leftOut.count, 0)
+    }
+
+    func testAScanFromAnotherPageIsRefusedWhileTheCleanNeedsItsRows() async throws {
+        let models = try makeModels()
+        XCTAssertNil(models.flow.scanRefusal)
+
+        XCTAssertTrue(models.flow.open())
+        XCTAssertEqual(models.flow.scanRefusal, "Finish or cancel the clean to scan again.")
+
+        models.flow.start()
+        XCTAssertEqual(models.flow.scanRefusal, "Pare scans again when the clean is done.")
+        await waitForCleanupToFinish(models.cleanup)
+
+        XCTAssertNil(models.flow.scanRefusal, "A Result holds no rows")
+        models.flow.leaveTask()
+        XCTAssertNil(models.flow.scanRefusal)
+    }
+
     // MARK: - Clean
 
     func testTheEngineGetsTheFrozenRowsAndNoLaterTick() async throws {

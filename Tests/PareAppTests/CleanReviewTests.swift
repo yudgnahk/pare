@@ -126,6 +126,8 @@ final class CleanReviewTests: XCTestCase {
             ("held by a project", Current(holds: .init(projectHeld: [path])), .projectHeld),
             ("possible only copy", Current(holds: .init(onlyCopies: [path])), .onlyCopy),
             ("advanced", Current(advanced: [path]), .sizeOnly),
+            ("risk went up", Current(needsReview: [path]), .needsReview),
+            ("size only wins over review", Current(advanced: [path], needsReview: [path]), .sizeOnly),
             ("excluded", Current(excluded: [path]), .excluded),
             ("gone from the scan", Current(missing: [path]), .missing),
             ("excluded wins over hot", Current(holds: .init(hot: [path]), excluded: [path]), .excluded),
@@ -174,6 +176,92 @@ final class CleanReviewTests: XCTestCase {
         XCTAssertEqual(paths(again), [cache.path])
         XCTAssertEqual(again.leftOut.map(\.finding.path), [logs.path])
         XCTAssertEqual(again.leftOut.map(\.reason), [.hot])
+    }
+
+    func testASizeFromANewerScanReplacesTheFrozenOneAndNothingElse() {
+        let review = Fixture.review([cache, logs], permanent: [cache.path])
+        let grown = CleanReview.Size(bytes: cache.sizeBytes * 3, isComplete: false)
+
+        let again = review.refreshed(CleanReview.Current(sizes: [cache.path: grown, "/nonexistent/stranger": grown]))
+
+        XCTAssertEqual(paths(again), paths(review))
+        XCTAssertTrue(again.leftOut.isEmpty)
+        XCTAssertEqual(again.findings.map(\.sizeBytes), [cache.sizeBytes * 3, logs.sizeBytes])
+        XCTAssertEqual(again.findings.map(\.isSizeComplete), [false, true])
+        XCTAssertEqual(again.findings.map(\.riskLevel), review.findings.map(\.riskLevel))
+        XCTAssertEqual(again.totals.permanent, .init(count: 1, bytes: cache.sizeBytes * 3, isSizeComplete: false))
+        XCTAssertEqual(again.groups.reduce(0) { $0 + $1.totals.bytes }, cache.sizeBytes * 3 + logs.sizeBytes)
+        XCTAssertEqual(again.permanentPaths, [cache.path])
+    }
+
+    // MARK: - The rest of a clean
+
+    private func kept(_ findings: [ScanFinding]) -> [CleanReview.Kept] {
+        findings.map { CleanReview.Kept(path: $0.path, risk: $0.riskLevel) }
+    }
+
+    private func byPath(_ findings: [ScanFinding]) -> [String: ScanFinding] {
+        Dictionary(findings.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    func testTheRestTakesOnlyWhatTheFreshScanListsAndMaySelect() {
+        let sizeOnly = Fixture.finding("SizeOnly", Fixture.large, risk: .advanced)
+        let note = Fixture.finding("Note", Fixture.large, risk: .review, category: .diagnostics)
+        let gone = Fixture.finding("Gone", Fixture.large)
+        let stranger = Fixture.finding("Stranger", Fixture.large)
+        let grown = Fixture.finding("Cache", Fixture.large * 2)
+
+        let review = CleanReview.rest(
+            of: kept([cache, site, sizeOnly, note, gone]), in: byPath([grown, site, sizeOnly, note, stranger]),
+            holds: .none, permanentPaths: [cache.path, stranger.path],
+            rows: [Fixture.row(grown, group: .appCaches)], folderIdByPath: [cache.path: Fixture.folderId(cache)]
+        )
+
+        XCTAssertTrue(review.isRest)
+        XCTAssertEqual(paths(review), [cache.path, site.path], "Never a path the clean did not keep")
+        XCTAssertEqual(review.findings.first?.sizeBytes, Fixture.large * 2, "The fresh finding, not the old one")
+        XCTAssertTrue(review.leftOut.isEmpty, "What the scan no longer offers is simply not there")
+        XCTAssertEqual(review.permanentPaths, [cache.path])
+        XCTAssertEqual(review.reviewCount, 1, "A Review item the user ticked before is named again")
+        XCTAssertEqual(review.groups.reduce(0) { $0 + $1.totals.count }, 2)
+        XCTAssertFalse(Fixture.review([cache]).isRest)
+    }
+
+    func testTheRestFollowsTheBulkRules() {
+        let safeBefore = Fixture.finding("Site", Fixture.small, category: .browserCaches)
+        let all = [backup, build, cache, logs, site]
+
+        let review = CleanReview.rest(
+            of: kept([backup, build, cache, logs, safeBefore]), in: byPath(all),
+            holds: .init(hot: [cache.path], projectHeld: [build.path], onlyCopies: [backup.path])
+        )
+
+        XCTAssertEqual(paths(review), [logs.path])
+        XCTAssertEqual(
+            review.leftOut.map(\.finding.path).sorted(), [backup.path, build.path, cache.path, site.path].sorted()
+        )
+        let reasons = Dictionary(review.leftOut.map { ($0.finding.path, $0.reason) }, uniquingKeysWith: { first, _ in first })
+        XCTAssertEqual(reasons[backup.path], .onlyCopy)
+        XCTAssertEqual(reasons[build.path], .projectHeld)
+        XCTAssertEqual(reasons[cache.path], .hot)
+        XCTAssertEqual(reasons[site.path], .needsReview, "Safe when it was cleaned, Review now")
+        XCTAssertEqual(review.holds, .none)
+    }
+
+    func testAnOnlyCopyIsLeftOutOfTheRestEvenWithoutItsHold() {
+        let review = CleanReview.rest(of: kept([backup, logs]), in: byPath([backup, logs]), holds: .none)
+
+        XCTAssertEqual(paths(review), [logs.path])
+        XCTAssertEqual(review.leftOut.map(\.reason), [.onlyCopy])
+    }
+
+    func testARefreshOfTheRestStaysTheRest() {
+        let review = CleanReview.rest(of: kept([cache, logs]), in: byPath([cache, logs]), holds: .none)
+
+        let again = review.refreshed(CleanReview.Current(holds: .init(hot: [logs.path])))
+
+        XCTAssertTrue(again.isRest)
+        XCTAssertEqual(paths(again), [cache.path])
     }
 
     func testEverythingLeftOutIsAnEmptyReview() {

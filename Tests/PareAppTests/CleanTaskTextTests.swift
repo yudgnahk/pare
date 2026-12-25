@@ -22,8 +22,10 @@ final class CleanTaskTextTests: XCTestCase {
         Text.reviewFooter(review, waitingFor: waitingFor, confirm: {})
     }
 
-    private func footer(_ result: CleanTaskResult, waitingFor: String? = nil) -> TaskFooterModel {
-        Text.resultFooter(result, waitingFor: waitingFor, undo: {}, openTrash: {})
+    private func footer(
+        _ result: CleanTaskResult, waitingFor: String? = nil, rest: CleanTaskModel.RestOffer? = nil
+    ) -> TaskFooterModel {
+        Text.resultFooter(result, waitingFor: waitingFor, rest: rest, undo: {}, openTrash: {}, cleanRest: {})
     }
 
     // MARK: - Review
@@ -103,6 +105,7 @@ final class CleanTaskTextTests: XCTestCase {
         XCTAssertEqual(lines.last?.items.map(\.path), [cache.path, logs.path])
         XCTAssertEqual(Text.leftOutReason(.onlyCopy), "may be your only copy")
         XCTAssertEqual(Text.leftOutReason(.sizeOnly), "now size only")
+        XCTAssertEqual(Text.leftOutReason(.needsReview), "now needs your review")
         XCTAssertEqual(Text.leftOutReason(.missing), "no longer in the scan")
     }
 
@@ -180,7 +183,7 @@ final class CleanTaskTextTests: XCTestCase {
         XCTAssertNil(header.facts, "the headline says it")
         XCTAssertEqual(Text.resultNotes(result), [Text.Note(kind: .trash, text: "\(size(Self.gb)) moved to Trash")])
         XCTAssertEqual(bar.secondary.map(\.title), ["Undo", "Open Trash"])
-        XCTAssertEqual(bar.note, "Put back what went to the Trash.")
+        XCTAssertEqual(bar.note, "Undo puts back what went to the Trash.")
         XCTAssertTrue(bar.warnings.isEmpty)
         XCTAssertNil(bar.primary)
         XCTAssertFalse(Text.resultStatus(result).hasProblems)
@@ -193,7 +196,7 @@ final class CleanTaskTextTests: XCTestCase {
 
         XCTAssertEqual(Text.resultTitle(result), "\(size(Self.gb)) moved to Trash")
         XCTAssertTrue(Text.resultNotes(result).isEmpty)
-        XCTAssertEqual(footer(result).note, "Put everything back.")
+        XCTAssertEqual(footer(result).note, "Undo puts everything back.")
         XCTAssertEqual(footer(result, waitingFor: "Cleaning").note, "Waiting for “Cleaning”.")
         XCTAssertEqual(footer(result, waitingFor: "Cleaning").secondary.map(\.isEnabled), [false, true])
     }
@@ -230,12 +233,85 @@ final class CleanTaskTextTests: XCTestCase {
         }
     }
 
+    // MARK: - Clean the Rest
+
+    func testCleanTheRestIsAFooterButtonThatSaysWhatItWaitsFor() {
+        let result = CleanTaskResult(kind: .cleaned(mixedOutcome()), canUndo: true)
+
+        XCTAssertEqual(footer(result).secondary.map(\.title), ["Undo", "Open Trash"], "Not offered")
+
+        let ready = footer(result, rest: .ready)
+        XCTAssertEqual(ready.secondary.map(\.title), ["Undo", "Open Trash", "Clean the Rest"])
+        XCTAssertEqual(ready.secondary.last?.isEnabled, true)
+        XCTAssertEqual(ready.secondary.last?.isDestructive, false, "It opens a Review; it cleans nothing")
+        XCTAssertEqual(ready.secondary.last?.help, "Opens a new Review. History keeps this clean's Undo.")
+        XCTAssertEqual(ready.note, "Undo puts back what went to the Trash.")
+        XCTAssertNil(ready.primary)
+
+        let waiting = footer(result, rest: .waiting("Scanning"))
+        XCTAssertEqual(waiting.secondary.map(\.isEnabled), [true, true, false])
+        XCTAssertEqual(waiting.note, "Clean the Rest waits for “Scanning”.")
+
+        let cancelled = footer(result, rest: .scanAgain)
+        XCTAssertEqual(cancelled.secondary.map(\.isEnabled), [true, true, false])
+        XCTAssertEqual(cancelled.note, "Scan again to clean the rest.")
+
+        // Another task keeps the Undo waiting; a Review may still open.
+        let busy = footer(result, waitingFor: "Uninstalling 1 of 2", rest: .ready)
+        XCTAssertEqual(busy.secondary.map(\.isEnabled), [false, true, true])
+        XCTAssertEqual(busy.note, "Waiting for “Uninstalling 1 of 2”.")
+    }
+
+    func testCleanTheRestIsNeverOnAnUndoneOrFailedResult() {
+        let undone = CleanTaskResult(kind: .undone(restored: 1, failed: 1, report: nil), canUndo: true)
+        let failed = CleanTaskResult(kind: .failed("no"))
+
+        XCTAssertEqual(footer(undone, rest: .ready).secondary.map(\.title), ["Try Again"])
+        XCTAssertTrue(footer(failed, rest: .ready).secondary.isEmpty)
+    }
+
+    func testOnlyItemsThatWereInUseOrUncheckedMayBeTriedAgain() {
+        let root = Fixture.root
+        let skipped = [
+            CleanupSkippedItem(path: root + "/open", error: .inUse(root + "/open", holder: "tail (pid 9)")),
+            CleanupSkippedItem(
+                path: root + "/unchecked",
+                error: .inUse(root + "/unchecked", holder: "application data may be in use (open-file check unavailable)")
+            ),
+            CleanupSkippedItem(path: root + "/new", error: .tooNew(root + "/new")),
+            CleanupSkippedItem(path: root + "/mine", error: .excludedByUser(root + "/mine")),
+            CleanupSkippedItem(path: root + "/gone", error: .fileNotFound(root + "/gone")),
+            CleanupSkippedItem(path: root + "/review", error: .reviewRequired(root + "/review")),
+            CleanupSkippedItem(path: root + "/link", error: .symbolicLinkBlocked(root + "/link")),
+        ]
+
+        let kept = CleanTaskResult.kept(in: skipped, risks: [root + "/open": .review])
+
+        XCTAssertEqual(kept, [
+            CleanReview.Kept(path: root + "/open", risk: .review),
+            CleanReview.Kept(path: root + "/unchecked", risk: .safe),
+        ])
+    }
+
+    func testTheReviewOfTheRestHasItsOwnTitleAndFacts() {
+        let review = CleanReview.rest(
+            of: [cache, logs].map { CleanReview.Kept(path: $0.path, risk: .safe) },
+            in: [cache.path: cache, logs.path: logs], holds: .init(hot: [logs.path])
+        )
+
+        XCTAssertEqual(Text.reviewHeader(review).title, "Clean the Rest")
+        XCTAssertEqual(Text.reviewHeader(review).facts, "1 item the last clean kept")
+        XCTAssertEqual(Text.leftOutLines(review).map(\.text), ["1 item left out: written to recently."])
+        XCTAssertEqual(Text.reviewStatus(isRest: true).label, "Clean the Rest")
+        XCTAssertEqual(footer(review).primary?.title, "Move to Trash")
+    }
+
     func testNothingCleanedResult() {
         let nothing = CleanTaskResult(kind: .cleaned(.empty))
         let nothingWhole = CleanTaskResult(kind: .cleaned(CleanupOutcome(totals: .empty, unfinishedCount: 2)))
 
         XCTAssertEqual(Text.resultHeader(nothing).title, "Nothing was cleaned")
-        XCTAssertEqual(Text.resultHeader(nothing).facts, "No changes")
+        XCTAssertNil(Text.resultHeader(nothing).facts, "the title says it")
         XCTAssertTrue(footer(nothing).secondary.isEmpty)
         XCTAssertTrue(Text.resultStatus(nothing).hasProblems)
         XCTAssertEqual(Text.resultTitle(nothingWhole), "Nothing was fully removed")

@@ -39,6 +39,28 @@ final class ScanDashboardViewModelTests: XCTestCase {
         XCTAssertTrue(store.disk.coordinator === store.cleanup)
     }
 
+    /// The Disk Analyzer's "Run Smart Scan" must not swap the rows under an open Review.
+    func testAScanAskedForElsewhereIsRefusedUnderAnOpenReview() {
+        let store = AppModelStore()
+        let finding = ScanFinding(
+            category: .userCaches, riskLevel: .safe, reason: "Test", path: "/nonexistent/pare-store/Library/Caches/one",
+            sizeBytes: 4, lastUsed: nil, confidence: 1
+        )
+        store.scan.applySnapshotResults(ScanReport(
+            findings: [finding],
+            summaries: [ScanCategorySummary(category: .userCaches, reclaimableBytes: 4, fileCount: 1)]
+        ))
+        XCTAssertTrue(store.cleanTask.open())
+
+        store.runSmartScanFromOtherPage()
+
+        XCTAssertEqual(store.scan.state, .success, "No scan started")
+        XCTAssertEqual(store.tasks.notice?.text, "Finish or cancel the clean to scan again.")
+        XCTAssertEqual(store.tasks.notice?.isError, false)
+        XCTAssertEqual(store.cleanTask.review?.findings.map(\.path), [finding.path])
+        store.cleanTask.leaveTask()
+    }
+
     /// A Disk Analyzer request is never confirmed or cancelled through the Smart Scan flow.
     func testTheCleanFlowLeavesADiskReviewRequestAlone() {
         let coordinator = makeCoordinator()
