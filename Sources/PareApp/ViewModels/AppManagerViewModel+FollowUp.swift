@@ -113,8 +113,10 @@ extension AppUninstallError {
 // MARK: - Homebrew's record
 
 extension AppManagerViewModel {
+    /// Without the apps an Undo put back: Homebrew is right to list those.
     var managedAppsRemoved: [InstalledApp] {
-        uninstallOutcomes.filter { $0.isAppRemoved && $0.app.isHomebrewManaged }.map(\.app)
+        let back = UninstallTaskText.appsPutBack(uninstallRecords)
+        return uninstallOutcomes.filter { $0.isAppRemoved && $0.app.isHomebrewManaged && !back.contains($0.id) }.map(\.app)
     }
 
     /// Looks up what Homebrew still lists about the apps that were removed.
@@ -126,6 +128,8 @@ extension AppManagerViewModel {
             for app in removed {
                 let step = await readRecord(of: app)
                 guard uninstallBatch?.id == batchID else { return }
+                // An Undo or Try Again dropped the question meanwhile.
+                guard homebrewRecords[app.id] == .checking else { continue }
                 homebrewRecords[app.id] = step
             }
         }

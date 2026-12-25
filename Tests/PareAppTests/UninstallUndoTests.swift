@@ -27,6 +27,29 @@ final class RestoreLog {
     }
 }
 
+/// Homebrew still lists every removed app; its answer can be held back.
+final class ListedCaskRecords: CaskRecordCleaning, @unchecked Sendable {
+    private let lock = NSLock()
+    private var paths: [String] = []
+    private var answers = 0
+    private var isHeld: Bool
+
+    init(held: Bool = false) { isHeld = held }
+
+    var asked: [String] { lock.withLock { paths } }
+    var answered: Int { lock.withLock { answers } }
+    func release() { lock.withLock { isHeld = false } }
+
+    func state(forRemovedApp path: String) async throws -> CaskRecordState {
+        lock.withLock { paths.append(path) }
+        while lock.withLock({ isHeld }) { try await Task.sleep(nanoseconds: 5_000_000) }
+        lock.withLock { answers += 1 }
+        return .listed
+    }
+
+    func removeRecord(token: String, forRemovedApp path: String) async throws {}
+}
+
 @MainActor
 final class UninstallUndoTests: XCTestCase {
     private typealias Kit = UninstallTestKit
@@ -347,6 +370,67 @@ final class UninstallUndoTests: XCTestCase {
             model.homebrewRecords[tidepool.id]?.text,
             "Homebrew's record is gone. If you restore the app, Homebrew won't update it."
         )
+    }
+
+    /// Tidepool, Homebrew's, is removed; Lumen is refused once. Undo, then Quit and Continue on Lumen.
+    func testAnAppThatIsBackIsNotAskedAboutAfterTheNextRun() async throws {
+        let uninstaller = RecordingUninstaller(refusingOnce: ["Lumen"], savingRecords: true)
+        let records = ListedCaskRecords()
+        let (model, log) = managedModel(uninstaller, records)
+        let (tidepool, lumen) = (model.apps[0], model.apps[1])
+        try await uninstall(model)
+        try await Kit.waitUntil { model.homebrewRecords[tidepool.id] == .listed }
+        answerInFull(log, uninstaller)
+        model.undoUninstall()
+        try await Kit.waitUntil { model.uninstallState == .finished && model.quittableAppIDs.contains(lumen.id) }
+        XCTAssertNil(model.homebrewRecords[tidepool.id])
+
+        model.quitAndContinue(lumen)
+        try await Kit.waitUntil { model.uninstallState == .finished }
+
+        XCTAssertEqual(model.managedAppsRemoved.map(\.name), ["Lumen"])
+        try await Kit.waitUntil { model.homebrewRecords[lumen.id] == .listed }
+        XCTAssertNil(model.homebrewRecords[tidepool.id])
+        XCTAssertEqual(records.asked, [tidepool.path, lumen.path])
+    }
+
+    func testAnAnswerThatComesAfterTheUndoIsDropped() async throws {
+        let uninstaller = RecordingUninstaller(savingRecords: true)
+        let records = ListedCaskRecords(held: true)
+        let (model, log) = managedModel(uninstaller, records, names: ["Tidepool"])
+        let tidepool = model.apps[0]
+        try await uninstall(model)
+        XCTAssertEqual(model.homebrewRecords[tidepool.id], .checking)
+        answerInFull(log, uninstaller)
+        model.undoUninstall()
+        try await Kit.waitUntil { model.uninstallState == .finished }
+
+        records.release()
+        try await Kit.waitUntil { records.answered == 1 }
+        try await Task.sleep(nanoseconds: 100_000_000)
+
+        XCTAssertNil(model.homebrewRecords[tidepool.id])
+    }
+
+    private func managedModel(
+        _ uninstaller: RecordingUninstaller, _ records: ListedCaskRecords, names: [String] = ["Tidepool", "Lumen"]
+    ) -> (AppManagerViewModel, RestoreLog) {
+        let model = AppManagerViewModel(
+            leftoverFinder: { app, _, _ in UninstallTestKit.leftovers(of: app) },
+            batchRunner: UninstallBatchRunner(uninstaller: uninstaller),
+            bundleState: { _ in .movable },
+            processQuitter: WillingQuitter(),
+            caskRecords: records,
+            homebrewIsBusy: { false }
+        )
+        model.apps = names.map {
+            var app = Kit.app($0)
+            app.isHomebrewManaged = true
+            return app
+        }
+        let log = RestoreLog()
+        model.restoreRecord = { id, paths in await log.restore(id, paths) }
+        return (model, log)
     }
 
     // MARK: - Stop
