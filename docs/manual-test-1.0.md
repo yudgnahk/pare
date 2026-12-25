@@ -185,7 +185,8 @@ Disk Analyzer opens with Home Folder, Macintosh HD (your disk's name) and Choose
 the used space (not twice it), and other disks are listed without a size. Press Refresh, then Cancel: the measured list is back.
 Select a video in Movies: "Pare only cleans what Smart Scan checked. Show in Finder to remove it yourself."; select System: only the first sentence.
 No screen crashes or shows clipped text in either appearance.
-⌘, opens the Settings page from any tab. Open Excluded paths → Manage…: ⌘, only beeps, and Esc closes the sheet. Esc closes Project scan paths too.
+⌘, opens the Settings page from any tab. Settings → Excluded paths → Manage… and Project scan paths → Manage… each replace the page; Esc and **‹ Settings** go back.
+Open both from Smart Scan too: on the results, scroll down, tick a row and open a category, then open each page and press Esc: scroll position, ticks and open category are unchanged. In **Add Folder…**, ⌘, only beeps.
 After a scan, add a folder with listed caches (for example `~/.npm`) in Excluded paths → **Add Folder…** (⇧⌘. shows hidden folders):
 Smart Scan drops its rows and the total at once. Remove it again; the next scan lists it.
 

@@ -237,8 +237,16 @@ the question before it resumes the work, and Stop or quitting answers with the s
 6. Add a snapshot scene at 980 × 640, and one at the largest text zoom when the layout is new.
 
 A sub-page uses `SubPageScreen` and `TaskCenter.open(_:in:)` / `closePage(in:)`. It has Back and Esc, no phases, no footer.
-`SubPage.attention` (Smart Scan's "Needs your attention", [diagnostics.md](../features/diagnostics.md)) is the first one;
-Excluded Paths and Project Scan Paths are still sheets.
+The pages:
+
+- `SubPage.attention`: Smart Scan's "Needs your attention" ([diagnostics.md](../features/diagnostics.md)).
+- `SubPage.exclusions` and `.projectPaths` (`ExclusionListPage`, `ProjectScanPathsPage`, both a `PathListPage`): opened
+  from Smart Scan or from Settings, in the destination that asked, and Back closes that one only. The page under it stays
+  mounted, so Back finds its scroll position, ticks and open rows; switching tabs rebuilds the page under, as without a
+  sub-page. An exclusion added here reaches the results at once (`applyExclusions(of:)`). The list is read again each
+  time Excluded Paths appears, and an unreadable or unsaved list says so above the rows.
+
+No view in `PareApp` uses `.sheet`.
 
 ## VoiceOver and motion
 
