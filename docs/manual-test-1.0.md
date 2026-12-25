@@ -132,6 +132,11 @@ Then run Restart Finder. *Expected:* it asks first ("Stops any copy in progress.
 Under Fix glitches, run the other four cards one by one. *Expected:* only Universal Clipboard asks first; each ends "Done", or
 "Stopped" for Universal Clipboard or Input Menu. Notifications, the input menu, a paste from an iPhone and Space in Finder still work.
 
+Left behind: open a downloaded `.dmg`, then Maintenance. Open a file from it and come back through another tab; close the file, come
+back again and click **Eject**. *Expected:* "In use by …" without a button, then "Ejected"; the volume is gone from Finder and the
+`.dmg` is still there. Run `ln -s /Applications/Gone.app/Contents/gone ~/.local/bin/pare-gone` and come back: `pare-gone` reads "Gone is
+gone.", and **Show in Finder** selects the link. Delete the link.
+
 **11. History.** Open History after steps 6–7.
 *Expected:* each real cleanup from this session is listed with its items; none carries a
 **DRY RUN** tag (dry runs are no longer recorded). Expand the step 6 entry: **Restore** on an item

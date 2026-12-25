@@ -48,6 +48,14 @@ on quit, from `HomebrewQuitGuard`. Rules for upgrades, adopting and leaving:
 - A label comes from a plist another program wrote: it must be one word without `/` before it becomes part of a target.
 - Never the system domain for anything but `print`, and never with sudo.
 
+## hdiutil: list, and detach one image
+
+`/usr/bin/hdiutil` is Apple's and is run by its fixed path through `ToolCommandRunner`, only by `DiskImageEjector`.
+
+- `info -plist`: which disk images are attached.
+- `detach /dev/disk<N>`: only after a click on `Eject`. `MaintenanceCommand.detach` refuses any other spelling of the device.
+- Never `-force`, `attach` or `create`. Rules: [phase-8-productivity-system.md](../features/phase-8-productivity-system.md#left-behind).
+
 ## Timeouts
 
 `ToolCommandRunner`'s timeout is hard. The child runs in its own process group, gets SIGTERM, then SIGKILL, and the call

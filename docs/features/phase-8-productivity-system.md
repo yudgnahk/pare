@@ -46,6 +46,8 @@ no "run all".
 | Vacuum SQLite databases | Mail `Envelope Index` (every `V*`) and Safari `History.db` |
 | Docker system prune | `docker system prune -f`, never `--volumes`; shown only while Docker runs on a local `unix://` context |
 
+**Left behind** ([below](#left-behind)): two lists, shown only while they have rows.
+
 Actions on different cards may run at the same time; the same one cannot run twice at once. None starts while a task is in
 Progress, and an uninstall or a Homebrew run waits for every running one (`OutsideWork`).
 
@@ -70,6 +72,31 @@ Each run ends with a `MaintenanceOutcome`; a stream that ends without one is "Fa
 | Nothing done | No databases found, all of them skipped (app open, no Full Disk Access, …), Docker removed nothing, or what the card restarts was not running |
 
 A Mail or Safari folder that cannot be listed counts as "no Full Disk Access", not as "none found".
+
+### Left behind
+
+Read when the page opens, off the main thread, never on a timer. The heading shows only with a list, a list only with rows. A list
+that cannot be read shows nothing and is logged.
+
+**Disk images still open** (`DiskImageEjector`), one `Eject` per image.
+
+- Source: `/usr/bin/hdiutil info -plist`, 10 s. Listed: a `.dmg` or `.iso` of this user, every mounted volume directly under
+  `/Volumes` and visible in Finder, exactly one whole disk `/dev/disk<N>` (an APFS container does not count).
+- Left out: images under `/System`, `/Library`, `~/Library`, the temporary folders, an app bundle or a hidden folder (except the
+  Trash); sparse and encrypted images. When unsure, the image is left out.
+- Idle means no open file and no program running from the volume. Without the open-file listing or the process list nothing is
+  idle. A row that is not idle has no button and says why ("In use by Preview.").
+- Eject checks again that nothing is open, then reads the list again: path, volumes and device must be the same. Then
+  `/usr/bin/hdiutil detach /dev/disk<N>`, 60 s, once, never `-force`. "Ejected" is said only when the list no longer has the image.
+- Pare never touches the image file. A writable image says "Writable".
+- An eject is outside work like the actions: an uninstall waits for it, and it does not start while a task is in Progress.
+
+**Commands left by removed apps** (`LeftoverCommandFinder`), show only: the one button is `Show in Finder`.
+
+- Symbolic links in `ScanEnvironment`'s command folders whose chain ends inside an `.app` that does not exist.
+- Left out: links that pass through `Cellar` or `Caskroom`, an app that is in an application folder under the same name, and a
+  target under `/Volumes` or whose nearest existing folder is not on the startup disk (it may only be unplugged).
+- `PathWalk` follows links with `lstat` and stops at a cloud-only folder.
 
 ### Fix glitches safety
 

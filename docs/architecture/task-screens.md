@@ -32,7 +32,7 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
   `TaskBusyText.waiting(for:)`: `Waiting for “Uninstalling 2 of 5”.` A model that is not a flow passes `nil`.
 - The check runs at the moment of confirming, not only when the button is drawn: `confirmUninstall`, `quitAndContinue`,
   `removeHomebrewRecord`, `undoUninstall`; `UpdateTaskModel.confirm` (through `startUpgrade`); `CleanupCoordinator.confirm` and `undoLastCleanup`; History restores; `runAction` of
-  Maintenance; `requestQuit`, `confirmQuit` and `confirmForceQuit` of Processes; `confirmPendingOperation`,
+  Maintenance and its `eject`; `requestQuit`, `confirmQuit` and `confirmForceQuit` of Processes; `confirmPendingOperation`,
   `confirmLeaveHomebrew`, `startOperation` and `confirmCleanup`. Scans, measuring and list refreshes stay free.
 - Pages read `\.runningTaskLabel` from the environment (`TaskCenterReader`) and switch their buttons off with `.waits(for:)`.
   A sheet gets the label as a parameter and shows `TaskWaitingNote`.
@@ -174,7 +174,7 @@ looked at again and whether Clean the Rest is offered. The action bar's button a
 - `SidebarView` observes `TaskCenter` only. A feed must not send a value per progress tick or log line: keep a
   `PageActivity` to a label and, at most, a coarse fraction.
 - Page activity is work without a task screen. `AppModelStore.makePageActivityFeeds` derives it from what the view models
-  publish: Smart Scan while scanning; Maintenance while an action runs; Homebrew while it updates its list; Disk Analyzer
+  publish: Smart Scan while scanning; Maintenance while an action or an eject runs; Homebrew while it updates its list; Disk Analyzer
   while a folder takes over 0.4 s to measure. A slice that gives one of these a task screen removes its feed.
 - Uninstall has no feed: it is a task, from Apps and from Homebrew, as are adopt, Leave Homebrew, `brew cleanup`,
   every upgrade and both cleans.
