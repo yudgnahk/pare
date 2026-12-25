@@ -12,9 +12,6 @@ public struct DeletedOpenFilesRule: ScanRule {
 
     /// Holders keeping less than this are noise (every process maps a few small deleted caches).
     public static let minimumReportedBytes: Int64 = 10 * 1024 * 1024
-    static let lsofPath = "/usr/sbin/lsof"
-    /// Listing every process takes about a second; past this the detector reports nothing.
-    static let timeoutSeconds: TimeInterval = 10
 
     /// Returns `lsof +L1 -F` output, or nil when lsof is unavailable, failed or timed out.
     public typealias Listing = @Sendable () async -> String?
@@ -27,8 +24,8 @@ public struct DeletedOpenFilesRule: ScanRule {
     public init(listing: Listing? = nil, executablePath: @escaping ExecutablePath = ProcessPolicy.executablePath(pid:)) {
         self.executablePath = executablePath
         self.listing = listing ?? {
-            await ToolCommandRunner(timeoutSeconds: Self.timeoutSeconds).capture(
-                executable: URL(fileURLWithPath: Self.lsofPath),
+            await ToolCommandRunner(timeoutSeconds: Lsof.timeoutSeconds).capture(
+                executable: URL(fileURLWithPath: Lsof.executablePath),
                 arguments: ["+L1", "-n", "-P", "-w", "-FpcDisn"]
             )
         }
@@ -138,10 +135,9 @@ public struct DeletedOpenFilesRule: ScanRule {
             files.append(OpenDeletedFile(pid: pid, command: command, key: key, size: size, path: name))
         }
 
-        for line in output.split(whereSeparator: \.isNewline) {
-            guard let tag = line.first else { continue }
-            let value = String(line.dropFirst())
-            switch tag {
+        for field in Lsof.fields(in: output) {
+            let value = String(field.value)
+            switch field.tag {
             case "p":
                 flush()
                 pid = Int32(value)

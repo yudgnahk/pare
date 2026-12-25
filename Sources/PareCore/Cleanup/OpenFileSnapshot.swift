@@ -11,10 +11,9 @@ public struct OpenFileSnapshot: Sendable {
         var holders: [String: String] = [:]
         var pid = ""
         var command = ""
-        for line in lsofFieldOutput.split(whereSeparator: \.isNewline) {
-            guard let tag = line.first else { continue }
-            let value = String(line.dropFirst())
-            switch tag {
+        for field in Lsof.fields(in: lsofFieldOutput) {
+            let value = String(field.value)
+            switch field.tag {
             case "p":
                 pid = value
                 command = ""
@@ -36,9 +35,7 @@ public struct OpenFileSnapshot: Sendable {
 
     /// True when the output has at least one `p<pid>` record; anything else is not a usable listing.
     static func isRecognizedFieldOutput(_ output: String) -> Bool {
-        output.split(whereSeparator: \.isNewline).contains { line in
-            line.first == "p" && line.count > 1 && line.dropFirst().allSatisfy(\.isNumber)
-        }
+        Lsof.fields(in: output).contains { $0.tag == "p" && !$0.value.isEmpty && $0.value.allSatisfy(\.isNumber) }
     }
 
     /// The process holding a file at `path` or anywhere beneath it.
@@ -66,15 +63,11 @@ public protocol OpenFileSnapshotProviding: Sendable {
 
 /// One global `lsof` run per cleanup batch: `+D` per finding is far slower on large trees.
 public struct LsofOpenFileSnapshotProvider: OpenFileSnapshotProviding {
-    static let lsofPath = "/usr/sbin/lsof"
-    /// A full listing takes about a second; past this the snapshot counts as unavailable.
-    public static let defaultTimeoutSeconds: TimeInterval = 10
-
     private let runner: ToolCommandRunner
     private let executable: URL
 
-    public init(timeoutSeconds: TimeInterval = LsofOpenFileSnapshotProvider.defaultTimeoutSeconds) {
-        self.init(executable: URL(fileURLWithPath: Self.lsofPath), timeoutSeconds: timeoutSeconds)
+    public init() {
+        self.init(executable: URL(fileURLWithPath: Lsof.executablePath), timeoutSeconds: Lsof.timeoutSeconds)
     }
 
     /// Tests point `executable` at a script that times out, fails or prints garbage.

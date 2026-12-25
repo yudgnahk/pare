@@ -1,5 +1,25 @@
 import Foundation
 
+/// Where `lsof` lives, how long a listing may take, and how its `-F` output is read.
+enum Lsof {
+    static let executablePath = "/usr/sbin/lsof"
+    /// A full listing takes about a second; past this it counts as unavailable.
+    static let timeoutSeconds: TimeInterval = 10
+
+    /// One output line: a one-letter tag and its value, still escaped.
+    struct Field {
+        let tag: Character
+        let value: Substring
+    }
+
+    /// The fields in the order `lsof` printed them. Any text yields some: check it is a listing before trusting "none open".
+    static func fields(in output: String) -> some Sequence<Field> {
+        output.split(whereSeparator: \.isNewline).lazy.compactMap { line in
+            line.first.map { Field(tag: $0, value: line.dropFirst()) }
+        }
+    }
+}
+
 /// Decoding shared by every `lsof -F` parser, so path keys match the paths findings use.
 enum LsofFieldName {
     /// Without a UTF-8 locale (an app launched from Finder) lsof prints non-ASCII bytes as `\xNN`
