@@ -4,6 +4,7 @@ import SwiftUI
 private struct HomebrewOperationSheets: ViewModifier {
     @ObservedObject var viewModel: HomebrewManagerViewModel
     let onDone: () -> Void
+    @Environment(\.runningTaskLabel) private var runningTask
 
     func body(content: Content) -> some View {
         content
@@ -14,6 +15,7 @@ private struct HomebrewOperationSheets: ViewModifier {
                 HomebrewConfirmationSheet(
                     // Read live: Adopt fills in what Homebrew says while the sheet is open.
                     pending: viewModel.pendingConfirmation ?? pending,
+                    busyLabel: runningTask,
                     onCancel: { viewModel.cancelConfirmation() },
                     onConfirm: { viewModel.confirmPendingOperation() }
                 )

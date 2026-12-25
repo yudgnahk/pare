@@ -6,6 +6,7 @@ struct ProcessesView: View {
     @ObservedObject var viewModel: ProcessMonitorViewModel
     @ObservedObject var volume: VolumeUsageModel
     @Environment(\.pareDisplayScale) private var scale
+    @Environment(\.runningTaskLabel) private var runningTask
     /// Each window's copy of the tab is its own sampling host; all windows share one view model.
     @State private var hostID = UUID()
     @State private var isWindowVisible = true
@@ -29,6 +30,7 @@ struct ProcessesView: View {
         .sheet(item: $viewModel.quitRequest) { request in
             CleanConfirmationSheet(
                 config: ProcessQuitSheets.quit(request),
+                busyLabel: runningTask,
                 onCancel: { viewModel.quitRequest = nil },
                 onConfirm: { viewModel.confirmQuit() }
             )
@@ -36,6 +38,7 @@ struct ProcessesView: View {
         .sheet(item: $viewModel.forceQuitRequest) { request in
             CleanConfirmationSheet(
                 config: ProcessQuitSheets.forceQuit(request),
+                busyLabel: runningTask,
                 onCancel: { viewModel.forceQuitRequest = nil },
                 onConfirm: { viewModel.confirmForceQuit() }
             )

@@ -19,6 +19,7 @@ struct DiskReviewTray: View {
     var blockedReason: String?
 
     @Environment(\.pareDisplayScale) private var scale
+    @Environment(\.runningTaskLabel) private var runningTask
 
     var body: some View {
         VStack(spacing: 6) {
@@ -127,7 +128,7 @@ struct DiskReviewTray: View {
                 isEnabled: !isCleaning && blockedReason == nil,
                 action: onReviewAndClean
             )
-            .help(blockedReason ?? "Check the staged findings first")
+            .waits(for: runningTask, help: blockedReason ?? "Check the staged findings first")
         }
     }
 

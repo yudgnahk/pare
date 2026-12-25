@@ -686,6 +686,64 @@ final class HomebrewManagerViewModelTests: XCTestCase {
         )
     }
 
+    func testNoHomebrewOperationStartsWhileATaskIsInProgress() async throws {
+        let brew = ScriptedBrew { _ in ScriptedBrew.ok("") }
+        let vm = HomebrewManagerViewModel(runner: brew.runner, activity: HomebrewActivity())
+        vm.uninstall(formula: makeFormula(name: "wget"))
+        XCTAssertNotNil(vm.pendingConfirmation)
+        // The task starts while the confirmation is open.
+        vm.busyCheck = { "Uninstalling Tidepool" }
+
+        vm.confirmPendingOperation()
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertNotNil(vm.pendingConfirmation, "The confirmation stays, with its button off")
+        XCTAssertFalse(vm.isOperationRunning)
+
+        vm.cancelConfirmation()
+        vm.requestLeaveHomebrew(cask: makeCask(token: "zoom"))
+        vm.confirmLeaveHomebrew()
+        XCTAssertEqual(vm.leaveConfirmCask?.token, "zoom")
+        XCTAssertFalse(vm.isOperationRunning)
+        XCTAssertTrue(brew.commands.isEmpty)
+    }
+
+    func testAnOperationThatMeetsATaskAtItsStartSaysWhyAndRunsNothing() async throws {
+        let vm = HomebrewManagerViewModel(runner: ScriptedBrew { _ in ScriptedBrew.ok("") }.runner, activity: HomebrewActivity())
+        let ran = CallCounter()
+        vm.busyCheck = { "Uninstalling Tidepool" }
+
+        vm.startOperation(label: "Adopt Apps…") { ran.add() }
+        try await Task.sleep(nanoseconds: 100_000_000)
+
+        XCTAssertEqual(ran.value, 0)
+        XCTAssertFalse(vm.isOperationRunning)
+        guard case .failed(let message) = vm.operationState else { return XCTFail("expected a refusal, got \(vm.operationState)") }
+        XCTAssertEqual(message, "Waiting for “Uninstalling Tidepool”.")
+    }
+
+    func testARunningBrewCleanupShowsInTheViewModel() async throws {
+        let vm = HomebrewManagerViewModel(runner: ScriptedBrew { _ in ScriptedBrew.ok("") }.runner, activity: HomebrewActivity())
+        // Never answers, so the cleanup runs until it is stopped.
+        let model = vm.makeCleanupModel(action: BrewCleanupAction(runner: ScriptedBrew { _ in nil }.runner))
+        XCTAssertFalse(vm.isCleaningUp)
+
+        model.startCleanUp()
+        try await UninstallTestKit.waitUntil { vm.isCleaningUp }
+        model.cancelCleanUp()
+        try await UninstallTestKit.waitUntil { !vm.isCleaningUp }
+    }
+
+    func testBrewCleanupWaitsForATask() async {
+        let brew = ScriptedBrew { _ in ScriptedBrew.ok("") }
+        let model = HomebrewCleanupModel(action: BrewCleanupAction(runner: brew.runner), busyCheck: { "Uninstalling Tidepool" })
+
+        model.startCleanUp()
+        await model.cleanUp()
+
+        XCTAssertEqual(model.phase, .previewing)
+        XCTAssertTrue(brew.commands.isEmpty)
+    }
+
     func testLeaveHomebrewRequestAndCancelResetState() {
         let vm = HomebrewManagerViewModel()
         let cask = makeCask(token: "zoom")

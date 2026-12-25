@@ -53,7 +53,7 @@ extension HomebrewManagerViewModel {
 extension HomebrewManagerViewModel {
     /// Detach cask from Homebrew while keeping the app on disk (no zap).
     func confirmLeaveHomebrew() {
-        guard let cask = leaveConfirmCask else { return }
+        guard let cask = leaveConfirmCask, busyCheck() == nil else { return }
         let quitsApp = leaveQuitsApp
         cancelLeaveHomebrew()
 

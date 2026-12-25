@@ -27,6 +27,8 @@ final class ProcessMonitorViewModel: ObservableObject {
     let quitter: ProcessQuitter
     let makeQuitContext: () -> ProcessQuitContext
     private var refreshTask: Task<Void, Never>?
+    /// Asked before a process is signalled; nil means go.
+    var busyCheck: BusyCheck = { nil }
     /// One entry per window showing the tab, keyed by host: whether that window is visible.
     private var hosts: [UUID: Bool] = [:]
 

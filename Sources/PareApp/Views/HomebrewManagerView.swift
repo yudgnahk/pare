@@ -4,6 +4,7 @@ import PareCore
 struct HomebrewManagerView: View {
     @ObservedObject var viewModel: HomebrewManagerViewModel
     @Environment(\.pareDisplayScale) private var scale
+    @Environment(\.runningTaskLabel) private var runningTask
 
     /// Resets list scroll when search, tab, or dependency toggle changes.
     private var listResetToken: String {
@@ -50,12 +51,13 @@ struct HomebrewManagerView: View {
             LeaveHomebrewConfirmSheet(
                 cask: cask,
                 quitsApp: $viewModel.leaveQuitsApp,
+                busyLabel: runningTask,
                 onCancel: { viewModel.cancelLeaveHomebrew() },
                 onConfirm: { viewModel.confirmLeaveHomebrew() }
             )
         }
         .sheet(isPresented: $viewModel.showCleanupSheet) {
-            HomebrewCleanupSheet(model: HomebrewCleanupModel()) {
+            HomebrewCleanupSheet(model: viewModel.makeCleanupModel(), busyLabel: runningTask) {
                 viewModel.showCleanupSheet = false
                 viewModel.load()
             }

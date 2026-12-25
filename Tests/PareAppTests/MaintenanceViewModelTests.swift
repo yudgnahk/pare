@@ -40,6 +40,23 @@ final class MaintenanceViewModelTests: XCTestCase {
         XCTAssertNotEqual(viewModel.state(for: MaintenanceCatalog.dockerPrune), .idle)
     }
 
+    func testNothingRunsWhileATaskIsInProgress() async throws {
+        let stub = RecordingProcessRunner()
+        let viewModel = MaintenanceViewModel(runner: MaintenanceRunner(processRunner: stub))
+        let waiting = MaintenanceViewModel.ActionState.nothingDone("Waiting for “Uninstalling 2 of 5”.")
+        viewModel.busyCheck = { "Uninstalling 2 of 5" }
+
+        viewModel.requestRun(MaintenanceCatalog.dockerPrune)
+        XCTAssertNil(viewModel.pendingConfirmation, "No question while nothing may run")
+        XCTAssertEqual(viewModel.state(for: MaintenanceCatalog.dockerPrune), waiting)
+
+        viewModel.confirm(MaintenanceCatalog.restartFinder)
+        try await Task.sleep(nanoseconds: 100_000_000)
+
+        XCTAssertEqual(viewModel.state(for: MaintenanceCatalog.restartFinder), waiting)
+        XCTAssertTrue(stub.executables.isEmpty)
+    }
+
     func testRestartFinderAsksFirst() async throws {
         let stub = RecordingProcessRunner()
         let viewModel = MaintenanceViewModel(runner: MaintenanceRunner(processRunner: stub))

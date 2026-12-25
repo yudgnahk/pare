@@ -19,10 +19,15 @@ final class HomebrewCleanupModel: ObservableObject {
     private let action: BrewCleanupAction
     private let activity: HomebrewActivity
     private var cleanUpTask: Task<Void, Never>?
+    private let busyCheck: BusyCheck
 
-    init(action: BrewCleanupAction = BrewCleanupAction(), activity: HomebrewActivity = .shared) {
+    init(
+        action: BrewCleanupAction = BrewCleanupAction(), activity: HomebrewActivity = .shared,
+        busyCheck: @escaping BusyCheck = { nil }
+    ) {
         self.action = action
         self.activity = activity
+        self.busyCheck = busyCheck
     }
 
     func loadPreview() async {
@@ -37,7 +42,7 @@ final class HomebrewCleanupModel: ObservableObject {
 
     /// Called only from the confirmation dialog.
     func startCleanUp() {
-        guard phase != .running else { return }
+        guard phase != .running, busyCheck() == nil else { return }
         cleanUpTask = Task { await cleanUp() }
     }
 
@@ -47,6 +52,8 @@ final class HomebrewCleanupModel: ObservableObject {
     }
 
     func cleanUp() async {
+        // Checked again: a task may have started while the question was open.
+        guard busyCheck() == nil else { return }
         phase = .running
         log = []
         defer { cleanUpTask = nil }
@@ -74,6 +81,8 @@ final class HomebrewCleanupModel: ObservableObject {
 
 struct HomebrewCleanupSheet: View {
     @StateObject var model: HomebrewCleanupModel
+    /// The task in Progress `brew cleanup` has to wait for.
+    var busyLabel: String? = nil
     let onDone: () -> Void
     @State private var confirming = false
 
@@ -139,6 +148,7 @@ struct HomebrewCleanupSheet: View {
             } else if case .finished(let summary) = model.phase {
                 Text(summary).font(.callout).foregroundStyle(AppTheme.accent)
             }
+            if let busyLabel, model.phase != .running { TaskWaitingNote(runningTask: busyLabel) }
             Spacer()
             if model.phase == .running {
                 ProgressView().controlSize(.small)
@@ -147,7 +157,10 @@ struct HomebrewCleanupSheet: View {
                 SecondaryActionButton(title: "Done", isEnabled: true) { onDone() }
             }
             if case .ready = model.phase {
-                PrimaryActionButton(title: "Clean Up with Homebrew", systemImage: "sparkles", style: .compact, tint: .review) {
+                PrimaryActionButton(
+                    title: "Clean Up with Homebrew", systemImage: "sparkles", style: .compact, tint: .review,
+                    isEnabled: busyLabel == nil
+                ) {
                     confirming = true
                 }
             }

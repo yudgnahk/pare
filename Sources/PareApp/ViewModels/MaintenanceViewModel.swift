@@ -39,6 +39,8 @@ final class MaintenanceViewModel: ObservableObject {
 
     private let runner: MaintenanceRunner
     private var runningTasks: [String: Task<Void, Never>] = [:]
+    /// Asked before an action runs; nil means go.
+    var busyCheck: BusyCheck = { nil }
 
     init(runner: MaintenanceRunner = .shared) {
         self.runner = runner
@@ -76,7 +78,7 @@ final class MaintenanceViewModel: ObservableObject {
 
     /// Actions with a confirmation wait for `confirm(_:)`; the rest run now.
     func requestRun(_ action: MaintenanceAction) {
-        guard action.confirmation != nil else {
+        guard action.confirmation != nil, busyCheck() == nil else {
             runAction(action)
             return
         }
@@ -95,6 +97,10 @@ final class MaintenanceViewModel: ObservableObject {
 
     func runAction(_ action: MaintenanceAction) {
         guard state(for: action) != .running else { return }
+        if let running = busyCheck() {
+            states[action.id] = .nothingDone(TaskBusyText.waiting(for: running))
+            return
+        }
         states[action.id] = .running
         logs[action.id] = []
 

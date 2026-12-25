@@ -33,12 +33,17 @@ extension ProcessMonitorViewModel {
         guard !isQuitting else { return }
         let ids = id.map { canSelect($0) ? [$0] : [] } ?? selection
         guard !ids.isEmpty else { return }
+        if let running = busyCheck() {
+            quitMessage = TaskBusyText.waiting(for: running)
+            return
+        }
         quitMessage = nil
         quitRequest = makeRequest(for: ids)
     }
 
     func confirmQuit() {
         guard let request = quitRequest, !isQuitting else { return }
+        guard !refusesWhileBusy() else { return }
         quitRequest = nil
         let ids = request.targets.map(\.id)
         isQuitting = true
@@ -59,6 +64,7 @@ extension ProcessMonitorViewModel {
 
     func confirmForceQuit() {
         guard let request = forceQuitRequest, !isQuitting else { return }
+        guard !refusesWhileBusy() else { return }
         forceQuitRequest = nil
         let ids = request.targets.map(\.id)
         isQuitting = true
@@ -70,6 +76,15 @@ extension ProcessMonitorViewModel {
             isQuitting = false
             await refreshOnce()
         }
+    }
+
+    /// Closes the question and says why in the quit bar; nothing is signalled.
+    private func refusesWhileBusy() -> Bool {
+        guard let running = busyCheck() else { return false }
+        quitRequest = nil
+        forceQuitRequest = nil
+        quitMessage = TaskBusyText.waiting(for: running)
+        return true
     }
 
     private func makeRequest(for ids: Set<ProcessID>) -> ProcessQuitRequest {

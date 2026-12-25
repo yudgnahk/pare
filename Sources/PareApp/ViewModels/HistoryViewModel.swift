@@ -19,6 +19,8 @@ final class HistoryViewModel: ObservableObject {
     private let engine: CleanupEngine
     private let placeOf: @Sendable (CleanupItem) -> TrashedItemPlace?
     private var trashPresenceTask: Task<Void, Never>?
+    /// Asked before a restore starts; nil means go.
+    var busyCheck: BusyCheck = { nil }
 
     init(
         store: CleanupTransactionStore = .shared,
@@ -109,6 +111,10 @@ final class HistoryViewModel: ObservableObject {
 
     private func restore(_ plan: CleanupTransaction?) async {
         guard restoringRecordID == nil, let plan else { return }
+        if let running = busyCheck() {
+            errorMessage = TaskBusyText.waiting(for: running)
+            return
+        }
         restoringRecordID = plan.id
         let result = await engine.restore(transaction: plan)
         let report = RestoreReport(result: result)

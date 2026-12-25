@@ -8,6 +8,8 @@ struct UninstallNextStep: View {
     let outcome: AppUninstallOutcome?
     let canQuit: Bool
     let homebrew: HomebrewRecordStep?
+    /// The work a follow-up has to wait for.
+    var waitingFor: String? = nil
     let onQuit: () -> Void
     let onRemoveRecord: () -> Void
 
@@ -24,13 +26,14 @@ struct UninstallNextStep: View {
         }
         if canQuit, outcome != nil {
             SecondaryActionButton(title: "Quit and Continue", action: onQuit)
+                .waits(for: waitingFor)
         }
         if let homebrew {
             HStack(spacing: 8) {
                 line(homebrew.text, color: AppTheme.textSecondary)
                 if homebrew.token != nil {
                     SecondaryActionButton(title: "Remove From Homebrew", action: onRemoveRecord)
-                        .help("Removes Homebrew's record")
+                        .waits(for: waitingFor, help: "Removes Homebrew's record")
                 }
             }
         }

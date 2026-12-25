@@ -13,6 +13,7 @@ struct CleanResultCard: View {
     let onDismiss: () -> Void
 
     @Environment(\.pareDisplayScale) private var scale
+    @Environment(\.runningTaskLabel) private var runningTask
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var celebrated = false
 
@@ -117,7 +118,10 @@ struct CleanResultCard: View {
         HStack(spacing: 8) {
             if canUndo {
                 SecondaryActionButton(title: "Undo", systemImage: "arrow.uturn.backward", role: .accent, action: onUndo)
-                    .help(outcome.totals.permanent.isEmpty ? "Put everything back" : "Put back what went to the Trash")
+                    .waits(
+                        for: runningTask,
+                        help: outcome.totals.permanent.isEmpty ? "Put everything back" : "Put back what went to the Trash"
+                    )
             }
             if outcome.hasItemsInTrash {
                 SecondaryActionButton(title: TrashOpener.title, systemImage: "trash", action: onOpenTrash)

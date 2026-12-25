@@ -5,6 +5,7 @@ struct CleanActionBar: View {
     @ObservedObject var viewModel: ScanDashboardViewModel
 
     @Environment(\.pareDisplayScale) private var scale
+    @Environment(\.runningTaskLabel) private var runningTask
 
     private var hasSelection: Bool { viewModel.selectedCandidatesCount > 0 }
     private var actionsEnabled: Bool { viewModel.canRequestCleanup }
@@ -113,9 +114,9 @@ struct CleanActionBar: View {
             ) {
                 viewModel.requestCleanSelected()
             }
-            .help("Selected items only")
+            .waits(for: runningTask, help: "Selected items only")
             if hasBulkClean {
-                bulkCleanMenu
+                bulkCleanMenu.waits(for: runningTask)
             }
         }
     }

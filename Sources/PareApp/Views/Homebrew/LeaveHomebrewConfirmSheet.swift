@@ -5,6 +5,8 @@ struct LeaveHomebrewConfirmSheet: View {
     @Environment(\.pareDisplayScale) private var scale
     let cask: BrewCask
     @Binding var quitsApp: Bool
+    /// The task in Progress this confirmation has to wait for.
+    var busyLabel: String? = nil
     let onCancel: () -> Void
     let onConfirm: () -> Void
 
@@ -34,12 +36,14 @@ struct LeaveHomebrewConfirmSheet: View {
                 .font(scale.font(13))
 
             HStack {
+                if let busyLabel { TaskWaitingNote(runningTask: busyLabel) }
                 Spacer()
                 Button("Cancel", action: onCancel)
                     .keyboardShortcut(.cancelAction)
                 // No default-key shortcut: with the box ticked, Return must not quit an app.
                 Button("Leave Homebrew", action: onConfirm)
                     .buttonStyle(.borderedProminent)
+                    .disabled(busyLabel != nil)
             }
         }
         .padding(24)

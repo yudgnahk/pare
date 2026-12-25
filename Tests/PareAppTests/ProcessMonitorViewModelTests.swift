@@ -338,6 +338,35 @@ final class ProcessMonitorViewModelTests: XCTestCase {
         XCTAssertEqual(model.quitMessage, "Quit 1.")
     }
 
+    func testNoProcessIsSignalledWhileATaskIsInProgress() async {
+        let signals = QuitRecorder()
+        let model = quitModel(alive: true, signals: signals)
+        let waiting = "Waiting for “Uninstalling Tidepool”."
+        model.toggleSelection(QuitInspector.slack)
+        model.requestQuit()
+        XCTAssertNotNil(model.quitRequest)
+        // The task starts while the question is open.
+        model.busyCheck = { "Uninstalling Tidepool" }
+
+        model.confirmQuit()
+        await waitForQuit(model)
+        XCTAssertNil(model.quitRequest)
+        XCTAssertEqual(model.quitMessage, waiting)
+
+        model.quitMessage = nil
+        model.forceQuitRequest = ProcessQuitRequest(targets: [.init(id: QuitInspector.slack, name: "Slack")], memoryBytes: 1)
+        model.confirmForceQuit()
+        await waitForQuit(model)
+        XCTAssertNil(model.forceQuitRequest)
+        XCTAssertEqual(model.quitMessage, waiting)
+
+        model.quitMessage = nil
+        model.requestQuit()
+        XCTAssertNil(model.quitRequest, "No question while nothing may be quit")
+        XCTAssertEqual(model.quitMessage, waiting)
+        XCTAssertTrue(signals.calls.isEmpty)
+    }
+
     func testSurvivorsOfferForceQuit() async {
         let signals = QuitRecorder()
         let model = quitModel(alive: true, signals: signals)

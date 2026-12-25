@@ -65,6 +65,10 @@ final class HomebrewManagerViewModel: ObservableObject {
     @Published private(set) var updateProgress: String?
     /// Shows the `brew cleanup` preview sheet (old versions and downloads).
     @Published var showCleanupSheet = false
+    /// True while `brew cleanup` deletes; its model lives in the sheet.
+    @Published private(set) var isCleaningUp = false
+    /// Asked before Homebrew changes anything; nil means go.
+    var busyCheck: BusyCheck = { nil }
 
     // MARK: - Computed
 
@@ -260,7 +264,7 @@ final class HomebrewManagerViewModel: ObservableObject {
     }
 
     func confirmPendingOperation() {
-        guard let pending = pendingConfirmation, pending.canConfirm else { return }
+        guard let pending = pendingConfirmation, pending.canConfirm, busyCheck() == nil else { return }
         pendingConfirmation = nil
         Task { @MainActor in
             self.runBatch(pending)
@@ -425,6 +429,12 @@ final class HomebrewManagerViewModel: ObservableObject {
         repairs = []
         pendingLogLines = []
         finishedReload = nil
+        // A task can start between the confirmation and this call; then nothing runs and the report says why.
+        if let running = busyCheck() {
+            operationState = .failed(TaskBusyText.waiting(for: running))
+            showOperationSheet = true
+            return
+        }
         operationState = .running(label: label)
         canStopOperation = true
         showOperationSheet = true
@@ -442,6 +452,13 @@ final class HomebrewManagerViewModel: ObservableObject {
         canStopOperation = false
         activityID.map(activity.end)
         activityID = nil
+    }
+
+    /// The model of the `brew cleanup` sheet, with this view model's gate; its run shows in `isCleaningUp`.
+    func makeCleanupModel(action: BrewCleanupAction = BrewCleanupAction()) -> HomebrewCleanupModel {
+        let model = HomebrewCleanupModel(action: action, busyCheck: busyCheck)
+        model.$phase.map { $0 == .running }.removeDuplicates().assign(to: &$isCleaningUp)
+        return model
     }
 
     // MARK: - Batched operation log

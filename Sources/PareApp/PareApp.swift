@@ -105,7 +105,7 @@ struct MainShellView: View {
         if let snapshotRoute { return snapshotRoute(route) }
         #endif
         switch route {
-        case .task(.uninstall): return AnyView(UninstallTaskScreen(viewModel: models.apps))
+        case .task(.uninstall): return AnyView(UninstallTaskScreen(viewModel: models.apps, tasks: models.tasks))
         default: return nil
         }
     }

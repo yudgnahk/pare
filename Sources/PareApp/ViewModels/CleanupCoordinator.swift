@@ -47,6 +47,8 @@ final class CleanupCoordinator: ObservableObject {
     /// What Undo would still bring back; nil when nothing from the last cleanup is restorable.
     private var undoTransaction: CleanupTransaction?
     private let engine: CleanupEngine
+    /// Asked before a clean or an Undo starts; nil means go.
+    var busyCheck: BusyCheck = { nil }
     /// Decides both what screens announce and what the engine is asked to do.
     let router: CleanupRouter
 
@@ -88,7 +90,7 @@ final class CleanupCoordinator: ObservableObject {
     // MARK: - Lifecycle
 
     func request(_ kind: PendingCleanup) {
-        guard !isCleaning, !isUndoing else { return }
+        guard !isCleaning, !isUndoing, busyCheck() == nil else { return }
         pending = kind
         state = .confirming
     }
@@ -102,7 +104,8 @@ final class CleanupCoordinator: ObservableObject {
 
     /// Runs the pending cleanup with the findings the owner resolved for it.
     func confirm(_ kind: PendingCleanup, findings: [ScanFinding]) {
-        guard !isCleaning, !isUndoing else { return }
+        // Checked again here: a task may have started while the confirmation was open.
+        guard !isCleaning, !isUndoing, busyCheck() == nil else { return }
         pending = nil
         state = .cleaning
         lastResult = nil
@@ -150,7 +153,7 @@ final class CleanupCoordinator: ObservableObject {
     }
 
     func undoLastCleanup() {
-        guard !isCleaning, !isUndoing, let tx = undoTransaction else { return }
+        guard !isCleaning, !isUndoing, busyCheck() == nil, let tx = undoTransaction else { return }
         state = .undoing
 
         Task(priority: .userInitiated) {

@@ -47,6 +47,6 @@ final class AppModelStore: ObservableObject {
             history.load()
         }
         tasks.attach(apps)
-        pageActivityFeeds = makePageActivityFeeds()
+        pageActivityFeeds = makePageActivityFeeds() + [connectBusyChecks()]
     }
 }

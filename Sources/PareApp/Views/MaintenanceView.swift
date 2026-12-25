@@ -65,6 +65,7 @@ struct MaintenanceView: View {
 private struct ActionCard: View {
     let action: MaintenanceAction
     @ObservedObject var viewModel: MaintenanceViewModel
+    @Environment(\.runningTaskLabel) private var runningTask
     @Environment(\.pareDisplayScale) private var scale
 
     @State private var logExpanded = false
@@ -195,7 +196,7 @@ private struct ActionCard: View {
         ) {
             viewModel.requestRun(action)
         }
-        .help(action.title)
+        .waits(for: runningTask, help: action.title)
     }
 
     // MARK: Log view

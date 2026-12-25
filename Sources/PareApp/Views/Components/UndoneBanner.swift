@@ -9,6 +9,7 @@ struct UndoneBanner: View {
     let onDismiss: () -> Void
 
     @Environment(\.pareDisplayScale) private var scale
+    @Environment(\.runningTaskLabel) private var runningTask
 
     var body: some View {
         StatusBanner(
@@ -23,6 +24,7 @@ struct UndoneBanner: View {
                     .buttonStyle(.borderless)
                     .font(scale.font(13, weight: .semibold))
                     .foregroundStyle(AppTheme.accent)
+                    .waits(for: runningTask)
             }
         }
     }

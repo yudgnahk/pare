@@ -37,6 +37,8 @@ struct CleanConfirmationSheet: View {
     }
 
     let config: Config
+    /// The task in Progress this confirmation has to wait for.
+    var busyLabel: String? = nil
     let onCancel: () -> Void
     let onConfirm: () -> Void
 
@@ -170,7 +172,15 @@ struct CleanConfirmationSheet: View {
         }
     }
 
+    @ViewBuilder
     private var footer: some View {
+        if let busyLabel {
+            TaskWaitingNote(runningTask: busyLabel).padding(.horizontal, AppTheme.Spacing.lg)
+        }
+        footerButtons
+    }
+
+    private var footerButtons: some View {
         HStack(spacing: 12) {
             Button(action: onCancel) {
                 Text("Cancel")
@@ -205,8 +215,10 @@ struct CleanConfirmationSheet: View {
                     )
                     .shadow(color: config.confirmTint.opacity(0.3), radius: 8, y: 4)
                     .contentShape(RoundedRectangle(cornerRadius: AppTheme.Radius.md, style: .continuous))
+                    .opacity(busyLabel == nil ? 1 : 0.45)
             }
             .buttonStyle(PressableButtonStyle())
+            .disabled(busyLabel != nil)
         }
         .fixedSize(horizontal: false, vertical: true)
     }

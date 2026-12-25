@@ -52,6 +52,8 @@ final class AppManagerViewModel: ObservableObject {
     var needsReload = false
     /// What the user confirmed; Quit and Continue runs exactly this again.
     var uninstallRequests: [AppUninstallRequest] = []
+    /// Asked before files move; the store answers for every other task and for work without a task screen.
+    var busyCheck: BusyCheck = { nil }
     /// By app ID, read while the bundle was there: a trashed one only yields the generic icon.
     var uninstallIcons: [String: NSImage] = [:]
 
@@ -269,7 +271,7 @@ final class AppManagerViewModel: ObservableObject {
     // MARK: - Running the uninstall
 
     func confirmUninstall() {
-        guard canConfirmUninstall, let batch = uninstallBatch else { return }
+        guard canConfirmUninstall, busyCheck() == nil, let batch = uninstallBatch else { return }
         let requests = batch.requests(installedApps: apps)
         let runner = batchRunner
         uninstallRequests = requests

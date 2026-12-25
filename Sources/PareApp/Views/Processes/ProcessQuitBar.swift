@@ -6,6 +6,7 @@ struct ProcessQuitBar: View {
     @ObservedObject var viewModel: ProcessMonitorViewModel
 
     @Environment(\.pareDisplayScale) private var scale
+    @Environment(\.runningTaskLabel) private var runningTask
 
     private var count: Int { viewModel.selection.count }
 
@@ -42,6 +43,7 @@ struct ProcessQuitBar: View {
                 ) {
                     viewModel.requestQuit()
                 }
+                .waits(for: runningTask)
             }
         }
         .floatingBar()

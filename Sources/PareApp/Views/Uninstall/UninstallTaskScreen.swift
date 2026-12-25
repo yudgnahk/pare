@@ -5,6 +5,8 @@ import SwiftUI
 /// Uninstall on the task frame: Review with choices and ticks, Progress, then what happened to each app.
 struct UninstallTaskScreen: View {
     @ObservedObject var viewModel: AppManagerViewModel
+    /// Observed so the waiting line comes and goes with the work it names.
+    @ObservedObject var tasks: TaskCenter
 
     @Environment(\.pareDisplayScale) private var scale
     @State private var expandedIDs: Set<String> = []
@@ -24,6 +26,8 @@ struct UninstallTaskScreen: View {
         }
     }
 
+    private var waitingFor: String? { viewModel.busyCheck() }
+
     // MARK: - Bars
 
     private func header(_ batch: UninstallBatch) -> TaskHeaderModel {
@@ -39,9 +43,9 @@ struct UninstallTaskScreen: View {
         switch viewModel.uninstallState {
         case .idle, .confirming:
             // Destructive, so the frame gives it no Return: moving files is always a deliberate click.
-            return TaskFooterModel(primary: TaskAction(
-                title: batch.cleansOnlyLeftovers ? "Clean Leftovers" : "Uninstall", symbol: "trash",
-                isDestructive: true, isEnabled: viewModel.canConfirmUninstall, run: viewModel.confirmUninstall
+            return TaskFooterModel(note: waitingFor.map(TaskBusyText.waiting(for:)), primary: TaskAction(
+                title: batch.cleansOnlyLeftovers ? "Clean Leftovers" : "Uninstall", symbol: "trash", isDestructive: true,
+                isEnabled: viewModel.canConfirmUninstall && waitingFor == nil, run: viewModel.confirmUninstall
             ))
         case .uninstalling:
             return TaskFooterModel()
@@ -83,6 +87,7 @@ struct UninstallTaskScreen: View {
                         item: item, outcome: outcomes[item.id],
                         canQuit: viewModel.quittableAppIDs.contains(item.id),
                         homebrew: viewModel.homebrewRecords[item.id],
+                        waitingFor: waitingFor,
                         onQuit: { viewModel.quitAndContinue(item.app) },
                         onRemoveRecord: { viewModel.removeHomebrewRecord(of: item.app) }
                     )
@@ -96,9 +101,9 @@ struct UninstallTaskScreen: View {
 struct UninstallTaskScreen_Previews: PreviewProvider {
     static var previews: some View {
         Group {
-            UninstallTaskScreen(viewModel: model(outcomes: []))
+            UninstallTaskScreen(viewModel: model(outcomes: []), tasks: TaskCenter())
                 .previewDisplayName("Review")
-            UninstallTaskScreen(viewModel: model(outcomes: SnapshotFixtures.uninstallOutcomes))
+            UninstallTaskScreen(viewModel: model(outcomes: SnapshotFixtures.uninstallOutcomes), tasks: TaskCenter())
                 .previewDisplayName("Refused")
         }
     }

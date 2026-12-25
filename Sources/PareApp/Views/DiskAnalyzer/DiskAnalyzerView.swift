@@ -10,6 +10,7 @@ struct DiskAnalyzerView: View {
     var onRunSmartScan: () -> Void = {}
 
     @Environment(\.pareDisplayScale) private var scale
+    @Environment(\.runningTaskLabel) private var runningTask
     @State private var windowWidth: CGFloat = AppTheme.Window.defaultWidth
 
     private static let inspectorWidth: CGFloat = 280
@@ -47,6 +48,7 @@ struct DiskAnalyzerView: View {
         }) { _ in
             CleanConfirmationSheet(
                 config: reviewCleanupConfig,
+                busyLabel: runningTask,
                 onCancel: { viewModel.cancelPendingCleanup() },
                 onConfirm: { viewModel.confirmReviewCleanup() }
             )
@@ -154,6 +156,7 @@ struct DiskAnalyzerView: View {
             HStack(spacing: AppTheme.Spacing.md) {
                 if viewModel.canUndo {
                     bannerButton("Undo") { viewModel.undoLastCleanup() }
+                        .waits(for: runningTask)
                 }
                 if outcome.hasItemsInTrash {
                     bannerButton(TrashOpener.title) { TrashOpener().openTrash() }

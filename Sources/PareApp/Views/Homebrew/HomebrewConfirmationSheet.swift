@@ -5,6 +5,8 @@ import PareCore
 struct HomebrewConfirmationSheet: View {
     @Environment(\.pareDisplayScale) private var scale
     let pending: HomebrewManagerViewModel.PendingConfirmation
+    /// The task in Progress this confirmation has to wait for.
+    var busyLabel: String? = nil
     let onCancel: () -> Void
     let onConfirm: () -> Void
 
@@ -109,6 +111,7 @@ struct HomebrewConfirmationSheet: View {
             .scrollIndicators(.automatic)
 
             HStack {
+                if let busyLabel { TaskWaitingNote(runningTask: busyLabel) }
                 Spacer()
                 Button("Cancel", action: onCancel)
                     .keyboardShortcut(.cancelAction)
@@ -116,11 +119,12 @@ struct HomebrewConfirmationSheet: View {
                     Button(pending.action.title, role: .destructive, action: onConfirm)
                         .buttonStyle(.borderedProminent)
                         .tint(AppTheme.warning)
+                        .disabled(busyLabel != nil)
                 } else {
                     Button(pending.action.title, action: onConfirm)
                         .keyboardShortcut(.defaultAction)
                         .buttonStyle(.borderedProminent)
-                        .disabled(!pending.canConfirm)
+                        .disabled(!pending.canConfirm || busyLabel != nil)
                 }
             }
         }

@@ -343,6 +343,13 @@ extension SnapshotRenderer {
                     outcomes: SnapshotFixtures.cleanOutcomes
                 )
             },
+            Scene(name: "06k-uninstall-waiting", destination: .apps, width: AppTheme.Window.minWidth, height: AppTheme.Window.minHeight) { store in
+                store.apps.applySnapshotUninstall(
+                    apps: SnapshotFixtures.uninstallApps, selected: [], batch: SnapshotFixtures.singleUninstallBatch
+                )
+                // Through the real feed: an uninstall waits for a clean.
+                store.cleanup.applySnapshotState(.cleaning)
+            },
             Scene(name: "07-maintenance", destination: .maintenance) { $0.maintenance.applySnapshot() },
             Scene(name: "07b-maintenance-results", destination: .maintenance) { store in
                 store.maintenance.applySnapshot(

@@ -8,6 +8,7 @@ struct ScanDashboardView: View {
     @ObservedObject var volume: VolumeUsageModel
     @ObservedObject var exclusions: ExclusionListViewModel
     @Environment(\.pareDisplayScale) private var scale
+    @Environment(\.runningTaskLabel) private var runningTask
     @State private var showSettings = false
     @State private var showProjectPaths = false
     @State private var resultsAppeared = false
@@ -40,6 +41,7 @@ struct ScanDashboardView: View {
             }()
             CleanConfirmationSheet(
                 config: config,
+                busyLabel: runningTask,
                 onCancel: { viewModel.cancelPendingCleanup() },
                 onConfirm: { viewModel.confirmPendingCleanup() }
             )
