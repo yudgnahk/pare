@@ -49,9 +49,6 @@ struct AppManagerView: View {
             .motionAwareAnimation(AppTheme.Motion.standard, value: viewModel.selectedApps.isEmpty)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .sheet(isPresented: $viewModel.showUninstallSheet) {
-            AppUninstallSheet(viewModel: viewModel)
-        }
         .homebrewOperationSheets(homebrew) { viewModel.loadIfNeeded() }
         .onAppear {
             viewModel.loadIfNeeded()

@@ -68,8 +68,9 @@ extension AppManagerViewModel {
         guard uninstallState == .finished, quittableAppIDs.contains(app.id),
               let request = uninstallRequests.first(where: { $0.app.id == app.id }),
               let refused = uninstallOutcomes.first(where: { $0.id == app.id }) else { return }
-        uninstallOutcomes = uninstallOutcomes.filter { $0.id != app.id }
+        // The state first: the task status then goes straight from Result to Progress.
         uninstallState = .uninstalling
+        uninstallOutcomes = uninstallOutcomes.filter { $0.id != app.id }
         Task {
             let result = await processQuitter.quit(appAt: app.path)
             if let problem = Self.quitProblem(result, app: app.name) {
@@ -116,8 +117,8 @@ extension AppManagerViewModel {
         uninstallOutcomes.filter { $0.isAppRemoved && $0.app.isHomebrewManaged }.map(\.app)
     }
 
-    /// Looks up what Homebrew still lists; `closesWhenClean` ends a sheet that has nothing else to say.
-    func checkHomebrewRecords(closesWhenClean: Bool) {
+    /// Looks up what Homebrew still lists about the apps that were removed.
+    func checkHomebrewRecords() {
         let removed = managedAppsRemoved.filter { homebrewRecords[$0.id] == nil }
         guard !removed.isEmpty, let batchID = uninstallBatch?.id else { return }
         homebrewRecords = removed.reduce(into: homebrewRecords) { $0[$1.id] = .checking }
@@ -127,7 +128,6 @@ extension AppManagerViewModel {
                 guard uninstallBatch?.id == batchID else { return }
                 homebrewRecords[app.id] = step
             }
-            if closesWhenClean, managedAppsRemoved.allSatisfy({ homebrewRecords[$0.id] == nil }) { closeUninstallSheet() }
         }
     }
 
@@ -184,7 +184,7 @@ extension AppManagerViewModel {
             updatingAppIDs = []
             switch answer {
             case .offer(let offer):
-                // The uninstall sheet may have opened meanwhile, perhaps for this very app.
+                // The uninstall task may have opened meanwhile, perhaps for this very app.
                 guard uninstallBatch == nil else { return }
                 if !homebrew.requestUpgrade(offer) { updateFeedback = HomebrewManagerViewModel.busyText }
             case .notACask: openUpdatePage(of: app)

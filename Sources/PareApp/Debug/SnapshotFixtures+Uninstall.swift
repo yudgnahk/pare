@@ -61,6 +61,23 @@ extension SnapshotFixtures {
         }
     }
 
+    /// One small app, for the Result of an ordinary uninstall that left nothing behind.
+    static var singleUninstallBatch: UninstallBatch {
+        let empty = UninstallBatch(apps: Array(uninstallApps.suffix(1)))
+        return empty.items.reduce(empty) { batch, item in
+            batch.receiving(uninstallLeftovers(for: item.app), forApp: item.id, batchID: empty.id)
+        }
+    }
+
+    static var cleanOutcomes: [AppUninstallOutcome] {
+        uninstallApps.suffix(1).map { app in
+            AppUninstallOutcome(app: app, status: .finished(AppUninstallResult(
+                trashed: [app.path, uninstallPath("Caches/\(app.bundleID ?? "")")], skipped: [], failed: [],
+                transactionID: nil, undoSaveError: nil
+            )))
+        }
+    }
+
     private static func systemHelper(of app: InstalledApp) -> AppLeftover {
         AppLeftover(
             path: root + "/Library/PrivilegedHelperTools/\(app.bundleID ?? "").helper", sizeBytes: megabyte,

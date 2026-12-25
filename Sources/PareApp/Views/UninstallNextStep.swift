@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 import PareCore
 
-/// What the user can do next for one app in the uninstall sheet: at most one line and one button each.
+/// What the user can do next for one app of the uninstall task: at most one line and one button each.
 struct UninstallNextStep: View {
     let item: AppUninstallItem
     let outcome: AppUninstallOutcome?

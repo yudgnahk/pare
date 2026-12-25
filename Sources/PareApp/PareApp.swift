@@ -103,7 +103,10 @@ struct MainShellView: View {
         #if DEBUG
         if let snapshotRoute { return snapshotRoute(route) }
         #endif
-        return nil
+        switch route {
+        case .task(.uninstall): return AnyView(UninstallTaskScreen(viewModel: models.apps))
+        default: return nil
+        }
     }
 
     // Explicit: older toolchains do not infer main-actor isolation outside `body` and fail to compile.

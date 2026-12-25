@@ -96,10 +96,6 @@ enum SnapshotRenderer {
 // MARK: - Scenes
 
 extension SnapshotRenderer {
-    private static func uninstallSheet(_ store: AppModelStore) -> AnyView {
-        AnyView(AppUninstallSheet(viewModel: store.apps))
-    }
-
     /// An expanded record: one item back, one kept out by a new copy, one gone, and the skip reasons.
     private static func expandedHistoryRecord(_ store: AppModelStore) -> AnyView {
         let record = SnapshotFixtures.partlyRestoredTransaction
@@ -303,36 +299,48 @@ extension SnapshotRenderer {
                     apps: SnapshotFixtures.uninstallApps, selected: SnapshotFixtures.uninstallSelection
                 )
             },
-            Scene(name: "06c-uninstall-sheet", destination: .apps, sheet: uninstallSheet) { store in
+            Scene(name: "06c-uninstall-review", destination: .apps, width: AppTheme.Window.minWidth, height: AppTheme.Window.minHeight) { store in
                 store.apps.applySnapshotUninstall(
                     apps: SnapshotFixtures.uninstallApps, selected: SnapshotFixtures.uninstallSelection,
                     batch: SnapshotFixtures.uninstallBatch
                 )
             },
-            Scene(name: "06d-uninstall-refused", destination: .apps, sheet: uninstallSheet) { store in
+            Scene(name: "06d-uninstall-refused", destination: .apps) { store in
                 store.apps.applySnapshotUninstall(
                     apps: SnapshotFixtures.uninstallApps, selected: SnapshotFixtures.uninstallSelection,
                     batch: SnapshotFixtures.uninstallBatch, outcomes: SnapshotFixtures.uninstallOutcomes,
                     quittable: [SnapshotFixtures.uninstallApps[0].id]
                 )
             },
-            Scene(name: "06e-uninstall-finder", destination: .apps, sheet: uninstallSheet) { store in
+            Scene(name: "06e-uninstall-finder", destination: .apps) { store in
                 store.apps.applySnapshotUninstall(
                     apps: SnapshotFixtures.uninstallApps, selected: [], batch: SnapshotFixtures.finderUninstallBatch
                 )
             },
-            Scene(name: "06h-uninstall-no-app-list", destination: .apps, sheet: uninstallSheet) { store in
+            Scene(name: "06h-uninstall-no-app-list", destination: .apps) { store in
                 store.apps.applySnapshotUninstall(
                     apps: SnapshotFixtures.uninstallApps, selected: [], batch: SnapshotFixtures.uninstallBatch,
                     outcomes: SnapshotFixtures.unlistedOutcomes
                 )
             },
-            Scene(name: "06f-uninstall-homebrew", destination: .apps, sheet: uninstallSheet) { store in
+            Scene(name: "06f-uninstall-homebrew", destination: .apps) { store in
                 let ids = SnapshotFixtures.uninstallApps.map(\.id)
                 store.apps.applySnapshotUninstall(
                     apps: SnapshotFixtures.uninstallApps, selected: [], batch: SnapshotFixtures.uninstallBatch,
                     outcomes: SnapshotFixtures.removedOutcomes,
                     homebrew: [ids[0]: .removable(token: "whisper", removesLoginItem: true), ids[1]: .removed]
+                )
+            },
+            Scene(name: "06i-uninstall-progress", destination: .apps) { store in
+                store.apps.applySnapshotUninstall(
+                    apps: SnapshotFixtures.uninstallApps, selected: [], batch: SnapshotFixtures.uninstallBatch,
+                    outcomes: Array(SnapshotFixtures.removedOutcomes.prefix(1)), isRunning: true
+                )
+            },
+            Scene(name: "06j-uninstall-done", destination: .apps) { store in
+                store.apps.applySnapshotUninstall(
+                    apps: SnapshotFixtures.uninstallApps, selected: [], batch: SnapshotFixtures.singleUninstallBatch,
+                    outcomes: SnapshotFixtures.cleanOutcomes
                 )
             },
             Scene(name: "07-maintenance", destination: .maintenance) { $0.maintenance.applySnapshot() },

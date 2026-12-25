@@ -1,7 +1,7 @@
 import SwiftUI
 import PareCore
 
-/// Bar under the app list while apps are ticked; Uninstall always opens the sheet first.
+/// Bar under the app list while apps are ticked; Uninstall always opens the Review first.
 struct UninstallSelectionBar: View {
     @ObservedObject var viewModel: AppManagerViewModel
 

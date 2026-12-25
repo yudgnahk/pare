@@ -1,0 +1,99 @@
+import AppKit
+import Combine
+import Foundation
+import PareCore
+
+/// The uninstall task as the shell sees it, and the words of its header; pure, so each state can be tested.
+enum UninstallTaskText {
+    typealias State = AppManagerViewModel.UninstallState
+
+    static func status(batch: UninstallBatch?, state: State, outcomes: [AppUninstallOutcome]) -> TaskStatus? {
+        guard let batch, let phase = phase(of: state) else { return nil }
+        var status = TaskStatus(
+            destination: .apps, kind: .uninstall, phase: phase, label: title(batch: batch, state: state, outcomes: outcomes)
+        )
+        if phase == .progress { status.fraction = fraction(batch: batch, outcomes: outcomes) }
+        if phase == .result { status.hasProblems = outcomes.contains { !$0.isClean } }
+        return status
+    }
+
+    static func phase(of state: State) -> TaskPhase? {
+        switch state {
+        case .idle: return nil
+        case .confirming: return .review
+        case .uninstalling: return .progress
+        case .finished: return .result
+        }
+    }
+
+    static func title(batch: UninstallBatch, state: State, outcomes: [AppUninstallOutcome]) -> String {
+        switch state {
+        case .idle, .confirming: return batch.question
+        case .uninstalling: return runningTitle(batch: batch, outcomes: outcomes)
+        case .finished: return finishedTitle(batch: batch, outcomes: outcomes)
+        }
+    }
+
+    static func facts(batch: UninstallBatch, state: State, outcomes: [AppUninstallOutcome]) -> String {
+        switch state {
+        case .finished: return UninstallSummary(outcomes).undoLine
+        case .uninstalling: return "Moving to Trash…"
+        case .idle, .confirming:
+            guard batch.isChecked else { return "Checking leftovers…" }
+            return "\(ScanReportPresenter.formatExactBytes(batch.totalBytes)) to Trash · Undo in History"
+        }
+    }
+
+    /// The app being worked on; the last one stays current until the run ends.
+    private static func currentIndex(batch: UninstallBatch, outcomes: [AppUninstallOutcome]) -> Int {
+        max(0, min(outcomes.count, batch.items.count - 1))
+    }
+
+    private static func runningTitle(batch: UninstallBatch, outcomes: [AppUninstallOutcome]) -> String {
+        let verb = batch.cleansOnlyLeftovers ? "Cleaning leftovers" : "Uninstalling"
+        guard batch.items.count > 1 else {
+            let name = batch.items.first?.app.name ?? "the app"
+            return batch.cleansOnlyLeftovers ? "\(verb) of \(name)" : "\(verb) \(name)"
+        }
+        return "\(verb) \(currentIndex(batch: batch, outcomes: outcomes) + 1) of \(batch.items.count)"
+    }
+
+    private static func finishedTitle(batch: UninstallBatch, outcomes: [AppUninstallOutcome]) -> String {
+        let removed = outcomes.filter(\.isAppRemoved).count
+        if batch.items.count > 1 { return "\(removed) of \(batch.items.count) uninstalled" }
+        let name = batch.items.first?.app.name ?? "The app"
+        return removed == 1 ? "\(name) uninstalled" : "\(name) not uninstalled"
+    }
+
+    private static func fraction(batch: UninstallBatch, outcomes: [AppUninstallOutcome]) -> Double? {
+        guard batch.items.count > 1 else { return nil }
+        return Double(currentIndex(batch: batch, outcomes: outcomes)) / Double(batch.items.count)
+    }
+}
+
+extension AppManagerViewModel: TaskFlow {
+    /// Built from the sent values: `@Published` sends before the property changes.
+    var taskStatus: AnyPublisher<TaskStatus?, Never> {
+        $uninstallBatch.combineLatest($uninstallState, $uninstallOutcomes)
+            .map { UninstallTaskText.status(batch: $0, state: $1, outcomes: $2) }
+            .removeDuplicates()
+            .eraseToAnyPublisher()
+    }
+
+    func leaveTask() { closeUninstall() }
+
+    /// Reads every bundle and its leftovers again; ticks made by hand stay.
+    func refreshReview() {
+        guard uninstallState == .confirming, let batch = uninstallBatch else { return }
+        let fresh = batch.retrying(Set(batch.items.map(\.id))).updatingBundleStates(bundleState)
+        uninstallBatch = fresh
+        checkLeftovers(of: fresh)
+    }
+
+    func uninstallIcon(for app: InstalledApp) -> NSImage {
+        if let known = uninstallIcons[app.id] { return known }
+        let icon = NSWorkspace.shared.icon(forFile: app.path)
+        uninstallIcons[app.id] = icon
+        return icon
+    }
+}

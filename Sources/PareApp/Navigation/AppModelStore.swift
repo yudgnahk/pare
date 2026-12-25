@@ -46,6 +46,7 @@ final class AppModelStore: ObservableObject {
             // An open History would otherwise offer Restore on rows from before this clean or Undo.
             history.load()
         }
+        tasks.attach(apps)
         pageActivityFeeds = makePageActivityFeeds()
     }
 }
