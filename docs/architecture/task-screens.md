@@ -48,6 +48,29 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
 - `TaskCenter.didReturn(to:)` runs `refreshReview()` when the user comes back to a destination with a Review.
 - `ShellNoticeBar` shows `TaskCenter.notice` at the bottom of the content area. Set it with `show(_:)`.
 
+## The sidebar
+
+- Each row has one trailing mark, chosen by `SidebarMark` from the row's `TaskStatus` and `PageActivity`. The task wins;
+  a Review has no mark, so page activity shows through it.
+
+| State | Mark | VoiceOver value | Tooltip |
+|---|---|---|---|
+| `needsAnswer`, any phase | filled dot, `warning` | "needs your answer" | "Needs your answer." and the label |
+| Progress or page activity | system spinner; a ring in 5 % steps when there is a fraction | "working", "working, 40 percent" | the label |
+| Result | `checkmark`, `success` | "done" | the label |
+| Result with problems | `exclamationmark`, `warning` | "done, some items kept" | the label |
+| Review | none | "review open" | the row's own |
+
+- The mark is never apricot. Its slot is always reserved, so the title does not move; the view is mounted only while
+  there is a mark, so an idle sidebar animates nothing. The state is the row's VoiceOver value, not an element of its own.
+- `SidebarView` observes `TaskCenter` only. A feed must not send a value per progress tick or log line: keep a
+  `PageActivity` to a label and, at most, a coarse fraction.
+- Page activity is work without a task screen. `AppModelStore.makePageActivityFeeds` derives it from what the view models
+  publish: Smart Scan while scanning; Maintenance while an action runs; Homebrew while it updates its list; Disk Analyzer
+  while a folder takes over 0.4 s to measure; and a clean or an Undo on the page that asked for it, because its sheet
+  closes when the clean starts. A slice that gives one of these a task screen removes its feed.
+- Uninstall and Homebrew operations have no feed: their sheets stay open and block the sidebar until they end.
+
 ## Adding a flow
 
 1. Conform the view model to `TaskFlow`: `taskStatus`, `leaveTask()` (ignored in Progress), `refreshReview()`.

@@ -6,6 +6,9 @@ All notable changes to Pare are documented here.
 
 ## [Unreleased]
 
+### Added
+- The sidebar shows which page is working: a spinner while Smart Scan scans, a clean runs, Maintenance runs an action, Homebrew updates its list or Disk Analyzer measures a large folder.
+
 ## [1.0.0] — TODO(Kelvin): YYYY-MM-DD, fill in at tag time
 
 Changes since `v1.0.0-rc.2`: #99–#146, except #123. Ad-hoc signed, not notarized (`docs/distribution-adhoc.md`).
