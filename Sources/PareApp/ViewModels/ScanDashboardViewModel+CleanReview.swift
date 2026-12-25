@@ -26,11 +26,28 @@ extension ScanDashboardViewModel {
     func cleanReviewCurrent(for review: CleanReview, excludedSince: [String] = []) -> CleanReview.Current {
         let excluded = Set(Self.findings(review.findings, heldBy: excludedSince).map(\.path))
         let paths = review.findings.map(\.path)
+        let safe = review.findings.filter { $0.riskLevel == .safe }.map(\.path)
         return CleanReview.Current(
             holds: cleanHolds,
             advanced: Set(paths.filter { findingsByPath[$0]?.riskLevel == .advanced }),
+            needsReview: Set(safe.filter { findingsByPath[$0]?.riskLevel == .review }),
             excluded: excluded,
-            missing: Set(paths.filter { findingsByPath[$0] == nil }).subtracting(excluded)
+            missing: Set(paths.filter { findingsByPath[$0] == nil }).subtracting(excluded),
+            sizes: Dictionary(
+                paths.compactMap { path in
+                    findingsByPath[path].map { (path, CleanReview.Size(bytes: $0.sizeBytes, isComplete: $0.isSizeComplete)) }
+                },
+                uniquingKeysWith: { first, _ in first }
+            )
+        )
+    }
+
+    /// A second try at what a clean kept, from these results; nil while they are outdated or their labels are pending.
+    func makeRestReview(of kept: [CleanReview.Kept]) -> CleanReview? {
+        guard state == .success, !areResultsOutdated, !isLabelingCacheActivity else { return nil }
+        return CleanReview.rest(
+            of: kept, in: findingsByPath, holds: cleanHolds, permanentPaths: permanentPaths, rows: cleanRows,
+            folderIdByPath: selection.folderIdByPath
         )
     }
 }

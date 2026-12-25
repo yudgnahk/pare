@@ -15,6 +15,17 @@ struct CleanTaskResult: Equatable {
     var reclaim: ReclaimSummary? = nil
     var historySaveFailed = false
     var canUndo = false
+    /// Everything the clean left because it was in use or could not be checked; the screen lists only the first few.
+    var kept: [CleanReview.Kept] = []
+
+    /// Other reasons would be refused again or need the user's own decision, so they are never tried again.
+    static func kept(in skipped: [CleanupSkippedItem], risks: [String: RiskLevel]) -> [CleanReview.Kept] {
+        skipped.filter { item in
+            let reason = CleanupSkipReason(item.error)
+            return reason == .inUse || reason == .useUnknown
+        }
+        .map { CleanReview.Kept(path: $0.path, risk: risks[$0.path] ?? .safe) }
+    }
 
     /// Nil while there is no result: idle, confirming, cleaning or undoing.
     static func kind(
@@ -54,6 +65,11 @@ enum CleanTaskText {
     }
 
     static let title = "Clean Selected"
+    static let restTitle = "Clean the Rest"
+    static let restHelp = "Opens a new Review. History keeps this clean's Undo."
+    static let scanAgainForRest = "Scan again to clean the rest."
+    static let scanWaitsForReview = "Finish or cancel the clean to scan again."
+    static let scanWaitsForClean = "Pare scans again when the clean is done."
     static let nothingLeft = "Nothing left to clean."
     static let otherItems = "Other items"
     static let failedTitle = "Cleaning failed"
@@ -76,13 +92,17 @@ enum CleanTaskText {
     // MARK: - Review
 
     static func reviewHeader(_ review: CleanReview) -> TaskHeaderModel {
-        let facts = review.isEmpty ? nothingLeft : review.totals.selectedLine
+        let title = review.isRest ? restTitle : title
+        let facts = review.isEmpty ? nothingLeft : review.isRest ? restFacts(review.totals.count) : review.totals.selectedLine
         let said = reviewWarnings(review) + reviewNotes(review).map(\.text) + leftOutLines(review).map(\.text)
         return TaskHeaderModel(
             backTitle: AppDestination.smartScan.title, title: title, facts: facts,
             announcement: ([title, facts] + said).joined(separator: " ")
         )
     }
+
+    /// `3 items the last clean kept`.
+    static func restFacts(_ count: Int) -> String { "\(count) item\(count == 1 ? "" : "s") the last clean kept" }
 
     /// What can't be taken back: one line per possible only copy, then what is deleted for good.
     static func reviewWarnings(_ review: CleanReview) -> [String] {
@@ -120,6 +140,7 @@ enum CleanTaskText {
         case .excluded: return "now excluded from scans"
         case .missing: return "no longer in the scan"
         case .sizeOnly: return "now " + lowercasedFirst(ScanDashboardViewModel.cleanTitle(.sizeOnly))
+        case .needsReview: return "now needs your review"
         case .onlyCopy: return lowercasedFirst(ScanDashboardViewModel.onlyCopyReason)
         case .projectHeld: return "project " + lowercasedFirst(ScanDashboardViewModel.recentlyEditedReason)
         case .hot: return lowercasedFirst(ScanDashboardViewModel.writtenRecentlyReason)
@@ -201,8 +222,8 @@ enum CleanTaskText {
 
     // MARK: - Status
 
-    static func reviewStatus() -> TaskStatus {
-        TaskStatus(destination: .smartScan, kind: .clean, phase: .review, label: title)
+    static func reviewStatus(isRest: Bool = false) -> TaskStatus {
+        TaskStatus(destination: .smartScan, kind: .clean, phase: .review, label: isRest ? restTitle : title)
     }
 
     static func progressStatus(isUndoing: Bool) -> TaskStatus {

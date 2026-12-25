@@ -65,6 +65,7 @@ struct TaskFooterBar: View {
                 title: action.title, systemImage: action.symbol,
                 role: action.isDestructive ? .destructive : .neutral, isEnabled: action.isEnabled, action: action.run
             )
+            .help(action.help ?? "")
         }
         switch phase {
         case .review:

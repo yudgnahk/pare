@@ -28,12 +28,22 @@ extension CleanTaskText {
         )
     }
 
-    /// Nil for a complete clean: the headline says it.
+    /// Nil where the headline says it: a complete clean, and one that cleaned nothing.
     static func resultFacts(_ outcome: CleanupOutcome) -> String? {
-        switch outcome.completion {
-        case .complete: return nil
-        case .unfinished: return "Cleanup not finished"
-        case .nothing: return "No changes"
+        outcome.completion == .unfinished ? "Cleanup not finished" : nil
+    }
+
+    /// What Undo brings back: a permanent delete stays gone.
+    static func undoNote(_ outcome: CleanupOutcome) -> String {
+        outcome.totals.permanent.isEmpty ? "Undo puts everything back." : "Undo puts back what went to the Trash."
+    }
+
+    /// What Clean the Rest waits for; nil when it is ready or not offered.
+    static func restNote(_ rest: CleanTaskModel.RestOffer?) -> String? {
+        switch rest {
+        case .waiting(let label): return "\(restTitle) waits for “\(label)”."
+        case .scanAgain: return scanAgainForRest
+        case .ready, nil: return nil
         }
     }
 
@@ -92,9 +102,10 @@ extension CleanTaskText {
         }
     }
 
-    /// Undo and Open Trash after a clean, Try Again after an Undo that left items; the frame adds Done.
+    /// Undo, Open Trash and Clean the Rest after a clean, Try Again after an Undo that left items; the frame adds Done.
     static func resultFooter(
-        _ result: CleanTaskResult, waitingFor: String?, undo: @escaping () -> Void, openTrash: @escaping () -> Void
+        _ result: CleanTaskResult, waitingFor: String?, rest: CleanTaskModel.RestOffer? = nil,
+        undo: @escaping () -> Void, openTrash: @escaping () -> Void, cleanRest: @escaping () -> Void = {}
     ) -> TaskFooterModel {
         let waiting = waitingFor.map(TaskBusyText.waiting(for:))
         let canUndo = result.canUndo
@@ -102,9 +113,12 @@ extension CleanTaskText {
         case .cleaned(let outcome):
             let undoAction = TaskAction(title: undoTitle, symbol: undoSymbol, isEnabled: waitingFor == nil, run: undo)
             let trash = TaskAction(title: TrashOpener.title, symbol: trashSymbol, run: openTrash)
+            // It only opens a Review, so another task in Progress does not switch it off.
+            let restAction = TaskAction(title: restTitle, isEnabled: rest == .ready, help: restHelp, run: cleanRest)
             return TaskFooterModel(
-                note: waiting ?? (canUndo ? outcome.undoHelp + "." : nil),
-                secondary: (canUndo ? [undoAction] : []) + (outcome.hasItemsInTrash ? [trash] : []),
+                note: waiting ?? restNote(rest) ?? (canUndo ? undoNote(outcome) : nil),
+                secondary: (canUndo ? [undoAction] : []) + (outcome.hasItemsInTrash ? [trash] : [])
+                    + (rest == nil ? [] : [restAction]),
                 warnings: resultWarnings(result)
             )
         case .undone:

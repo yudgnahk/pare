@@ -139,7 +139,7 @@ struct MainShellView: View {
         case .disk:
             DiskAnalyzerView(viewModel: models.disk, onRunSmartScan: {
                 selection = .smartScan
-                models.scan.runScan()
+                models.runSmartScanFromOtherPage()
             })
         case .processes:
             ProcessesView(viewModel: models.processes, volume: models.volume)

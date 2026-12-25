@@ -27,14 +27,23 @@ struct CleanReview: Sendable {
         var holds = Holds.none
         /// Paths whose finding is `.advanced` now.
         var advanced: Set<String> = []
+        /// Frozen as safe, `.review` now.
+        var needsReview: Set<String> = []
         var excluded: Set<String> = []
         /// Paths the scan no longer lists, for a reason other than an exclusion.
         var missing: Set<String> = []
+        /// What the scan measures now, by path.
+        var sizes: [String: Size] = [:]
+    }
+
+    struct Size: Equatable, Sendable {
+        let bytes: Int64
+        let isComplete: Bool
     }
 
     /// Why a row left the Review after it opened; the order is the one they are said in.
     enum LeftOutReason: Int, CaseIterable, Comparable, Sendable {
-        case excluded, missing, sizeOnly, onlyCopy, projectHeld, hot
+        case excluded, missing, sizeOnly, needsReview, onlyCopy, projectHeld, hot
 
         static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
     }
@@ -54,10 +63,12 @@ struct CleanReview: Sendable {
     /// The list's rows that hold a frozen path, by folder id.
     let rowsById: [String: CleanRow]
     let folderIdByPath: [String: String]
+    /// A second try at what the last clean kept, not the page's selection.
+    let isRest: Bool
 
     init(
         findings: [ScanFinding], permanentPaths: Set<String>, holds: Holds = .none,
-        rows: [CleanRow] = [], folderIdByPath: [String: String] = [:]
+        rows: [CleanRow] = [], folderIdByPath: [String: String] = [:], leftOut: [LeftOut] = [], isRest: Bool = false
     ) {
         // The engine refuses `.advanced` too; a Review must not even show one.
         let frozen = findings.filter { $0.riskLevel != .advanced }
@@ -66,17 +77,17 @@ struct CleanReview: Sendable {
         let folderIds = Set(folders.values)
         self.init(
             findings: frozen, permanentPaths: permanentPaths.intersection(paths), holds: holds.limited(to: paths),
-            leftOut: [],
+            leftOut: leftOut.filter { !paths.contains($0.finding.path) },
             rowsById: Dictionary(
                 rows.filter { folderIds.contains($0.id) }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }
             ),
-            folderIdByPath: folders
+            folderIdByPath: folders, isRest: isRest
         )
     }
 
     private init(
         findings: [ScanFinding], permanentPaths: Set<String>, holds: Holds, leftOut: [LeftOut],
-        rowsById: [String: CleanRow], folderIdByPath: [String: String]
+        rowsById: [String: CleanRow], folderIdByPath: [String: String], isRest: Bool
     ) {
         self.findings = findings
         self.permanentPaths = permanentPaths
@@ -84,6 +95,7 @@ struct CleanReview: Sendable {
         self.leftOut = leftOut
         self.rowsById = rowsById
         self.folderIdByPath = folderIdByPath
+        self.isRest = isRest
     }
 
     // MARK: - What the Review says
@@ -120,16 +132,19 @@ struct CleanReview: Sendable {
 
     // MARK: - Looking again
 
-    /// Takes out every row that changed for the worse since the freeze; never adds one, never brings one back.
+    /// Takes out every row that changed for the worse since the freeze and takes the sizes of a newer scan; never adds a
+    /// row, never brings one back.
     func refreshed(_ current: Current) -> CleanReview {
         let fresh = findings.compactMap { finding in
             newReason(for: finding.path, in: current).map { LeftOut(finding: finding, reason: $0) }
         }
-        guard !fresh.isEmpty else { return self }
+        let resized = findings.contains { finding in current.sizes[finding.path].map { !finding.has($0) } ?? false }
+        guard !fresh.isEmpty || resized else { return self }
         let gone = Set(fresh.map(\.finding.path))
         return CleanReview(
-            findings: findings.filter { !gone.contains($0.path) }, permanentPaths: permanentPaths.subtracting(gone),
-            holds: holds, leftOut: leftOut + fresh, rowsById: rowsById, folderIdByPath: folderIdByPath
+            findings: findings.filter { !gone.contains($0.path) }.map { $0.sized(current.sizes[$0.path]) },
+            permanentPaths: permanentPaths.subtracting(gone), holds: holds, leftOut: leftOut + fresh,
+            rowsById: rowsById, folderIdByPath: folderIdByPath, isRest: isRest
         )
     }
 
@@ -138,9 +153,23 @@ struct CleanReview: Sendable {
         if current.excluded.contains(path) { return .excluded }
         if current.missing.contains(path) { return .missing }
         if current.advanced.contains(path) { return .sizeOnly }
+        if current.needsReview.contains(path) { return .needsReview }
         if current.holds.onlyCopies.contains(path), !holds.onlyCopies.contains(path) { return .onlyCopy }
         if current.holds.projectHeld.contains(path), !holds.projectHeld.contains(path) { return .projectHeld }
         if current.holds.hot.contains(path), !holds.hot.contains(path) { return .hot }
         return nil
+    }
+}
+
+private extension ScanFinding {
+    func has(_ size: CleanReview.Size) -> Bool { sizeBytes == size.bytes && isSizeComplete == size.isComplete }
+
+    /// The same finding with another size; nil keeps it.
+    func sized(_ size: CleanReview.Size?) -> ScanFinding {
+        guard let size, !has(size) else { return self }
+        return ScanFinding(
+            category: category, riskLevel: riskLevel, reason: reason, path: path, sizeBytes: size.bytes,
+            lastUsed: lastUsed, confidence: confidence, annotations: annotations, isSizeComplete: size.isComplete
+        )
     }
 }

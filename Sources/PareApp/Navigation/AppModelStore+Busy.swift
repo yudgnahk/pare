@@ -60,6 +60,12 @@ extension AppModelStore {
         return outsideWork.removeDuplicates().sink { [tasks] in tasks.setOutsideWork($0) }
     }
 
+    /// A scan asked for outside Smart Scan; refused while the clean's Review or run needs the rows as they are.
+    func runSmartScanFromOtherPage() {
+        guard let reason = cleanTask.scanRefusal else { return scan.runScan() }
+        tasks.show(ShellNotice(id: UUID(), text: reason, isError: false))
+    }
+
     /// Every value comes from the publisher: `@Published` sends in willSet.
     private var outsideWork: AnyPublisher<String?, Never> {
         cleanup.$state

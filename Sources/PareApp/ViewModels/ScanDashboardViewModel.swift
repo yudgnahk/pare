@@ -117,6 +117,8 @@ final class ScanDashboardViewModel: ObservableObject {
     private let projectActivityLabeler: @Sendable ([String]) async -> [String: ProjectActivityLabel]
     /// Bumped per scan so growth lines or labels computed for an older scan cannot land after a newer one started.
     private var scanGeneration = 0
+    /// Goes up with every scan whose results are shown, so a screen can tell results newer than a clean.
+    private(set) var resultsSerial = 0
     /// The shown results have no activity labels yet; a cancelled rescan must fetch them before a clean.
     private var needsActivityLabels = false
     private var cancellables: Set<AnyCancellable> = []
@@ -554,6 +556,7 @@ final class ScanDashboardViewModel: ObservableObject {
         finishedAt: Date
     ) {
         scanTask = nil
+        resultsSerial += 1
         areResultsOutdated = false
         isLabelingCacheActivity = false
         needsActivityLabels = false

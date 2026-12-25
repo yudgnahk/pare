@@ -112,6 +112,8 @@ struct TaskAction {
     /// Never on Return, though not destructive: it can still cost unsaved work.
     var needsClick = false
     var isEnabled = true
+    /// Tooltip for what the title can't say.
+    var help: String? = nil
     let run: () -> Void
 }
 

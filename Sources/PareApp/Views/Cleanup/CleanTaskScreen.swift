@@ -42,7 +42,8 @@ struct CleanTaskScreen: View {
             return CleanTaskText.reviewFooter(review, waitingFor: waitingFor, confirm: model.start)
         case .result(let result):
             return CleanTaskText.resultFooter(
-                result, waitingFor: waitingFor, undo: model.undo, openTrash: { TrashOpener().openTrash() }
+                result, waitingFor: waitingFor, rest: model.restOffer, undo: model.undo,
+                openTrash: { TrashOpener().openTrash() }, cleanRest: model.openRest
             )
         }
     }

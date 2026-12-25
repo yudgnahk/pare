@@ -39,7 +39,45 @@ extension SnapshotRenderer {
                     apps: SnapshotFixtures.uninstallApps, selected: [], batch: SnapshotFixtures.uninstallBatch, isRunning: true
                 )
             },
+            clean("13k-clean-result-rest", opensReasons: true) { showRest($0, scanned: true) },
+            clean("13l-clean-result-rest-waits") { showRest($0, scanned: false) },
+            clean("13m-clean-rest-review", opensGroups: true, opensReasons: true, height: 900) { store in
+                showRest(store, scanned: true)
+                store.cleanTask.openRest()
+            },
         ]
+    }
+
+    /// A Result that kept four items in use, then the scan after it; `scanned` false leaves that scan running.
+    private static func showRest(_ store: AppModelStore, scanned: Bool) {
+        openResults(store)
+        let kept = restFindings.map { CleanReview.Kept(path: $0.path, risk: $0.riskLevel) }
+        let line = SkipReasonLine(group: CleanupSkipGroup(
+            reason: .inUse, count: kept.count, items: kept.map { .init(path: $0.path, detail: "node (pid 4312)") }
+        ))
+        let outcome = CleanupOutcome(totals: completeOutcome.totals, skippedCount: kept.count, skipLines: [line])
+        store.cleanTask.applySnapshotStage(
+            .result(CleanTaskResult(kind: .cleaned(outcome), canUndo: true, kept: kept)), ownsClean: true
+        )
+        if scanned {
+            openResults(store)
+        } else {
+            store.scan.applySnapshotCleaned()
+            store.scan.applySnapshotScanning(step: 2, completed: 14, total: 36, title: "Scanning developer caches…")
+        }
+    }
+
+    /// Two plain caches, the hot npm cache and a device's only backup.
+    private static var restFindings: [ScanFinding] {
+        let caches = ["/.npm/_cacache", "/Library/Caches/Homebrew", "/Library/Caches/com.spotify.client"]
+            .map { SnapshotFixtures.homeURL.path + $0 }
+        return warningsReport.findings.filter { caches.contains($0.path) || $0.annotations.contains(.onlyDeviceBackup) }
+    }
+
+    private static func openResults(_ store: AppModelStore) {
+        store.scan.applySnapshotResults(
+            warningsReport, cacheActivity: SnapshotFixtures.cacheActivity, owners: SnapshotFixtures.ownerInputs
+        )
     }
 
     private static let completeOutcome = CleanupOutcome(totals: SnapshotFixtures.cleanupOutcome.totals)

@@ -14,6 +14,13 @@ final class CleanTaskModel: ObservableObject, TaskFlow {
         case result(CleanTaskResult)
     }
 
+    /// Clean the Rest on a Result: ready, waiting for the scan after the clean, or without one.
+    enum RestOffer: Equatable {
+        case ready
+        case waiting(String)
+        case scanAgain
+    }
+
     /// One value for the whole flow, so a step never publishes two statuses.
     @Published private(set) var stage: Stage = .idle
     let cleanup: CleanupCoordinator
@@ -22,6 +29,10 @@ final class CleanTaskModel: ObservableObject, TaskFlow {
     private(set) var ownedSerial: Int?
     /// Excluded while the Review is open, so looking again names them as excluded.
     private var excludedSince: [String] = []
+    /// The risk each path of the running clean was reviewed at.
+    private var cleanedRisks: [String: RiskLevel] = [:]
+    /// The scan's `resultsSerial` when the Result was made; only later results are newer than the clean.
+    private var resultsSeenAtResult = 0
     private var subscriptions: Set<AnyCancellable> = []
 
     init(cleanup: CleanupCoordinator, scan: ScanDashboardViewModel) {
@@ -36,6 +47,10 @@ final class CleanTaskModel: ObservableObject, TaskFlow {
         // What blocks the start is not published here, so the screen is told when it may have changed.
         scan.$state.map { _ in () }.merge(with: scan.$isLabelingCacheActivity.map { _ in () }).dropFirst(2)
             .sink { [weak self] _ in self?.waitingMayHaveChanged() }
+            .store(in: &subscriptions)
+        // New rows under an open Review: `state` is set last, so the results are already in place.
+        scan.$state.dropFirst().filter { $0 == .success }
+            .sink { [weak self] _ in self?.refreshReview() }
             .store(in: &subscriptions)
         scan.onActivityLabelsApplied = { [weak self] in self?.refreshReview() }
     }
@@ -67,7 +82,7 @@ final class CleanTaskModel: ObservableObject, TaskFlow {
     static func status(of stage: Stage) -> TaskStatus? {
         switch stage {
         case .idle: return nil
-        case .review: return CleanTaskText.reviewStatus()
+        case .review(let review): return CleanTaskText.reviewStatus(isRest: review.isRest)
         case .cleaning: return progressStatus(isUndoing: false)
         case .undoing: return progressStatus(isUndoing: true)
         case .result(let result): return CleanTaskText.resultStatus(result)
@@ -113,11 +128,20 @@ final class CleanTaskModel: ObservableObject, TaskFlow {
         return true
     }
 
-    /// Takes out every row that changed for the worse since the Review opened.
+    /// Takes out every row that changed for the worse since the Review opened, and shows a newer scan's sizes.
     func refreshReview() {
         guard case .review(let shown) = stage else { return }
         let review = refreshed(shown)
-        if review.findings.count != shown.findings.count { stage = .review(review) }
+        if review.findings.count != shown.findings.count || review.totals != shown.totals { stage = .review(review) }
+    }
+
+    /// Why a scan asked for on another page may not start now; nil lets it run.
+    var scanRefusal: String? {
+        switch stage {
+        case .idle, .result: return nil
+        case .review: return CleanTaskText.scanWaitsForReview
+        case .cleaning, .undoing: return CleanTaskText.scanWaitsForClean
+        }
     }
 
     /// For paths added to the exclusion list, wherever that happened.
@@ -149,6 +173,7 @@ final class CleanTaskModel: ObservableObject, TaskFlow {
         // The coordinator asked the busy check again; a refused start keeps the Review.
         guard cleanup.cleanSerial != before else { return waitingMayHaveChanged() }
         excludedSince = []
+        cleanedRisks = Dictionary(review.findings.map { ($0.path, $0.riskLevel) }, uniquingKeysWith: { first, _ in first })
         ownedSerial = cleanup.cleanSerial
         stage = .cleaning
     }
@@ -156,6 +181,31 @@ final class CleanTaskModel: ObservableObject, TaskFlow {
     private func close() {
         excludedSince = []
         stage = .idle
+    }
+
+    // MARK: - Clean the Rest
+
+    /// Nil when the Result has nothing a second try could take, or is no longer this flow's clean.
+    var restOffer: RestOffer? {
+        guard let result, case .cleaned = result.kind, !result.kept.isEmpty,
+              let owned = ownedSerial, owned == cleanup.cleanSerial
+        else { return nil }
+        if let wait = scanWait { return .waiting(wait) }
+        // Rows from before the clean are never used: they may list what it removed.
+        guard scan.resultsSerial > resultsSeenAtResult, let review = scan.makeRestReview(of: result.kept)
+        else { return .scanAgain }
+        return review.isEmpty && review.leftOut.isEmpty ? nil : .ready
+    }
+
+    /// Replaces the Result with a Review of what it kept; cleans nothing and changes no tick.
+    func openRest() {
+        guard restOffer == .ready, let result, let review = scan.makeRestReview(of: result.kept)
+        else { return waitingMayHaveChanged() }
+        // As Done does: the first clean's Undo stays in History.
+        ownedSerial = nil
+        excludedSince = []
+        if Self.resultKind(in: cleanup) != nil { cleanup.dismissResult() }
+        stage = .review(review)
     }
 
     // MARK: - Result
@@ -209,9 +259,11 @@ final class CleanTaskModel: ObservableObject, TaskFlow {
     private func makeResult(_ kind: CleanTaskResult.Kind) -> CleanTaskResult {
         switch kind {
         case .cleaned:
+            resultsSeenAtResult = scan.resultsSerial
             return CleanTaskResult(
                 kind: kind, reclaim: cleanup.lastReclaim, historySaveFailed: cleanup.transactionSaveError != nil,
-                canUndo: cleanup.canUndo
+                canUndo: cleanup.canUndo,
+                kept: CleanTaskResult.kept(in: cleanup.lastResult?.skipped ?? [], risks: cleanedRisks)
             )
         case .undone: return CleanTaskResult(kind: kind, canUndo: cleanup.canUndo)
         case .failed: return CleanTaskResult(kind: kind)
@@ -223,8 +275,12 @@ final class CleanTaskModel: ObservableObject, TaskFlow {
     }
 
     #if DEBUG
-    /// Lets snapshots and wiring tests show a stage without an engine run.
-    func applySnapshotStage(_ stage: Stage) {
+    /// Lets snapshots and wiring tests show a stage without an engine run; `ownsClean` makes a Result this flow's own.
+    func applySnapshotStage(_ stage: Stage, ownsClean: Bool = false) {
+        if ownsClean {
+            ownedSerial = cleanup.cleanSerial
+            resultsSeenAtResult = scan.resultsSerial
+        }
         self.stage = stage
     }
     #endif
