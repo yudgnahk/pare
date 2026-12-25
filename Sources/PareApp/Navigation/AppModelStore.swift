@@ -23,6 +23,7 @@ final class AppModelStore: ObservableObject {
         smartScanRunning: scan.$state.map { $0 == .scanning }.eraseToAnyPublisher(),
         coordinator: cleanup
     )
+    private var pageActivityFeeds: [AnyCancellable] = []
 
     /// Injectable so the DEBUG snapshot renderer can run on an engine that never touches real files.
     init(
@@ -45,5 +46,6 @@ final class AppModelStore: ObservableObject {
             // An open History would otherwise offer Restore on rows from before this clean or Undo.
             history.load()
         }
+        pageActivityFeeds = makePageActivityFeeds()
     }
 }
