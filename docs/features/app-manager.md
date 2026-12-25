@@ -244,7 +244,7 @@ that last address is `https`. The App Store has no feed, so both keep their defa
 
 `Sources/PareCore/AppUpdate/`. `UpdatePlanner` turns what was already read (the apps with their update answers, and Homebrew's state) into
 an `UpdatePlan`: one `UpdatePlanItem` per app, each with one `UpdateRoute`. It reads nothing and runs nothing, and Pare downloads and
-installs no update itself. No screen uses it yet; the Update button still goes through `HomebrewManagerViewModel.answer(forUpdateOf:)`.
+installs no update itself. Apps' Update and Update All plan with it (`HomebrewManagerViewModel.planUpdates(of:)`); see the next section.
 
 | What was read | Route | Reason on the row |
 |---|---|---|
@@ -264,3 +264,36 @@ installs no update itself. No screen uses it yet; the Update button still goes t
   only at a path it names.
 - `UpdatePlan.brewSteps(for:)` builds commands only with `BrewBulkPlanning`: one package is named alone, several become one command per kind.
   Two apps of one cask are one package.
+
+## Update and Update All in Apps
+
+Code: `AppManagerViewModel+Updates.swift`, `UpdateTaskModel+Handoff.swift`, `UpdateHandoff.swift`, `UpdateHandoffList.swift`. Contract of
+the screen: [`task-screens.md`](../architecture/task-screens.md).
+
+- A row's "Update" and "Update All" (beside "Updates only", for every app with an update now) open the update screen over Apps: the same
+  Review with one row or many. Homebrew is read once for all of them, and only when one is Homebrew's. While it is asked the row or the
+  button shows a spinner and a second click does nothing. Nothing opens by itself any more: no store page, no download page, no Finder.
+- **Homebrew upgrades** have ticks, and the ticks build the commands, as in Homebrew's tab. In Update All a cask that updates itself
+  starts unticked; a single row's Update ticks the app the user asked for. One app is named alone, many are one command.
+- **You finish these** are the rows Pare does not run. Each has its reason and at most one button, which says only what it does:
+
+| Route | Button | What it does | Said after |
+|---|---|---|---|
+| `.appStore(page)` | "Open App Store" | opens the `macappstore:` page Pare built from the store's answer, else the store's Updates page | "Opened the App Store. Update X there." |
+| `.ownUpdater`, own updater, Homebrew unreadable, nothing newer in Homebrew | "Open X" | launches the bundle at the listed path, when it is still there | "Opened X. Choose Check for Updates in its menu." |
+| `.ownUpdater`, pinned in Homebrew | none | the sentence only | |
+
+- Pare presses nothing in the other app and changes none of its settings (PLAN conflict 11). An address that is not the store's is never
+  opened. A bundle that is gone, or did not open, is said on the row.
+- A plan with only such rows has no primary button and no commands: the rows, and `Cancel`.
+- When Pare becomes active again, and when the screen shows again, it reads the Info.plist of these rows only (`BundleVersion.read`) and
+  marks a row "Updated" when the bundle holds the offered version or a higher one (`UpdatePlanItem.isUpdated(to:)`): the build when the
+  feed named a build, else the short version. Anything else leaves the row as it is.
+- Progress and Result keep these rows under "Still to do", with their buttons. Try Again takes them along.
+- Homebrew busy is still one sentence above the list: "Homebrew is busy. Try again in a moment." The other old sentences are now row
+  reasons, from `UpdateRefusal`.
+- Titles say "Update N apps" / "Update X" and the primary "Update N" over Apps; Homebrew's tab keeps "Upgrade". The Result's words are
+  Homebrew's ("Upgraded X").
+- After Done or Cancel the Apps list checks the bundles of the apps that had an update and reads itself again when one changed, so a
+  finished app loses its badge (`reloadAfterUpdates`).
+- Uninstall and update share Apps: see "One screen per page" in `task-screens.md`.

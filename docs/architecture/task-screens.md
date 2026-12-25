@@ -44,6 +44,8 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
 - Every Homebrew operation is a task in all three phases, so `OutsideWork` does not read Homebrew at all: a run counted
   there too would wait for itself. Homebrew's `busyCheck` excuses its own flow and does not read `outsideWork`; only
   the start of a task run reads it, through `outsideWorkCheck`.
+- An update Review can hold only rows the user finishes (App Store, the app's own updater). It has no primary and starts no
+  work, but it is still the one update task: Homebrew's requests wait for it like for any Review.
 - **Two flows, one engine.** Every upgrade is `TaskKind.appUpdates`, published by `UpdateTaskModel`, which holds the
   Review; the run is `HomebrewManagerViewModel`'s batch, and that view model publishes nothing for an upgrade. Each
   side refuses while the other holds the engine: `shownTask` also reads the update Review (`updateReview`), and
@@ -69,6 +71,10 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
 - One slot per destination. The first flow to claim it keeps it until its status goes to nil; a second claim waits and is
   not shown. View models should refuse the second request and say why. Homebrew does: `refusesWhileTaskShows` leaves the
   Review as it is and shows "Finish “…” first." with `Show`, which reveals the destination.
+- **One screen per page.** Apps has two flows, the uninstall and an update asked for there. Each refuses while the other holds
+  Apps in Review, Progress or an unread Result, with the same notice and `Show`: `AppManagerViewModel.refuses(whileShown:)`
+  reads `shownUninstall` before an update is planned and `updateTaskOnPage` before an uninstall opens. An answer from Homebrew
+  that arrives after an uninstall opened is dropped, so no Review waits unseen.
 - A task covers a sub-page of the same destination. The page returns when the task ends.
 - `TaskCenter` never changes the sidebar selection. A task that ends elsewhere only changes its status. `reveal(_:)` asks
   the windows to show a destination; the quit guard and the `Show` of a refused request use it.
