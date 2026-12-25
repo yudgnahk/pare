@@ -181,6 +181,7 @@ enum SnapshotFixtures {
                 engine: inertEngine(store: store), router: CleanupRouter(homeDirectory: URL(fileURLWithPath: home))
             ),
             history: HistoryViewModel(store: store, engine: inertEngine(store: store)),
+            processes: ProcessMonitorViewModel(makeQuitContext: { processQuitContext }),
             homebrew: makeHomebrewModel()
         )
     }
