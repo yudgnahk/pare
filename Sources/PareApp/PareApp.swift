@@ -71,6 +71,10 @@ struct ContentView: View {
 struct MainShellView: View {
     @Binding var selection: AppDestination
     let models: AppModelStore
+    #if DEBUG
+    /// Snapshot scenes draw routes that no real flow provides yet.
+    var snapshotRoute: ((DetailRoute) -> AnyView?)? = nil
+    #endif
     @Environment(\.pareDisplayScale) private var scale
 
     var body: some View {
@@ -83,12 +87,23 @@ struct MainShellView: View {
                 AppBackgroundView()
                 // No `.id(selection)` here: it would destroy a screen's state on every tab switch.
                 detailContent
+                    .modifier(DetailRouteHost(tasks: models.tasks, destination: selection, screen: routeScreen))
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(alignment: .bottom) { ShellNoticeHost(tasks: models.tasks) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(DestinationShortcuts(selection: $selection))
         .ignoresSafeArea()
+    }
+
+    /// Each task slice adds its screen here; nil keeps the page.
+    @MainActor
+    private func routeScreen(_ route: DetailRoute) -> AnyView? {
+        #if DEBUG
+        if let snapshotRoute { return snapshotRoute(route) }
+        #endif
+        return nil
     }
 
     // Explicit: older toolchains do not infer main-actor isolation outside `body` and fail to compile.

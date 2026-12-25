@@ -14,6 +14,8 @@ final class AppModelStore: ObservableObject {
     let processes: ProcessMonitorViewModel
     /// Shared by the sidebar meter and Smart Scan so every disk readout agrees.
     let volume = VolumeUsageModel()
+    /// Mirror of every task screen; flows attach here as their slices land.
+    let tasks = TaskCenter()
     /// One list behind both Excluded Paths sheets; a folder added there leaves the results at once.
     lazy var exclusions = ExclusionListViewModel(onAdded: { [weak scan] in scan?.applyExclusions(of: $0) })
     lazy var disk = DiskAnalyzerViewModel(
