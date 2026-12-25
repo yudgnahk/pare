@@ -83,12 +83,19 @@ struct TaskContentColumn<Content: View>: View {
             }
             // Keyboard focus starts in the content, never on the primary.
             .prefersDefaultFocus(in: focusScope)
-            .frame(maxWidth: TaskScreenMetrics.contentMaxWidth, alignment: .leading)
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+            .taskColumn()
             .padding(.vertical, scale.space(AppTheme.Spacing.lg))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+extension View {
+    /// The centred column that header, content and footer share, so they keep one left and one right edge.
+    func taskColumn() -> some View {
+        frame(maxWidth: TaskScreenMetrics.contentMaxWidth, alignment: .leading)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
     }
 }
 

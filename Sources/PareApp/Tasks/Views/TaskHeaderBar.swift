@@ -40,8 +40,7 @@ struct TaskHeaderBar: View {
                     .help(facts)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+        .taskColumn()
         .padding(.top, AppTheme.Spacing.pageVertical)
         .padding(.bottom, AppTheme.Spacing.md)
     }

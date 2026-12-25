@@ -20,7 +20,7 @@ struct TaskFooterBar: View {
             // The note gives way first: a button title is never cut.
             buttons.fixedSize()
         }
-        .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+        .taskColumn()
         .padding(.vertical, scale.space(AppTheme.Spacing.md))
         .background(AppTheme.Fill.subtle)
     }

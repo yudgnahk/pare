@@ -97,7 +97,8 @@ Progress, reveals its destination and shows a `ShellNotice`. `HomebrewQuitGuard`
 2. Attach it in `AppModelStore.init`: `tasks.attach(model)`. In `connectBusyChecks`, give it a busy check that passes
    itself as the asker, and take its work out of `OutsideWork`.
 3. Build the screen with `TaskScreen(phase:header:footer:question:onLeave:content:)`. Use `TaskGroupCard` in Review and
-   `TaskItemList` in Progress and Result. The content column is 760 pt wide at most.
+   `TaskItemList` in Progress and Result. Header, content and footer share one centred column, 760 pt wide at most
+   (`taskColumn()`); bar backgrounds and hairlines span the window.
 4. Return the screen from `MainShellView.routeScreen` for its `DetailRoute`.
 5. Keep every check, warning and hold reason of the sheet it replaces. Reasons wrap; they are never cut.
 6. Add a snapshot scene at 980 × 640, and one at the largest text zoom when the layout is new.
