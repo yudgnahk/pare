@@ -189,6 +189,8 @@ Move the app of another small cask from `/Applications` to `~/Applications` and 
 Open an editor installed as a small cask and type without saving. Homebrew → Casks → Leave Homebrew, tick "Quit the app if it is running": after
 10 s Pare says it "didn't quit". Return cancels, and the app and your text are still there. Again with **Force Quit**: the app closes, stays in
 Applications, and `brew list --cask` no longer has it.
+With an outdated cask: open its Leave Homebrew Review, run `brew upgrade --cask <token>` in Terminal, then confirm in Pare. It stops with
+"Homebrew changed … after Pare listed it.", the app opens, and `brew list --cask` still has it.
 Copy any small app to `~/Library/Application Support/Pare/leaving/test/0/` and open Pare: it says it still has a copy, and
 **Show in Finder** selects it. Delete the `test` folder and reopen Pare: no message.
 

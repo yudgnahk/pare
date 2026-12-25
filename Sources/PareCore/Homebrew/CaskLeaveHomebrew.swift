@@ -3,6 +3,9 @@ import Foundation
 /// Errors raised while detaching a cask from Homebrew without deleting the app.
 public enum CaskLeaveError: Error, LocalizedError, Equatable {
     case cannotKeepApp(token: String)
+    /// Homebrew has another version or other apps under this token than the list showed.
+    case caskChanged(token: String)
+    case cannotReadCask(token: String)
     case appsRunning([String])
     /// The user chose not to force quit these.
     case forceQuitDeclined([String])
@@ -22,6 +25,10 @@ public enum CaskLeaveError: Error, LocalizedError, Equatable {
         switch self {
         case .cannotKeepApp(let token):
             return "Pare can't find everything \(token) installed, so leaving Homebrew could delete it. Nothing was changed."
+        case .caskChanged(let token):
+            return "Homebrew changed \(token) after Pare listed it. Pare left everything as it is. Close this and try again."
+        case .cannotReadCask(let token):
+            return "Pare could not ask Homebrew about \(token) again. Nothing was changed."
         case .appsRunning(let names):
             let list = names.joined(separator: ", ")
             return "Quit \(list) before leaving Homebrew, or let Pare quit it."
@@ -82,6 +89,7 @@ public struct CaskLeaveHomebrew {
     let runningExecutables: any RunningExecutablesProviding
     let quitter: any OpenAppQuitting
     let sleep: Sleep
+    let records: CaskRecordReader
     private let stagingParent: URL
 
     /// Production initializer — uses `BrewRunner` and `NSWorkspace`.
@@ -100,6 +108,7 @@ public struct CaskLeaveHomebrew {
         self.runningExecutables = LibprocRunningExecutablesProvider()
         self.quitter = quitter
         self.sleep = { try await Task.sleep(nanoseconds: $0) }
+        self.records = .live
     }
 
     /// Testable initializer with injectable dependencies; without `runningExecutables` the app list is asked twice.
@@ -107,6 +116,7 @@ public struct CaskLeaveHomebrew {
         applicationSearchPaths: [String],
         fileManager: FileManager,
         uninstall: @escaping UninstallRunner,
+        records: CaskRecordReader,
         runningApps: any RunningAppsProviding,
         runningExecutables: (any RunningExecutablesProviding)? = nil,
         quitter: any OpenAppQuitting,
@@ -116,6 +126,7 @@ public struct CaskLeaveHomebrew {
         self.fileManager = fileManager
         self.stagingParent = fileManager.temporaryDirectory
         self.uninstall = uninstall
+        self.records = records
         self.runningApps = runningApps
         self.runningExecutables = runningExecutables ?? OpenAppExecutables(apps: runningApps)
         self.quitter = quitter
@@ -270,6 +281,9 @@ public struct CaskLeaveHomebrew {
             guard running.isEmpty else { throw CaskLeaveError.appsRunning(running) }
         }
 
+        onProgress("Asking Homebrew about \(cask.token) again…")
+        let record = try await confirmRecord(of: cask)
+
         let stagingRoot = stagingParent
             .appendingPathComponent("pare-leave-\(cask.token)-\(UUID().uuidString)", isDirectory: true)
 
@@ -297,12 +311,13 @@ public struct CaskLeaveHomebrew {
         }
 
         // Opened while Pare copied, or another copy: nothing has moved yet, so only the copies go.
-        if cask.sendsSignals, let app = cask.appToQuit(among: runningApps.runningApps()) {
+        if record.cask.sendsSignals, let app = record.cask.appToQuit(among: runningApps.runningApps()) {
             try? fileManager.removeItem(at: stagingRoot)
             throw CaskLeaveError.quitFirst(app.name)
         }
         // Looked at again by path: `brew uninstall` would delete the app under whatever runs from it.
-        if let refusal = await refusalBeforeUninstall(of: appPaths) {
+        let openRefusal = await refusalBeforeUninstall(of: appPaths)
+        if let refusal = openRefusal ?? refusalForChange(since: record) {
             try? fileManager.removeItem(at: stagingRoot)
             throw refusal
         }

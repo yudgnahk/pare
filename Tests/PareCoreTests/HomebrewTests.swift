@@ -582,7 +582,7 @@ final class HomebrewTests: XCTestCase {
                 applicationSearchPaths: [apps.path],
                 fileManager: fm,
                 uninstall: { token in uninstalled.mutate { $0.append(token) } },
-                runningApps: FixedRunningAppsList(apps: []), quitter: NoAppQuitter()
+                records: .unchanged, runningApps: FixedRunningAppsList(apps: []), quitter: NoAppQuitter()
             )
             let cask = BrewCask(
                 token: "demo", version: "1.0", autoUpdates: false, installedAppNames: testCase.names, installDate: nil,
@@ -619,7 +619,7 @@ final class HomebrewTests: XCTestCase {
             let leaver = CaskLeaveHomebrew(
                 applicationSearchPaths: [], fileManager: fm,
                 uninstall: { _ in uninstalled.mutate { $0 = true } },
-                runningApps: FixedRunningAppsList(apps: testCase.open), quitter: NoAppQuitter()
+                records: .unchanged, runningApps: FixedRunningAppsList(apps: testCase.open), quitter: NoAppQuitter()
             )
             let cask = BrewCask(
                 token: token, version: "1", autoUpdates: false, installedAppNames: ["Paint.app"], installDate: nil,
@@ -803,7 +803,7 @@ final class HomebrewTests: XCTestCase {
                 // Mimic brew uninstall removing the app from Applications.
                 try? FileManager.default.removeItem(at: original)
             },
-            runningApps: FixedRunningAppsList(apps: []), quitter: NoAppQuitter()
+            records: .unchanged, runningApps: FixedRunningAppsList(apps: []), quitter: NoAppQuitter()
         )
         let cask = BrewCask(
             token: "demo-app",
@@ -834,7 +834,7 @@ final class HomebrewTests: XCTestCase {
             applicationSearchPaths: [appsDir.path],
             fileManager: fm,
             uninstall: { _ in uninstallCalled.mutate { $0 = true } },
-            runningApps: FixedRunningAppsList(apps: [RunningApp(bundleIdentifier: nil, name: "Busy", bundleURL: original)]), quitter: NoAppQuitter()
+            records: .unchanged, runningApps: FixedRunningAppsList(apps: [RunningApp(bundleIdentifier: nil, name: "Busy", bundleURL: original)]), quitter: NoAppQuitter()
         )
         let cask = BrewCask(
             token: "busy",
@@ -870,7 +870,7 @@ final class HomebrewTests: XCTestCase {
             applicationSearchPaths: [app.deletingLastPathComponent().path],
             fileManager: fm,
             uninstall: { _ in uninstalled.mutate { $0 = true } },
-            runningApps: CancellingRunningApps(), quitter: NoAppQuitter()
+            records: .unchanged, runningApps: CancellingRunningApps(), quitter: NoAppQuitter()
         )
         let cask = BrewCask(
             token: "keep", version: "1.0", autoUpdates: false, installedAppNames: ["Keep.app"], installDate: nil, canLeaveHomebrew: true
@@ -904,7 +904,7 @@ final class HomebrewTests: XCTestCase {
                 try? FileManager.default.removeItem(at: original)
                 throw BrewError.failed(exitCode: 1, stderr: "boom")
             },
-            runningApps: FixedRunningAppsList(apps: []), quitter: NoAppQuitter()
+            records: .unchanged, runningApps: FixedRunningAppsList(apps: []), quitter: NoAppQuitter()
         )
         let cask = BrewCask(
             token: "keep",

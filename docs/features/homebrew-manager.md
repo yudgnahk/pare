@@ -211,6 +211,12 @@ and a copy that can't be put back stays there. While one is there, each start na
 whole components. A hit names the program, which can be a helper: "Still running from the app: X. Quit it and try again. Nothing was
 changed."; an unreadable list says "Pare could not check whether X is open. Nothing was changed." Nothing has moved then, so only the copies go.
 
+**The record is read again.** The list can be old: a cask upgraded in Terminal meanwhile would lose an app Pare never staged. So
+right before staging, `confirmRecord` asks Homebrew for the cask again (`CaskRecordReader`, the same read as `CaskRecordCleaner`)
+and refuses when it can't be read, can no longer leave, or its version, app names or app paths differ from the list. The install
+receipt is read before that and again as the last look before `brew uninstall`: every install writes a new one, so any
+difference stops the leave: "Homebrew changed X after Pare listed it. Pare left everything as it is. Close this and try again."
+
 ### Leave on the task screen
 
 `TaskKind.leaveHomebrew`, a task of the Homebrew flow. State: `HomebrewManagerViewModel.leaving` (`BrewLeaveTask`), from the

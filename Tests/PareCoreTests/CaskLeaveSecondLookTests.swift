@@ -36,7 +36,7 @@ final class CaskLeaveSecondLookTests: XCTestCase {
         let uninstalled = Flag()
         let leaver = CaskLeaveHomebrew(
             applicationSearchPaths: [], fileManager: fm, uninstall: { _ in uninstalled.set() },
-            runningApps: FixedRunningAppsList(apps: []), runningExecutables: FixedRunningExecutables(paths: running(app)),
+            records: .unchanged, runningApps: FixedRunningAppsList(apps: []), runningExecutables: FixedRunningExecutables(paths: running(app)),
             quitter: NoAppQuitter()
         )
         let cask = BrewCask(

@@ -68,3 +68,8 @@ final class ScriptedBrew: ProcessRunning, @unchecked Sendable {
         }
     }
 }
+
+extension CaskRecordReader {
+    /// Homebrew still has what the list showed.
+    static let unchanged = CaskRecordReader(cask: { $0 }, receipt: { _ in Data("receipt".utf8) })
+}

@@ -713,7 +713,7 @@ final class HomebrewManagerViewModelTests: XCTestCase {
             makeLeaver: {
                 CaskLeaveHomebrew(
                     applicationSearchPaths: [], fileManager: .default, uninstall: { _ in XCTFail("nothing may be uninstalled") },
-                    runningApps: open, quitter: StubbornApp()
+                    records: .unchanged, runningApps: open, quitter: StubbornApp()
                 )
             },
             strandedApps: { [] }

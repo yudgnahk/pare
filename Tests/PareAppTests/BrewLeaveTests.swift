@@ -84,7 +84,7 @@ final class BrewLeaveTests: XCTestCase {
             makeLeaver: {
                 CaskLeaveHomebrew(
                     applicationSearchPaths: [], fileManager: .default, uninstall: { _ in XCTFail("nothing may be uninstalled") },
-                    runningApps: open, quitter: StubbornApp(forced: forced)
+                    records: .unchanged, runningApps: open, quitter: StubbornApp(forced: forced)
                 )
             },
             strandedApps: { [] }
@@ -381,7 +381,7 @@ final class BrewLeaveTests: XCTestCase {
             makeLeaver: {
                 CaskLeaveHomebrew(
                     applicationSearchPaths: [], fileManager: .default, uninstall: { _ in XCTFail("nothing may be uninstalled") },
-                    runningApps: OpenApps(apps: []), quitter: NeverAsked()
+                    records: .unchanged, runningApps: OpenApps(apps: []), quitter: NeverAsked()
                 )
             },
             strandedApps: { folder.read() }
@@ -410,7 +410,7 @@ final class BrewLeaveTests: XCTestCase {
                 CaskLeaveHomebrew(
                     applicationSearchPaths: [], fileManager: .default,
                     uninstall: { _ in _ = try? FileManager.default.removeItem(at: app) },
-                    runningApps: OpenApps(apps: []), quitter: NeverAsked()
+                    records: .unchanged, runningApps: OpenApps(apps: []), quitter: NeverAsked()
                 )
             },
             strandedApps: { [] }
