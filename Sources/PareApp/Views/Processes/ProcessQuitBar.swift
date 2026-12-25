@@ -111,7 +111,7 @@ struct ProcessQuitBar: View {
 
     private func perform(_ button: ProcessQuitBarModel.Button) {
         // A double click on "Quit…" lands on "Quit 2", which appears in its place: that is one answer, not two.
-        if button.isDestructive, ProcessQuitBarStyle.isRepeatedClick(NSApp?.currentEvent) { return }
+        if button.isDestructive, RepeatedClick.isOne(NSApp?.currentEvent) { return }
         switch button.action {
         case .clear: viewModel.clearSelection()
         case .ask: viewModel.requestQuit()
@@ -175,12 +175,6 @@ enum ProcessQuitBarStyle {
         case .warning: return AppTheme.Swatch.warning
         case .review: return AppTheme.Swatch.review
         }
-    }
-
-    /// The second click of a double click; keys and VoiceOver never are.
-    static func isRepeatedClick(_ event: NSEvent?) -> Bool {
-        guard let event, event.type == .leftMouseUp || event.type == .leftMouseDown else { return false }
-        return event.clickCount > 1
     }
 }
 

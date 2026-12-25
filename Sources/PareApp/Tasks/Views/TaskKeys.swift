@@ -106,15 +106,17 @@ extension View {
 }
 
 enum TaskAnnouncer {
-    /// One VoiceOver announcement; silent without a window, as in snapshot runs.
+    /// One VoiceOver announcement; false without a window to speak from, as in snapshot runs.
     @MainActor
-    static func post(_ text: String) {
+    @discardableResult
+    static func post(_ text: String) -> Bool {
         // `NSApp` is nil until something creates the application, as in tests.
-        guard let window = NSApp?.keyWindow ?? NSApp?.mainWindow else { return }
+        guard let window = NSApp?.keyWindow ?? NSApp?.mainWindow else { return false }
         NSAccessibility.post(
             element: window, notification: .announcementRequested,
             userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue]
         )
+        return true
     }
 }
 

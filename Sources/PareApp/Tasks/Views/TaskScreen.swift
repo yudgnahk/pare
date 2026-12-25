@@ -41,6 +41,7 @@ struct TaskScreen<Content: View>: View {
         .background(TaskKeyCatcher(onEscape: action(for: keyPlan.escape), onReturn: action(for: keyPlan.enter)))
         .focusScope(focusScope)
         .onPreferenceChange(TaskKeyClaimKey.self) { contentClaimsKeys = $0 }
+        .inlineConfirmPage(isArmed: footer.confirm?.isArmed ?? false) { footer.confirm?.setArmed(false) }
         .onAppear(perform: announce)
         .onChange(of: phase) { _ in
             resetFocus(in: focusScope)

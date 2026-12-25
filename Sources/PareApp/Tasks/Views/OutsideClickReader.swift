@@ -73,6 +73,8 @@ struct OutsideClickReader: NSViewRepresentable {
             guard let window, event.window === window, let area else { return event }
             let place = area.place(of: event.locationInWindow)
             if place == .question { return event }
+            // The double click that opened the question must not close it again.
+            if place == .page, RepeatedClick.isOne(event) { return nil }
             onClick?()
             return place == .page ? nil : event
         }

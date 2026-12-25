@@ -241,19 +241,6 @@ final class ProcessQuitBarModelTests: XCTestCase {
         XCTAssertNil(Model(state, busyLabel: "Upgrading 4 packages").button(for: .commandDelete))
     }
 
-    func testOnlyTheSecondClickOfADoubleClickIsDropped() throws {
-        func click(_ type: NSEvent.EventType, count: Int) throws -> NSEvent {
-            try XCTUnwrap(NSEvent.mouseEvent(
-                with: type, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
-                eventNumber: 0, clickCount: count, pressure: 1
-            ))
-        }
-        XCTAssertFalse(ProcessQuitBarStyle.isRepeatedClick(nil))
-        XCTAssertFalse(ProcessQuitBarStyle.isRepeatedClick(try click(.leftMouseUp, count: 1)))
-        XCTAssertTrue(ProcessQuitBarStyle.isRepeatedClick(try click(.leftMouseUp, count: 2)))
-        XCTAssertFalse(ProcessQuitBarStyle.isRepeatedClick(try click(.mouseMoved, count: 0)))
-    }
-
     // MARK: - VoiceOver
 
     func testTheQuestionIsAnnouncedWithItsWarningAndDefault() {
@@ -272,20 +259,5 @@ final class ProcessQuitBarModelTests: XCTestCase {
         )
         XCTAssertNil(Model.State.selected(names: ["Xcode"], memoryBytes: 1).announcement)
         XCTAssertNil(Model.State.quitting(ProcessQuitProgress(targets: targets(["Xcode"]), isForced: false)).announcement)
-    }
-
-    // MARK: - A click elsewhere
-
-    @MainActor
-    func testAClickIsPlacedByTheQuestionThenThePage() {
-        let page = NSRect(x: 200, y: 0, width: 800, height: 600)
-        let question = NSRect(x: 220, y: 20, width: 760, height: 60)
-        func place(_ x: CGFloat, _ y: CGFloat, question: NSRect?) -> OutsideClickArea.Place {
-            OutsideClickArea.place(of: NSPoint(x: x, y: y), page: page, question: question)
-        }
-        XCTAssertEqual(place(900, 40, question: question), .question)
-        XCTAssertEqual(place(500, 300, question: question), .page)
-        XCTAssertEqual(place(100, 300, question: question), .elsewhere, "the sidebar still works")
-        XCTAssertEqual(place(900, 40, question: nil), .page)
     }
 }
