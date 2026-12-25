@@ -24,7 +24,7 @@ public actor ProjectRootDiscovery {
     public static let refreshInterval: TimeInterval = .day
 
     public init(storeURL: URL? = nil) {
-        self.init(storeURL: storeURL, spotlightSearch: { await SpotlightQueryRunner.run() })
+        self.init(storeURL: storeURL, spotlightSearch: { await Self.searchHome() })
     }
 
     init(
@@ -171,6 +171,23 @@ public actor ProjectRootDiscovery {
         ScanPolicy.isExcludedFromProjectDiscovery(URL(fileURLWithPath: path))
     }
 
+    // MARK: - Spotlight
+
+    /// Maximum time to wait for Spotlight before going on with the hits so far.
+    private static let spotlightTimeoutSeconds: TimeInterval = 10
+
+    private static func searchHome() async -> SpotlightSearchResult {
+        await SpotlightQuery.run(
+            matching: {
+                NSCompoundPredicate(orPredicateWithSubpredicates: ScanPolicy.projectDiscoverySignalNames.map { name in
+                    NSPredicate(format: "%K == %@", NSMetadataItemFSNameKey, name)
+                })
+            },
+            scope: NSMetadataQueryUserHomeScope,
+            timeoutSeconds: spotlightTimeoutSeconds
+        )
+    }
+
     // MARK: - Persistence
 
     private func saveToDisk() {
@@ -184,100 +201,5 @@ public actor ProjectRootDiscovery {
         let dir = storeURL.deletingLastPathComponent()
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try? JSONEncoder().encode(store).write(to: storeURL)
-    }
-}
-
-// MARK: - Spotlight Query Runner
-
-struct SpotlightSearchResult: Sendable {
-    let urls: [URL]
-    /// True when the timeout fired before Spotlight finished gathering.
-    let timedOut: Bool
-}
-
-/// Bridges `NSMetadataQuery`, which needs the main run loop, to async.
-// Callbacks hold `self` strongly: a runner freed mid-query never resumes its continuation and hangs the scan.
-// `lock` guards all state, so the observer and the timeout complete only once between them.
-private final class SpotlightQueryRunner: NSObject, @unchecked Sendable {
-    private let query = NSMetadataQuery()
-    private let lock = NSLock()
-    private var completion: ((SpotlightSearchResult) -> Void)?
-    private var observer: NSObjectProtocol?
-    private var finished = false
-    /// Keeps `self` alive from `start` until `finish` even if local refs drop.
-    private var retainUntilFinished: SpotlightQueryRunner?
-
-    /// Maximum time to wait for Spotlight before completing with whatever results we have.
-    private static let timeoutSeconds: TimeInterval = 10
-
-    static func run() async -> SpotlightSearchResult {
-        await withCheckedContinuation { continuation in
-            DispatchQueue.main.async {
-                let runner = SpotlightQueryRunner()
-                runner.start { result in
-                    continuation.resume(returning: result)
-                }
-            }
-        }
-    }
-
-    private func start(completion: @escaping (SpotlightSearchResult) -> Void) {
-        lock.withLock {
-            self.completion = completion
-            // Self-retain until finish() so strong/weak callback mix cannot drop us early.
-            self.retainUntilFinished = self
-        }
-
-        let predicates = ScanPolicy.projectDiscoverySignalNames.map { name in
-            NSPredicate(format: "%K == %@", NSMetadataItemFSNameKey, name)
-        }
-        query.predicate = NSCompoundPredicate(orPredicateWithSubpredicates: predicates)
-        query.searchScopes = [NSMetadataQueryUserHomeScope]
-
-        let observer = NotificationCenter.default.addObserver(
-            forName: .NSMetadataQueryDidFinishGathering,
-            object: query,
-            queue: .main
-        ) { [self] _ in
-            self.finish(timedOut: false)
-        }
-        lock.withLock { self.observer = observer }
-
-        query.start()
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.timeoutSeconds) { [self] in
-            self.finish(timedOut: true)
-        }
-    }
-
-    private func finish(timedOut: Bool) {
-        // Single-completion guarantee: first caller through the locked flag wins.
-        let alreadyFinished: Bool = lock.withLock {
-            if finished { return true }
-            finished = true
-            return false
-        }
-        guard !alreadyFinished else { return }
-
-        query.stop()
-        let observer = lock.withLock { () -> NSObjectProtocol? in
-            defer { self.observer = nil }
-            return self.observer
-        }
-        if let observer {
-            NotificationCenter.default.removeObserver(observer)
-        }
-
-        let items = (0..<query.resultCount).compactMap { query.result(at: $0) as? NSMetadataItem }
-        let urls: [URL] = items.compactMap { item in
-            guard let path = item.value(forAttribute: NSMetadataItemPathKey) as? String else { return nil }
-            return URL(fileURLWithPath: path)
-        }
-        let completion = lock.withLock { () -> ((SpotlightSearchResult) -> Void)? in
-            defer { self.completion = nil }
-            return self.completion
-        }
-        completion?(SpotlightSearchResult(urls: urls, timedOut: timedOut))
-        lock.withLock { retainUntilFinished = nil }
     }
 }

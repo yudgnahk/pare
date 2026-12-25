@@ -23,7 +23,7 @@ public actor AppInventory {
         }
 
         // Supplement with metadata-indexed apps (Setapp, etc.)
-        let metadataApps = await Self.discoverViaMetadataQuery()
+        let metadataApps = await Self.discoverViaSpotlight()
         let knownPaths = Set(apps.map { $0.path })
         for app in metadataApps
         where !knownPaths.contains(app.path)
@@ -82,10 +82,6 @@ public actor AppInventory {
         AppFolderWalk.appBundles(in: directory).compactMap { makeApp(from: $0, isSystem: ScanPolicy.isSystemApp(directory)) }
     }
 
-    private static func discoverViaMetadataQuery() async -> [InstalledApp] {
-        await MetadataQueryRunner.run()
-    }
-
     static func makeApp(from url: URL, isSystem: Bool) -> InstalledApp? {
         let plistURL = url.appendingPathComponent("Contents/Info.plist")
         guard let plist = NSDictionary(contentsOf: plistURL) else { return nil }
@@ -130,103 +126,27 @@ public actor AppInventory {
         return item?.value(forAttribute: kMDItemLastUsedDate as String) as? Date
     }
 
-    // MARK: - Spotlight bridge
+    // MARK: - Spotlight
 
-    /// Finds apps outside the standard folders (Setapp, …) by bridging `NSMetadataQuery` to async.
-    // The observer and the timeout race: the locked `finished` flag resumes the continuation exactly once.
-    private final class MetadataQueryRunner: NSObject, @unchecked Sendable {
-        private let query = NSMetadataQuery()
-        private let lock = NSLock()
-        private var finished = false
-        private var completion: (([InstalledApp]) -> Void)?
-        private var observer: NSObjectProtocol?
-        /// Keeps `self` alive from `start` until `finish` even if local refs drop.
-        private var retainUntilFinished: MetadataQueryRunner?
+    /// Maximum time to wait for Spotlight before going on without it.
+    private static let spotlightTimeoutSeconds: TimeInterval = 5
 
-        /// Maximum time to wait for Spotlight before completing empty.
-        private static let timeoutSeconds: TimeInterval = 5
+    /// Finds apps outside the standard folders (Setapp, …).
+    private static func discoverViaSpotlight() async -> [InstalledApp] {
+        apps(fromSpotlight: await SpotlightQuery.run(
+            matching: { NSPredicate(format: "kMDItemContentType == 'com.apple.application-bundle'") },
+            scope: NSMetadataQueryLocalComputerScope,
+            timeoutSeconds: spotlightTimeoutSeconds
+        ))
+    }
 
-        static func run() async -> [InstalledApp] {
-            await withCheckedContinuation { continuation in
-                DispatchQueue.main.async {
-                    let runner = MetadataQueryRunner()
-                    runner.start { apps in
-                        continuation.resume(returning: apps)
-                    }
-                }
-            }
-        }
-
-        private func start(completion: @escaping ([InstalledApp]) -> Void) {
-            lock.withLock {
-                self.completion = completion
-                // Self-retain until finish() so callback lifetimes cannot drop us early.
-                self.retainUntilFinished = self
-            }
-
-            query.predicate = NSPredicate(
-                format: "kMDItemContentType == 'com.apple.application-bundle'"
-            )
-            query.searchScopes = [NSMetadataQueryLocalComputerScope]
-
-            let observer = NotificationCenter.default.addObserver(
-                forName: .NSMetadataQueryDidFinishGathering,
-                object: query,
-                queue: .main
-            ) { [self] _ in
-                self.finish(collectResults: true)
-            }
-            lock.withLock { self.observer = observer }
-
-            query.start()
-
-            DispatchQueue.main.asyncAfter(deadline: .now() + Self.timeoutSeconds) { [self] in
-                self.finish(collectResults: false)
-            }
-        }
-
-        /// Runs on the main queue only. First caller through the locked flag wins.
-        private func finish(collectResults: Bool) {
-            let alreadyFinished: Bool = lock.withLock {
-                if finished { return true }
-                finished = true
-                return false
-            }
-            guard !alreadyFinished else { return }
-
-            query.stop()
-            let observer = lock.withLock { () -> NSObjectProtocol? in
-                defer { self.observer = nil }
-                return self.observer
-            }
-            if let observer {
-                NotificationCenter.default.removeObserver(observer)
-            }
-
-            var apps: [InstalledApp] = []
-            if collectResults {
-                let standardPrefixes = ["/Applications/", "/System/Applications/",
-                                        FileManager.default.homeDirectoryForCurrentUser
-                                            .appendingPathComponent("Applications").path + "/"]
-                for i in 0..<query.resultCount {
-                    guard let item = query.result(at: i) as? NSMetadataItem,
-                          let path = item.value(forAttribute: kMDItemPath as String) as? String else {
-                        continue
-                    }
-                    // Skip apps already covered by the standard location scan.
-                    guard !standardPrefixes.contains(where: { path.hasPrefix($0) }) else { continue }
-                    if let app = AppInventory.makeApp(from: URL(fileURLWithPath: path), isSystem: false) {
-                        apps.append(app)
-                    }
-                }
-            }
-
-            let completion = lock.withLock { () -> (([InstalledApp]) -> Void)? in
-                defer { self.completion = nil }
-                return self.completion
-            }
-            completion?(apps)
-            lock.withLock { retainUntilFinished = nil }
-        }
+    /// Nothing from a search that timed out: which apps a cut-short list misses would change from one scan to the next.
+    static func apps(fromSpotlight result: SpotlightSearchResult) -> [InstalledApp] {
+        guard !result.timedOut else { return [] }
+        // The standard folders are scanned on their own.
+        let standardPrefixes = standardLocations().map { $0.path + "/" }
+        return result.urls
+            .filter { url in !standardPrefixes.contains { url.path.hasPrefix($0) } }
+            .compactMap { makeApp(from: $0, isSystem: false) }
     }
 }

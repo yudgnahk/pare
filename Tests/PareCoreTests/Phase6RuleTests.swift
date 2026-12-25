@@ -360,7 +360,7 @@ final class ProjectRootDiscoveryTests: XCTestCase {
         XCTAssertTrue(paths.contains("/Users/user/Projects/mylib"))
     }
 
-    /// Regression: SpotlightQueryRunner previously used `[weak self]` with no strong
+    /// Regression: the Spotlight runner previously used `[weak self]` with no strong
     /// retention, so the runner was deallocated immediately, the async continuation
     /// never resumed, and developer/app scans hung forever after `project-artifacts-v2`.
     func testDiscoverCompletesWithoutHanging() async throws {
