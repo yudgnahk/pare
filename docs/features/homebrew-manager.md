@@ -21,10 +21,12 @@ casks, and runs `brew cleanup`. Code: `Sources/PareCore/Homebrew/`.
   such an app and gives `brew reinstall --cask --force <token>` (`CaskRepair`); the Casks row keeps saying so until it is run.
   Stopped while Homebrew still copies the old app, the app is whole, so the Result says only that the upgrade did not finish.
   A cask that had no app before the upgrade gets no command; the Result points to Clean up.
-- `HomebrewActivity` knows every running brew process. Quitting while one changes something asks first,
-  then waits for it to stop (`HomebrewQuitGuard`). If it does not stop, Pare says so before quitting.
-  An upgrade, an uninstall, an adopt or a leave on the task screen is asked about by the same guard, once: `TaskQuitGuard` only shows the
-  Homebrew page. During Leave Homebrew Pare holds the only copy of the app, so there it refuses to quit until the app is back.
+- `HomebrewActivity` knows every running brew process. Quitting while one changes something is asked on the task's screen:
+  "Homebrew is still working", `Keep Working` (Return, Esc) or `Stop and Quit`. That stops brew with SIGINT and waits up to
+  20 s, with `Don't Quit` until then. If brew still runs, "Homebrew has not stopped yet" offers `Don't Quit` or `Quit Anyway`.
+  Leave Homebrew can hold the only copy of the app: then "Pare can't quit yet", with no way to quit until the app is back.
+  A list update or the removal of a cask record has no screen, so the same question is a notice at the bottom of the window.
+  All rules: [task-screens.md](../architecture/task-screens.md#quitting-during-a-task).
 
 ## Refresh
 
@@ -84,7 +86,7 @@ Uninstalling casks or formulae, and removing a record only, replace the Homebrew
 
 ## Progress and Result of an uninstall or an adopt
 
-Confirm keeps the screen: Review, Progress, Result. No Homebrew operation opens a sheet. An upgrade's run is the same
+Confirm keeps the screen: Review, Progress, Result. An upgrade's run is the same
 `taskRun`, drawn by the update screen (next section). A leave and `brew cleanup` each have their own state and screen (see Leave Homebrew and `brew cleanup`). State: `HomebrewManagerViewModel.taskRun` (`BrewTaskRun`), set from Confirm until Done.
 Words and rows: `BrewRunText`, pure, for any batch kind. Views: `BrewRunContent`, `BrewLogDisclosure`, `BrewLogView`.
 
@@ -98,7 +100,7 @@ Words and rows: `BrewRunText`, pure, for any batch kind. Views: `BrewRunContent`
 - **Show log** is closed, shows the line count, keeps the terminal colours and the 80 ms batching, and opens by itself when a
   line reports a failure or the run ends failed or with errors.
 - **Result.** A run that did everything titles itself with the report's first line in the Review's words ("Uninstalled VLC",
-  "Adopted 3 apps") and does not repeat that line. Every other end keeps the old sheet's title ("Completed with Errors", "Stopped",
+  "Adopted 3 apps") and does not repeat that line. Every other end has a title of its own ("Completed with Errors", "Stopped",
   "Operation Failed"), with the first line of the report under it. The other lines are the first rows. Rows come from `BrewBatchReport`: done, also
   done, repair text, "App already gone. Use Clean up in Casks.", "Homebrew has no newer version yet.", the reason of a kept
   target, "Not started. You stopped the run.", else "Not uninstalled. The log says why." When Homebrew could not be read, a
@@ -106,7 +108,7 @@ Words and rows: `BrewRunText`, pure, for any batch kind. Views: `BrewRunContent`
 - **Homebrew did not stop in time:** title "Homebrew has not stopped yet", "It may still be working.", and every row
   "Not checked. Homebrew may still be working."
 - Repairs and commands that need a password sit above the footer buttons with `Copy Command` (`TaskFooterModel.commands`).
-- Done, Back and Esc all run `dismissOperation()`: Apps hears about the change and Homebrew is read again as after the sheet.
+- Done, Back and Esc all run `dismissOperation()`: Apps hears about the change and Homebrew is read again.
 - While the run or its unread Result holds the screen, a new uninstall, upgrade, adopt, Leave Homebrew and Update in Apps
   are refused with "Finish “…” first." or "Close “…” first." and `Show`; ticks, Refresh and reloads wait; no `brew cleanup`
   Review opens.
@@ -194,7 +196,7 @@ bundle ID and remove launch agents or login items, and the Review says so for su
 all the cask installed (`BrewCaskApps`), every one is found at the path Homebrew reports, and the install receipt
 (`INSTALL_RECEIPT.json`, which `brew uninstall` follows) names the same apps and deletes nothing else; the button is
 hidden otherwise. "Orphaned" needs the same receipt match, and Clean up looks for the app once more right before it runs.
-`BrewCask.removesOnlyRecord` alone decides whether only the record goes, for the Homebrew sheet and for Apps
+`BrewCask.removesOnlyRecord` alone decides whether only the record goes, for the Homebrew Review and for Apps
 (`CaskRecordCleaner`): a cask that deletes launch items or sends a signal does more. A login item may go with the record; both places say so. `brew uninstall` also quits by
 bundle ID, wherever that app is, so both refuse with "Quit X first." while a match runs, checked right before the command.
 Leave Homebrew does the same for a cask that sends signals; the app has not moved by then, so only the staged copy goes.
@@ -221,8 +223,8 @@ click on the row until Done. Words: `BrewLeaveText`, pure. View: `BrewLeaveScree
 - **Start.** Waits like an uninstall (`taskRunWaitsFor`); a refused start leaves the Review with "Waiting for “…”.".
 - **Progress.** The log, open, and Stop. The force-quit question is an `InlineQuestionCard`: "X didn't quit", "Force quit it?
   Unsaved changes will be lost.", `Cancel` first with Esc and Return, `Force Quit` by click only. Each card answers the
-  question it was drawn for (`answerForceQuit(_:to:)`), and only the first answer counts. Stop, and quitting Pare, answer
-  Cancel. Another page does not answer: the leave waits, and the sidebar shows "needs your answer".
+  question it was drawn for (`answerForceQuit(_:to:)`), and only the first answer counts. Stop, and Stop and Quit, answer
+  Cancel; Keep Working on the quit question leaves it open. Another page does not answer: the leave waits, and the sidebar shows "needs your answer".
 - **Result.** "<token> left Homebrew" with "The app stays."; "Stopped" with "The app stays installed." or "X is still open.
   Nothing was changed."; "Operation Failed" with the whole reason in the content, never cut.
 - **A copy Pare still holds.** The staging folder is read before and after the run. A new app in it is named above the buttons,
@@ -272,4 +274,4 @@ Screen: `BrewCleanupScreen`.
   Leave Homebrew, a second cleanup and Update in Apps are refused with "Finish “…” first." or "Close “…” first." and
   `Show`; ticks, Refresh and reloads wait. No cleanup Review opens while another Homebrew task or an upgrade
   holds the screen, or the list updates.
-- **Quitting** during the run is asked once, by `HomebrewQuitGuard`, as for a batch.
+- **Quitting** during the run is asked on this screen, as for a batch.

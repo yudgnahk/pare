@@ -1,6 +1,6 @@
 # Task screens
 
-Work that used to open a sheet replaces the content area of the destination that started it. One frame draws every such
+Work that needs a review or takes time replaces the content area of the destination that started it. One frame draws every such
 task. This page is the contract for the slices that move a flow onto it. Code: `Sources/PareApp/Tasks/`.
 
 ## Phases and keys
@@ -17,8 +17,8 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
 - `TaskItem.State.ended` is the neutral row: the work ended and nothing has checked yet what it changed.
 - A destructive primary never has Return, nor one with `TaskAction.needsClick` (Leave Homebrew: not red, but it can quit an
   app). No visible button carries a shortcut: `TaskKeyPlan` decides, `TaskKeyCatcher` listens.
-- An open `InlineQuestionCard` takes Esc and Return in every phase, with its safe answer. An armed `InlineConfirm` takes
-  both with Cancel. The question wins over the confirm.
+- An open `InlineQuestionCard` takes Esc and Return in every phase, with its safe answer. It stands above the scrolling
+  column, so a long list never hides it. An armed `InlineConfirm` takes both with Cancel. The question wins over the confirm.
 - Processes asks in its floating bar (`ProcessQuitBar`), with the same rule: Esc and Return are Cancel, the risky button has
   no key. A click outside the bar is Cancel too and does nothing else on the page (`OutsideClickReader`, `Tasks/Views/`).
   States and texts: [process-monitor.md](../features/process-monitor.md).
@@ -29,7 +29,7 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
 
 ## `InlineConfirm`
 
-One sentence and one risky button, asked where the button was. It replaced every `.confirmationDialog`: the Maintenance
+One sentence and one risky button, asked where the button was: the Maintenance
 card (what it deletes or stops, then the exact command and Docker context), Clear History ("Pare can no longer restore
 these.") and the footer of `brew cleanup`.
 
@@ -72,7 +72,7 @@ these.") and the footer of `brew cleanup`.
   `startUpgrade` refuses while Homebrew has a task. A `BrewTaskRun` carries its `destination`, so an upgrade asked for
   in Apps covers Apps.
 - One view model, two kinds of run: while `taskRun` or a started `leaving` is set (`hasTaskRun`), or `cleanup` in any
-  phase, the model refuses every other Homebrew request itself, because no sheet blocks the window any more.
+  phase, the model refuses every other Homebrew request itself, because nothing blocks the window.
 - The excuse is by flow, not by destination: two flows can share a destination, and excusing the destination would let both
   run. A weak `TaskCenter` that is gone must count as busy.
 - `TaskCenter.running` is the task in Progress, also when it holds no slot.
@@ -88,7 +88,7 @@ these.") and the footer of `brew cleanup`.
 Smart Scan clean (`TaskKind.clean`, over Smart Scan) and `AppModelStore.diskClean` the Disk Analyzer tray's
 (`TaskKind.diskReview`, over the Disk Analyzer). A `CleanSource` says whose it is, how its Review is made, how it is
 looked at again and whether Clean the Rest is offered. The action bar's button and the tray's Review & Clean call
-`open()`; no clean has a sheet, result card or banner any more.
+`open()`.
 
 - The Review is a `CleanReview`, frozen by `open()`. `start()` looks again first: if a row left, the Review stays and
   shows it, and nothing starts until the next click. The engine gets `review.findings` and nothing else.
@@ -175,8 +175,8 @@ looked at again and whether Clean the Rest is offered. The action bar's button a
 - `TaskCenter.didReturn(to:)` runs `refreshReview()` when the user comes back to a destination with a Review. A refresh
   that starts work (adopt and `brew cleanup` ask Homebrew again) cancels the one before it and keeps the primary off until
   it has answered; an armed footer confirm closes.
-- `ShellNoticeBar` shows `TaskCenter.notice` at the bottom of the content area, on every page. Set it with `show(_:)`. A notice
-  with `whileRunning` leaves by itself when no task of that kind is in Progress any more; no notice has a timer.
+- `ShellNoticeBar` shows `TaskCenter.notice` at the bottom of the content area, on every page. Set it with `show(_:)`. No
+  notice has a timer. A quit question without a task screen is drawn in its place and leaves with its reason.
 - Errors with nothing to decide are notices (`ErrorNotices.swift`): an exclusion that was not saved, a failed History or
   diagnostics export. So is the app copy Pare still holds after Leave Homebrew (`StrandedAppNotice`, once per start).
 - The newest notice is on top. An error (`staysUntilRead`) that it covers comes back when it goes, the newest first;
@@ -191,7 +191,7 @@ looked at again and whether Clean the Rest is offered. The action bar's button a
 
 | State | Mark | VoiceOver value | Tooltip |
 |---|---|---|---|
-| `needsAnswer`, any phase | filled dot, `warning` | "needs your answer" | "Needs your answer." and the label |
+| `needsAnswer` or a quit question, any phase | filled dot, `warning` | "needs your answer" | "Needs your answer." and the label |
 | Progress or page activity | system spinner; a ring in 5 % steps when there is a fraction | "working", "working, 40 percent" | the label |
 | Result | `checkmark`, `success` | "done" | the label |
 | Result with problems | `exclamationmark`, `warning` | "done, some items kept" | the label |
@@ -209,13 +209,41 @@ looked at again and whether Clean the Rest is offered. The action bar's button a
 
 ## Quitting during a task
 
-Until the full guard lands, `TaskQuitGuard` answers `applicationShouldTerminate` with cancel while an uninstall, a
-clean (`TaskKind.clean`, `TaskKind.diskReview`) or the Undo of either is in Progress, reveals its destination and shows a `ShellNotice`. The
-words are the kind's own (`TaskQuitGuard.notice(for:)`), or `TaskStatus.quitNotice` when the task says something else.
-`HomebrewQuitGuard` runs after it, unchanged.
+`TaskQuitGuard` answers every `applicationShouldTerminate`: ⌘Q, the menu, the Dock, logout and shutdown. Nothing in the way
+means an immediate quit; brew's reads get SIGINT first (`HomebrewActivity.stopAll`). Otherwise the quit is cancelled, the
+window goes to the task's destination and `TaskCenter.quitQuestion` (`QuitQuestion`) is drawn on its screen as an
+`InlineQuestionCard`, above the scrolling column. Return and Esc are the first button. The words live in `QuitQuestion.Step`.
 
-One run gets one question. For a Homebrew task in Progress `TaskQuitGuard` only reveals the page and refuses nothing:
-`HomebrewQuitGuard` asks, stops brew with SIGINT and waits for it. A leave that still holds the app keeps Pare open, as before.
+| In the way | Question | Safe | Other |
+|---|---|---|---|
+| Homebrew changes something (`HomebrewActivity.isChanging`) | Homebrew is still working | Keep Working | Stop and Quit |
+| after Stop and Quit, up to 20 s | Stopping Homebrew | Don't Quit | none |
+| still changing after that, app held | Pare can't quit yet | Keep Working | none |
+| still changing after that | Homebrew has not stopped yet | Don't Quit | Quit Anyway |
+| clean, tray clean, uninstall, or an Undo of one | Pare is still moving files | Keep Working | Quit When Done |
+| after Quit When Done | Pare quits when this is done | Don't Quit | none |
+| a restore from History | Pare is still restoring (notice) | close | none |
+
+- **Homebrew** (`HomebrewQuitGuard`): SIGINT, then a wait, then the outcome. A held app blocks every quit, also Quit Anyway.
+- **Quit When Done** changes no engine. The move to Result ends the app one turn later, when the undo record is saved and
+  the flow has done its follow-up. Only a Result without problems does: with kept or failed items, an undo record that was not
+  saved, or no Result at all, Pare stays open and an error notice "Pare did not quit." leads to the page.
+- **Every quit is asked again.** After a stop or a Result the guard calls `NSApp.terminate` and answers it like any other, so
+  what started meanwhile gets its own question.
+- **An unanswered question** goes with its reason and quits nothing. A second ⌘Q shows the open question again and answers
+  nothing; only the question on screen can be answered.
+- **The task's own question** (force quit in Leave) stays open under a quit question and is shown again after Keep Working.
+  Stop and Quit stops the leave, which answers it with Cancel, as Stop does. While Pare only waits (`Step.asks` is false),
+  the task's own question comes first. A double click never answers two questions.
+- **No task screen to stand on** (Homebrew's list update, the removal of a cask record, a Result closed under "has not stopped
+  yet"): the same question is a shell notice, whose close button is the safe answer. It hides an error and gives it back.
+- **No window in sight:** `QuitWindow` unhides Pare, brings a window forward, takes one out of the Dock or opens a new one,
+  which starts at the question's destination. The quit stays cancelled if none can be shown.
+- **Logout and shutdown** are cancelled at once and macOS says that Pare interrupted them; the user logs out again. Never
+  `.terminateLater`: AppKit then waits in a modal loop in which the card can't be clicked, and macOS gives up after a while anyway.
+  Pare quitting by itself later does not resume the logout.
+- **Maintenance actions and an eject** do not hold a quit. Each command is a program of its own and finishes without Pare;
+  SQLite's VACUUM is safe to cut. The steps after the current command do not run. Scans, measuring and list reads just end.
 
 ## A question in Progress
 
@@ -233,7 +261,7 @@ the question before it resumes the work, and Stop or quitting answers with the s
    content and footer share one centred column, 760 pt wide at most (`taskColumn()`); bar backgrounds and hairlines
    span the window.
 4. Return the screen from `MainShellView.routeScreen` for its `DetailRoute`.
-5. Keep every check, warning and hold reason of the sheet it replaces. Reasons wrap; they are never cut.
+5. Keep every check, warning and hold reason of the flow it replaces. Reasons wrap; they are never cut.
 6. Add a snapshot scene at 980 × 640, and one at the largest text zoom when the layout is new.
 
 A sub-page uses `SubPageScreen` and `TaskCenter.open(_:in:)` / `closePage(in:)`. It has Back and Esc, no phases, no footer.
@@ -246,7 +274,8 @@ The pages:
   sub-page. An exclusion added here reaches the results at once (`applyExclusions(of:)`). The list is read again each
   time Excluded Paths appears, and an unreadable or unsaved list says so above the rows.
 
-No view in `PareApp` uses `.sheet`.
+`PareApp` opens no sheet, alert, dialog or popover. `NoModalPresentationsTests` reads the sources and fails on one; only the system's
+file panels in `FolderPicker`, `HistoryView` and `DiagnosticsExportCommands` are allowed, and ⌘, beeps while one is open.
 
 ## VoiceOver and motion
 

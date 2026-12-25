@@ -120,8 +120,8 @@ to another page at any time; the task waits or runs on, and the sidebar marks Ap
 - **Undo** in the Result (`undoUninstall`) puts back every History record of this task, newest first, also those written by
   Try Again and Quit and Continue. It calls `HistoryViewModel.restoreForTask`, which ends in the same `CleanupEngine.restore`
   as History's buttons: nothing is overwritten or merged, and History shows the same marks.
-  - It is Progress: the sidebar marks Apps, every other task waits, the task can't be left, and a quit is cancelled with
-    "Pare is still putting items back. Quit again when it is done."
+  - It is Progress: the sidebar marks Apps, every other task waits, the task can't be left, and a quit is asked about
+    as during the uninstall.
   - It waits, with the reason in the footer, while another task or work without a task screen runs, while Homebrew is
     busy, and while this task removes a Homebrew record. Checked again at the click.
   - After it the title reads "Put back 41 items" or "Put back 38 of 41". Each app's row says what came back; what stayed
@@ -139,9 +139,9 @@ to another page at any time; the task waits or runs on, and the sidebar marks Ap
 - **One at a time.** Uninstall, Quit and Continue and Remove From Homebrew wait while a clean, an Undo, a History restore, a
   Maintenance action or a Homebrew operation runs: the button is off and the footer reads `Waiting for “Cleaning”.` While an
   uninstall runs, those wait in the same way. Checked again at the moment of confirming (`busyCheck`).
-- **Quit.** ⌘Q or a logout during the run is cancelled; the window goes to Apps and says "Pare is still uninstalling. Quit
-  again when it is done." until the run ends (`TaskQuitGuard`). Closing the window does not stop the run; a new window shows it.
-  An Undo says its own words (`TaskStatus.quitNotice`).
+- **Quit.** ⌘Q or a logout during the run is cancelled; the window goes to Apps and asks: "Pare is still moving files",
+  `Keep Working` or `Quit When Done`. The second quits after a Result without problems; otherwise Pare stays open and says so
+  ([task-screens.md](../architecture/task-screens.md#quitting-during-a-task)). Closing the window does not stop the run; a new window shows it.
 
 ### Ways out of a refusal
 

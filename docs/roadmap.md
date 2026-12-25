@@ -24,7 +24,7 @@ for 1.0 is built; rc.3 and rc.4 are tagged. Left:
       created, installed and tested on macOS 13 and 27: [`distribution-selfsigned.md`](distribution-selfsigned.md).
 - [ ] Developer ID signing, notarization and stapling through `scripts/release.sh`, if there is ever an Apple account.
 - [ ] Try the Maintenance actions on macOS 13, 14 and 15.
-- [ ] Check vibrancy, hover and press states, sheets and Reduce Motion on real hardware.
+- [ ] Check vibrancy, hover and press states, task screens and Reduce Motion on real hardware.
 
 The Mac App Store is not an option: its sandbox cannot scan the full disk.
 

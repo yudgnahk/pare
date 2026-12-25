@@ -10,7 +10,7 @@ APFS). Hot labels also drive the default selection (below).
   On 134 cache folders (13.3 GB, 2026-10-07) ages were bimodal: 66 written within a day, 15
   untouched for more than 90 days. N barely moves bytes; M = 30 makes `~/.cache/codex-runtimes`
   (1.5 GB, 58 days) cold.
-- **Hot rows start unchecked but stay selectable, one click per row.** The confirmation sheet says
+- **Hot rows start unchecked but stay selectable, one click per row.** The Review says
   they will be re-downloaded. No bulk "include all hot" button. Hard-skipping hot would hide nearly
   all scanned cache bytes (pnpm, Playwright, npm, bun), even at critical pressure.
 - Cold `.safe` rows stay preselected; warm rows keep their risk level.
@@ -38,7 +38,7 @@ then:
   Clicking a partial group ticks its non-hot rows, or unticks the whole group when they already are.
 - **Totals follow.** Selected count/bytes on the summary card and `CleanActionBar` subtract hot members of
   selected folders; the clean expands folders without them.
-- **Move to Trash (the selection) warns.** With hot rows ticked, the sheet says "N items were written to in the last
+- **Move to Trash (the selection) warns.** With hot rows ticked, the Review says "N items were written to in the last
   3 days, so their apps will download or rebuild them again."
 - **Review picks follow the same hold.** A pick (`project-dependency-reclaim.md`, "Review picks") adds through the
   bulk path: a held row is in no pick, and a partly held folder joins without its held members. No pick is offered
