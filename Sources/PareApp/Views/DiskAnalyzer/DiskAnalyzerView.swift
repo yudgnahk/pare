@@ -8,9 +8,9 @@ struct DiskAnalyzerView: View {
     /// Lets the inspector's "Run Smart Scan" action reach `ScanDashboardViewModel` without this
     /// view owning a reference to it; `PareApp.swift` wires the real closure.
     var onRunSmartScan: () -> Void = {}
+    /// Opens the tray's Review on its task screen.
+    var onReviewAndClean: () -> Void = {}
 
-    @Environment(\.pareDisplayScale) private var scale
-    @Environment(\.runningTaskLabel) private var runningTask
     @State private var windowWidth: CGFloat = AppTheme.Window.defaultWidth
 
     private static let inspectorWidth: CGFloat = 280
@@ -22,12 +22,6 @@ struct DiskAnalyzerView: View {
 
             if let error = viewModel.errorMessage {
                 errorBanner(error)
-            }
-
-            if showsCleanupBanner {
-                cleanupStatusBanner
-                    .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
-                    .padding(.bottom, AppTheme.Spacing.sm)
             }
 
             if viewModel.isLoading {
@@ -42,16 +36,6 @@ struct DiskAnalyzerView: View {
         .onAppear { windowWidth = currentWindowWidth() }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResizeNotification)) { note in
             windowWidth = (note.object as? NSWindow)?.frame.width ?? windowWidth
-        }
-        .sheet(item: $viewModel.pendingCleanup, onDismiss: {
-            viewModel.cancelPendingCleanup()
-        }) { _ in
-            CleanConfirmationSheet(
-                config: reviewCleanupConfig,
-                busyLabel: runningTask,
-                onCancel: { viewModel.cancelPendingCleanup() },
-                onConfirm: { viewModel.confirmReviewCleanup() }
-            )
         }
     }
 
@@ -98,92 +82,6 @@ struct DiskAnalyzerView: View {
         }
         .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
         .padding(.bottom, 10)
-    }
-
-    // MARK: Cleanup result banner
-
-    private var showsCleanupBanner: Bool {
-        switch viewModel.trayCleanupState {
-        case .idle, .confirming: return false
-        default: return true
-        }
-    }
-
-    @ViewBuilder
-    private var cleanupStatusBanner: some View {
-        switch viewModel.trayCleanupState {
-        case .idle, .confirming:
-            EmptyView()
-
-        case .cleaning:
-            StatusBanner(kind: .progress, title: CleanupProgressText.cleaning)
-
-        case .done(_, let skippedCount):
-            doneBanner(outcome: viewModel.cleanupOutcome, skippedCount: skippedCount)
-
-        case .undoing:
-            StatusBanner(kind: .progress, title: CleanupProgressText.undoing)
-
-        case .undone(let restoredCount, let failedCount):
-            UndoneBanner(
-                title: CleanupProgressText.undone(restored: restoredCount, failed: failedCount),
-                detail: viewModel.undoReport?.detail,
-                hasFailures: failedCount > 0,
-                onRetry: viewModel.canUndo ? { viewModel.undoLastCleanup() } : nil,
-                onDismiss: { viewModel.dismissCleanupResult() }
-            )
-
-        case .error(let message):
-            StatusBanner(kind: .error, title: message, onDismiss: { viewModel.dismissCleanupResult() })
-        }
-    }
-
-    private func doneBanner(outcome: CleanupOutcome, skippedCount: Int) -> some View {
-        let saveWarning = viewModel.transactionSaveError.map { "History record warning: \($0)" }
-        let skipDetails = skipDetailsText(skippedCount: skippedCount)
-        let reclaim = viewModel.cleanupReclaim.flatMap { summary in
-            summary.measuredBytes == nil ? nil : [summary.text, summary.trashHint].compactMap { $0 }.joined(separator: "\n")
-        }
-        let details = [reclaim, skipDetails, saveWarning].compactMap { $0 }.joined(separator: "\n")
-        let isError = saveWarning != nil || outcome.unfinishedCount > 0
-            || (outcome.totals.kind == .empty && skippedCount > 0)
-        return StatusBanner(
-            kind: isError ? .error : (skippedCount > 0 ? .warning : .success),
-            title: outcome.bannerTitle(recordFailed: saveWarning != nil),
-            detail: details.isEmpty ? nil : details,
-            onDismiss: { viewModel.dismissCleanupResult() }
-        ) {
-            HStack(spacing: AppTheme.Spacing.md) {
-                if viewModel.canUndo {
-                    bannerButton("Undo") { viewModel.undoLastCleanup() }
-                        .waits(for: runningTask)
-                }
-                if outcome.hasItemsInTrash {
-                    bannerButton(TrashOpener.title) { TrashOpener().openTrash() }
-                }
-            }
-        }
-    }
-
-    private func bannerButton(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(title, action: action)
-            .buttonStyle(.borderless)
-            .font(scale.font(13, weight: .semibold))
-            .foregroundStyle(AppTheme.accent)
-    }
-
-    private func skipDetailsText(skippedCount: Int) -> String? {
-        let explanation = viewModel.cleanupSymlinkSkipExplanation
-        let remaining = explanation == nil ? viewModel.cleanupSkippedReasons : viewModel.cleanupNonSymlinkSkipReasons
-        let remainingCount = explanation == nil ? skippedCount : remaining.count
-        let reasons = remaining.prefix(3)
-        let omitted = max(0, remainingCount - reasons.count)
-        let lines = [
-            explanation,
-            reasons.isEmpty ? nil : reasons.joined(separator: "\n"),
-            omitted > 0 ? "and \(omitted) more skipped item\(omitted == 1 ? "" : "s")" : nil
-        ].compactMap { $0 }
-        return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
 
     // MARK: Loading
@@ -256,7 +154,7 @@ struct DiskAnalyzerView: View {
                     findings: viewModel.reviewTrayFindings,
                     formatBytes: viewModel.formattedBytes,
                     onClear: { viewModel.clearReview() },
-                    onReviewAndClean: { viewModel.requestReviewCleanup() },
+                    onReviewAndClean: onReviewAndClean,
                     onRemove: { viewModel.removeFromReview(path: $0.path) },
                     isCleaning: viewModel.cleanupIsBusy,
                     leftOutNote: viewModel.reviewTrayLeftOutNote,
@@ -318,12 +216,5 @@ struct DiskAnalyzerView: View {
 
     private func currentWindowWidth() -> CGFloat {
         NSApplication.shared.windows.first(where: \.isVisible)?.frame.width ?? AppTheme.Window.defaultWidth
-    }
-
-    private var reviewCleanupConfig: CleanConfirmationSheet.Config {
-        DiskReviewTrayConfirmation.config(
-            findings: viewModel.reviewTrayFindings,
-            totals: viewModel.reviewCleanupTotals
-        )
     }
 }

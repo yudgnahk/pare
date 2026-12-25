@@ -7,10 +7,6 @@ extension AppModelStore {
 
     /// Sidebar marks for work without a task screen. Every value comes from the publisher: `@Published` sends in willSet.
     func makePageActivityFeeds() -> [AnyCancellable] {
-        // Only the tray's clean: the Smart Scan clean is a task and marks its row as one.
-        let trayClean = cleanup.$state.combineLatest(cleanup.$owner).map { state, owner in
-            owner == .diskReview ? PageActivity.cleanup(state) : nil
-        }
         let measuring = disk.$isLoading
             .removeDuplicates()
             .debounce(for: Self.measuringDelay, scheduler: DispatchQueue.main)
@@ -18,9 +14,8 @@ extension AppModelStore {
 
         return [
             feed(.smartScan, scan.$state.map { $0 == .scanning ? .scanning : nil }),
-            feed(.disk, measuring.combineLatest(trayClean).map { isMeasuring, clean in
-                clean ?? (isMeasuring ? .measuringFolders : nil)
-            }),
+            // A clean is a task and marks its row as one.
+            feed(.disk, measuring.map { $0 ? .measuringFolders : nil }),
             feed(.maintenance, maintenance.$states.map { PageActivity.maintenance($0) }),
             feed(.homebrew, homebrew.$isUpdatingList.map { $0 ? .updatingHomebrewList : nil }),
         ]

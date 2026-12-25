@@ -13,12 +13,12 @@ extension ScanDashboardViewModel {
     var selectedTotals: CleanupRouteTotals { selection.selectedTotals }
 
     /// Totals of exactly the findings a confirm of `kind` cleans, routed by the scan-time index of the engine's rule.
-    func cleanTotals(for kind: PendingCleanup) -> CleanupRouteTotals {
+    func cleanTotals(for kind: CleanOwner) -> CleanupRouteTotals {
         CleanupRouteTotals(findings: findingsToClean(for: kind) ?? []) { permanentPaths.contains($0.path) ? .permanent : .trash }
     }
 
     /// What a confirm of `kind` takes from each category, in list order; sums to `cleanTotals(for:)`.
-    func categoryTotals(for kind: PendingCleanup) -> [CategoryTotal] {
+    func categoryTotals(for kind: CleanOwner) -> [CategoryTotal] {
         let groups = Dictionary(cleanRows.map { ($0.id, $0.group) }, uniquingKeysWith: { first, _ in first })
         var parts: [CleanCategory: CleanupRouteTotals.Part] = [:]
         for finding in findingsToClean(for: kind) ?? [] {

@@ -9,6 +9,9 @@ final class AppModelStore: ObservableObject {
     let scan: ScanDashboardViewModel
     /// The Smart Scan clean on its task screen.
     let cleanTask: CleanTaskModel
+    let disk: DiskAnalyzerViewModel
+    /// The clean of the Disk Analyzer's tray on its task screen.
+    let diskClean: CleanTaskModel
     let history: HistoryViewModel
     let apps = AppManagerViewModel()
     let homebrew: HomebrewManagerViewModel
@@ -22,11 +25,6 @@ final class AppModelStore: ObservableObject {
     let tasks = TaskCenter()
     /// One list behind both Excluded Paths sheets; a folder added there leaves the results at once.
     lazy var exclusions = ExclusionListViewModel(onAdded: { [weak scan] in scan?.applyExclusions(of: $0) })
-    lazy var disk = DiskAnalyzerViewModel(
-        findingsProvider: { [scan] in scan.latestFindingsSnapshot },
-        smartScanRunning: scan.$state.map { $0 == .scanning }.eraseToAnyPublisher(),
-        coordinator: cleanup
-    )
     private var pageActivityFeeds: [AnyCancellable] = []
 
     /// Injectable so the DEBUG snapshot renderer can run on an engine that never touches real files.
@@ -43,8 +41,21 @@ final class AppModelStore: ObservableObject {
         self.scan = scan
         let cleanTask = CleanTaskModel(cleanup: cleanup, scan: scan)
         self.cleanTask = cleanTask
+        let disk = DiskAnalyzerViewModel(
+            findingsProvider: { [scan] in scan.latestFindingsSnapshot },
+            // Labels are the tail of a scan: the tray waits for them too.
+            smartScanRunning: scan.$state.combineLatest(scan.$isLabelingCacheActivity)
+                .map { $0 == .scanning || $1 }.eraseToAnyPublisher(),
+            coordinator: cleanup
+        )
+        self.disk = disk
+        let diskClean = CleanTaskModel(cleanup: cleanup, scan: scan, tray: disk)
+        self.diskClean = diskClean
         // Every exclusion reaches the results through the scan model, so an open Review hears of each one here.
-        scan.onExclusionsApplied = { [weak cleanTask] in cleanTask?.applyExclusions(of: $0) }
+        scan.onExclusionsApplied = { [weak cleanTask, weak diskClean] in
+            cleanTask?.applyExclusions(of: $0)
+            diskClean?.applyExclusions(of: $0)
+        }
         self.history = history ?? HistoryViewModel()
         apps.homebrew = self.homebrew
         apps.onInstalledAppsChanged = { [weak homebrew = self.homebrew] in homebrew?.markStale() }
@@ -63,6 +74,7 @@ final class AppModelStore: ObservableObject {
         tasks.attach(self.homebrew)
         tasks.attach(updates)
         tasks.attach(cleanTask)
+        tasks.attach(diskClean)
         // The page under an update asked for in Apps stays mounted, so its list is read again here.
         updates.onClosed = { [weak apps] in if $0 == .apps { apps?.reloadAfterUpdates() } }
         apps.updateTaskOnPage = { [weak updates] in updates?.shownStatus.flatMap { $0.destination == .apps ? $0 : nil } }

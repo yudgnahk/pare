@@ -1,7 +1,7 @@
 import Foundation
 import PareCore
 
-/// What a Smart Scan clean takes, fixed when its Review opened; the engine gets `findings` and nothing else.
+/// What a clean takes, fixed when its Review opened; the engine gets `findings` and nothing else.
 struct CleanReview: Sendable {
     /// Paths the list holds back, as read at one moment.
     struct Holds: Equatable, Sendable {
@@ -36,6 +36,25 @@ struct CleanReview: Sendable {
         var sizes: [String: Size] = [:]
     }
 
+    /// The scan as `latest` lists the rows now; `excluded` are the rows an exclusion made after the freeze holds.
+    func current(in latest: [String: ScanFinding], holds: Holds, excluded: Set<String>) -> Current {
+        let paths = findings.map(\.path)
+        let safe = findings.filter { $0.riskLevel == .safe }.map(\.path)
+        return Current(
+            holds: holds,
+            advanced: Set(paths.filter { latest[$0]?.riskLevel == .advanced }),
+            needsReview: Set(safe.filter { latest[$0]?.riskLevel == .review }),
+            excluded: excluded,
+            missing: Set(paths.filter { latest[$0] == nil }).subtracting(excluded),
+            sizes: Dictionary(
+                paths.compactMap { path in
+                    latest[path].map { (path, Size(bytes: $0.sizeBytes, isComplete: $0.isSizeComplete)) }
+                },
+                uniquingKeysWith: { first, _ in first }
+            )
+        )
+    }
+
     struct Size: Equatable, Sendable {
         let bytes: Int64
         let isComplete: Bool
@@ -65,10 +84,13 @@ struct CleanReview: Sendable {
     let folderIdByPath: [String: String]
     /// A second try at what the last clean kept, not the page's selection.
     let isRest: Bool
+    /// Whose Review it is: the words and the page it covers follow from it.
+    let owner: CleanOwner
 
     init(
         findings: [ScanFinding], permanentPaths: Set<String>, holds: Holds = .none,
-        rows: [CleanRow] = [], folderIdByPath: [String: String] = [:], leftOut: [LeftOut] = [], isRest: Bool = false
+        rows: [CleanRow] = [], folderIdByPath: [String: String] = [:], leftOut: [LeftOut] = [], isRest: Bool = false,
+        owner: CleanOwner = .selected
     ) {
         // The engine refuses `.advanced` too; a Review must not even show one.
         let frozen = findings.filter { $0.riskLevel != .advanced }
@@ -81,13 +103,13 @@ struct CleanReview: Sendable {
             rowsById: Dictionary(
                 rows.filter { folderIds.contains($0.id) }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }
             ),
-            folderIdByPath: folders, isRest: isRest
+            folderIdByPath: folders, isRest: isRest, owner: owner
         )
     }
 
     private init(
         findings: [ScanFinding], permanentPaths: Set<String>, holds: Holds, leftOut: [LeftOut],
-        rowsById: [String: CleanRow], folderIdByPath: [String: String], isRest: Bool
+        rowsById: [String: CleanRow], folderIdByPath: [String: String], isRest: Bool, owner: CleanOwner
     ) {
         self.findings = findings
         self.permanentPaths = permanentPaths
@@ -96,6 +118,7 @@ struct CleanReview: Sendable {
         self.rowsById = rowsById
         self.folderIdByPath = folderIdByPath
         self.isRest = isRest
+        self.owner = owner
     }
 
     // MARK: - What the Review says
@@ -144,7 +167,7 @@ struct CleanReview: Sendable {
         return CleanReview(
             findings: findings.filter { !gone.contains($0.path) }.map { $0.sized(current.sizes[$0.path]) },
             permanentPaths: permanentPaths.subtracting(gone), holds: holds, leftOut: leftOut + fresh,
-            rowsById: rowsById, folderIdByPath: folderIdByPath, isRest: isRest
+            rowsById: rowsById, folderIdByPath: folderIdByPath, isRest: isRest, owner: owner
         )
     }
 

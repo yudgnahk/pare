@@ -25,21 +25,7 @@ extension ScanDashboardViewModel {
     /// What `CleanReview.refreshed` compares with; `excludedSince` are the paths excluded after the freeze.
     func cleanReviewCurrent(for review: CleanReview, excludedSince: [String] = []) -> CleanReview.Current {
         let excluded = Set(Self.findings(review.findings, heldBy: excludedSince).map(\.path))
-        let paths = review.findings.map(\.path)
-        let safe = review.findings.filter { $0.riskLevel == .safe }.map(\.path)
-        return CleanReview.Current(
-            holds: cleanHolds,
-            advanced: Set(paths.filter { findingsByPath[$0]?.riskLevel == .advanced }),
-            needsReview: Set(safe.filter { findingsByPath[$0]?.riskLevel == .review }),
-            excluded: excluded,
-            missing: Set(paths.filter { findingsByPath[$0] == nil }).subtracting(excluded),
-            sizes: Dictionary(
-                paths.compactMap { path in
-                    findingsByPath[path].map { (path, CleanReview.Size(bytes: $0.sizeBytes, isComplete: $0.isSizeComplete)) }
-                },
-                uniquingKeysWith: { first, _ in first }
-            )
-        )
+        return review.current(in: findingsByPath, holds: cleanHolds, excluded: excluded)
     }
 
     /// A second try at what a clean kept, from these results; nil while they are outdated or their labels are pending.

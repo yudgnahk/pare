@@ -109,29 +109,20 @@ extension SnapshotRenderer {
         ).frame(width: 820).padding(24))
     }
 
-    /// The skip reasons opened, and the banner of an Undo that left items behind.
-    private static func skipReasonsAndUndo(_: AppModelStore) -> AnyView {
+    /// The skip reasons opened, as History lists them.
+    private static func skipReasons(_: AppModelStore) -> AnyView {
         let lines = SnapshotFixtures.cleanupOutcome.skipLines
-        return AnyView(VStack(alignment: .leading, spacing: 20) {
-            SkipReasonList(lines: lines, expanded: Set(lines.map(\.id)))
-            UndoneBanner(
-                title: SnapshotFixtures.partialRestoreReport.title, detail: SnapshotFixtures.partialRestoreReport.detail,
-                hasFailures: true, onRetry: {}, onDismiss: {}
-            )
-        }.frame(width: 820).padding(24))
+        return AnyView(SkipReasonList(lines: lines, expanded: Set(lines.map(\.id))).frame(width: 820).padding(24))
     }
 
-    /// The review tray above the sheet it opens.
-    private static func reviewTraySheet(_ store: AppModelStore) -> AnyView {
+    /// The review tray with possible only copies, plain findings and its left-out line.
+    private static func reviewTray(_ store: AppModelStore) -> AnyView {
         let disk = store.disk
-        return AnyView(VStack(spacing: 0) {
-            DiskReviewTray(
-                count: disk.reviewTrayCount, totalBytes: disk.reviewTrayTotalBytes,
-                reviewRiskCount: disk.reviewTrayReviewRiskCount, findings: disk.reviewTrayFindings,
-                formatBytes: disk.formattedBytes, onClear: {}, onReviewAndClean: {}, leftOutNote: disk.reviewTrayLeftOutNote
-            )
-            sheet(DiskReviewTrayConfirmation.config(findings: disk.reviewTrayFindings, totals: disk.reviewCleanupTotals))
-        })
+        return AnyView(DiskReviewTray(
+            count: disk.reviewTrayCount, totalBytes: disk.reviewTrayTotalBytes,
+            reviewRiskCount: disk.reviewTrayReviewRiskCount, findings: disk.reviewTrayFindings,
+            formatBytes: disk.formattedBytes, onClear: {}, onReviewAndClean: {}, leftOutNote: disk.reviewTrayLeftOutNote
+        ))
     }
 
     /// The details pane of a file no Smart Scan rule covers; the app's own folder, so it exists and can be removed.
@@ -145,10 +136,6 @@ extension SnapshotRenderer {
             resolution: .notCandidate, formatBytes: store.disk.formattedBytes,
             onReveal: { _ in }, onCopyPath: { _ in }, onAddToReview: { _ in }, onRunSmartScan: {}
         ))
-    }
-
-    private static func sheet(_ config: CleanConfirmationSheet.Config) -> AnyView {
-        AnyView(CleanConfirmationSheet(config: config, onCancel: {}, onConfirm: {}))
     }
 
     /// The page after Done on a clean's Result: its rows are older than the clean.
@@ -253,7 +240,7 @@ extension SnapshotRenderer {
                 store.disk.applySnapshotMeasuring(URL(fileURLWithPath: "/"), progress: .init(scanned: 9, total: 23))
             },
             Scene(name: "05e-disk-analyzer-not-checked", destination: .disk, width: 280, height: 560, sheet: notCheckedPane) { _ in },
-            Scene(name: "05c-review-tray-sheet", destination: .disk, sheet: reviewTraySheet) { store in
+            Scene(name: "05c-review-tray", destination: .disk, sheet: reviewTray) { store in
                 store.scan.applySnapshotResults(SnapshotFixtures.onlyCopyReport, owners: SnapshotFixtures.ownerInputs)
                 SnapshotFixtures.trayEntries.forEach { store.disk.addToReview($0) }
             },
@@ -312,8 +299,9 @@ extension SnapshotRenderer {
                 store.apps.applySnapshotUninstall(
                     apps: SnapshotFixtures.uninstallApps, selected: [], batch: SnapshotFixtures.singleUninstallBatch
                 )
-                // Through the real feed: an uninstall waits for the tray's clean.
+                // Through the task center: an uninstall waits for the tray's clean.
                 store.cleanup.applySnapshotState(.cleaning, owner: .diskReview)
+                store.diskClean.applySnapshotStage(.cleaning)
             },
             Scene(name: "07-maintenance", destination: .maintenance) { $0.maintenance.applySnapshot() },
             Scene(name: "07b-maintenance-results", destination: .maintenance) { store in
@@ -335,7 +323,7 @@ extension SnapshotRenderer {
                 store.history.applySnapshotTransactions(SnapshotFixtures.historyTransactions())
             },
             Scene(name: "08b-history-expanded", destination: .history, sheet: expandedHistoryRecord) { _ in },
-            Scene(name: "04b-skip-reasons", destination: .smartScan, sheet: skipReasonsAndUndo) { _ in },
+            Scene(name: "04b-skip-reasons", destination: .smartScan, sheet: skipReasons) { _ in },
             Scene(name: "09b-developer-tools", destination: .settings, width: 620, height: 360, sheet: developerToolsCard) { _ in },
             Scene(name: "09-settings", destination: .settings) { _ in },
             Scene(name: "09d-excluded-paths", destination: .settings, width: 2 * AppTheme.Sheet.standardWidth, height: AppTheme.Sheet.standardHeight, sheet: exclusionSheets) { _ in },

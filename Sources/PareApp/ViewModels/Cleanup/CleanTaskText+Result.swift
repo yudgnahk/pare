@@ -17,13 +17,13 @@ extension CleanTaskText {
         }
     }
 
-    static func resultHeader(_ result: CleanTaskResult) -> TaskHeaderModel {
+    static func resultHeader(_ result: CleanTaskResult, owner: CleanOwner = .selected) -> TaskHeaderModel {
         let title = resultTitle(result)
         let facts: String?
         if case .cleaned(let outcome) = result.kind { facts = resultFacts(outcome) } else { facts = nil }
         let said = resultNotes(result).map(\.text) + resultKept(result).map(\.text) + resultWarnings(result)
         return TaskHeaderModel(
-            backTitle: AppDestination.smartScan.title, title: title, facts: facts,
+            backTitle: owner.destination.title, title: title, facts: facts,
             announcement: ([title] + said).joined(separator: " ")
         )
     }

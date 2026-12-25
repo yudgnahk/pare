@@ -1,22 +1,19 @@
 import Foundation
 import PareCore
 
-/// Who asks for a clean; only the tray's request waits in a confirmation sheet.
-enum PendingCleanup: String, Identifiable, Equatable {
-    /// The Smart Scan flow, which confirms from its Review.
+/// Whose clean it is; each owner has a task screen of its own and never shows the other's result.
+enum CleanOwner: String, Equatable, Sendable {
+    /// The Smart Scan selection.
     case selected
-    /// Disk Analyzer tray; distinct from `.selected` so neither screen can confirm the other's request.
+    /// The Disk Analyzer's tray.
     case diskReview
-
-    var id: String { rawValue }
 }
 
-/// Drives one cleanup against `CleanupEngine`: confirm, clean, done, undo.
+/// Drives one cleanup against `CleanupEngine`: clean, done, undo.
 @MainActor
 final class CleanupCoordinator: ObservableObject {
     enum CleanupState: Equatable {
         case idle
-        case confirming
         case cleaning
         case done(bytesFreed: Int64, skippedCount: Int)
         case undoing
@@ -24,20 +21,16 @@ final class CleanupCoordinator: ObservableObject {
         case error(String)
     }
 
-    /// Non-nil drives the confirmation sheet (`.sheet(item:)`).
-    @Published var pending: PendingCleanup?
     @Published private(set) var state: CleanupState = .idle
     @Published private(set) var transactionSaveError: String?
     @Published private(set) var lastResult: CleanupResult?
-    /// Freed, trashed and unfinished parts of the last cleanup, for the result card.
+    /// Freed, trashed and unfinished parts of the last cleanup, for the Result.
     @Published private(set) var lastOutcome: CleanupOutcome?
-    /// One line replacing the skip rows a shared symlinked ancestor (e.g. home) blocked.
-    @Published private(set) var symlinkSkipExplanation: String?
 
-    /// What the last Undo left behind, for the banner.
+    /// What the last Undo left behind, for the Result.
     @Published private(set) var undoReport: RestoreReport?
     /// Who asked for the clean that runs or ran last; set before `state`, so no feed sees a clean without its owner.
-    @Published private(set) var owner: PendingCleanup?
+    @Published private(set) var owner: CleanOwner?
     /// Goes up with every clean that starts; a screen keeps the number to know the result and the Undo are still its own.
     @Published private(set) var cleanSerial = 0
 
@@ -81,32 +74,17 @@ final class CleanupCoordinator: ObservableObject {
 
     // MARK: - Lifecycle
 
-    func request(_ kind: PendingCleanup) {
-        guard !isCleaning, !isUndoing, busyCheck() == nil else { return }
-        pending = kind
-        state = .confirming
-    }
-
-    func cancelPending() {
-        pending = nil
-        if state == .confirming {
-            state = .idle
-        }
-    }
-
-    /// Runs the pending cleanup with the findings the owner resolved for it.
-    func confirm(_ kind: PendingCleanup, findings: [ScanFinding]) {
-        // Checked again here: a task may have started while the confirmation was open.
+    /// Cleans exactly the findings the owner's Review froze.
+    func confirm(_ kind: CleanOwner, findings: [ScanFinding]) {
+        // Checked again here: a task may have started while the Review was open.
         guard !isCleaning, !isUndoing, busyCheck() == nil else { return }
         cleanSerial += 1
         owner = kind
-        pending = nil
         state = .cleaning
         lastResult = nil
         lastOutcome = nil
         undoTransaction = nil
         undoReport = nil
-        symlinkSkipExplanation = nil
         transactionSaveError = nil
 
         let permanently = router.deletesCachesPermanently
@@ -118,7 +96,6 @@ final class CleanupCoordinator: ObservableObject {
                 undoTransaction = result.transaction.flatMap(CleanupUndoPlan.restorable(in:))
                 lastResult = result
                 lastOutcome = CleanupOutcome(result: result)
-                symlinkSkipExplanation = SymlinkSkipSummary.message(for: result.skipped)
                 transactionSaveError = result.transactionSaveError
                 state = .done(
                     bytesFreed: result.totalBytesFreed,
@@ -154,7 +131,7 @@ final class CleanupCoordinator: ObservableObject {
     /// Lets the snapshot renderer show result states without touching the filesystem.
     func applySnapshotState(
         _ snapshot: CleanupState, outcome: CleanupOutcome? = nil, undo: CleanupTransaction? = nil,
-        owner: PendingCleanup? = nil
+        owner: CleanOwner? = nil
     ) {
         if let owner { self.owner = owner }
         state = snapshot

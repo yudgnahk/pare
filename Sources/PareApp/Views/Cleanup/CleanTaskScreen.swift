@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Smart Scan clean on the task frame: what it takes, the run, then what it freed and what it kept.
+/// A clean on the task frame: what it takes, the run, then what it freed and what it kept.
 struct CleanTaskScreen: View {
     @ObservedObject var model: CleanTaskModel
     /// Read so the footer is drawn again when another task starts or ends; the model does not publish what it waits for.
@@ -27,10 +27,10 @@ struct CleanTaskScreen: View {
 
     private var header: TaskHeaderModel {
         switch model.stage {
-        case .idle, .cleaning: return CleanTaskText.progressHeader(isUndoing: false)
-        case .undoing: return CleanTaskText.progressHeader(isUndoing: true)
+        case .idle, .cleaning: return CleanTaskText.progressHeader(isUndoing: false, owner: model.owner)
+        case .undoing: return CleanTaskText.progressHeader(isUndoing: true, owner: model.owner)
         case .review(let review): return CleanTaskText.reviewHeader(review)
-        case .result(let result): return CleanTaskText.resultHeader(result)
+        case .result(let result): return CleanTaskText.resultHeader(result, owner: model.owner)
         }
     }
 
@@ -39,7 +39,9 @@ struct CleanTaskScreen: View {
         case .idle, .cleaning, .undoing:
             return TaskFooterModel()
         case .review(let review):
-            return CleanTaskText.reviewFooter(review, waitingFor: waitingFor, confirm: model.start)
+            return CleanTaskText.reviewFooter(
+                review, waitingFor: waitingFor, waitingNote: model.waitingNote, confirm: model.start
+            )
         case .result(let result):
             return CleanTaskText.resultFooter(
                 result, waitingFor: waitingFor, rest: model.restOffer, undo: model.undo,
@@ -81,7 +83,7 @@ struct CleanNoteList: View {
 
     private static func color(_ kind: CleanTaskText.Note.Kind) -> Color {
         switch kind {
-        case .plain, .trash: return AppTheme.textSecondary
+        case .plain, .trash, .whole: return AppTheme.textSecondary
         case .review, .recent, .spotlight, .problem: return AppTheme.warning
         }
     }

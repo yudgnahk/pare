@@ -9,13 +9,18 @@ struct CleanReviewList: View {
     var body: some View {
         CleanNoteList(notes: CleanTaskText.reviewNotes(review))
         CleanReasonList(lines: CleanTaskText.leftOutLines(review), startsOpen: startsWithReasonsOpen)
-        ForEach(review.groups) { CleanReviewGroupCard(group: $0, startsOpen: startsOpen) }
+        // The tray's findings are the user's own picks: open, each with its path.
+        let isTray = review.owner == .diskReview
+        ForEach(review.groups) {
+            CleanReviewGroupCard(group: $0, owner: review.owner, startsOpen: startsOpen != isTray)
+        }
     }
 }
 
 /// One category: icon, title, its warning and its total; opened, its rows in steps and the line that folds the small ones.
 struct CleanReviewGroupCard: View {
     let group: CleanReview.Group
+    var owner = CleanOwner.selected
     var startsOpen = false
 
     @Environment(\.pareDisplayScale) private var scale
@@ -47,7 +52,7 @@ struct CleanReviewGroupCard: View {
             CleanDisclosureMark(isOpen: isOpen)
             icon
             VStack(alignment: .leading, spacing: 2) {
-                Text(CleanTaskText.groupTitle(group))
+                Text(CleanTaskText.cardTitle(group, of: owner))
                     .font(scale.rowTitle)
                     .foregroundStyle(AppTheme.textPrimary)
                     .lineLimit(1)
@@ -98,7 +103,7 @@ struct CleanReviewGroupCard: View {
     /// Never all at once: a category can hold thousands of rows.
     @ViewBuilder
     private func stepped(_ rows: [CleanReview.Row], shown: Binding<Int>) -> some View {
-        ForEach(rows.prefix(shown.wrappedValue)) { CleanReviewRowView(row: $0) }
+        ForEach(rows.prefix(shown.wrappedValue)) { CleanReviewRowView(row: $0, showsPath: owner == .diskReview) }
         if rows.count > shown.wrappedValue {
             Button(CleanTaskText.showMore(left: rows.count - shown.wrappedValue)) {
                 shown.wrappedValue += CleanTaskText.rowStep
@@ -127,10 +132,12 @@ struct CleanReviewGroupCard: View {
 /// One folder of the clean: where it goes, its name, why the list held it back, its size; the path is the tooltip.
 struct CleanReviewRowView: View, Equatable {
     let row: CleanReview.Row
+    /// The tray's rows say where they are: the path is what the user picked.
+    var showsPath = false
 
     @Environment(\.pareDisplayScale) private var scale
 
-    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.row == rhs.row }
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.row == rhs.row && lhs.showsPath == rhs.showsPath }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: scale.space(AppTheme.Spacing.sm)) {
@@ -148,6 +155,13 @@ struct CleanReviewRowView: View, Equatable {
                         .lineLimit(1)
                         .truncationMode(.middle)
                     if row.isReview { reviewTag }
+                }
+                if showsPath {
+                    Text(row.folderPath)
+                        .font(scale.rowMeta)
+                        .foregroundStyle(AppTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
                 }
                 if let note = CleanTaskText.rowNote(row) { noteLine(note) }
             }

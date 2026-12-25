@@ -8,12 +8,9 @@ enum OutsideWork {
     static let unknown = "another task"
 
     /// Homebrew is not here: each of its operations is a task, and counting one twice would make it wait for itself.
-    static func label(
-        clean: CleanupCoordinator.CleanupState, isRestoring: Bool, maintenance: [String: MaintenanceViewModel.ActionState]
-    ) -> String? {
-        PageActivity.cleanup(clean)?.label
-            ?? (isRestoring ? restoring : nil)
-            ?? PageActivity.maintenance(maintenance)?.label
+    /// Nor is a clean: both are tasks.
+    static func label(isRestoring: Bool, maintenance: [String: MaintenanceViewModel.ActionState]) -> String? {
+        (isRestoring ? restoring : nil) ?? PageActivity.maintenance(maintenance)?.label
     }
 }
 
@@ -52,7 +49,7 @@ extension AppModelStore {
                 tasks?.dismissNotice()
             }))
         }
-        // An uninstall also waits for the work that has no task screen yet; the clean flow needs no check of its own.
+        // An uninstall also waits for the work that has no task screen yet; the clean flows need no check of their own.
         apps.busyCheck = { [weak tasks, weak apps] in
             guard let tasks else { return OutsideWork.unknown }
             return tasks.busyLabel(excluding: apps) ?? tasks.outsideWork
@@ -60,22 +57,16 @@ extension AppModelStore {
         return outsideWork.removeDuplicates().sink { [tasks] in tasks.setOutsideWork($0) }
     }
 
-    /// A scan asked for outside Smart Scan; refused while the clean's Review or run needs the rows as they are.
+    /// A scan asked for outside Smart Scan; refused while a clean's Review or run needs the rows as they are.
     func runSmartScanFromOtherPage() {
-        guard let reason = cleanTask.scanRefusal else { return scan.runScan() }
+        guard let reason = cleanTask.scanRefusal ?? diskClean.scanRefusal else { return scan.runScan() }
         tasks.show(ShellNotice(id: UUID(), text: reason, isError: false))
     }
 
     /// Every value comes from the publisher: `@Published` sends in willSet.
     private var outsideWork: AnyPublisher<String?, Never> {
-        cleanup.$state
-            .combineLatest(cleanup.$owner, history.$restoringRecordID, maintenance.$states)
-            .map { state, owner, restoring, maintenance in
-                // The Smart Scan clean is a task; counted here too, it would wait for itself.
-                OutsideWork.label(
-                    clean: owner == .diskReview ? state : .idle, isRestoring: restoring != nil, maintenance: maintenance
-                )
-            }
+        history.$restoringRecordID.combineLatest(maintenance.$states)
+            .map { restoring, maintenance in OutsideWork.label(isRestoring: restoring != nil, maintenance: maintenance) }
             .eraseToAnyPublisher()
     }
 }

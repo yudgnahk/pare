@@ -2,7 +2,7 @@
 import PareCore
 import SwiftUI
 
-/// The Smart Scan clean on its task screen: each Review, the run and every way it can end; `13` selects them all.
+/// Both cleans on their task screens: each Review, the run and every way it can end; `13` selects them all.
 extension SnapshotRenderer {
     static var cleanTaskScenes: [Scene] {
         [
@@ -45,7 +45,58 @@ extension SnapshotRenderer {
                 showRest(store, scanned: true)
                 store.cleanTask.openRest()
             },
+        ] + trayCleanScenes
+    }
+
+    /// The Disk Analyzer tray's clean: `13n` to `13q`.
+    private static var trayCleanScenes: [Scene] {
+        [
+            clean("13n-tray-review", of: .diskReview) { store in
+                openResults(store)
+                fillTray(store, with: [SnapshotFixtures.homeURL.path + "/Library/Caches"])
+                store.diskClean.open()
+            },
+            clean("13o-tray-review-warnings", of: .diskReview, opensReasons: true, height: 1500) { store in
+                store.scan.applySnapshotResults(
+                    manyPathsReport, cacheActivity: SnapshotFixtures.cacheActivity, owners: SnapshotFixtures.ownerInputs
+                )
+                SnapshotFixtures.trayEntries.forEach { store.disk.addToReview($0) }
+                store.diskClean.open()
+                // Through the real path: an exclusion made while the Review is open.
+                store.scan.applyExclusions(of: [SnapshotFixtures.homeURL.path + "/Library/Caches/com.spotify.client"])
+            },
+            clean("13p-tray-progress", of: .diskReview) { store in
+                store.cleanup.applySnapshotState(.cleaning, owner: .diskReview)
+                store.diskClean.applySnapshotStage(.cleaning)
+            },
+            clean("13q-tray-result-partly", of: .diskReview, opensReasons: true, height: 900) { store in
+                store.diskClean.applySnapshotStage(
+                    .result(CleanTaskResult(kind: .cleaned(partlyOutcome), historySaveFailed: true, canUndo: true))
+                )
+            },
         ]
+    }
+
+    private static func fillTray(_ store: AppModelStore, with paths: [String]) {
+        for path in paths {
+            let url = URL(fileURLWithPath: path)
+            store.disk.addToReview(DiskEntry(
+                id: path, url: url, name: url.lastPathComponent, isDirectory: true, isPackage: false,
+                sizeBytes: 1_000_000_000, itemCount: 1, modified: nil, kind: .folder
+            ))
+        }
+    }
+
+    /// The only-copy findings next to enough caches that their paths need the scroll.
+    private static var manyPathsReport: ScanReport {
+        let caches = (1...12).map { number in
+            ScanFinding(
+                category: .userCaches, riskLevel: .safe, reason: "Cache",
+                path: SnapshotFixtures.homeURL.path + "/Library/Caches/com.example.tool\(number)/Cache.db-with-a-long-name",
+                sizeBytes: Int64(number) * 37_000_000, lastUsed: nil, confidence: 1
+            )
+        }
+        return SnapshotFixtures.report(of: SnapshotFixtures.onlyCopyReport.findings + caches)
     }
 
     /// A Result that kept four items in use, then the scan after it; `scanned` false leaves that scan running.
@@ -127,16 +178,17 @@ extension SnapshotRenderer {
 
     /// The whole shell at the smallest window, so the sidebar mark and the hidden page are in the picture.
     private static func clean(
-        _ name: String, opensGroups: Bool = false, opensReasons: Bool = false, height: CGFloat = AppTheme.Window.minHeight,
-        prepare: @escaping @MainActor (AppModelStore) -> Void
+        _ name: String, of owner: CleanOwner = .selected, opensGroups: Bool = false, opensReasons: Bool = false,
+        height: CGFloat = AppTheme.Window.minHeight, prepare: @escaping @MainActor (AppModelStore) -> Void
     ) -> Scene {
         Scene(
-            name: name, destination: .smartScan, width: AppTheme.Window.minWidth, height: height,
+            name: name, destination: owner.destination, width: AppTheme.Window.minWidth, height: height,
             sheet: { store in
-                AnyView(MainShellView(selection: .constant(.smartScan), models: store, snapshotRoute: { route in
-                    guard route == .task(.clean) else { return nil }
+                AnyView(MainShellView(selection: .constant(owner.destination), models: store, snapshotRoute: { route in
+                    guard route == .task(owner.taskKind) else { return nil }
                     return AnyView(CleanTaskScreen(
-                        model: store.cleanTask, startsWithGroupsOpen: opensGroups, startsWithReasonsOpen: opensReasons
+                        model: owner == .selected ? store.cleanTask : store.diskClean,
+                        startsWithGroupsOpen: opensGroups, startsWithReasonsOpen: opensReasons
                     ))
                 }))
             },

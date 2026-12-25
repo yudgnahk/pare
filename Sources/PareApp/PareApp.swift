@@ -116,6 +116,7 @@ struct MainShellView: View {
         case .task(.leaveHomebrew): return AnyView(BrewLeaveScreen(viewModel: models.homebrew, tasks: models.tasks))
         case .task(.brewCleanup): return AnyView(BrewCleanupScreen(viewModel: models.homebrew, tasks: models.tasks))
         case .task(.clean): return AnyView(CleanTaskScreen(model: models.cleanTask))
+        case .task(.diskReview): return AnyView(CleanTaskScreen(model: models.diskClean))
         case .task(.appUpdates):
             return AnyView(UpdateTaskScreen(model: models.updates, homebrew: models.homebrew, tasks: models.tasks))
         default: return nil
@@ -137,10 +138,14 @@ struct MainShellView: View {
         case .homebrew:
             HomebrewManagerView(viewModel: models.homebrew)
         case .disk:
-            DiskAnalyzerView(viewModel: models.disk, onRunSmartScan: {
-                selection = .smartScan
-                models.runSmartScanFromOtherPage()
-            })
+            DiskAnalyzerView(
+                viewModel: models.disk,
+                onRunSmartScan: {
+                    selection = .smartScan
+                    models.runSmartScanFromOtherPage()
+                },
+                onReviewAndClean: { [diskClean = models.diskClean] in diskClean.open() }
+            )
         case .processes:
             ProcessesView(viewModel: models.processes, volume: models.volume)
         case .maintenance:

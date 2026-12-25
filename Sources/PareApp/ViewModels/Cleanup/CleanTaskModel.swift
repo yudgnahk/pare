@@ -2,7 +2,7 @@ import Combine
 import Foundation
 import PareCore
 
-/// The Smart Scan clean on its task screen: a frozen Review, then the shared coordinator's clean and Undo while they are this flow's.
+/// One owner's clean on its task screen: a frozen Review, then the shared coordinator's clean and Undo while they are this flow's.
 @MainActor
 final class CleanTaskModel: ObservableObject, TaskFlow {
     enum Stage {
@@ -25,6 +25,7 @@ final class CleanTaskModel: ObservableObject, TaskFlow {
     @Published private(set) var stage: Stage = .idle
     let cleanup: CleanupCoordinator
     let scan: ScanDashboardViewModel
+    let source: CleanSource
     /// The coordinator's count of the clean this flow started; nil when its result and Undo belong to someone else.
     private(set) var ownedSerial: Int?
     /// Excluded while the Review is open, so looking again names them as excluded.
@@ -35,9 +36,20 @@ final class CleanTaskModel: ObservableObject, TaskFlow {
     private var resultsSeenAtResult = 0
     private var subscriptions: Set<AnyCancellable> = []
 
-    init(cleanup: CleanupCoordinator, scan: ScanDashboardViewModel) {
+    /// The Smart Scan clean.
+    convenience init(cleanup: CleanupCoordinator, scan: ScanDashboardViewModel) {
+        self.init(cleanup: cleanup, scan: scan, source: .selection(of: scan))
+    }
+
+    /// The clean of the Disk Analyzer's tray.
+    convenience init(cleanup: CleanupCoordinator, scan: ScanDashboardViewModel, tray disk: DiskAnalyzerViewModel) {
+        self.init(cleanup: cleanup, scan: scan, source: .tray(of: disk, scan: scan, router: cleanup.router))
+    }
+
+    init(cleanup: CleanupCoordinator, scan: ScanDashboardViewModel, source: CleanSource) {
         self.cleanup = cleanup
         self.scan = scan
+        self.source = source
         cleanup.$cleanSerial.dropFirst()
             .sink { [weak self] in self?.cleanStarted(serial: $0) }
             .store(in: &subscriptions)
@@ -52,8 +64,15 @@ final class CleanTaskModel: ObservableObject, TaskFlow {
         scan.$state.dropFirst().filter { $0 == .success }
             .sink { [weak self] _ in self?.refreshReview() }
             .store(in: &subscriptions)
-        scan.onActivityLabelsApplied = { [weak self] in self?.refreshReview() }
+        // Chained: both cleans listen to the one scan.
+        let earlier = scan.onActivityLabelsApplied
+        scan.onActivityLabelsApplied = { [weak self] in
+            earlier()
+            self?.refreshReview()
+        }
     }
+
+    var owner: CleanOwner { source.owner }
 
     var review: CleanReview? {
         if case .review(let review) = stage { return review }
@@ -76,21 +95,21 @@ final class CleanTaskModel: ObservableObject, TaskFlow {
 
     /// Built from the sent value: `@Published` sends before the property changes.
     var taskStatus: AnyPublisher<TaskStatus?, Never> {
-        $stage.map { Self.status(of: $0) }.removeDuplicates().eraseToAnyPublisher()
+        $stage.map { [owner] in Self.status(of: $0, owner: owner) }.removeDuplicates().eraseToAnyPublisher()
     }
 
-    static func status(of stage: Stage) -> TaskStatus? {
+    static func status(of stage: Stage, owner: CleanOwner = .selected) -> TaskStatus? {
         switch stage {
         case .idle: return nil
-        case .review(let review): return CleanTaskText.reviewStatus(isRest: review.isRest)
-        case .cleaning: return progressStatus(isUndoing: false)
-        case .undoing: return progressStatus(isUndoing: true)
-        case .result(let result): return CleanTaskText.resultStatus(result)
+        case .review(let review): return CleanTaskText.reviewStatus(isRest: review.isRest, owner: owner)
+        case .cleaning: return progressStatus(isUndoing: false, owner: owner)
+        case .undoing: return progressStatus(isUndoing: true, owner: owner)
+        case .result(let result): return CleanTaskText.resultStatus(result, owner: owner)
         }
     }
 
-    private static func progressStatus(isUndoing: Bool) -> TaskStatus {
-        var status = CleanTaskText.progressStatus(isUndoing: isUndoing)
+    private static func progressStatus(isUndoing: Bool, owner: CleanOwner) -> TaskStatus {
+        var status = CleanTaskText.progressStatus(isUndoing: isUndoing, owner: owner)
         status.quitNotice = CleanTaskText.quitNotice(isUndoing: isUndoing)
         return status
     }
@@ -104,9 +123,15 @@ final class CleanTaskModel: ObservableObject, TaskFlow {
         }
     }
 
-    /// The other page's clean has no task screen, so the busy check does not know it.
+    /// The coordinator's own state first: it is busy before any task center says so.
     private var coordinatorWait: String? {
         PageActivity.cleanup(cleanup.state)?.label ?? cleanup.busyCheck()
+    }
+
+    /// The footer's line for `waitingFor`; a source may have its own words for a running scan.
+    var waitingNote: String? {
+        if case .review = stage, scan.state == .scanning, let words = source.scanWaitNote { return words }
+        return waitingFor.map(TaskBusyText.waiting(for:))
     }
 
     private var scanWait: String? {
@@ -119,9 +144,9 @@ final class CleanTaskModel: ObservableObject, TaskFlow {
     /// False when no clean may be asked for now; other tasks need not be idle to look at a Review.
     @discardableResult
     func open() -> Bool {
-        guard case .idle = stage, scan.selectedCandidatesCount > 0, scan.state == .success,
-              !scan.isLabelingCacheActivity, !cleanup.isCleaning, !cleanup.isUndoing,
-              let review = scan.makeCleanReview(), !review.isEmpty
+        guard case .idle = stage, !cleanup.isCleaning, !cleanup.isUndoing, let review = source.makeReview(),
+              // A Review that opens with nothing to clean still says what left it.
+              !review.isEmpty || !review.leftOut.isEmpty
         else { return false }
         excludedSince = []
         stage = .review(review)
@@ -152,24 +177,23 @@ final class CleanTaskModel: ObservableObject, TaskFlow {
     }
 
     private func refreshed(_ review: CleanReview) -> CleanReview {
-        review.refreshed(scan.cleanReviewCurrent(for: review, excludedSince: excludedSince))
+        source.lookAgain(review, excludedSince)
     }
 
     /// Hands the engine the frozen list, unless looking again took a row out: then the Review shows what is left.
     func start() {
         guard case .review(let shown) = stage else { return }
         switch scan.state {
-        // As the sheet did: results that are gone can't be confirmed.
-        case .idle: return close()
+        case .idle where source.closesWithoutResults: return close()
         case .scanning: return waitingMayHaveChanged()
-        case .success: break
+        case .idle, .success: break
         }
         guard waitingFor == nil else { return waitingMayHaveChanged() }
         let review = refreshed(shown)
         guard review.findings.count == shown.findings.count else { return stage = .review(review) }
         guard !review.isEmpty else { return }
         let before = cleanup.cleanSerial
-        cleanup.confirm(.selected, findings: review.findings)
+        cleanup.confirm(owner, findings: review.findings)
         // The coordinator asked the busy check again; a refused start keeps the Review.
         guard cleanup.cleanSerial != before else { return waitingMayHaveChanged() }
         excludedSince = []
@@ -187,19 +211,19 @@ final class CleanTaskModel: ObservableObject, TaskFlow {
 
     /// Nil when the Result has nothing a second try could take, or is no longer this flow's clean.
     var restOffer: RestOffer? {
-        guard let result, case .cleaned = result.kind, !result.kept.isEmpty,
+        guard let makeRest = source.makeRestReview, let result, case .cleaned = result.kind, !result.kept.isEmpty,
               let owned = ownedSerial, owned == cleanup.cleanSerial
         else { return nil }
         if let wait = scanWait { return .waiting(wait) }
         // Rows from before the clean are never used: they may list what it removed.
-        guard scan.resultsSerial > resultsSeenAtResult, let review = scan.makeRestReview(of: result.kept)
+        guard scan.resultsSerial > resultsSeenAtResult, let review = makeRest(result.kept)
         else { return .scanAgain }
         return review.isEmpty && review.leftOut.isEmpty ? nil : .ready
     }
 
     /// Replaces the Result with a Review of what it kept; cleans nothing and changes no tick.
     func openRest() {
-        guard restOffer == .ready, let result, let review = scan.makeRestReview(of: result.kept)
+        guard restOffer == .ready, let result, let review = source.makeRestReview?(result.kept)
         else { return waitingMayHaveChanged() }
         // As Done does: the first clean's Undo stays in History.
         ownedSerial = nil
@@ -227,7 +251,7 @@ final class CleanTaskModel: ObservableObject, TaskFlow {
             let isOwner = ownedSerial != nil
             ownedSerial = nil
             stage = .idle
-            // The other page's result or open confirmation is not this flow's to close.
+            // The other page's result is not this flow's to close.
             if isOwner, Self.resultKind(in: cleanup) != nil { cleanup.dismissResult() }
         }
     }
@@ -248,7 +272,7 @@ final class CleanTaskModel: ObservableObject, TaskFlow {
     private func follow(_ state: CleanupCoordinator.CleanupState) {
         guard ownedSerial != nil else { return waitingMayHaveChanged() }
         switch state {
-        case .idle, .confirming, .cleaning: waitingMayHaveChanged()
+        case .idle, .cleaning: waitingMayHaveChanged()
         case .undoing: stage = .undoing
         case .done, .undone, .error:
             let kind = CleanTaskResult.kind(of: state, outcome: cleanup.lastOutcome, undoReport: cleanup.undoReport)

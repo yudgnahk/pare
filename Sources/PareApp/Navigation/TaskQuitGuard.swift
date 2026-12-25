@@ -10,8 +10,8 @@ struct TaskQuitGuard {
     static func notice(for kind: TaskKind) -> String? {
         switch kind {
         case .uninstall: return uninstallNotice
-        case .clean: return cleanNotice
-        case .diskReview, .brewBatch, .leaveHomebrew, .brewCleanup, .appUpdates: return nil
+        case .clean, .diskReview: return cleanNotice
+        case .brewBatch, .leaveHomebrew, .brewCleanup, .appUpdates: return nil
         }
     }
 

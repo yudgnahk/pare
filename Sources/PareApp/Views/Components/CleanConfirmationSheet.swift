@@ -1,7 +1,7 @@
 import PareCore
 import SwiftUI
 
-/// The one confirmation sheet for a clean, from Smart Scan or the Disk Analyzer.
+/// The confirmation sheet of a process quit; cleans confirm on their task screens.
 struct CleanConfirmationSheet: View {
     struct InfoLine: Identifiable {
         let id = UUID()
@@ -10,26 +10,15 @@ struct CleanConfirmationSheet: View {
         let text: String
     }
 
-    struct CategoryLine: Identifiable {
-        let id: CleanCategory
-        let icon: String
-        let color: Color
-        let title: String
-        let note: String?
-        let sizeText: String
-    }
-
     struct Config {
         var title: String
         var subtitle: String
         var subtitleColor: Color = AppTheme.textSecondary
         var headerIcon: String
         var headerTint: Color
-        /// Prominent tinted warning banner above the info lines (Disk Analyzer tray).
+        /// Prominent tinted warning banner above the info lines.
         var warningText: String? = nil
         var infoLines: [InfoLine]
-        /// What the clean takes, by category; empty for the Disk Analyzer tray.
-        var categories: [CategoryLine] = []
         var confirmTitle: String = "Move to Trash"
         var confirmIcon: String = "trash"
         var confirmTint: Color = AppTheme.success
@@ -59,7 +48,6 @@ struct CleanConfirmationSheet: View {
 
                         infoList
 
-                        if !config.categories.isEmpty { categoryList }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -132,33 +120,6 @@ struct CleanConfirmationSheet: View {
         )
     }
 
-    private var categoryList: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(config.categories) { line in
-                HStack(spacing: 10) {
-                    Image(systemName: line.icon)
-                        .foregroundStyle(line.color)
-                        .font(scale.font(13, weight: .semibold))
-                        .frame(width: 20)
-                    Text(line.title)
-                        .foregroundStyle(AppTheme.textPrimary)
-                    if let note = line.note {
-                        Text(note)
-                            .foregroundStyle(AppTheme.warning)
-                    }
-                    Spacer(minLength: 8)
-                    Text(line.sizeText)
-                        .monospacedDigit()
-                        .foregroundStyle(AppTheme.textSecondary)
-                }
-                .font(scale.caption)
-                .lineLimit(1)
-                .accessibilityElement(children: .combine)
-            }
-        }
-        .padding(.horizontal, AppTheme.Spacing.lg)
-    }
-
     private func infoRow(_ line: InfoLine) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: line.icon)
@@ -223,47 +184,3 @@ struct CleanConfirmationSheet: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 }
-
-#if DEBUG
-struct CleanConfirmationSheet_Previews: PreviewProvider {
-    private static let permanentOnly = CleanupRouteTotals(permanent: .init(count: 128, bytes: 4_200_000_000), trash: .zero)
-    private static let mixed = CleanupRouteTotals(
-        permanent: .init(count: 178, bytes: 4_200_000_000), trash: .init(count: 34, bytes: 1_100_000_000)
-    )
-
-    static var previews: some View {
-        Group {
-            CleanConfirmationSheet(
-                config: .init(
-                    title: "Clean Selected",
-                    subtitle: "128 items selected",
-                    headerIcon: "checkmark.circle.fill",
-                    headerTint: AppTheme.accent,
-                    infoLines: CleanConfirmationSheet.InfoLine.routeLines(for: permanentOnly)
-                )
-                .confirming(permanentOnly),
-                onCancel: {},
-                onConfirm: {}
-            )
-            .previewDisplayName("Deleted for good")
-
-            CleanConfirmationSheet(
-                config: .init(
-                    title: "Review & Clean",
-                    subtitle: "212 items in the tray",
-                    subtitleColor: AppTheme.review,
-                    headerIcon: "tray.full.fill",
-                    headerTint: AppTheme.review,
-                    infoLines: CleanConfirmationSheet.InfoLine.routeLines(for: mixed),
-                    confirmTint: AppTheme.review,
-                    confirmForeground: AppTheme.onAccent
-                )
-                .confirming(mixed),
-                onCancel: {},
-                onConfirm: {}
-            )
-            .previewDisplayName("Review tint")
-        }
-    }
-}
-#endif

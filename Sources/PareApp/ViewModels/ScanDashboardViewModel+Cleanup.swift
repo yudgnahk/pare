@@ -30,7 +30,7 @@ extension ScanDashboardViewModel {
 
 extension ScanDashboardViewModel {
     /// What a Review freezes for the engine; nil while labels are pending, so no hot row is sent unlabeled.
-    func findingsToClean(for kind: PendingCleanup) -> [ScanFinding]? {
+    func findingsToClean(for kind: CleanOwner) -> [ScanFinding]? {
         guard !isLabelingCacheActivity else { return nil }
         switch kind {
         case .selected:

@@ -36,7 +36,7 @@ extension CleanupRouteTotals {
         }
     }
 
-    /// Label of the action bar's button, which opens the sheet.
+    /// Label of the action bar's button, which opens the Review.
     var actionTitle: String {
         let size = ScanReportPresenter.formatBytes(bytes)
         switch kind {
@@ -81,12 +81,12 @@ extension CleanupOutcome {
         return totals.kind == .empty ? .nothing : .complete
     }
 
-    /// Undo keeps working from the card itself, which holds the record in memory.
+    /// Undo keeps working from the Result itself, which holds the record in memory.
     static func historyWarning(canUndo: Bool) -> String {
         "History could not be fully saved" + (canUndo ? ". Undo from here." : "")
     }
 
-    /// The result card's big number; nil when nothing was cleaned.
+    /// The Result's title; nil when nothing was cleaned.
     var headline: Headline? {
         switch totals.kind {
         case .permanentOnly, .mixed: return Headline(bytes: totals.permanent.bytes, label: "freed now")
@@ -111,27 +111,6 @@ extension CleanupOutcome {
     /// What Undo brings back: a permanent delete stays gone.
     var undoHelp: String {
         totals.permanent.isEmpty ? "Put everything back" : "Put back what went to the Trash"
-    }
-
-    /// One-line title for the Disk Analyzer banner.
-    func bannerTitle(recordFailed: Bool) -> String {
-        let notes = [
-            unfinishedCount > 0 ? "\(unfinishedCount) unfinished" : nil,
-            skippedCount > 0 ? "\(skippedCount) skipped" : nil,
-            recordFailed ? "history record failed" : nil,
-        ].compactMap { $0 }
-        return ([cleanedText] + notes).joined(separator: " · ")
-    }
-
-    private var cleanedText: String {
-        let freed = "Freed \(ScanReportPresenter.formatBytes(totals.permanent.bytes))"
-        let trashed = "\(ScanReportPresenter.formatBytes(totals.trash.bytes)) moved to Trash"
-        switch totals.kind {
-        case .permanentOnly: return freed
-        case .trashOnly: return trashed
-        case .mixed: return "\(freed) · \(trashed)"
-        case .empty: return emptyHeadline
-        }
     }
 }
 

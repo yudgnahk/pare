@@ -17,12 +17,12 @@ extension PageActivity {
         return PageActivity(label: title.map { "Running: \($0)" } ?? "Running a maintenance action")
     }
 
-    /// A clean leaves its sheet when it starts, so the user can be on another page while it runs.
+    /// What a clean's task says while it runs.
     static func cleanup(_ state: CleanupCoordinator.CleanupState) -> PageActivity? {
         switch state {
         case .cleaning: return PageActivity(label: "Cleaning")
         case .undoing: return PageActivity(label: "Undoing the last clean")
-        case .idle, .confirming, .done, .undone, .error: return nil
+        case .idle, .done, .undone, .error: return nil
         }
     }
 }

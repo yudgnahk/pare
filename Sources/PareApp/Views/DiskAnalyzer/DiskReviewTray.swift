@@ -1,8 +1,7 @@
 import SwiftUI
 import PareCore
 
-/// Bottom bar showing the Disk Analyzer's review tray totals, plus Clear and
-/// Review & Clean actions. Builds the `CleanConfirmationSheet.Config` for the confirm step.
+/// The Disk Analyzer's review tray: what is staged, Clear, and Review & Clean, which opens the clean's task screen.
 struct DiskReviewTray: View {
     let count: Int
     let totalBytes: Int64
@@ -139,45 +138,6 @@ struct DiskReviewTray: View {
             text += " · \(reviewRiskCount) Review"
         }
         return text
-    }
-}
-
-enum DiskReviewTrayConfirmation {
-    static func config(findings: [ScanFinding], totals: CleanupRouteTotals) -> CleanConfirmationSheet.Config {
-        let itemWord = findings.count == 1 ? "finding" : "findings"
-        let reviewRiskCount = findings.filter { $0.riskLevel == .review }.count
-        var infoLines = CleanConfirmationSheet.InfoLine.onlyCopyLines(for: findings)
-            + CleanConfirmationSheet.InfoLine.routeLines(for: totals)
-        infoLines.append(.init(
-            icon: "folder",
-            color: AppTheme.accent,
-            text: "Each finding is cleaned whole, unselected parts too."
-        ))
-        let hasReviewRisk = reviewRiskCount > 0
-        if findings.isEmpty {
-            infoLines.append(.init(icon: "exclamationmark.triangle", color: AppTheme.warning, text: "Not in the latest scan; skipped."))
-        }
-        // The warning lines above already name the possible only copies.
-        infoLines.append(contentsOf: findings.filter { !$0.mayBeOnlyCopy }.map(\.path).sorted().map { path in
-            .init(
-                icon: "doc.text",
-                color: AppTheme.textSecondary,
-                text: path
-            )
-        })
-
-        return CleanConfirmationSheet.Config(
-            title: "Review & Clean",
-            subtitle: "\(findings.count) \(itemWord)",
-            headerIcon: "tray.and.arrow.down.fill",
-            headerTint: hasReviewRisk ? AppTheme.review : AppTheme.accent,
-            warningText: hasReviewRisk
-                ? "Includes \(reviewRiskCount) Review \(reviewRiskCount == 1 ? "item" : "items")."
-                : nil,
-            infoLines: infoLines,
-            confirmTint: hasReviewRisk ? AppTheme.review : AppTheme.success
-        )
-        .confirming(totals)
     }
 }
 
