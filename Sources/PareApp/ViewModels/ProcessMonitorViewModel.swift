@@ -23,7 +23,8 @@ final class ProcessMonitorViewModel: ObservableObject {
     private let vitalsMonitor: SystemVitalsMonitor?
     private let paseo: PaseoLauncher
     let quitter: ProcessQuitter
-    let makeQuitContext: () -> ProcessQuitContext
+    /// Reads Paseo's pid file, so a sample calls it off the main thread.
+    let makeQuitContext: @Sendable () -> ProcessQuitContext
     /// Asked before a process is signalled; nil means go.
     var busyCheck: BusyCheck = { nil }
     /// VoiceOver hears each quit question and result once; a sample alone says nothing.
@@ -49,7 +50,7 @@ final class ProcessMonitorViewModel: ObservableObject {
         vitals: SystemVitalsMonitor? = SystemVitalsMonitor(),
         paseo: PaseoLauncher = .live,
         quitter: ProcessQuitter = ProcessQuitter(signaller: AppProcessSignaller()),
-        makeQuitContext: @escaping () -> ProcessQuitContext = { ProcessQuitContext() },
+        makeQuitContext: @escaping @Sendable () -> ProcessQuitContext = { ProcessQuitContext() },
         appIsActive: @escaping () -> Bool = { NSApplication.shared.isActive },
         uptimeNanos: @escaping () -> UInt64 = { clock_gettime_nsec_np(CLOCK_UPTIME_RAW) },
         sleep: @escaping @Sendable (UInt64) async -> Void = { try? await Task.sleep(nanoseconds: $0) }
@@ -234,13 +235,32 @@ final class ProcessMonitorViewModel: ObservableObject {
         return task
     }
 
+    /// A process list with what may be quit in it; always made from the same tree.
+    private struct Sample {
+        let tree: ProcessTree
+        let eligibility: [ProcessID: ProcessQuitEligibility]
+
+        /// Always the whole tree: a filtered one could hide a Paseo agent under a process.
+        init(_ tree: ProcessTree, context: ProcessQuitContext) {
+            self.tree = tree
+            eligibility = ProcessQuitPolicy.eligibility(in: tree, context: context)
+        }
+    }
+
+    /// Off the main thread: the policy walks the whole tree and looks up app bundles.
+    private nonisolated static func judge(
+        _ tree: ProcessTree, makeContext: @Sendable () -> ProcessQuitContext
+    ) async -> Sample {
+        Sample(tree, context: makeContext())
+    }
+
     /// Reads vitals and processes, then publishes both together.
     func refreshOnce() async {
         defer { lastSampleNanos = uptimeNanos() }
         let reading = await vitalsMonitor?.refresh()
-        let sample: Result<ProcessTree, Error>
+        let sample: Result<Sample, Error>
         do {
-            sample = .success(try await monitor.refresh())
+            sample = .success(await Self.judge(try await monitor.refresh(), makeContext: makeQuitContext))
         } catch {
             sample = .failure(error)
         }
@@ -248,7 +268,7 @@ final class ProcessMonitorViewModel: ObservableObject {
         apply(sample, reading: reading)
     }
 
-    private func apply(_ sample: Result<ProcessTree, Error>, reading: SystemVitalsReading?) {
+    private func apply(_ sample: Result<Sample, Error>, reading: SystemVitalsReading?) {
         let keepingOrder = isOrderFrozen
         update {
             if let reading {
@@ -258,10 +278,8 @@ final class ProcessMonitorViewModel: ObservableObject {
             $0.volume = volumeUsage()
             $0.sampledAt = Date()
             switch sample {
-            case .success(let tree):
-                // Always the whole tree: a filtered one could hide a Paseo agent under a process.
-                let eligibility = ProcessQuitPolicy.eligibility(in: tree, context: makeQuitContext())
-                $0 = $0.taking(tree, eligibility: eligibility, keepingOrder: keepingOrder)
+            case .success(let sample):
+                $0 = $0.taking(sample.tree, eligibility: sample.eligibility, keepingOrder: keepingOrder)
                 $0.loadState = .loaded
             case .failure(let error):
                 NSLog("Process sampling failed: \(error.localizedDescription)")
@@ -282,7 +300,7 @@ final class ProcessMonitorViewModel: ObservableObject {
         if !earlier.isEmpty {
             update { $0.history = earlier.reduce($0.history) { $0.appending($1, atNanos: uptimeNanos()) } }
         }
-        apply(.success(fixture), reading: readings.last)
+        apply(.success(Sample(fixture, context: makeQuitContext())), reading: readings.last)
         update {
             $0.expanded = ids
             $0.canOpenPaseo = true

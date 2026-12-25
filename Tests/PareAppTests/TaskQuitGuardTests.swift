@@ -46,7 +46,7 @@ final class TaskQuitGuardTests: XCTestCase {
             XCTAssertEqual(kit.windowsShown, 1)
             let card = kit.center.quitQuestion(in: destination)?.card
             XCTAssertEqual(card?.title, "Pare is still moving files")
-            XCTAssertEqual(card?.detail, "It quits when this is done.")
+            XCTAssertEqual(card?.detail, "Pare can quit when this is done.")
             XCTAssertEqual(card?.safe.title, "Keep Working")
             XCTAssertEqual(card?.risky?.title, "Quit When Done")
             XCTAssertNil(kit.center.quitQuestionWithoutScreen, "One question, on one place")

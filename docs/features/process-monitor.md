@@ -32,6 +32,7 @@ agents → one `code-review-graph serve` and one `gitnexus mcp` each. A process 
 - **One publish per sample.** `ProcessMonitorViewModel` publishes one value, `ProcessScreenModel`, holding verdict, readings,
   history, rows, bar scales, copies and counts. It is drawn from `ProcessScreenInputs` (the last sample plus what the
   user set), and every change goes through `update(_:)`. A failed process read still publishes the fresh readings, over the last tree.
+  The quit policy judges the whole tree off the main thread, and its answers are published with that same tree.
 - **Rows are values.** `ProcessRowModel` carries formatted texts, made at sample time; the row view is `.equatable()`, so
   an unchanged row is not drawn again. It holds no path beyond the `.app`, and no arguments.
 - **Bars** share one scale: memory against the heaviest top-level branch or an eighth of physical memory,

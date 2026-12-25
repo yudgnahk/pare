@@ -3,7 +3,7 @@ import PareCore
 import XCTest
 @testable import PareApp
 
-/// What one sample of a busy Mac costs the main thread; the limit is 8 ms at 500 processes in a release build.
+/// What one sample of a busy Mac costs; `screen` and `search` run on the main thread, `policy` does not.
 @MainActor
 final class ProcessScreenCostTests: XCTestCase {
     private static let rootCount = 50

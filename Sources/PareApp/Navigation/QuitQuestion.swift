@@ -79,7 +79,7 @@ extension QuitQuestion.Step {
         case .stoppingHomebrew: return "Pare quits when it has stopped."
         case .appIsHeld: return "It still has to put your app back."
         case .homebrewNotStopped: return "It keeps working after Pare quits."
-        case .movingFiles: return "It quits when this is done."
+        case .movingFiles: return "Pare can quit when this is done."
         case .quitsWhenDone: return "It stays open if something needs your attention."
         case .restoring: return "Quit again when it is done."
         }

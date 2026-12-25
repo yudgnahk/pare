@@ -116,13 +116,16 @@ extension ProcessMonitorViewModel {
     /// Reads only what the fixtures say: no real process, bundle, Paseo folder or app state.
     static func fixture(
         _ provider: ScreenProvider = ScreenProvider(), vitals: SystemVitalsMonitor? = nil,
-        isActive: Bool = true, clock: ScreenClock = ScreenClock()
+        isActive: Bool = true, clock: ScreenClock = ScreenClock(), onContext: @escaping @Sendable () -> Void = {}
     ) -> ProcessMonitorViewModel {
         ProcessMonitorViewModel(
             monitor: ProcessMonitor(provider: provider, paseo: nil),
             vitals: vitals,
             paseo: PaseoLauncher(appURL: { nil }, serverID: { nil }, openInApp: { _, _ in }),
-            makeQuitContext: { ProcessQuitContext(pareProcessID: 999, paseoSupervisorPID: nil, bundleIdentifier: { _ in nil }) },
+            makeQuitContext: {
+                onContext()
+                return ProcessQuitContext(pareProcessID: 999, paseoSupervisorPID: nil, bundleIdentifier: { _ in nil })
+            },
             appIsActive: { isActive },
             uptimeNanos: { clock.nanos },
             sleep: { await clock.sleep($0) }

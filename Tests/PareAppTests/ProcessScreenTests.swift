@@ -49,6 +49,18 @@ final class ProcessScreenTests: XCTestCase {
         watch.cancel()
     }
 
+    func testTheQuitPolicyRunsOffTheMainThread() async {
+        let offMain = expectation(description: "the policy's context is read off the main thread")
+        let model = ProcessMonitorViewModel.fixture(ScreenProvider([slack]), onContext: {
+            if pthread_main_np() == 0 { offMain.fulfill() }
+        })
+
+        await model.refreshOnce()
+
+        await fulfillment(of: [offMain], timeout: 1)
+        XCTAssertEqual(model.eligibility.count, 1, "judged and published in the same sample")
+    }
+
     func testAFailedReadStillShowsFreshVitals() async {
         let provider = ScreenProvider([slack])
         let model = ProcessMonitorViewModel.fixture(provider, vitals: SystemVitalsMonitor(sampler: ScreenSampler()))
