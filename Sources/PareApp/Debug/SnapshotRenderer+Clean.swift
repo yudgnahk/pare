@@ -45,6 +45,7 @@ extension SnapshotRenderer {
                 showRest(store, scanned: true)
                 store.cleanTask.openRest()
             },
+            clean("13r-clean-review-dependencies", prepare: openDependencyReview),
         ] + trayCleanScenes
     }
 

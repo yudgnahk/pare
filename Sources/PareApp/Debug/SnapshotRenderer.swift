@@ -331,7 +331,7 @@ extension SnapshotRenderer {
                 store.processes.applySnapshotTree(SnapshotFixtures.processTree, expanded: SnapshotFixtures.processSnapshotExpanded)
             }
         ] + fullDiskAccessScenes + homebrewScenes + taskFrameScenes + uninstallGroupScenes + uninstallUndoScenes + systemFilesScenes
-            + cleanTaskScenes + attentionScenes
+            + cleanTaskScenes + attentionScenes + reviewPickScenes
     }
 }
 #endif
