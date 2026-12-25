@@ -52,7 +52,7 @@ final class AIModelWeightsRuleTests: XCTestCase {
         XCTAssertEqual(finding.riskLevel, .advanced)
         XCTAssertEqual(finding.reason, "Hugging Face model \"acme/tiny-llm\" — \(AIModelWeightsRule.huggingFaceAction)")
         XCTAssertEqual(finding.annotationsWithoutBrief, [
-            .explainOnly(action: AIModelWeightsRule.huggingFaceAction), .noteAction(.copyCommand("huggingface-cli delete-cache")),
+            .explainOnly(action: AIModelWeightsRule.huggingFaceAction), .noteAction(.copyCommand("hf cache rm model/acme/tiny-llm")),
         ])
         let brief = assertBrief(finding, kind: .aiModelWeights, namedTitle: true)
         XCTAssertEqual(brief?.title, "acme/tiny-llm")
@@ -97,6 +97,11 @@ final class AIModelWeightsRuleTests: XCTestCase {
     func testHuggingFaceNameKeepsOrganisation() {
         XCTAssertEqual(AIModelWeightsRule.huggingFaceName("models--acme--tiny-llm"), "acme/tiny-llm")
         XCTAssertEqual(AIModelWeightsRule.huggingFaceName("models--gpt2"), "gpt2")
+    }
+
+    func testHuggingFaceCommandNamesTheModelOnlyWhenItIsSafeToPaste() {
+        XCTAssertEqual(AIModelWeightsRule.huggingFaceCommand("models--gpt2"), "hf cache rm model/gpt2")
+        XCTAssertNil(AIModelWeightsRule.huggingFaceCommand("models--acme--tiny llm;ls"))
     }
 
     func testWeightFilesInApplicationSupportAreGroupedByFolder() async throws {

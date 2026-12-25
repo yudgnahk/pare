@@ -18,11 +18,10 @@ public struct AIModelWeightsRule: ScanRule {
     static let appSupportEntryBudget = 20_000
     static let weightExtensions: Set<String> = ["safetensors", "gguf", "ggml", "pth", "ckpt", "onnx"]
 
-    public static let huggingFaceAction = "Remove models you no longer use with `huggingface-cli delete-cache`"
+    public static let huggingFaceAction = "Remove models you no longer use with `hf cache rm <model>`"
     public static let ollamaAction = "Remove models you no longer use with `ollama rm <model>`"
     public static let appAction = "Remove models you no longer use in the app that downloaded them"
 
-    static let huggingFaceCommand = "huggingface-cli delete-cache"
     /// Lists the models; `ollama rm` needs a name only the user can pick.
     static let ollamaCommand = "ollama list"
     static let ollamaSecondLine = "Then `ollama rm` the ones you don't use."
@@ -69,7 +68,8 @@ public struct AIModelWeightsRule: ScanRule {
                 add(model, bytes: sized.bytes, complete: sized.isComplete,
                     headline: "Hugging Face model \"\(Self.huggingFaceName(model.lastPathComponent))\"",
                     action: Self.huggingFaceAction,
-                    title: Self.huggingFaceName(model.lastPathComponent), command: Self.huggingFaceCommand)
+                    title: Self.huggingFaceName(model.lastPathComponent),
+                    command: Self.huggingFaceCommand(model.lastPathComponent))
             }
         }
         for store in ollamaStores(home: home) where !Task.isCancelled {
@@ -112,6 +112,11 @@ public struct AIModelWeightsRule: ScanRule {
     /// `models--org--name` → `org/name`.
     static func huggingFaceName(_ folder: String) -> String {
         folder.dropFirst("models--".count).components(separatedBy: "--").joined(separator: "/")
+    }
+
+    /// `hf` lists what it will delete and asks first; the older `huggingface-cli` no longer exists.
+    static func huggingFaceCommand(_ folder: String) -> String? {
+        DiagnosticCommand.make("hf cache rm", name: "model/\(huggingFaceName(folder))", allowingSlash: true)
     }
 
     /// Folders holding weight files of at least `weightFileMinimumBytes`, with those files' total; a bounded walk.
