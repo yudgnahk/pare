@@ -115,7 +115,8 @@ The record is a `CleanupTransaction` in `~/Library/Application Support/Pare/tran
 Without it nothing is removed. It also keeps deletes that did not finish and what was skipped, 20 paths per reason
 (`CleanupSkipGroup`), which the clean's Result and History show.
 
-**Clean the Rest.** A Smart Scan Result that kept items only because they were in use or could not be checked offers a
+**Clean the Rest.** A Smart Scan Result that kept items because they were in use, or because nobody could check whether they
+are in use (`useUnknown`) or whether their project was edited recently (`activityUnknown`), offers a
 second Review of exactly those paths (`CleanReview.rest`); every other reason would be refused again. It is built only
 from a scan that finished after the clean, with its labels: rows from before are never used. It is a bulk action, so a
 path that is now hot, held by a project, a possible only copy or newly `.review` is left out and named, and the page's

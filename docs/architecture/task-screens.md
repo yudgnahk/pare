@@ -143,7 +143,7 @@ looked at again and whether Clean the Rest is offered. The action bar's button a
 - Result: the headline is the title; "Cleanup not finished" under it when a delete stopped part-way, nothing otherwise.
   Kept items are one line per reason, each opening to its items. A history failure is a footer warning.
 - Clean the Rest (`restOffer`, `openRest()`): offered on this flow's own cleaned Result when `CleanTaskResult.kept` is
-  not empty: every path skipped as `inUse` or `useUnknown`, read from the coordinator's `lastResult` when the Result is
+  not empty: every path skipped as `inUse`, `useUnknown` or `activityUnknown`, read from the coordinator's `lastResult` when the Result is
   made, not the 20 the screen lists. It waits for a scan newer than the clean (`resultsSerial`) and its labels, and says
   so in the footer; after a cancelled rescan it says to scan again. It opens a Review (`CleanReview.rest`,
   [`cleanup-safety.md`](cleanup-safety.md)) in place of the Result, as Done would: the first clean's Undo stays in
