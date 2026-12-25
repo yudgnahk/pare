@@ -70,11 +70,6 @@ final class OwnerBrowseTests: XCTestCase {
         try XCTUnwrap(vm.ownerSections.flatMap(\.groups).first { $0.owner.key == key }, key)
     }
 
-    private func folderId(_ path: String, in vm: ScanDashboardViewModel) throws -> String {
-        let rows = vm.ownerSections.flatMap(\.groups).flatMap(\.rows)
-        return try XCTUnwrap(rows.first { path == $0.row.folderPath || path.hasPrefix($0.row.folderPath + "/") }?.id, path)
-    }
-
     func testPostScanSelectionIsEverySafeFolder() {
         let expected = FolderRollup.buildAggregate(from: findings).safeFolderIds
         let vm = loaded()
@@ -82,58 +77,6 @@ final class OwnerBrowseTests: XCTestCase {
 
         XCTAssertEqual(vm.selection.selectedFolderIds, expected)
         XCTAssertEqual(ownerSafe, expected)
-    }
-
-    // MARK: - Group checkbox
-
-    func testOwnerTickSelectsSafeFoldersOnlyAndUntickRemovesThem() throws {
-        let vm = loaded()
-        let reviewIds = Set(try [chromeStorage, shopModules].map { try folderId($0, in: vm) })
-        for group in vm.ownerSections.flatMap(\.groups) where group.isSelectable {
-            vm.clearSelection()
-
-            vm.toggleOwnerGroup(group)
-
-            XCTAssertEqual(vm.ownerGroupSelectionState(group), .all, group.owner.key)
-            XCTAssertEqual(vm.selection.selectedFolderIds, group.safeFolderIds, group.owner.key)
-            XCTAssertTrue(vm.selection.selectedFolderIds.isDisjoint(with: reviewIds), group.owner.key)
-            XCTAssertEqual(vm.selectedReviewCount, 0, group.owner.key)
-
-            vm.toggleOwnerGroup(group)
-
-            XCTAssertEqual(vm.ownerGroupSelectionState(group), .none, group.owner.key)
-            XCTAssertTrue(vm.selection.selectedFolderIds.isEmpty, group.owner.key)
-        }
-    }
-
-    func testReviewOnlyGroupIsNotSelectable() throws {
-        let vm = loaded()
-        let other = try group("other", in: vm)
-        vm.clearSelection()
-
-        XCTAssertFalse(other.isSelectable)
-        vm.toggleOwnerGroup(other)
-
-        XCTAssertEqual(vm.selectedCandidatesCount, 0)
-    }
-
-    func testGroupWithHotRowIsPartialAndItsTickNeverSelectsTheHotPath() throws {
-        let vm = loaded()
-        let npm = try group("tool:npm", in: vm)
-        vm.applyCacheActivity(
-            [npmA: CacheActivityLabel(activity: .hot, newestEntryDate: Date())], generation: vm.currentScanGeneration
-        )
-
-        XCTAssertEqual(vm.ownerGroupSelectionState(npm), .partial)
-        XCTAssertFalse(vm.isSelected(path: npmA))
-
-        vm.toggleOwnerGroup(npm)
-        XCTAssertFalse(vm.isSelected(path: npmA))
-        vm.toggleOwnerGroup(npm)
-        XCTAssertFalse(vm.isSelected(path: npmA))
-        XCTAssertTrue(vm.isSelected(path: npmB))
-        XCTAssertEqual(vm.ownerGroupSelectionState(npm), .partial)
-        XCTAssertFalse(try XCTUnwrap(vm.findingsToClean(for: .selected)).map(\.path).contains(npmA))
     }
 
     // MARK: - Group contents
@@ -159,7 +102,7 @@ final class OwnerBrowseTests: XCTestCase {
         XCTAssertEqual(shop.folderIds.count, 60)
         XCTAssertEqual(shop.totalBytes, (1...60).reduce(Int64(0)) { $0 + Int64($1) })
 
-        vm.toggleOwnerGroup(shop)
+        vm.selectAllSafe()
         XCTAssertEqual(vm.selectedCandidatesCount, 60)
         XCTAssertTrue(vm.isSelected(path: Self.home + "/Code/shop/pkg1/dist"))
     }

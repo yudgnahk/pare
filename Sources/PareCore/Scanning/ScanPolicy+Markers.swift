@@ -316,10 +316,6 @@ extension ScanPolicy {
         "/documents/zoom",
     ]
 
-    public static let launchAgentPathMarkers: [String] = [
-        "/library/launchagents/",
-    ]
-
     public static let browserExtendedReviewPathMarkers: [String] = [
         // `Service Worker` goes through `isChromiumProfileFolderPath`: only inside a known browser profile.
         "/library/application support/google/chrome/default/sessions",

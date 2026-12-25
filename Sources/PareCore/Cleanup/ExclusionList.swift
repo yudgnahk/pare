@@ -148,10 +148,6 @@ public final class ExclusionStore: Sendable {
 
     // MARK: Convenience mutators
 
-    public func addEntry(_ entry: ExclusionEntry) throws {
-        try addEntries([entry])
-    }
-
     /// Loads, adds every entry, and saves once.
     public func addEntries(_ entries: [ExclusionEntry]) throws {
         var list = try load()

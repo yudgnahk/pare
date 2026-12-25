@@ -7,13 +7,7 @@ public actor ScanMetadataCache {
     // MARK: - Persisted manifest
 
     private struct Manifest: Codable {
-        var profileFingerprint: String
-        var entries: [String: Date]
-
-        init(profileFingerprint: String = "", entries: [String: Date] = [:]) {
-            self.profileFingerprint = profileFingerprint
-            self.entries = entries
-        }
+        var entries: [String: Date] = [:]
     }
 
     // MARK: - State
@@ -41,16 +35,6 @@ public actor ScanMetadataCache {
         }
     }
 
-    // MARK: - Profile
-
-    /// Call before each scan. Clears all cached data when the profile changes.
-    public func setProfile(_ fingerprint: String) {
-        guard manifest.profileFingerprint != fingerprint else { return }
-        manifest = Manifest(profileFingerprint: fingerprint)
-        fileCache = [:]
-        markDirty()
-    }
-
     // MARK: - Cache API
 
     /// Returns `true` when the directory's mtime matches what was stored on the last scan.
@@ -60,7 +44,7 @@ public actor ScanMetadataCache {
     }
 
     /// Returns previously collected files for this directory, or `nil` if the in-memory
-    /// cache is empty (cold start, profile change, or forced invalidation).
+    /// cache is empty (cold start or forced invalidation).
     public func cachedFiles(for directory: URL) -> [ScannedFile]? {
         fileCache[directory.path]
     }

@@ -58,11 +58,6 @@ public enum ScanReportPresenter {
         return bytes > 0 ? "≥ " + formatBytes(bytes) : "size unknown"
     }
 
-    /// A reclaimable total, prefixed "at least" when any finding in it is a lower bound.
-    public static func formatTotal(bytes: Int64, isPartial: Bool) -> String {
-        (isPartial ? "at least " : "") + formatBytes(bytes)
-    }
-
     /// Bracketed risk tag for terminal/report output, e.g. `[SAFE]`.
     public static func riskTag(_ level: RiskLevel) -> String {
         switch level {

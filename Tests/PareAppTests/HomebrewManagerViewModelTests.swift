@@ -150,7 +150,6 @@ final class HomebrewManagerViewModelTests: XCTestCase {
         ]
 
         XCTAssertEqual(vm.filteredCasks.map(\.token), ["zoom", "alfred", "beta-app"])
-        XCTAssertEqual(vm.orphanedCasksCount, 1)
     }
 
     func testFilteredCasksSearchMatchesTokenAndAppNames() {

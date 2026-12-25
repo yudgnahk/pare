@@ -101,8 +101,6 @@ final class ProjectDiscoveryExclusionTests: XCTestCase {
 
         let confirmed = Set(await discovery.confirmedRoots().map(\.path))
         XCTAssertEqual(confirmed, [project.path, manualGoModule.path])
-        let discovered = await discovery.allDiscoveredRoots
-        XCTAssertEqual(discovered.map(\.url.path), [project.path, optedOut.path])
 
         await discovery.discoverIfNeeded()
 

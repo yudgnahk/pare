@@ -14,7 +14,6 @@ final class MaintenanceViewModel: ObservableObject {
         case failed(String)
 
         var isRunning: Bool { self == .running }
-        var isIdle: Bool { self == .idle }
 
         /// Why a run did less than its title says; failures explain themselves in the log.
         var reason: String? {
@@ -75,18 +74,13 @@ final class MaintenanceViewModel: ObservableObject {
 
     // MARK: - Run
 
-    /// Actions with a confirmation wait for `confirmPending()`; the rest run now.
+    /// Actions with a confirmation wait for `confirm(_:)`; the rest run now.
     func requestRun(_ action: MaintenanceAction) {
         guard action.confirmation != nil else {
             runAction(action)
             return
         }
         pendingConfirmation = action
-    }
-
-    func confirmPending() {
-        guard let action = pendingConfirmation else { return }
-        confirm(action)
     }
 
     /// Takes the presented action so a dismissal clearing `pendingConfirmation` first cannot drop the run.

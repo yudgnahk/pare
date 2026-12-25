@@ -167,7 +167,7 @@ final class ActiveProjectSelectionTests: XCTestCase {
         }
     }
 
-    func testSelectAllSafeAndGroupTickNeverTickHeldBuilds() throws {
+    func testSelectAllSafeAndSectionTicksNeverTickHeldBuilds() throws {
         let vm = labelled(shopActiveBlogIdle)
         vm.clearSelection()
 
@@ -175,9 +175,9 @@ final class ActiveProjectSelectionTests: XCTestCase {
         XCTAssertFalse(vm.isSelected(path: shopNext))
 
         vm.clearSelection()
-        vm.toggleOwnerGroup(try group(shopRoot, in: vm))
+        for section in vm.cleanSections { vm.toggleCleanSection(section) }
         XCTAssertFalse(vm.isSelected(path: shopNext))
-        XCTAssertEqual(vm.selectedCandidatesCount, 0)
+        XCTAssertTrue(vm.isSelected(path: blogTarget), "control: an idle project's build is ticked")
     }
 
     // MARK: - Clean hold

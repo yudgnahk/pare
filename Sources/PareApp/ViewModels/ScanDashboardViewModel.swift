@@ -104,9 +104,8 @@ final class ScanDashboardViewModel: ObservableObject {
     private let exclusionStore: ExclusionStore
     /// Excluded after the running scan read the list, so its results still hold them.
     private var excludedDuringScan: [String] = []
-    /// Precomputed at scan finish (background pass) — see `revealabilityIndex`.
+    /// Precomputed at scan finish (background pass) — see `existingPaths`.
     private var revealablePaths: Set<String> = []
-    private var folderFindingPaths: Set<String> = []
     private let scanCache = ScanMetadataCache()
     private var scanTask: Task<Void, Never>?
     private let growthStore: GrowthSnapshotStore
@@ -278,12 +277,6 @@ final class ScanDashboardViewModel: ObservableObject {
         selection.toggleFolderIds(group.safeFolderIds)
     }
 
-    /// Same rule for owner groups: safe rows only, hot rows left to their own checkbox.
-    func toggleOwnerGroup(_ group: OwnerGroup) {
-        guard group.isSelectable else { return }
-        selection.toggleFolderIds(group.safeFolderIds)
-    }
-
     /// Reads the safe rows only, so a hand-ticked review row never flips the group checkbox.
     func toolGroupSelectionState(_ group: CategoryToolGroup) -> CategorySelectState {
         selection.selectionState(of: group.safeFolderIds)
@@ -434,10 +427,6 @@ final class ScanDashboardViewModel: ObservableObject {
             .map(FindingItem.init(finding:))
     }
 
-    func abbreviatedPath(_ path: String) -> String {
-        FolderRollup.abbreviatePath(path)
-    }
-
     var deviceBackupFindings: [FindingItem] {
         latestFindings
             .filter { $0.category == .deviceBackups }
@@ -479,7 +468,6 @@ final class ScanDashboardViewModel: ObservableObject {
         updateEmptyScanCoaching()
     }
 
-    var fullDiskAccessStatus: FullDiskAccessStatus { permissions.status }
     var showFullDiskAccessBanner: Bool { permissions.showBanner }
 
     func dismissFullDiskAccessBanner() {
@@ -723,7 +711,6 @@ final class ScanDashboardViewModel: ObservableObject {
         permanentPaths = prepared.permanentPaths
         pathsByFolderId = prepared.aggregate.pathsByFolderId
         revealablePaths = prepared.revealablePaths
-        folderFindingPaths = prepared.folderFindingPaths
         categoryFolderRows = prepared.aggregate.rowsByCategory
         categoryToolGroups = prepared.aggregate.toolGroupsByCategory
         ownerSections = prepared.ownerSections
@@ -777,12 +764,6 @@ final class ScanDashboardViewModel: ObservableObject {
     /// Answers from the scan-time snapshot: row bodies call this, so it must never touch the disk.
     func canReveal(path: String) -> Bool {
         revealablePaths.contains(path)
-    }
-
-    /// Whether a top-finding path was a directory at scan finish (set lookup;
-    /// same no-filesystem-in-body rule as `canReveal`).
-    func isFolderFinding(path: String) -> Bool {
-        folderFindingPaths.contains(path)
     }
 
     // MARK: - Cleanup actions
@@ -974,22 +955,12 @@ final class ScanDashboardViewModel: ObservableObject {
         ScanReportPresenter.formatFindingSize(bytes: row.totalBytes, isComplete: !row.hasPartialSize)
     }
 
-    /// "≥ X" or "size unknown" when the finding's sizing stopped at its deadline.
-    func formattedFindingSize(_ finding: FindingItem) -> String {
-        ScanReportPresenter.formatFindingSize(bytes: finding.sizeBytes, isComplete: finding.isSizeComplete)
-    }
-
     func formattedDate(_ date: Date?) -> String {
         guard let date else { return "Unknown" }
         let formatter = DateFormatter()
         formatter.dateStyle = .medium
         formatter.timeStyle = .short
         return formatter.string(from: date)
-    }
-
-    func summaryShare(for bytes: Int64) -> Double {
-        guard totalReclaimableBytes > 0 else { return 0 }
-        return Double(bytes) / Double(totalReclaimableBytes)
     }
 }
 

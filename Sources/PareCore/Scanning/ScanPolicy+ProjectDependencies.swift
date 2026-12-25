@@ -34,10 +34,6 @@ extension ScanPolicy {
         "bun.lockb": "bun install", "package-lock.json": "npm ci", "uv.lock": "uv sync",
         "poetry.lock": "poetry install", "Pipfile.lock": "pipenv install", "Gemfile.lock": "bundle install",
     ]
-    /// Manifests whose mtime counts as project activity (never as restore evidence on their own).
-    static let projectActivityManifestNames = [
-        "package.json", "pyproject.toml", "requirements.txt", "setup.py", "Pipfile", "Gemfile",
-    ]
     /// `FETCH_HEAD` is left out: IDE auto-fetch rewrites it, so it says nothing about editing the project.
     static let projectActivityGitMarkers = ["index", "logs/HEAD"]
     /// Entries and seconds the activity walk may spend per project; a project too big to read counts as active.

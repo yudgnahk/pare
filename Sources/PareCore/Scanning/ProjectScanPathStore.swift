@@ -27,10 +27,6 @@ public struct ProjectScanPathStore: Sendable {
         current.removeAll { $0 == path }
         defaults.value.set(current, forKey: Self.key)
     }
-
-    public func setAll(_ newPaths: [String]) {
-        defaults.value.set(newPaths, forKey: Self.key)
-    }
 }
 
 private final class DefaultsStorage: @unchecked Sendable {

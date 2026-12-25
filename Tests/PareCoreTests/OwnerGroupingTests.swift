@@ -116,7 +116,6 @@ final class OwnerGroupingTests: XCTestCase {
         let sections = OwnerGrouping.build(aggregate: FolderRollup.buildAggregate(from: findings), resolver: resolver()).sections
         let group = try XCTUnwrap(sections.first?.groups.first)
         XCTAssertTrue(group.safeFolderIds.isEmpty)
-        XCTAssertFalse(group.isSelectable)
         XCTAssertEqual(group.folderIds.count, 1)
     }
 

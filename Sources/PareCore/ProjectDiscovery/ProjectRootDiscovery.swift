@@ -1,6 +1,6 @@
 import Foundation
 
-/// Finds project roots with Spotlight and saves them; the user can exclude roots or add missed ones.
+/// Finds project roots with Spotlight and saves them; exclusions and manual roots already in the store are kept.
 public actor ProjectRootDiscovery {
     public static let shared = ProjectRootDiscovery()
 
@@ -68,24 +68,6 @@ public actor ProjectRootDiscovery {
         return (auto + manual).filter { FileManager.default.fileExists(atPath: $0.path) }
     }
 
-    /// All discovered roots paired with their confirmed state (for UI display).
-    public var allDiscoveredRoots: [(url: URL, confirmed: Bool)] {
-        knownRoots
-            .filter { !Self.isExcludedRoot($0.key) && FileManager.default.fileExists(atPath: $0.key) }
-            .map { (URL(fileURLWithPath: $0.key), $0.value) }
-            .sorted { $0.url.path < $1.url.path }
-    }
-
-    /// Manual additions (separate from discovered roots).
-    public var manualAdditions: [URL] {
-        manualRoots
-            .filter { FileManager.default.fileExists(atPath: $0) }
-            .map { URL(fileURLWithPath: $0) }
-    }
-
-    /// When the last Spotlight scan completed (nil = never run).
-    public var discoveryDate: Date? { lastDiscoveredAt }
-
     /// Runs Spotlight discovery when it never ran, is `refreshInterval` old, is dated in the future,
     /// or was marked stale. Returns whether a discovery ran (or was joined) during this call.
     @discardableResult
@@ -139,28 +121,6 @@ public actor ProjectRootDiscovery {
         lastDiscoveredAt = now()
         saveToDisk()
         return roots
-    }
-
-    public func confirm(_ url: URL) {
-        knownRoots[url.path] = true
-        saveToDisk()
-    }
-
-    public func exclude(_ url: URL) {
-        knownRoots[url.path] = false
-        saveToDisk()
-    }
-
-    public func addManual(_ url: URL) {
-        let path = url.path
-        guard !manualRoots.contains(path) else { return }
-        manualRoots.append(path)
-        saveToDisk()
-    }
-
-    public func removeManual(_ url: URL) {
-        manualRoots.removeAll { $0 == url.path }
-        saveToDisk()
     }
 
     // MARK: - Deduplication (internal but exposed for tests)

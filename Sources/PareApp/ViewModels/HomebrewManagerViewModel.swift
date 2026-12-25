@@ -245,8 +245,6 @@ final class HomebrewManagerViewModel: ObservableObject {
         BrewListFiltering.filterCasks(casks, search: searchText)
     }
 
-    var orphanedCasksCount: Int { casks.filter(\.isOrphaned).count }
-
     var filteredOutdated: [BrewOutdatedPackage] {
         BrewListFiltering.filterOutdated(outdated, search: searchText)
     }

@@ -5,7 +5,7 @@ import Foundation
 extension ScanPolicy {
 
     /// Persona markers `CleanupEngine` matches as path prefixes: `…/jetbrains/goland` must cover `GoLand2024.1`.
-    /// `launchAgentPathMarkers` is deliberately absent: LaunchAgent plists are never cleanable.
+    /// `~/Library/LaunchAgents` is deliberately absent: its plists are never cleanable.
     public static let cleanupPersonaPrefixMarkers: [String] = designerSafePathMarkers
         + designerReviewPathMarkers
         + videoBuilderSafePathMarkers

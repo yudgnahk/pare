@@ -128,11 +128,6 @@ extension ScanDashboardViewModel {
 
     var isOwnerViewEnabled: Bool { SmartScanFeatures.ownerView }
 
-    /// Reads the safe rows only, so a hand-ticked review row never flips the group checkbox.
-    func ownerGroupSelectionState(_ group: OwnerGroup) -> CategorySelectState {
-        selection.selectionState(of: group.safeFolderIds)
-    }
-
     /// Activity line for a project owner; nil until project activity is known.
     func projectActivityText(for owner: FolderOwner) -> String? {
         owner.projectRoot.flatMap { projectActivity[$0] }?.text(now: Date())

@@ -166,13 +166,13 @@ final class ExclusionListTests: XCTestCase {
         XCTAssertTrue(list.entries.isEmpty)
     }
 
-    func testExclusionStoreAddEntryConvenienceMethod() throws {
+    func testExclusionStoreAddEntriesKeepsEarlierOnes() throws {
         let tmpFile = URL(fileURLWithPath: "/private/tmp/exclusion-add-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: tmpFile) }
 
         let store = ExclusionStore(fileURL: tmpFile)
-        try store.addEntry(ExclusionEntry(path: "/Users/test/a"))
-        try store.addEntry(ExclusionEntry(path: "/Users/test/b"))
+        try store.addEntries([ExclusionEntry(path: "/Users/test/a")])
+        try store.addEntries([ExclusionEntry(path: "/Users/test/b")])
 
         let list = try store.load()
         XCTAssertEqual(list.entries.count, 2)
@@ -184,7 +184,7 @@ final class ExclusionListTests: XCTestCase {
 
         let store = ExclusionStore(fileURL: tmpFile)
         let entry = ExclusionEntry(path: "/Users/test/removable")
-        try store.addEntry(entry)
+        try store.addEntries([entry])
         try store.removeEntry(id: entry.id)
 
         let list = try store.load()
@@ -660,14 +660,6 @@ final class PathSafetyTests: XCTestCase {
             URL(fileURLWithPath: "/Users/t/.cache/opencode")))
         XCTAssertFalse(ScanPolicy.isReconstructibleCachePath(
             URL(fileURLWithPath: "/Users/t/Documents/project")))
-    }
-
-    func testIsWrongPlatformPathCoversNativeDirs() {
-        let dir = URL(fileURLWithPath: "/Users/t/.vscode/extensions/pkg/win32")
-        XCTAssertTrue(ScanPolicy.isWrongPlatformPath(dir))
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        let exe = URL(fileURLWithPath: "\(home)/Downloads/Setup.exe")
-        XCTAssertTrue(ScanPolicy.isWrongPlatformPath(exe))
     }
 }
 

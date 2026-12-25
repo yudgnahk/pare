@@ -79,11 +79,6 @@ extension ScanPolicy {
         return !path.dropFirst(downloadsPrefix.count).contains("/")
     }
 
-    /// Scan-time check against double counting; cleanup must use the stricter `isCleanableWrongPlatformPath`.
-    public static func isWrongPlatformPath(_ url: URL) -> Bool {
-        isWrongPlatformBinary(url) || isUnderWrongPlatformNativeDirectory(url)
-    }
-
     /// Cleanup gate: only files at the top of `~/Downloads` and native folders under the scanned editor roots pass.
     /// A bare `linux/` or `win32/` elsewhere (`~/Documents/linux/notes`) must not unlock cleanup.
     public static func isCleanableWrongPlatformPath(_ url: URL) -> Bool {

@@ -65,8 +65,6 @@ public struct CategoryToolGroup: Identifiable, Equatable, Sendable {
     /// The group checkbox is live only when it has a safe row to tick.
     public var isSelectable: Bool { !safeFolderIds.isEmpty }
 
-    public var isSafeGroup: Bool { riskLevel == .safe }
-
     public init(
         id: String,
         category: ScanCategory,

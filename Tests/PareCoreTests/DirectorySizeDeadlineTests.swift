@@ -106,7 +106,7 @@ final class DirectorySizeDeadlineTests: XCTestCase {
         XCTAssertEqual(ScanReportPresenter.formatFindingSize(bytes: 0, isComplete: false), "size unknown")
     }
 
-    func testTotalSaysAtLeastWhenAnyReclaimableFindingIsPartial() {
+    func testReportIsPartialOnlyWhenAReclaimableFindingIs() {
         let complete = finding(path: "/a", complete: true, risk: .safe)
         let partial = finding(path: "/b", complete: false, risk: .review)
         let partialAdvanced = finding(path: "/c", complete: false, risk: .advanced)
@@ -114,9 +114,6 @@ final class DirectorySizeDeadlineTests: XCTestCase {
         XCTAssertFalse(report([complete]).hasPartialSizes)
         XCTAssertTrue(report([complete, partial]).hasPartialSizes)
         XCTAssertFalse(report([complete, partialAdvanced]).hasPartialSizes, "report-only findings are not in the total")
-
-        XCTAssertEqual(ScanReportPresenter.formatTotal(bytes: 5_000_000, isPartial: false), ScanReportPresenter.formatBytes(5_000_000))
-        XCTAssertEqual(ScanReportPresenter.formatTotal(bytes: 5_000_000, isPartial: true), "at least " + ScanReportPresenter.formatBytes(5_000_000))
     }
 
     func testFolderRowsCarryThePartialFlag() {

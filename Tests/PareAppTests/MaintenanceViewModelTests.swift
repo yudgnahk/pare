@@ -30,11 +30,11 @@ final class MaintenanceViewModelTests: XCTestCase {
         XCTAssertTrue(stub.executables.isEmpty)
     }
 
-    func testConfirmPendingStartsTheRun() {
+    func testConfirmStartsTheRun() {
         let viewModel = MaintenanceViewModel(runner: MaintenanceRunner(processRunner: RecordingProcessRunner()))
 
         viewModel.requestRun(MaintenanceCatalog.dockerPrune)
-        viewModel.confirmPending()
+        viewModel.confirm(MaintenanceCatalog.dockerPrune)
 
         XCTAssertNil(viewModel.pendingConfirmation)
         XCTAssertNotEqual(viewModel.state(for: MaintenanceCatalog.dockerPrune), .idle)
@@ -51,7 +51,7 @@ final class MaintenanceViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.confirmationMessage(for: MaintenanceCatalog.restartFinder), "Stops any copy in progress.")
         XCTAssertTrue(stub.executables.isEmpty)
 
-        viewModel.confirmPending()
+        viewModel.confirm(MaintenanceCatalog.restartFinder)
         for _ in 0..<40 where stub.executables.isEmpty {
             try await Task.sleep(nanoseconds: 50_000_000)
         }
@@ -132,7 +132,7 @@ final class MaintenanceViewModelTests: XCTestCase {
         XCTAssertFalse(viewModel.confirmationMessage(for: MaintenanceCatalog.restartFinder).contains("desktop-linux"))
 
         viewModel.requestRun(MaintenanceCatalog.dockerPrune)
-        viewModel.confirmPending()
+        viewModel.confirm(MaintenanceCatalog.dockerPrune)
         for _ in 0..<40 where stub.executables.isEmpty {
             try await Task.sleep(nanoseconds: 50_000_000)
         }

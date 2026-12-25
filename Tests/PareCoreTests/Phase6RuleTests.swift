@@ -363,7 +363,7 @@ final class ProjectRootDiscoveryTests: XCTestCase {
     /// Regression: SpotlightQueryRunner previously used `[weak self]` with no strong
     /// retention, so the runner was deallocated immediately, the async continuation
     /// never resumed, and developer/app scans hung forever after `project-artifacts-v2`.
-    func testDiscoverCompletesWithoutHanging() async {
+    func testDiscoverCompletesWithoutHanging() async throws {
         let storeURL = FileManager.default.temporaryDirectory
             .appending(path: "pare_test_\(UUID().uuidString)/project-roots.json")
         defer { try? FileManager.default.removeItem(at: storeURL.deletingLastPathComponent()) }
@@ -385,8 +385,8 @@ final class ProjectRootDiscoveryTests: XCTestCase {
         }
 
         XCTAssertTrue(completed, "discover() hung past 15s — Spotlight continuation likely leaked")
-        let date = await discovery.discoveryDate
-        XCTAssertNotNil(date, "discover() should record lastDiscoveredAt on completion")
+        let saved = try JSONDecoder().decode(ProjectRootsStore.self, from: Data(contentsOf: storeURL))
+        XCTAssertNotNil(saved.lastDiscoveredAt, "discover() should record lastDiscoveredAt on completion")
     }
 }
 
@@ -537,7 +537,7 @@ final class ProjectArtifactsRuleTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suiteName)!
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let manualStore = ProjectScanPathStore(defaults: defaults)
-        manualStore.setAll([tmp.path])
+        manualStore.add(tmp.path)
 
         // Discovery has NO roots — only the manual store points at tmp.
         let discovery = makeIsolatedDiscovery(manual: [], confirmed: [])

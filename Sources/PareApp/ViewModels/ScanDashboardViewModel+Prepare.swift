@@ -27,8 +27,6 @@ extension ScanDashboardViewModel {
         /// Rendered paths that existed on disk at scan finish (reveal button state).
         /// Precomputed here so SwiftUI row bodies never call FileManager.
         let revealablePaths: Set<String>
-        /// Rendered top-finding paths that are directories (folder icon state).
-        let folderFindingPaths: Set<String>
     }
 
     /// Pure post-scan aggregation — safe to call from a background task. Nil `owners` keeps the legacy feed.
@@ -50,7 +48,7 @@ extension ScanDashboardViewModel {
             )
         }
         let sortedTopFindings = largestItemsSorted(from: findings, limit: 40)
-        let (revealablePaths, folderFindingPaths) = revealabilityIndex(
+        let revealablePaths = existingPaths(
             aggregate: aggregate,
             cleanRows: owned.cleanRows,
             topFindings: sortedTopFindings
@@ -71,8 +69,7 @@ extension ScanDashboardViewModel {
             totalReclaimableBytes: report.totalReclaimableBytes,
             isTotalSizePartial: report.hasPartialSizes,
             scanWarnings: makeScanWarnings(from: report),
-            revealablePaths: revealablePaths,
-            folderFindingPaths: folderFindingPaths
+            revealablePaths: revealablePaths
         )
     }
 
@@ -94,24 +91,14 @@ extension ScanDashboardViewModel {
     }
 
     /// Stats every rendered path once, off the main actor, so row bodies never touch the disk.
-    nonisolated static func revealabilityIndex(
+    nonisolated static func existingPaths(
         aggregate: FolderAggregate,
         cleanRows: [CleanRow],
         topFindings: [FindingItem]
-    ) -> (revealable: Set<String>, folders: Set<String>) {
-        let fm = FileManager.default
-        var folderPaths = Set(aggregate.rowsByCategory.values.flatMap { $0.map(\.folderPath) })
-        folderPaths.formUnion(cleanRows.map(\.record.folderPath))
-        var revealable = folderPaths.filter { fm.fileExists(atPath: $0) }
-        var folders: Set<String> = []
-        for item in topFindings {
-            var isDir: ObjCBool = false
-            guard fm.fileExists(atPath: item.path, isDirectory: &isDir) else { continue }
-            revealable.insert(item.path)
-            if isDir.boolValue {
-                folders.insert(item.path)
-            }
-        }
-        return (revealable, folders)
+    ) -> Set<String> {
+        let rendered = aggregate.rowsByCategory.values.flatMap { $0.map(\.folderPath) }
+            + cleanRows.map(\.record.folderPath)
+            + topFindings.map(\.path)
+        return Set(rendered).filter { FileManager.default.fileExists(atPath: $0) }
     }
 }

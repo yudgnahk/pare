@@ -126,7 +126,7 @@ final class RowActionsTests: XCTestCase {
     func testExclusionsSheetKeepsItsRowsWhenTheListCannotBeReadOrChanged() throws {
         let (store, dir) = temporaryStore()
         defer { try? FileManager.default.removeItem(at: dir) }
-        try store.addEntry(ExclusionEntry(path: solo))
+        try store.addEntries([ExclusionEntry(path: solo)])
         let sheet = ExclusionListViewModel(store: store)
         let entry = try XCTUnwrap(sheet.entries.first)
         try Data("{ not json".utf8).write(to: dir.appendingPathComponent("exclusions.json"))

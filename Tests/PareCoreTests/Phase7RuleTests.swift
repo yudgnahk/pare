@@ -47,9 +47,9 @@ final class Phase7RuleTests: XCTestCase {
         var marker = [UInt8](repeating: 0xAB, count: 4096)
         XCTAssertEqual(pwrite(fd, &marker, marker.count, 0), marker.count)
 
-        let logical = FileSystemUtils.logicalFileSize(url: sparse)
+        let logical = try sparse.resourceValues(forKeys: [.fileSizeKey]).fileSize
         let allocated = FileSystemUtils.fileSize(url: sparse)
-        XCTAssertEqual(logical, logicalBytes)
+        XCTAssertEqual(logical, Int(logicalBytes))
         XCTAssertGreaterThan(allocated, 0)
         XCTAssertLessThan(allocated, 100 * 1024 * 1024)
     }

@@ -33,7 +33,6 @@ struct FindingItem: Identifiable, Sendable {
     let reason: String
     let confidence: Double
     let lastUsed: Date?
-    let isSizeComplete: Bool
 
     init(finding: ScanFinding) {
         self.id = "\(finding.path)-\(finding.sizeBytes)"
@@ -44,15 +43,7 @@ struct FindingItem: Identifiable, Sendable {
         self.reason = finding.reason
         self.confidence = finding.confidence
         self.lastUsed = finding.lastUsed
-        self.isSizeComplete = finding.isSizeComplete
     }
-}
-
-struct CategoryLargeFiles: Identifiable, Sendable {
-    let id: String
-    let category: ScanCategory
-    let totalBytes: Int64
-    let files: [FindingItem]
 }
 
 /// Cached clean-candidate totals so confirmation sheets stop re-scanning
@@ -81,35 +72,5 @@ struct CandidateStats: Equatable, Sendable {
             }
         }
         return stats
-    }
-}
-
-enum ScanResultBuilders {
-    /// Largest reclaimable findings by size, then ordered SAFE group → REVIEW group
-    /// (each group still size-sorted) so both risk tiers appear when they make the cut.
-    static func largestItemsSorted(from findings: [ScanFinding], limit: Int) -> [FindingItem] {
-        let reclaimable = findings.filter { $0.riskLevel != .advanced }
-        let top = reclaimable.sorted { $0.sizeBytes > $1.sizeBytes }.prefix(limit)
-        let safe = top.filter { $0.riskLevel == .safe }
-        let review = top.filter { $0.riskLevel == .review }
-        return (safe + review).map(FindingItem.init(finding:))
-    }
-
-    static func makeLargeFileGroups(from findings: [ScanFinding]) -> [CategoryLargeFiles] {
-        let filtered = findings.filter { ScanPolicy.isLargeFile($0.sizeBytes) }
-        let grouped = Dictionary(grouping: filtered, by: \.category)
-
-        return grouped
-            .map { category, files in
-                let sorted = files.sorted { $0.sizeBytes > $1.sizeBytes }
-                let total = sorted.reduce(0) { $0 + $1.sizeBytes }
-                return CategoryLargeFiles(
-                    id: category.rawValue,
-                    category: category,
-                    totalBytes: total,
-                    files: sorted.map(FindingItem.init(finding:))
-                )
-            }
-            .sorted { $0.totalBytes > $1.totalBytes }
     }
 }

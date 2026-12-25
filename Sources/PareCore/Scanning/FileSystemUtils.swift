@@ -131,13 +131,6 @@ public enum FileSystemUtils {
         return allocatedBytes(from: vals)
     }
 
-    /// Logical size (EOF) — may be much larger than disk usage for sparse files.
-    public static func logicalFileSize(url: URL) -> Int64 {
-        guard let vals = try? url.resourceValues(forKeys: [.fileSizeKey]),
-              let size = vals.fileSize else { return 0 }
-        return Int64(size)
-    }
-
     fileprivate static func allocatedBytes(from values: URLResourceValues) -> Int64 {
         if let allocated = values.totalFileAllocatedSize {
             return Int64(allocated)
