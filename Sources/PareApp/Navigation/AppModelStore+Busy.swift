@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import PareCore
 
 /// Work that moves files or changes what is installed but has no task screen yet.
 enum OutsideWork {
@@ -9,8 +10,10 @@ enum OutsideWork {
 
     /// Homebrew is not here: each of its operations is a task, and counting one twice would make it wait for itself.
     /// Nor is a clean: both are tasks.
-    static func label(isRestoring: Bool, maintenance: [String: MaintenanceViewModel.ActionState]) -> String? {
-        (isRestoring ? restoring : nil) ?? PageActivity.maintenance(maintenance)?.label
+    static func label(
+        isRestoring: Bool, maintenance: [String: MaintenanceViewModel.ActionState], ejecting: [OpenDiskImage] = []
+    ) -> String? {
+        (isRestoring ? restoring : nil) ?? PageActivity.maintenance(maintenance, ejecting: ejecting)?.label
     }
 }
 
@@ -24,6 +27,7 @@ extension AppModelStore {
         cleanup.busyCheck = taskIsRunning
         history.busyCheck = taskIsRunning
         maintenance.busyCheck = taskIsRunning
+        maintenance.leftBehind.busyCheck = taskIsRunning
         processes.busyCheck = taskIsRunning
         // A flow excuses itself; an upgrade is the update flow's task and is refused before this is asked.
         homebrew.busyCheck = { [weak tasks, weak homebrew] in
@@ -65,8 +69,10 @@ extension AppModelStore {
 
     /// Every value comes from the publisher: `@Published` sends in willSet.
     private var outsideWork: AnyPublisher<String?, Never> {
-        history.$restoringRecordID.combineLatest(maintenance.$states)
-            .map { restoring, maintenance in OutsideWork.label(isRestoring: restoring != nil, maintenance: maintenance) }
+        history.$restoringRecordID.combineLatest(maintenance.$states, maintenance.leftBehind.$ejecting)
+            .map { restoring, maintenance, ejecting in
+                OutsideWork.label(isRestoring: restoring != nil, maintenance: maintenance, ejecting: ejecting)
+            }
             .eraseToAnyPublisher()
     }
 }

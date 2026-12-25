@@ -56,6 +56,7 @@ struct MaintenanceView: View {
                     cards(section.actions)
                 }
             }
+            LeftBehindSection(model: viewModel.leftBehind)
         }
     }
 

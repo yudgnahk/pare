@@ -16,7 +16,8 @@ extension AppModelStore {
             feed(.smartScan, scan.$state.map { $0 == .scanning ? .scanning : nil }),
             // A clean is a task and marks its row as one.
             feed(.disk, measuring.map { $0 ? .measuringFolders : nil }),
-            feed(.maintenance, maintenance.$states.map { PageActivity.maintenance($0) }),
+            feed(.maintenance, maintenance.$states.combineLatest(maintenance.leftBehind.$ejecting)
+                .map { PageActivity.maintenance($0, ejecting: $1) }),
             feed(.homebrew, homebrew.$isUpdatingList.map { $0 ? .updatingHomebrewList : nil }),
         ]
     }

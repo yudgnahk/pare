@@ -40,13 +40,16 @@ final class MaintenanceViewModel: ObservableObject {
     @Published private(set) var dockerEndpoint: LocalDockerEndpoint?
     @Published var pendingConfirmation: MaintenanceAction?
 
+    /// The lists below the cards; they publish on their own.
+    let leftBehind: LeftBehindViewModel
     private let runner: MaintenanceRunner
     private var runningTasks: [String: Task<Void, Never>] = [:]
     /// Asked before an action runs; nil means go.
     var busyCheck: BusyCheck = { nil }
 
-    init(runner: MaintenanceRunner = .shared) {
+    init(runner: MaintenanceRunner = .shared, leftBehind: LeftBehindViewModel? = nil) {
         self.runner = runner
+        self.leftBehind = leftBehind ?? LeftBehindViewModel()
     }
 
     /// Headings whose actions are all hidden go with them.
@@ -86,6 +89,7 @@ final class MaintenanceViewModel: ObservableObject {
         guard !isSnapshotPinned else { return }
         #endif
         Task { dockerEndpoint = await runner.localDockerEndpoint() }
+        leftBehind.reload()
     }
 
     // MARK: - Run

@@ -8,11 +8,14 @@ extension PageActivity {
     static let measuringFolders = PageActivity(label: "Measuring folders")
 
     static func maintenance(
-        _ states: [String: MaintenanceViewModel.ActionState], actions: [MaintenanceAction] = MaintenanceCatalog.all
+        _ states: [String: MaintenanceViewModel.ActionState], ejecting: [OpenDiskImage] = [],
+        actions: [MaintenanceAction] = MaintenanceCatalog.all
     ) -> PageActivity? {
         let running = states.filter { $0.value.isRunning }
-        guard let first = running.keys.sorted().first else { return nil }
-        guard running.count == 1 else { return PageActivity(label: "Running \(running.count) maintenance actions") }
+        let count = running.count + ejecting.count
+        guard count < 2 else { return PageActivity(label: "Running \(count) maintenance actions") }
+        if let image = ejecting.first { return PageActivity(label: "Ejecting \(image.name)") }
+        guard let first = running.keys.first else { return nil }
         let title = actions.first { $0.id == first }?.title
         return PageActivity(label: title.map { "Running: \($0)" } ?? "Running a maintenance action")
     }
