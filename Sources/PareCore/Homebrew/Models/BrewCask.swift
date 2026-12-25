@@ -51,7 +51,10 @@ public struct BrewCask: Identifiable, Sendable {
 
     /// The first of `apps` that `brew uninstall` would close.
     public func appToQuit(among apps: [RunningApp]) -> RunningApp? {
-        apps.first { app in closedAppIDs.contains { Self.matches(app.bundleIdentifier, pattern: $0) } }
+        apps.first { app in
+            guard let bundleID = app.bundleIdentifier else { return false }
+            return closedAppIDs.contains { Self.matches(bundleID, pattern: $0) }
+        }
     }
 
     /// As Homebrew matches: the whole ID, any case, `*` for anything.

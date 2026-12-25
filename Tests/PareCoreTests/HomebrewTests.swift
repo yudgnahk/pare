@@ -582,7 +582,7 @@ final class HomebrewTests: XCTestCase {
                 applicationSearchPaths: [apps.path],
                 fileManager: fm,
                 uninstall: { token in uninstalled.mutate { $0.append(token) } },
-                runningAppPaths: { [] }
+                runningApps: FixedRunningAppsList(apps: [])
             )
             let cask = BrewCask(
                 token: "demo", version: "1.0", autoUpdates: false, installedAppNames: testCase.names, installDate: nil,
@@ -619,7 +619,6 @@ final class HomebrewTests: XCTestCase {
             let leaver = CaskLeaveHomebrew(
                 applicationSearchPaths: [], fileManager: fm,
                 uninstall: { _ in uninstalled.mutate { $0 = true } },
-                runningAppPaths: { [] },
                 runningApps: FixedRunningAppsList(apps: testCase.open)
             )
             let cask = BrewCask(
@@ -804,7 +803,7 @@ final class HomebrewTests: XCTestCase {
                 // Mimic brew uninstall removing the app from Applications.
                 try? FileManager.default.removeItem(at: original)
             },
-            runningAppPaths: { [] }
+            runningApps: FixedRunningAppsList(apps: [])
         )
         let cask = BrewCask(
             token: "demo-app",
@@ -821,6 +820,7 @@ final class HomebrewTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: marker, encoding: .utf8), "keep-me")
     }
 
+    /// Found by its path: an app without a bundle ID counts too.
     func testLeaveRefusesWhenAppRunning() async {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent("LeaveRunning-\(UUID().uuidString)")
@@ -834,7 +834,7 @@ final class HomebrewTests: XCTestCase {
             applicationSearchPaths: [appsDir.path],
             fileManager: fm,
             uninstall: { _ in uninstallCalled.mutate { $0 = true } },
-            runningAppPaths: { [original.path] }
+            runningApps: FixedRunningAppsList(apps: [RunningApp(bundleIdentifier: nil, name: "Busy", bundleURL: original)])
         )
         let cask = BrewCask(
             token: "busy",
@@ -870,10 +870,7 @@ final class HomebrewTests: XCTestCase {
             applicationSearchPaths: [app.deletingLastPathComponent().path],
             fileManager: fm,
             uninstall: { _ in uninstalled.mutate { $0 = true } },
-            runningAppPaths: {
-                withUnsafeCurrentTask { $0?.cancel() }
-                return []
-            }
+            runningApps: CancellingRunningApps()
         )
         let cask = BrewCask(
             token: "keep", version: "1.0", autoUpdates: false, installedAppNames: ["Keep.app"], installDate: nil, canLeaveHomebrew: true
@@ -907,7 +904,7 @@ final class HomebrewTests: XCTestCase {
                 try? FileManager.default.removeItem(at: original)
                 throw BrewError.failed(exitCode: 1, stderr: "boom")
             },
-            runningAppPaths: { [] }
+            runningApps: FixedRunningAppsList(apps: [])
         )
         let cask = BrewCask(
             token: "keep",
@@ -940,6 +937,14 @@ final class HomebrewTests: XCTestCase {
 }
 
 // MARK: - Test helpers
+
+/// Nothing runs, and asking stops the task: the leave then ends between its check and Homebrew.
+private struct CancellingRunningApps: RunningAppsProviding {
+    func runningApps() -> [RunningApp] {
+        withUnsafeCurrentTask { $0?.cancel() }
+        return []
+    }
+}
 
 private extension HomebrewTests {
 

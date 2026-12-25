@@ -14,7 +14,7 @@ public enum XcodeActivity: Sendable, Equatable, CaseIterable {
 
     /// Nil when neither Xcode nor a build runs; `executables` is nil when the process list could not be read.
     public static func current(runningApps: [RunningApp], executables: [String]?) -> XcodeActivity? {
-        if runningApps.contains(where: { $0.bundleIdentifier.lowercased() == bundleIdentifier }) { return .appRunning }
+        if runningApps.contains(where: { $0.bundleIdentifier?.lowercased() == bundleIdentifier }) { return .appRunning }
         guard let executables else { return .unknown }
         let names = Set(executables.map { ($0 as NSString).lastPathComponent.lowercased() })
         if names.contains(appExecutableName) { return .appRunning }

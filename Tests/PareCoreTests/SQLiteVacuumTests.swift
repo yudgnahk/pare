@@ -250,7 +250,7 @@ final class SQLiteVacuumTests: XCTestCase {
     private func finalEvent(home: URL) async throws -> MaintenanceEvent? {
         guard FileManager.default.fileExists(atPath: Self.sqlite3) else { throw XCTSkip("sqlite3 is not installed") }
         let runner = ScriptedProcessRunner { _ in .ok() }
-        let maintenance = MaintenanceRunner(processRunner: runner, homeDirectory: home, runningApps: FixedRunningApps([]))
+        let maintenance = MaintenanceRunner(processRunner: runner, homeDirectory: home, runningApps: FixedRunningAppsList(apps: []))
         var last: MaintenanceEvent?
         for try await event in maintenance.run(action: MaintenanceCatalog.vacuumDatabases) { last = event }
         XCTAssertEqual(runner.invocations, [])
@@ -272,7 +272,7 @@ final class SQLiteVacuumTests: XCTestCase {
             processRunner: runner,
             homeDirectory: home,
             freeSpace: FixedFreeSpace([Int64.max]),
-            runningApps: FixedRunningApps([])
+            runningApps: FixedRunningAppsList(apps: [])
         )
 
         for try await _ in maintenance.run(action: MaintenanceCatalog.vacuumDatabases) {}
@@ -340,7 +340,7 @@ final class SQLiteVacuumTests: XCTestCase {
         let runner = SQLiteVacuumRunner(
             processRunner: processRunner,
             freeSpace: FixedFreeSpace(freeSpace),
-            runningApps: FixedRunningApps(running),
+            runningApps: FixedRunningAppsList(apps: running.map { RunningApp(bundleIdentifier: $0, name: $0) }),
             sqlite3Path: Self.sqlite3
         )
         let results = await runner.vacuum(targets) { log.append($0) }
@@ -377,18 +377,6 @@ final class FixedFreeSpace: FreeSpaceProviding, @unchecked Sendable {
 
     func availableBytes(atPath path: String) -> Int64? {
         lock.withLock { values.count > 1 ? values.removeFirst() : values.first ?? nil }
-    }
-}
-
-struct FixedRunningApps: RunningAppChecking {
-    let running: Set<String>
-
-    init(_ running: Set<String>) {
-        self.running = running
-    }
-
-    func isRunning(bundleIdentifier: String) -> Bool {
-        running.contains(bundleIdentifier)
     }
 }
 

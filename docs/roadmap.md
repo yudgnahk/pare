@@ -109,8 +109,6 @@ Sizes come from field scans between 2026-09-28 and 2026-12-10.
 
 ### Engineering
 
-- [ ] One running-process seam: `RunningAppChecking`, `RunningAppsProviding` and `RunningExecutablesProviding` overlap, plus
-      direct `NSWorkspace` reads in `CodexStagingRule` and `CaskLeaveHomebrew`
 - [ ] One free-space seam: `FreeSpaceProviding` (statfs) and `VolumeFreeSpaceProviding`, plus private readers in
       `DiskHeaderProvider`, `MemoryPressureRule` and `VolumeUsageModel`
 - [ ] One `lsof` field parser: `OpenFileSnapshot` and `DeletedOpenFilesRule` each have their own

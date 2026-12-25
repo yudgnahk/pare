@@ -55,12 +55,10 @@ public struct CaskLeaveHomebrew {
     public static let stagingFolder = PareStorage.homeDirectory.appending(path: "leaving", directoryHint: .isDirectory)
 
     public typealias UninstallRunner = @Sendable (String) async throws -> Void
-    public typealias RunningAppsProvider = @Sendable () -> [String]
 
     private let applicationSearchPaths: [String]
     private let fileManager: FileManager
     private let uninstall: UninstallRunner
-    private let runningAppPaths: RunningAppsProvider
     private let runningApps: any RunningAppsProviding
     private let stagingParent: URL
 
@@ -75,11 +73,6 @@ public struct CaskLeaveHomebrew {
         self.uninstall = { token in
             _ = try await BrewRunner.shared.run(["uninstall", "--cask", token])
         }
-        self.runningAppPaths = {
-            NSWorkspace.shared.runningApplications.compactMap { app in
-                app.bundleURL?.path
-            }
-        }
         self.runningApps = WorkspaceRunningAppsProvider()
     }
 
@@ -88,14 +81,12 @@ public struct CaskLeaveHomebrew {
         applicationSearchPaths: [String],
         fileManager: FileManager,
         uninstall: @escaping UninstallRunner,
-        runningAppPaths: @escaping RunningAppsProvider,
-        runningApps: any RunningAppsProviding = WorkspaceRunningAppsProvider()
+        runningApps: any RunningAppsProviding
     ) {
         self.applicationSearchPaths = applicationSearchPaths
         self.fileManager = fileManager
         self.stagingParent = fileManager.temporaryDirectory
         self.uninstall = uninstall
-        self.runningAppPaths = runningAppPaths
         self.runningApps = runningApps
     }
 
@@ -338,6 +329,8 @@ public struct CaskLeaveHomebrew {
     }
 
     // MARK: - Private
+
+    private func runningAppPaths() -> [String] { runningApps.runningApps().compactMap { $0.bundleURL?.path } }
 
     @MainActor
     private static func quitApps(at paths: [URL]) async {

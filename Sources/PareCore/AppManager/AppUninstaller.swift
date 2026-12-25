@@ -427,7 +427,7 @@ public struct AppUninstaller: Sendable {
     /// Checks an app that is gone needs too: a bundle in the Trash can still be running.
     func sharedPreflight(_ app: InstalledApp) async throws -> (ExclusionList, OpenFileSnapshot) {
         if let bundleID = app.bundleID?.lowercased(),
-           runningApps.runningApps().contains(where: { $0.bundleIdentifier.lowercased() == bundleID }) {
+           runningApps.runningApps().contains(where: { $0.bundleIdentifier?.lowercased() == bundleID }) {
             throw AppUninstallError.appRunning(app.name)
         }
         guard let excluded = exclusions() else { throw AppUninstallError.exclusionsUnreadable }

@@ -1,4 +1,3 @@
-import AppKit
 import Foundation
 
 /// Staging folders left by interrupted Codex installs; nothing is reported while Codex or ChatGPT runs.
@@ -71,7 +70,7 @@ public enum CodexActivity {
             executable: URL(fileURLWithPath: "/bin/ps"),
             arguments: ["-axco", "comm="]
         )
-        let bundles = NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)
+        let bundles = WorkspaceRunningAppsProvider().runningApps().compactMap(\.bundleIdentifier)
         return isRunning(processNames: processes, bundleIdentifiers: bundles)
     }
 }

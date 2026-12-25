@@ -1,31 +1,5 @@
-import AppKit
 import Foundation
 import os
-
-/// A running app, for matching `~/Library/Caches/<bundle id>` folders.
-public struct RunningApp: Sendable, Equatable {
-    public let bundleIdentifier: String
-    public let name: String
-
-    public init(bundleIdentifier: String, name: String) {
-        self.bundleIdentifier = bundleIdentifier
-        self.name = name
-    }
-}
-
-public protocol RunningAppsProviding: Sendable {
-    func runningApps() -> [RunningApp]
-}
-
-public struct WorkspaceRunningAppsProvider: RunningAppsProviding {
-    public init() {}
-
-    public func runningApps() -> [RunningApp] {
-        NSWorkspace.shared.runningApplications.compactMap { app in
-            app.bundleIdentifier.map { RunningApp(bundleIdentifier: $0, name: app.localizedName ?? $0) }
-        }
-    }
-}
 
 public enum InUseGate {
     static let sqliteFileSuffixes = [".db", ".sqlite", ".sqlite3", "-wal", "-shm", "-journal"]
@@ -64,7 +38,7 @@ public enum InUseGate {
         }
         let cacheFolder = lower[caches.upperBound...].split(separator: "/").first.map(String.init)
         guard let cacheFolder,
-              let app = runningApps().first(where: { $0.bundleIdentifier.lowercased() == cacheFolder }) else { return nil }
+              let app = runningApps().first(where: { $0.bundleIdentifier?.lowercased() == cacheFolder }) else { return nil }
         return "\(app.name) is running (open-file check unavailable)"
     }
 }
@@ -160,7 +134,7 @@ actor InUseBatchCheck {
             return XcodeActivity.current(runningApps: runningAppsProvider.runningApps(), executables: executables)?.openHolder
         }
         guard let browser = ScanPolicy.browserStore(owning: url, home: home) else { return nil }
-        let running = Set(runningAppsProvider.runningApps().map { $0.bundleIdentifier.lowercased() })
+        let running = Set(runningAppsProvider.runningApps().compactMap { $0.bundleIdentifier?.lowercased() })
         return browser.bundleIdentifiers.contains { running.contains($0.lowercased()) } ? browser.openHolder : nil
     }
 }

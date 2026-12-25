@@ -100,13 +100,13 @@ public struct SQLiteVacuumRunner: Sendable {
 
     private let processRunner: any ProcessRunning
     private let freeSpace: any FreeSpaceProviding
-    private let runningApps: any RunningAppChecking
+    private let runningApps: any RunningAppsProviding
     private let sqlite3Path: String
 
     public init(
         processRunner: any ProcessRunning,
         freeSpace: any FreeSpaceProviding = StatfsFreeSpace(),
-        runningApps: any RunningAppChecking = WorkspaceRunningApps(),
+        runningApps: any RunningAppsProviding = WorkspaceRunningAppsProvider(),
         sqlite3Path: String = SQLiteVacuumRunner.defaultSQLite3Path
     ) {
         self.processRunner = processRunner
@@ -141,7 +141,7 @@ public struct SQLiteVacuumRunner: Sendable {
     // MARK: - Private
 
     private func skipReason(for target: SQLiteVacuumTarget) -> (status: SQLiteVacuumResult.Status, detail: String)? {
-        if let owner = target.ownerBundleIdentifier, runningApps.isRunning(bundleIdentifier: owner) {
+        if let owner = target.ownerBundleIdentifier, runningApps.runningApps().contains(where: { $0.bundleIdentifier == owner }) {
             return (.ownerRunning, "quit \(target.ownerName ?? owner) first")
         }
         let needed = Self.requiredFreeSpaceMultiplier * (Self.fileSize(target.path) + Self.fileSize(target.path + "-wal"))
