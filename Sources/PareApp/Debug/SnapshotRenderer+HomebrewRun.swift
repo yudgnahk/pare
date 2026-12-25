@@ -2,7 +2,7 @@
 import PareCore
 import SwiftUI
 
-/// Progress and Result of a Homebrew batch on the task screen, with canned runs; `10n` to `10r`; an upgrade's are `10g`.
+/// Progress and Result of a Homebrew batch on the task screen, with canned runs; `10h`, `10i`, `10n` to `10r`; an upgrade's are `10g`.
 extension SnapshotRenderer {
     private typealias Pending = HomebrewManagerViewModel.PendingConfirmation
 
@@ -24,6 +24,22 @@ extension SnapshotRenderer {
                     .stopped, log: log + skipLog, summary: (run.report?.lines ?? []) + ["Quit Harbor VPN first."], run: run
                 )
             },
+            run("10h-homebrew-uninstall-open-apps", height: AppTheme.Window.minHeight) { model in
+                let casks = openCasks
+                model.requestConfirmation(action: .uninstallCasks, steps: casks.map(BrewBulkPlanning.uninstallStep(for:)), casks: casks)
+                model.pendingConfirmation = model.pendingConfirmation?.looking(at: openApps)
+            },
+            run("10i-homebrew-run-app-open", height: AppTheme.Window.minHeight) { model in
+                let casks = openCasks
+                let targets = casks.map { BrewTarget(token: $0.token, isFormula: false) }
+                let held = BrewTaskRun(Pending(action: .uninstallCasks, steps: casks.map(BrewBulkPlanning.uninstallStep(for:)), casks: casks))?
+                    .keeping([targets[0]], reason: BrewRunText.isOpen("Audacity")).ending(targets)
+                let run = uninstallRun(casks, removed: ["harbor-vpn"], wasStopped: false, base: held)
+                model.applySnapshotOperation(
+                    .partiallySucceeded, log: ["Skipped audacity: \(BrewRunText.isOpen("Audacity"))"],
+                    summary: (run.report?.lines ?? []) + ["Quit Audacity first."], run: run
+                )
+            },
             run("10r-homebrew-run-not-stopped") { model in
                 let run = uninstallRun([SnapshotFixtures.brewCasks[1]], removed: nil, wasStopped: true)
                 model.applySnapshotOperation(
@@ -34,6 +50,15 @@ extension SnapshotRenderer {
     }
 
     private static let skipLog = ["Skipped harbor-vpn: Harbor VPN is open."]
+
+    /// One Homebrew does not quit, one it does.
+    private static var openCasks: [BrewCask] { [SnapshotFixtures.brewCasks[2], SnapshotFixtures.brewUninstallBatch[1]] }
+
+    private static var openApps: [RunningApp] {
+        zip(openCasks, ["org.audacityteam.audacity", "com.northwind.harbor"]).compactMap { cask, id in
+            cask.installedAppPaths.first.map { RunningApp(bundleIdentifier: id, name: cask.token, bundleURL: URL(fileURLWithPath: $0)) }
+        }
+    }
 
     private static func run(
         _ name: String, height: CGFloat = 800, prepare: @escaping @MainActor (HomebrewManagerViewModel) -> Void

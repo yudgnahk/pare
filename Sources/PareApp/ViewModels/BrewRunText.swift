@@ -22,6 +22,9 @@ enum BrewRunText {
     static let movedOn = "Homebrew moved on. Not checked yet."
 
     static func isOpen(_ app: String) -> String { "\(app) is open. Quit \(app) first." }
+    static func cannotCheckOpen(_ apps: [String]) -> String {
+        "Pare could not check whether \(apps.joined(separator: ", ")) \(apps.count == 1 ? "is" : "are") open."
+    }
 
     // MARK: - Status
 

@@ -102,11 +102,13 @@ extension HomebrewManagerViewModel: TaskFlow {
         if needsReload { loadIfNeeded() }
     }
 
-    /// The casks say again whether their apps are on disk; an adopt asks Homebrew again. The targets stay as agreed.
+    /// The casks say again whether their apps are on disk and open; an adopt asks Homebrew again. The targets stay as agreed.
     func refreshReview() {
         if cleanup != nil { return refreshCleanupReview() }
         guard waitingReview != nil, let pending = pendingConfirmation else { return }
-        guard pending.action == .adoptApps else { return pendingConfirmation = pending }
+        guard pending.action == .adoptApps else {
+            return pendingConfirmation = pending.looking(at: runningApps.runningApps())
+        }
         pendingConfirmation = pending.rechecking()
         checkAdopt()
     }

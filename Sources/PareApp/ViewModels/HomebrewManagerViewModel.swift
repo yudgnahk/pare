@@ -102,6 +102,8 @@ final class HomebrewManagerViewModel: ObservableObject {
     let runner: BrewRunner
     let activity: HomebrewActivity
     let runningApps: any RunningAppsProviding
+    /// Looked at right before a cask is uninstalled; unlike the app list it can say "unknown".
+    let runningExecutables: any RunningExecutablesProviding
     let makeLeaver: @Sendable () -> CaskLeaveHomebrew
     /// Apps in the staging folder of Leave Homebrew; read before and after a leave.
     let strandedApps: @Sendable () -> [URL]
@@ -136,12 +138,14 @@ final class HomebrewManagerViewModel: ObservableObject {
     init(
         runner: BrewRunner = .shared, activity: HomebrewActivity = .shared, updater: BrewCatalogUpdater? = nil,
         runningApps: any RunningAppsProviding = WorkspaceRunningAppsProvider(),
+        runningExecutables: any RunningExecutablesProviding = LibprocRunningExecutablesProvider(),
         makeLeaver: @escaping @Sendable () -> CaskLeaveHomebrew = { HomebrewManagerViewModel.leaver() },
         strandedApps: @escaping @Sendable () -> [URL] = { CaskLeaveHomebrew.strandedApps() }
     ) {
         self.runner = runner
         self.activity = activity
         self.runningApps = runningApps
+        self.runningExecutables = runningExecutables
         self.makeLeaver = makeLeaver
         self.strandedApps = strandedApps
         self.updater = updater ?? BrewCatalogUpdater(runner: runner)
@@ -320,6 +324,7 @@ final class HomebrewManagerViewModel: ObservableObject {
     ) {
         guard !steps.isEmpty, !refusesWhileTaskShows(), !isOperationRunning, !isUpdatingList else { return }
         pendingConfirmation = PendingConfirmation(action: action, steps: steps, casks: casks, appPaths: appPaths)
+            .looking(at: runningApps.runningApps())
     }
 
     /// Asks brew to stop; the operation then waits for it, reports and reloads as usual.
@@ -387,6 +392,11 @@ final class HomebrewManagerViewModel: ObservableObject {
             keep(step, BrewRunText.changed)
             return false
         }
+        if let reason = await openAppRefusal(of: step, in: pending) {
+            appendLog("Skipped \(step.targets.map(\.name).joined(separator: ", ")): \(reason)")
+            keep(step, reason)
+            return false
+        }
         guard !Task.isCancelled else { return false }
         appendLog("==> brew \(step.command.joined(separator: " "))")
         do {
@@ -407,6 +417,20 @@ final class HomebrewManagerViewModel: ObservableObject {
         guard pending.action == .uninstallCasks else { return nil }
         let open = runningApps.runningApps()
         return step.targets.lazy.compactMap { pending.appToQuit(for: $0, among: open) }.first
+    }
+
+    /// Why this command would delete an app that is open and that Homebrew does not quit, or nil.
+    private func openAppRefusal(of step: BrewStep, in pending: PendingConfirmation) async -> String? {
+        let casks = pending.action == .uninstallCasks
+            ? pending.casks.filter { cask in step.targets.contains { $0.token == cask.token } && !cask.installedAppNames.isEmpty } : []
+        guard !casks.isEmpty else { return nil }
+        guard let executables = await runningExecutables.runningExecutablePaths() else {
+            return BrewRunText.cannotCheckOpen(casks.map(BrewUninstallReviewText.name(of:)))
+        }
+        let apps = runningApps.runningApps()
+        let open = casks.flatMap { CaskOpenApps(cask: $0, apps: apps, executables: executables).leftOpen }
+        appsToQuit += open.filter { !appsToQuit.contains($0) }
+        return open.isEmpty ? nil : open.map(BrewRunText.isOpen).joined(separator: " ")
     }
 
     /// Asked again right before the command: the app or the cask may no longer be what the Review showed.

@@ -36,6 +36,8 @@ extension HomebrewManagerViewModel {
         var casks: [BrewCask] = []
         /// By cask token, an app the user asked to update; Homebrew names no path for some casks.
         private(set) var appPaths: [String: String] = [:]
+        /// Uninstall only: the casks' apps that were open when the Review last looked.
+        private(set) var openApps: [CaskOpenApps] = []
 
         /// Checked right before each command, because the app may be back since the list was read.
         func hasReturned(_ target: BrewTarget) -> Bool {
@@ -89,6 +91,13 @@ extension HomebrewManagerViewModel {
         func rechecking() -> PendingConfirmation {
             var next = self
             next.isRechecking = true
+            return next
+        }
+
+        func looking(at apps: [RunningApp]) -> PendingConfirmation {
+            guard action == .uninstallCasks else { return self }
+            var next = self
+            next.openApps = casks.map { CaskOpenApps(cask: $0, apps: apps) }
             return next
         }
 

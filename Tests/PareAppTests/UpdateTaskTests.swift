@@ -45,7 +45,7 @@ final class UpdateTaskTests: XCTestCase {
             }
         }
         let activity = HomebrewActivity()
-        let vm = HomebrewManagerViewModel(runner: brew.runner, activity: activity, runningApps: OpenApps(apps: open))
+        let vm = HomebrewManagerViewModel(runner: brew.runner, activity: activity, runningApps: OpenApps(apps: open), runningExecutables: FixedProcessList())
         // Done must not read the real /Applications for the Adopt list.
         vm.loadState = .error("not loaded in tests")
         vm.outdated = list

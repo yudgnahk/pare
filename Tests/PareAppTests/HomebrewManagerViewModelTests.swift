@@ -352,7 +352,7 @@ final class HomebrewManagerViewModelTests: XCTestCase {
             }
         }
         let open = FixedRunningApps(apps: [RunningApp(bundleIdentifier: "com.example.paint", name: "Paint")])
-        let vm = HomebrewManagerViewModel(runner: brew.runner, activity: HomebrewActivity(), runningApps: open)
+        let vm = HomebrewManagerViewModel(runner: brew.runner, activity: HomebrewActivity(), runningApps: open, runningExecutables: FixedProcessList())
 
         vm.uninstall(cask: makeGoneCask())
         vm.confirmPendingOperation()
@@ -378,7 +378,7 @@ final class HomebrewManagerViewModelTests: XCTestCase {
                 )
             }
         }
-        let vm = HomebrewManagerViewModel(runner: brew.runner, activity: HomebrewActivity())
+        let vm = HomebrewManagerViewModel(runner: brew.runner, activity: HomebrewActivity(), runningExecutables: FixedProcessList())
         let updates = UpdateTaskModel(homebrew: vm)
         vm.outdated = [makeOutdated(name: "vlc", isFormula: false), makeOutdated(name: "pkg-cask", isFormula: false)]
 
@@ -399,7 +399,7 @@ final class HomebrewManagerViewModelTests: XCTestCase {
             default: return ScriptedBrew.ok("Warning: Not upgrading vlc, the latest version is already installed")
             }
         }
-        let vm = HomebrewManagerViewModel(runner: brew.runner, activity: HomebrewActivity())
+        let vm = HomebrewManagerViewModel(runner: brew.runner, activity: HomebrewActivity(), runningExecutables: FixedProcessList())
         let updates = UpdateTaskModel(homebrew: vm)
         vm.outdated = [makeOutdated(name: "wget"), makeOutdated(name: "vlc", isFormula: false)]
 
@@ -427,7 +427,7 @@ final class HomebrewManagerViewModelTests: XCTestCase {
             default: return ScriptedBrew.ok(sudo)
             }
         }
-        let vm = HomebrewManagerViewModel(runner: brew.runner, activity: HomebrewActivity())
+        let vm = HomebrewManagerViewModel(runner: brew.runner, activity: HomebrewActivity(), runningExecutables: FixedProcessList())
         let updates = UpdateTaskModel(homebrew: vm)
         // Done must not read the real /Applications for the Adopt list.
         vm.loadState = .error("not loaded in tests")
@@ -461,7 +461,7 @@ final class HomebrewManagerViewModelTests: XCTestCase {
         }
         let empty = FileManager.default.temporaryDirectory.appendingPathComponent("NoBrewCache-\(UUID().uuidString)")
         let updater = BrewCatalogUpdater(runner: brew.runner, cacheDirectory: empty, timeoutSeconds: timeout)
-        return (HomebrewManagerViewModel(runner: brew.runner, activity: HomebrewActivity(), updater: updater), brew)
+        return (HomebrewManagerViewModel(runner: brew.runner, activity: HomebrewActivity(), updater: updater, runningExecutables: FixedProcessList()), brew)
     }
 
     func testOnlyRefreshRunsBrewUpdate() async throws {
@@ -519,7 +519,7 @@ final class HomebrewManagerViewModelTests: XCTestCase {
     /// The button waits for Homebrew's answer, and an app it can't confirm is never adopted.
     func testAdoptWaitsForTheCheckAndDropsSkippedApps() async throws {
         let brew = ScriptedBrew { $0 == ["--version"] ? ScriptedBrew.version : ScriptedBrew.emptyInfo }
-        let vm = HomebrewManagerViewModel(runner: brew.runner, activity: HomebrewActivity())
+        let vm = HomebrewManagerViewModel(runner: brew.runner, activity: HomebrewActivity(), runningExecutables: FixedProcessList())
 
         vm.migrate(candidate: makeCandidate(token: "vlc", appName: "VLC"))
         XCTAssertEqual(vm.pendingConfirmation?.isChecking, true)
@@ -545,7 +545,7 @@ final class HomebrewManagerViewModelTests: XCTestCase {
             }
         }
         let activity = HomebrewActivity()
-        let vm = HomebrewManagerViewModel(runner: brew.runner, activity: activity)
+        let vm = HomebrewManagerViewModel(runner: brew.runner, activity: activity, runningExecutables: FixedProcessList())
         let updates = UpdateTaskModel(homebrew: vm)
         vm.outdated = ["first", "second", "third"].map { makeOutdated(name: $0, isFormula: false) }
         vm.selectedTab = .outdated
@@ -579,7 +579,7 @@ final class HomebrewManagerViewModelTests: XCTestCase {
             }
         }
         let activity = HomebrewActivity()
-        let vm = HomebrewManagerViewModel(runner: brew.runner, activity: activity)
+        let vm = HomebrewManagerViewModel(runner: brew.runner, activity: activity, runningExecutables: FixedProcessList())
         let kit = QuitKit(activity: activity)
         kit.center.attach(vm)
         XCTAssertEqual(kit.guardian.reply(), .terminateNow, "nothing runs, nothing to ask")
@@ -648,7 +648,7 @@ final class HomebrewManagerViewModelTests: XCTestCase {
 
     func testNoHomebrewOperationStartsWhileATaskIsInProgress() async throws {
         let brew = ScriptedBrew { _ in ScriptedBrew.ok("") }
-        let vm = HomebrewManagerViewModel(runner: brew.runner, activity: HomebrewActivity())
+        let vm = HomebrewManagerViewModel(runner: brew.runner, activity: HomebrewActivity(), runningExecutables: FixedProcessList())
         vm.uninstall(formula: makeFormula(name: "wget"))
         XCTAssertNotNil(vm.pendingConfirmation)
         // The task starts while the confirmation is open.
@@ -669,7 +669,7 @@ final class HomebrewManagerViewModelTests: XCTestCase {
     }
 
     func testAnOperationThatMeetsATaskAtItsStartRunsNothing() async throws {
-        let vm = HomebrewManagerViewModel(runner: ScriptedBrew { _ in ScriptedBrew.ok("") }.runner, activity: HomebrewActivity())
+        let vm = HomebrewManagerViewModel(runner: ScriptedBrew { _ in ScriptedBrew.ok("") }.runner, activity: HomebrewActivity(), runningExecutables: FixedProcessList())
         let ran = CallCounter()
         vm.busyCheck = { "Uninstalling Tidepool" }
 

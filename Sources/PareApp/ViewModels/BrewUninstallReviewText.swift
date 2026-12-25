@@ -56,7 +56,7 @@ struct BrewUninstallReviewText: Equatable {
     init?(_ pending: Pending) {
         switch pending.action {
         case .uninstallFormulae: self.init(formulae: pending.names)
-        case .uninstallCasks: self.init(casks: pending.casks, names: pending.names)
+        case .uninstallCasks: self.init(casks: pending.casks, names: pending.names, openApps: pending.openApps)
         case .upgradePackages, .adoptApps: return nil
         }
     }
@@ -70,7 +70,7 @@ struct BrewUninstallReviewText: Equatable {
         warnings = [Self.permanent]
     }
 
-    private init(casks: [BrewCask], names: [String]) {
+    private init(casks: [BrewCask], names: [String], openApps: [CaskOpenApps]) {
         let onlyRecords = !casks.isEmpty && casks.allSatisfy(\.removesOnlyRecord)
         let name = casks.first.map(Self.name(of:)) ?? names.first ?? ""
         let many = casks.count > 1
@@ -84,10 +84,23 @@ struct BrewUninstallReviewText: Equatable {
             facts = Self.facts(count: casks.count)
             primaryTitle = "Uninstall Casks"
             let quitsApps = casks.contains { !$0.closedAppIDs.isEmpty }
-            warnings = [Self.permanent] + (quitsApps ? [Self.quitWarning] : [])
+            warnings = [Self.permanent] + Self.openWarnings(openApps) + (quitsApps ? [Self.quitWarning] : [])
         }
         self.casks = casks.map(Self.row(of:))
         formulae = []
+    }
+
+    /// Names the open apps: the ones that hold their cask back, then the ones Homebrew quits.
+    private static func openWarnings(_ openApps: [CaskOpenApps]) -> [String] {
+        let (left, quit) = (openApps.flatMap(\.leftOpen), openApps.flatMap(\.quitByHomebrew))
+        return [
+            left.isEmpty ? nil : isOpen(left) + (left.count == 1 ? " Quit it first, or Pare skips it." : " Quit them first, or Pare skips them."),
+            quit.isEmpty ? nil : isOpen(quit) + (quit.count == 1 ? " Homebrew quits it." : " Homebrew quits them."),
+        ].compactMap { $0 }
+    }
+
+    private static func isOpen(_ apps: [String]) -> String {
+        "\(apps.joined(separator: ", ")) \(apps.count == 1 ? "is" : "are") open."
     }
 
     /// "Uninstalling Paint from Homebrew": the same words while it runs.

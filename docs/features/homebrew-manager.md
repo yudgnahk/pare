@@ -78,7 +78,11 @@ Uninstalling casks or formulae, and removing a record only, replace the Homebrew
   app's login item"), button "Remove Record", no warning. In a mixed batch each row says its own truth.
 - Warnings sit above the footer buttons and stay in view: "Skips the Trash. Can't be undone.", and "Homebrew may quit open
   apps. Save your work first." when a cask closes apps. The button is destructive and has no Return.
-- Coming back to the tab, or to Pare, asks each cask again whether its app is on disk (`refreshReview`): a record removal
+- **Open apps** (`CaskOpenApps`) are named there too: "X is open. Quit it first, or Pare skips it." when the cask has no step that
+  quits it, "X is open. Homebrew quits it." when it has. Right before each command Pare looks again, at the running apps and at
+  the process list: a cask whose app is open and that Homebrew would not quit gets no command ("X is open. Quit X first."), and the
+  others go on. An unreadable process list holds the cask back: "Pare could not check whether X is open."
+- Coming back to the tab, or to Pare, asks each cask again whether its app is on disk and open (`refreshReview`): a record removal
   whose app returned becomes an uninstall with its warning. The targets stay as agreed, and a stale list is read again
   only after the Review, because a reload clears the ticks.
 - While a Review waits, another uninstall, an upgrade, an adopt, Leave Homebrew and Update in Apps do nothing and the shell

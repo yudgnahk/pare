@@ -59,7 +59,7 @@ final class BrewTaskTests: XCTestCase {
             default: return ScriptedBrew.ok("")
             }
         }
-        let model = HomebrewManagerViewModel(runner: brew.runner, activity: HomebrewActivity(), runningApps: NoRunningApps())
+        let model = HomebrewManagerViewModel(runner: brew.runner, activity: HomebrewActivity(), runningApps: NoRunningApps(), runningExecutables: FixedProcessList())
         return (model, brew)
     }
 

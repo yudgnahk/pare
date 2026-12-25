@@ -77,7 +77,7 @@ final class BrewAdoptTests: XCTestCase {
             default: return ScriptedBrew.ok("")
             }
         }
-        let model = HomebrewManagerViewModel(runner: brew.runner, activity: HomebrewActivity(), runningApps: NoRunningApps())
+        let model = HomebrewManagerViewModel(runner: brew.runner, activity: HomebrewActivity(), runningApps: NoRunningApps(), runningExecutables: FixedProcessList())
         // Done must not read the real /Applications for the Adopt list.
         model.loadState = .error("not loaded in tests")
         return (model, brew, script)
