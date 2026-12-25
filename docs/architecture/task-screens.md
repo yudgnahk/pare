@@ -33,11 +33,11 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
 - Pages read `\.runningTaskLabel` from the environment (`TaskCenterReader`) and switch their buttons off with `.waits(for:)`.
   A sheet gets the label as a parameter and shows `TaskWaitingNote`.
 - A start that is refused after Confirm leaves the Review on screen with its waiting line. It never becomes a Result.
-- **Work without a task screen yet** (clean, Undo, restore, Maintenance, a Homebrew upgrade, adopt or leave, `brew cleanup`)
+- **Work without a task screen yet** (clean, Undo, restore, Maintenance, a Homebrew upgrade or leave, `brew cleanup`)
   does not stop the other pages. An uninstall, from Apps or Homebrew, waits for it: `OutsideWork.label` derives one label from
   what those view models publish, and `TaskCenter.outsideWork` mirrors it. A slice that gives one of them a task screen
   removes it there.
-- A Homebrew uninstall is a task in all three phases, so its run is not outside work (`brewRunIsTask`): it would be counted
+- A Homebrew uninstall or adopt is a task in all three phases, so its run is not outside work (`brewRunIsTask`): it would be counted
   twice and wait for itself. Homebrew's `busyCheck` excuses its own flow and does not read `outsideWork`, which names the
   operations that still have a sheet; only the start of a task run reads it, through `outsideWorkCheck`.
 - One view model, two kinds of run: while `taskRun` is set the model refuses every other Homebrew request itself, because
@@ -74,7 +74,8 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
   `.disabled`, which also switches off its `.keyboardShortcut` buttons and Tab stops. Page shortcuts must stay on
   SwiftUI buttons; an `NSEvent` monitor would not be switched off.
 - A route with no screen in `MainShellView.routeScreen` leaves the page as it is.
-- `TaskCenter.didReturn(to:)` runs `refreshReview()` when the user comes back to a destination with a Review.
+- `TaskCenter.didReturn(to:)` runs `refreshReview()` when the user comes back to a destination with a Review. A refresh
+  that starts work (adopt asks Homebrew again) cancels the one before it and keeps the primary off until it has answered.
 - `ShellNoticeBar` shows `TaskCenter.notice` at the bottom of the content area. Set it with `show(_:)`. A notice with
   `whileRunning` leaves by itself when no task of that kind is in Progress any more.
 

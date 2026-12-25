@@ -55,7 +55,7 @@ When the update fails, the old list stays and a banner gives its date (`BrewCata
 ## Review before mutations
 
 Every mutating action, single row or bulk, here or from Apps, is reviewed first: operation, packages, command,
-and a warning that Homebrew may quit open apps. An upgrade and an adopt ask in a sheet; an uninstall asks on the task
+and a warning that Homebrew may quit open apps. An upgrade asks in a sheet; an uninstall and an adopt ask on the task
 screen (below). When a cask needs a password, the operation sheet or the Result offers the command
 for Terminal, naming only what is left to do. Selection survives filtering and clears only when the inventory refreshes.
 
@@ -80,14 +80,13 @@ Uninstalling casks or formulae, and removing a record only, replace the Homebrew
   whose app returned becomes an uninstall with its warning. The targets stay as agreed, and a stale list is read again
   only after the Review, because a reload clears the ticks.
 - While a Review waits, another uninstall, an upgrade, an adopt, Leave Homebrew and Update in Apps do nothing and the shell
-  says "Finish “…” first." with `Show`. Upgrades, adopt and Leave Homebrew never publish a `TaskStatus` here.
+  says "Finish “…” first." with `Show`. Upgrades and Leave Homebrew never publish a `TaskStatus` here.
 
-## Uninstall Progress and Result
+## Progress and Result of an uninstall or an adopt
 
-Confirm keeps the screen: Review, Progress, Result. The uninstall never opens the operation sheet; upgrade, adopt, Leave
+Confirm keeps the screen: Review, Progress, Result. An uninstall and an adopt never open the operation sheet; upgrade, Leave
 Homebrew and `brew cleanup` still do. State: `HomebrewManagerViewModel.taskRun` (`BrewTaskRun`), set from Confirm until Done.
-Words and rows: `BrewRunText`, pure, written for any batch kind so adopt can use them. Views: `BrewRunContent`,
-`BrewLogDisclosure`, `BrewLogView`.
+Words and rows: `BrewRunText`, pure, for any batch kind. Views: `BrewRunContent`, `BrewLogDisclosure`, `BrewLogView`.
 
 - **Start.** The run waits for a task in Progress and for work without a task screen (a clean, a restore, Maintenance, another
   Homebrew operation): `taskRunWaitsFor`. A start refused at the last moment leaves the Review as it was, with "Waiting for
@@ -98,8 +97,9 @@ Words and rows: `BrewRunText`, pure, written for any batch kind so adopt can use
   The header says "Homebrew is working…", "Stopping…" or "Checking the result…"; the footer has Stop (`stopOperation`).
 - **Show log** is closed, shows the line count, keeps the terminal colours and the 80 ms batching, and opens by itself when a
   line reports a failure or the run ends failed or with errors.
-- **Result.** The title is the old sheet's ("Operation Completed", "Completed with Errors", "Stopped", "Operation Failed"), the
-  first line of the report is under it and the other lines are the first rows. Rows come from `BrewBatchReport`: done, also
+- **Result.** A run that did everything titles itself with the report's first line without its full stop ("Uninstalled vlc",
+  "Adopted 3") and does not repeat that line. Every other end keeps the old sheet's title ("Completed with Errors", "Stopped",
+  "Operation Failed"), with the first line of the report under it. The other lines are the first rows. Rows come from `BrewBatchReport`: done, also
   done, repair text, "App already gone. Use Clean up in Casks.", "Homebrew has no newer version yet.", the reason of a kept
   target, "Not started. You stopped the run.", else "Not uninstalled. The log says why." When Homebrew could not be read, a
   clean exit is "Homebrew reported no error. Pare could not check.", not done.
@@ -125,12 +125,33 @@ an app's ID just to quit it. Variants (`@beta`, `@esr`), App Store apps, casks t
 and apps two casks fit are not offered.
 
 Adopting needs Homebrew 7.0.13 (`BrewVersion`): before it, an install that failed after the app step, for example on a
-command link, deleted the adopted app for good. With an older or unreadable version the sheet says "Update Homebrew first."
+command link, deleted the adopted app for good. With an older or unreadable version the Review says "Update Homebrew first."
 
-Before the sheet can run, `AdoptChecker` asks the local Homebrew (`brew info`, no download) for the version
+Before the Review can run, `AdoptChecker` asks the local Homebrew (`brew info`, no download) for the version
 and shows one line per app. Adopting runs `brew install --cask --adopt <token>`. For a self-updating cask
 Homebrew does not compare versions, so a later upgrade may replace the app; for others it refuses a different version. When such a cask names no bundle ID
-of the app's maker, the sheet says "Matched by name only."
+of the app's maker, the Review says "Matched by name only."
+
+### Adopt Review
+
+Adopt replaces the Homebrew page with a Review, and the run stays on that screen (section above). Words:
+`BrewAdoptReviewText`, pure. View: `BrewAdoptReview`. Check: `HomebrewManagerViewModel+Adopt.swift`.
+
+- Two groups. **Homebrew takes over**: every app whose verdict can adopt. **Stays as it is**: "Skipped. Homebrew can't confirm
+  this app." and "Update Homebrew first." Each row is the app, its cask and the verdict's line. A line that says Homebrew may
+  replace or refuse the app, or is too old, is a warning on its own row; rows never fold.
+- The title counts what Homebrew takes over ("Adopt 3 apps", "Adopt Tidepool"), or everything asked for while nothing is known.
+- Until the first answer every row has a spinner under "Homebrew takes over", the footer says "Checking with Homebrew…", the
+  button is off and no command is shown: the command block lists only what will run.
+- Nothing adoptable: "Nothing here can be adopted.", button off, no command block.
+- `Adopt Apps` is not destructive and keeps Return. It also waits for a task in Progress and for work without a task screen.
+- **Asking again.** `refreshReview()` runs `AdoptChecker` once more at two moments only: when the user comes back to the
+  Homebrew destination (`TaskCenter.didReturn`), and when Pare becomes the active app while the Review is on screen. An
+  answer never starts a check. The check that still runs is cancelled first and its answer is dropped: a cancelled check
+  answers "Update Homebrew first." for every app. Meanwhile the last answer stays on screen, each row has its spinner and
+  the button is off. Cancel, Back and Esc cancel the check.
+- Right before each command `changedCandidate` asks once more; an app whose verdict changed gets no command and its row
+  says "It changed after you confirmed."
 
 ## Leave Homebrew
 
