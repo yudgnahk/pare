@@ -10,6 +10,8 @@ struct PareApp: App {
     var body: some Scene {
         WindowGroup("Pare") {
             ContentView(models: models)
+                // The store outlives every window, so the quit guard still sees a task after one closes.
+                .onAppear { appDelegate.tasks = models.tasks }
                 .environmentObject(textZoom)
                 .modifier(TextZoomKeyMonitor(zoom: textZoom))
                 .frame(
@@ -33,6 +35,8 @@ struct PareApp: App {
 
 /// Applies the brand Dock icon once AppKit is ready (Info.plist also references AppIcon).
 private final class PareAppDelegate: NSObject, NSApplicationDelegate {
+    var tasks: TaskCenter?
+
     #if DEBUG
     func applicationWillFinishLaunching(_ notification: Notification) {
         SnapshotRenderer.goHeadlessIfRequested()
@@ -49,7 +53,9 @@ private final class PareAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        HomebrewQuitGuard().reply { sender.reply(toApplicationShouldTerminate: $0) }
+        // Also answers a logout: files are never left half moved.
+        if let tasks, TaskQuitGuard(tasks: tasks).refusesQuit() { return .terminateCancel }
+        return HomebrewQuitGuard().reply { sender.reply(toApplicationShouldTerminate: $0) }
     }
 }
 
