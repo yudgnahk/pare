@@ -35,18 +35,7 @@ struct FlowLayout: Layout {
 
         func flushLine(endIndex: Int, lineWidth: CGFloat) {
             guard lineStart < endIndex else { return }
-            let extra: CGFloat
-            if maxWidth.isFinite, maxWidth < .greatestFiniteMagnitude {
-                if alignment == .trailing {
-                    extra = max(0, maxWidth - lineWidth)
-                } else if alignment == .center {
-                    extra = max(0, (maxWidth - lineWidth) / 2)
-                } else {
-                    extra = 0
-                }
-            } else {
-                extra = 0
-            }
+            let extra = inset(lineWidth: lineWidth, maxWidth: maxWidth)
             if extra > 0 {
                 for i in lineStart..<endIndex {
                     frames[i].origin.x += extra
@@ -75,5 +64,13 @@ struct FlowLayout: Layout {
         let height = currentY + lineHeight
         let width = maxWidth.isFinite ? min(maxWidth, max(totalWidth, 0)) : totalWidth
         return Arrangement(size: CGSize(width: width, height: height), frames: frames)
+    }
+
+    /// Space left of a line that is narrower than the layout.
+    private func inset(lineWidth: CGFloat, maxWidth: CGFloat) -> CGFloat {
+        guard maxWidth.isFinite, maxWidth < .greatestFiniteMagnitude else { return 0 }
+        if alignment == .trailing { return max(0, maxWidth - lineWidth) }
+        if alignment == .center { return max(0, (maxWidth - lineWidth) / 2) }
+        return 0
     }
 }
