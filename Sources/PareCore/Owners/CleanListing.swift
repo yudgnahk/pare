@@ -65,7 +65,7 @@ public enum CleanListing {
 
     /// Display-only folders for `.advanced` findings (never diagnostics); ids never match a selectable folder.
     public static func sizeOnlyRecords(from findings: [ScanFinding]) -> [FolderRecord] {
-        struct Acc { var bytes: Int64 = 0; var count = 0; var partial = false }
+        struct Acc { var bytes: Int64 = 0; var count = 0; var partial = false; var note: ReportOnlyNote? }
         var byKey: [String: (category: ScanCategory, path: String, acc: Acc)] = [:]
         for finding in findings where finding.riskLevel == .advanced && finding.category != .diagnostics {
             let path = FolderRollup.rollupFolderPath(for: finding.path)
@@ -74,12 +74,14 @@ public enum CleanListing {
             entry.acc.bytes += finding.sizeBytes
             entry.acc.count += 1
             entry.acc.partial = entry.acc.partial || !finding.isSizeComplete
+            entry.acc.note = entry.acc.note ?? finding.reportOnlyInside
             byKey[key] = entry
         }
         return byKey.map { key, entry in
             FolderRecord(
                 id: key, folderPath: entry.path, category: entry.category, bytes: entry.acc.bytes,
-                itemCount: entry.acc.count, riskLevel: .advanced, hasPartialSize: entry.acc.partial
+                itemCount: entry.acc.count, riskLevel: .advanced, hasPartialSize: entry.acc.partial,
+                reportOnlyInside: entry.acc.note
             )
         }
     }

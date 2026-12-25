@@ -35,6 +35,8 @@ struct CleanReview: Sendable {
         var holds = Holds.none
         /// Paths whose finding is `.advanced` now.
         var advanced: Set<String> = []
+        /// The part of `advanced` held back for something inside the folder.
+        var reportOnlyInside: [String: ReportOnlyNote] = [:]
         /// Frozen as safe, `.review` now.
         var needsReview: Set<String> = []
         var excluded: Set<String> = []
@@ -51,6 +53,10 @@ struct CleanReview: Sendable {
         return Current(
             holds: holds,
             advanced: Set(paths.filter { latest[$0]?.riskLevel == .advanced }),
+            reportOnlyInside: Dictionary(
+                paths.compactMap { path in latest[path]?.reportOnlyInside.map { (path, $0) } },
+                uniquingKeysWith: { first, _ in first }
+            ),
             needsReview: Set(safe.filter { latest[$0]?.riskLevel == .review }),
             excluded: excluded,
             missing: Set(paths.filter { latest[$0] == nil }).subtracting(excluded),
@@ -70,7 +76,7 @@ struct CleanReview: Sendable {
 
     /// Why a row left the Review after it opened; the order is the one they are said in.
     enum LeftOutReason: Int, CaseIterable, Comparable, Sendable {
-        case excluded, missing, sizeOnly, needsReview, onlyCopy, projectHeld, projectUnchecked, hot
+        case excluded, missing, reportOnlyInside, sizeOnly, needsReview, onlyCopy, projectHeld, projectUnchecked, hot
 
         static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
     }
@@ -78,11 +84,21 @@ struct CleanReview: Sendable {
     struct LeftOut: Sendable {
         let finding: ScanFinding
         let reason: LeftOutReason
+        /// What only this row can say, such as the file that holds it.
+        var detail: String? = nil
+
+        /// For a finding the scan only measures now.
+        static func measuredOnly(_ finding: ScanFinding) -> LeftOut {
+            let note = finding.reportOnlyInside
+            return LeftOut(finding: finding, reason: note == nil ? .sizeOnly : .reportOnlyInside, detail: note?.name)
+        }
     }
 
     let findings: [ScanFinding]
     /// Frozen paths the engine's rule deletes for good.
     let permanentPaths: Set<String>
+    /// Folders held back by the scan the rows came from; a newer scan never replaces it, it only takes rows out.
+    let reportOnly: ReportOnlyHolders
     /// The holds at the freeze: a row in them was ticked knowing it.
     let holds: Holds
     /// Rows a refresh took out; they never come back.
@@ -96,7 +112,7 @@ struct CleanReview: Sendable {
     let owner: CleanOwner
 
     init(
-        findings: [ScanFinding], permanentPaths: Set<String>, holds: Holds = .none,
+        findings: [ScanFinding], permanentPaths: Set<String>, reportOnly: ReportOnlyHolders, holds: Holds = .none,
         rows: [CleanRow] = [], folderIdByPath: [String: String] = [:], leftOut: [LeftOut] = [], isRest: Bool = false,
         owner: CleanOwner = .selected
     ) {
@@ -106,8 +122,8 @@ struct CleanReview: Sendable {
         let folders = folderIdByPath.filter { paths.contains($0.key) }
         let folderIds = Set(folders.values)
         self.init(
-            findings: frozen, permanentPaths: permanentPaths.intersection(paths), holds: holds.limited(to: paths),
-            leftOut: leftOut.filter { !paths.contains($0.finding.path) },
+            findings: frozen, permanentPaths: permanentPaths.intersection(paths), reportOnly: reportOnly,
+            holds: holds.limited(to: paths), leftOut: leftOut.filter { !paths.contains($0.finding.path) },
             rowsById: Dictionary(
                 rows.filter { folderIds.contains($0.id) }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }
             ),
@@ -116,11 +132,12 @@ struct CleanReview: Sendable {
     }
 
     private init(
-        findings: [ScanFinding], permanentPaths: Set<String>, holds: Holds, leftOut: [LeftOut],
-        rowsById: [String: CleanRow], folderIdByPath: [String: String], isRest: Bool, owner: CleanOwner
+        findings: [ScanFinding], permanentPaths: Set<String>, reportOnly: ReportOnlyHolders, holds: Holds,
+        leftOut: [LeftOut], rowsById: [String: CleanRow], folderIdByPath: [String: String], isRest: Bool, owner: CleanOwner
     ) {
         self.findings = findings
         self.permanentPaths = permanentPaths
+        self.reportOnly = reportOnly
         self.holds = holds
         self.leftOut = leftOut
         self.rowsById = rowsById
@@ -168,15 +185,18 @@ struct CleanReview: Sendable {
     /// row, never brings one back.
     func refreshed(_ current: Current) -> CleanReview {
         let fresh = findings.compactMap { finding in
-            newReason(for: finding.path, in: current).map { LeftOut(finding: finding, reason: $0) }
+            newReason(for: finding.path, in: current).map { reason in
+                let note = reason == .reportOnlyInside ? current.reportOnlyInside[finding.path] : nil
+                return LeftOut(finding: finding, reason: reason, detail: note?.name)
+            }
         }
         let resized = findings.contains { finding in current.sizes[finding.path].map { !finding.has($0) } ?? false }
         guard !fresh.isEmpty || resized else { return self }
         let gone = Set(fresh.map(\.finding.path))
         return CleanReview(
             findings: findings.filter { !gone.contains($0.path) }.map { $0.sized(current.sizes[$0.path]) },
-            permanentPaths: permanentPaths.subtracting(gone), holds: holds, leftOut: leftOut + fresh,
-            rowsById: rowsById, folderIdByPath: folderIdByPath, isRest: isRest, owner: owner
+            permanentPaths: permanentPaths.subtracting(gone), reportOnly: reportOnly, holds: holds,
+            leftOut: leftOut + fresh, rowsById: rowsById, folderIdByPath: folderIdByPath, isRest: isRest, owner: owner
         )
     }
 
@@ -184,6 +204,7 @@ struct CleanReview: Sendable {
     private func newReason(for path: String, in current: Current) -> LeftOutReason? {
         if current.excluded.contains(path) { return .excluded }
         if current.missing.contains(path) { return .missing }
+        if current.reportOnlyInside[path] != nil { return .reportOnlyInside }
         if current.advanced.contains(path) { return .sizeOnly }
         if current.needsReview.contains(path) { return .needsReview }
         if current.holds.onlyCopies.contains(path), !holds.onlyCopies.contains(path) { return .onlyCopy }

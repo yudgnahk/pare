@@ -8,8 +8,8 @@ extension ScanDashboardViewModel {
     func makeCleanReview() -> CleanReview? {
         guard let findings = findingsToClean(for: .selected) else { return nil }
         return CleanReview(
-            findings: findings, permanentPaths: permanentPaths, holds: cleanHolds, rows: cleanRows,
-            folderIdByPath: selection.folderIdByPath
+            findings: findings, permanentPaths: permanentPaths, reportOnly: reportOnlyHolders, holds: cleanHolds,
+            rows: cleanRows, folderIdByPath: selection.folderIdByPath
         )
     }
 
@@ -32,8 +32,8 @@ extension ScanDashboardViewModel {
     func makeRestReview(of kept: [CleanReview.Kept]) -> CleanReview? {
         guard state == .success, !areResultsOutdated, !isLabelingCacheActivity else { return nil }
         return CleanReview.rest(
-            of: kept, in: findingsByPath, holds: cleanHolds, permanentPaths: permanentPaths, rows: cleanRows,
-            folderIdByPath: selection.folderIdByPath
+            of: kept, in: findingsByPath, reportOnly: reportOnlyHolders, holds: cleanHolds,
+            permanentPaths: permanentPaths, rows: cleanRows, folderIdByPath: selection.folderIdByPath
         )
     }
 }

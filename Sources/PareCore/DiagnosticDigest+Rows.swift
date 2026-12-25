@@ -20,7 +20,7 @@ extension DiagnosticDigest {
                 case .deletedFilesHolder(let value): holder = holder ?? value
                 case .noteAction(let value): button = button ?? value
                 case .explainOnly(let value): action = action ?? value
-                case .workingSet, .regrew, .onlyDeviceBackup, .onlyEncryptedDeviceBackup: break
+                case .workingSet, .regrew, .onlyDeviceBackup, .onlyEncryptedDeviceBackup, .holdsReportOnly: break
                 }
             }
             self.finding = finding

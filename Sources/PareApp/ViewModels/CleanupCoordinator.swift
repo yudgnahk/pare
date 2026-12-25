@@ -74,8 +74,8 @@ final class CleanupCoordinator: ObservableObject {
 
     // MARK: - Lifecycle
 
-    /// Cleans exactly the findings the owner's Review froze.
-    func confirm(_ kind: CleanOwner, findings: [ScanFinding]) {
+    /// Cleans exactly the findings the owner's Review froze; `reportOnly` is from the scan that Review was made from.
+    func confirm(_ kind: CleanOwner, reportOnly: ReportOnlyHolders, findings: [ScanFinding]) {
         // Checked again here: a task may have started while the Review was open.
         guard !isCleaning, !isUndoing, busyCheck() == nil else { return }
         cleanSerial += 1
@@ -91,7 +91,7 @@ final class CleanupCoordinator: ObservableObject {
         Task(priority: .userInitiated) {
             do {
                 let result = try await engine.clean(
-                    findings: findings, profileName: "all", deletesCachesPermanently: permanently
+                    findings: findings, reportOnly: reportOnly, profileName: "all", deletesCachesPermanently: permanently
                 )
                 undoTransaction = result.transaction.flatMap(CleanupUndoPlan.restorable(in:))
                 lastResult = result

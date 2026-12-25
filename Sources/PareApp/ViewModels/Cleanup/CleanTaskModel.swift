@@ -187,7 +187,7 @@ final class CleanTaskModel: ObservableObject, TaskFlow {
         guard review.findings.count == shown.findings.count else { return stage = .review(review) }
         guard !review.isEmpty else { return }
         let before = cleanup.cleanSerial
-        cleanup.confirm(owner, findings: review.findings)
+        cleanup.confirm(owner, reportOnly: review.reportOnly, findings: review.findings)
         // The coordinator asked the busy check again; a refused start keeps the Review.
         guard cleanup.cleanSerial != before else { return waitingMayHaveChanged() }
         excludedSince = []

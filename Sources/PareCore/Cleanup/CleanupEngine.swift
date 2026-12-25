@@ -216,15 +216,17 @@ public actor CleanupEngine {
 
     /// Cleans the given findings after all safety gates; a dry run moves and saves nothing.
     /// With `deletesCachesPermanently` some items have no undo, and callers must have told the user so.
+    /// `reportOnly` comes from the scan behind `findings`; a caller that filters report-only findings out must pass it.
     public func clean(
         findings: [ScanFinding],
+        reportOnly: ReportOnlyHolders = .none,
         profileName: String,
         dryRun: Bool = false,
         deletesCachesPermanently: Bool = false
     ) async throws -> CleanupResult {
         try await clean(
-            findings: findings, reportOnlyHolders: Self.reportOnlyHolderKeys(findings), profileName: profileName,
-            dryRun: dryRun, deletesCachesPermanently: deletesCachesPermanently
+            findings: findings, reportOnlyHolders: Self.reportOnlyHolderKeys(findings), reportOnly: reportOnly,
+            profileName: profileName, dryRun: dryRun, deletesCachesPermanently: deletesCachesPermanently
         )
     }
 
@@ -241,10 +243,11 @@ public actor CleanupEngine {
         return keys
     }
 
-    /// A folder whose key is in `reportOnlyHolders` holds a `.advanced` finding of the same scan and is never trashed.
+    /// `reportOnlyHolders` comes from the findings handed in, `reportOnly` from their scan; a folder in either stays.
     private func clean(
         findings: [ScanFinding],
         reportOnlyHolders: Set<String>,
+        reportOnly: ReportOnlyHolders = .none,
         profileName: String,
         dryRun: Bool,
         deletesCachesPermanently: Bool
@@ -418,6 +421,10 @@ public actor CleanupEngine {
             if ScanPolicy.holdsNeverCleanLocation(url, customRoots: goCacheRoots) || ScanPolicy.holdsGoCacheLayout(url)
                 || reportOnlyHolders.contains(ScanPolicy.canonicalPathKey(finding.path)) {
                 skipped.append(CleanupSkippedItem(path: finding.path, error: .holdsProtectedContent(finding.path)))
+                continue
+            }
+            if let note = reportOnly.note(inFolder: finding.path) {
+                skipped.append(CleanupSkippedItem(path: finding.path, error: .holdsReportOnly(finding.path, note)))
                 continue
             }
 

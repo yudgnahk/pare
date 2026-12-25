@@ -115,7 +115,8 @@ looked at again and whether Clean the Rest is offered. The action bar's button a
 `open()`.
 
 - The Review is a `CleanReview`, frozen by `open()`. `start()` looks again first: if a row left, the Review stays and
-  shows it, and nothing starts until the next click. The engine gets `review.findings` and nothing else.
+  shows it, and nothing starts until the next click. The engine gets `review.findings` and `review.reportOnly`, both
+  frozen from one scan, and nothing else.
 - Both flows share one `CleanupCoordinator`. Each clean that starts raises `cleanSerial` and sets `owner`,
   both before `state`. The flow keeps the serial of the clean it started and follows the coordinator only while that
   serial is the current one. Another clean takes the coordinator's Undo, so the flow's Result stays as a value and loses
@@ -126,7 +127,7 @@ looked at again and whether Clean the Rest is offered. The action bar's button a
 - Labels that land (`ScanDashboardViewModel.onActivityLabelsApplied`), a scan that lands (`state` turning `.success`) and
   paths excluded meanwhile (`applyExclusions(of:)`) refresh an open Review, as `didReturn` does. Every exclusion goes
   through `ScanDashboardViewModel.applyExclusions(of:)`, which tells the flow (`onExclusionsApplied`).
-- A refresh takes out a row that is excluded, gone, size only, now `.review` when it was frozen as safe, or newly held,
+- A refresh takes out a row that is excluded, gone, size only (naming the file when that is what holds the folder), now `.review` when it was frozen as safe, or newly held,
   and takes each remaining row's size from the newest scan, so no total is older than the rows under it. It never adds
   a row.
 - Scans under the flow: the covered page takes no clicks, so only the Disk Analyzer's "Run Smart Scan" can ask for one.

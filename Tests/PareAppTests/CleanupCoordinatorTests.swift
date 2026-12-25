@@ -32,7 +32,7 @@ final class CleanupCoordinatorTests: XCTestCase {
         let file = try fixture.makeFile(named: "reclaim.bin")
         let coordinator = CleanupCoordinator(engine: fixture.makeEngine())
 
-        coordinator.confirm(.selected, findings: [makeFinding(path: file.path)])
+        coordinator.confirm(.selected, reportOnly: .none, findings: [makeFinding(path: file.path)])
         await waitForCleanupToFinish(coordinator)
 
         XCTAssertEqual(coordinator.lastReclaim?.estimatedBytes, 4)
@@ -44,7 +44,7 @@ final class CleanupCoordinatorTests: XCTestCase {
         let file = try fixture.makeFile(named: "fixture.bin")
         let coordinator = CleanupCoordinator(engine: fixture.makeEngine())
 
-        coordinator.confirm(.selected, findings: [makeFinding(path: file.path)])
+        coordinator.confirm(.selected, reportOnly: .none, findings: [makeFinding(path: file.path)])
         await waitForCleanupToFinish(coordinator)
 
         XCTAssertEqual(coordinator.state, .done(bytesFreed: 4, skippedCount: 0))
@@ -63,7 +63,7 @@ final class CleanupCoordinatorTests: XCTestCase {
         coordinator.addCompletionHandler { first.fulfill() }
         coordinator.addCompletionHandler { second.fulfill() }
 
-        coordinator.confirm(.selected, findings: [makeFinding(path: file.path)])
+        coordinator.confirm(.selected, reportOnly: .none, findings: [makeFinding(path: file.path)])
 
         await fulfillment(of: [first, second], timeout: 10)
     }
@@ -81,13 +81,13 @@ final class CleanupCoordinatorTests: XCTestCase {
         XCTAssertNil(coordinator.owner)
         XCTAssertEqual(coordinator.cleanSerial, 0)
 
-        coordinator.confirm(.selected, findings: [makeFinding(path: files[0].path)])
-        coordinator.confirm(.diskReview, findings: [makeFinding(path: files[1].path)])
+        coordinator.confirm(.selected, reportOnly: .none, findings: [makeFinding(path: files[0].path)])
+        coordinator.confirm(.diskReview, reportOnly: .none, findings: [makeFinding(path: files[1].path)])
         XCTAssertEqual(coordinator.cleanSerial, 1, "A refused clean is not counted")
         XCTAssertEqual(coordinator.owner, .selected)
         await waitForCleanupToFinish(coordinator)
 
-        coordinator.confirm(.diskReview, findings: [makeFinding(path: files[1].path)])
+        coordinator.confirm(.diskReview, reportOnly: .none, findings: [makeFinding(path: files[1].path)])
         await waitForCleanupToFinish(coordinator)
 
         XCTAssertEqual(seen, ["selected 1", "diskReview 2"], "The owner is known when the clean shows")
@@ -100,7 +100,7 @@ final class CleanupCoordinatorTests: XCTestCase {
         let coordinator = CleanupCoordinator(engine: fixture.makeEngine())
         coordinator.busyCheck = { "Uninstalling 1 of 2" }
 
-        coordinator.confirm(.selected, findings: [makeFinding(path: fixture.cacheDirectory.appending(path: "none.bin").path)])
+        coordinator.confirm(.selected, reportOnly: .none, findings: [makeFinding(path: fixture.cacheDirectory.appending(path: "none.bin").path)])
 
         XCTAssertNil(coordinator.owner)
         XCTAssertEqual(coordinator.cleanSerial, 0)

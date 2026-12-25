@@ -101,8 +101,13 @@ final class ScanDashboardViewModel: ObservableObject {
 
     /// Raw findings kept after scan so cleanup can reference them.
     private var latestFindings: [ScanFinding] = [] {
-        didSet { refreshAttention() }
+        didSet {
+            reportOnlyHolders = ReportOnlyHolders(findings: latestFindings)
+            refreshAttention()
+        }
     }
+    /// Folders the shown findings hold back; always of the same scan as they are, so a Review takes both at once.
+    private(set) var reportOnlyHolders = ReportOnlyHolders.none
     /// Read-only view of the latest scan's findings, for other view models (e.g. Disk Analyzer).
     var latestFindingsSnapshot: [ScanFinding] { latestFindings }
     /// O(1) path → finding lookup (not published).

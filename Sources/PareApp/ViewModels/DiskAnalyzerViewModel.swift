@@ -189,7 +189,7 @@ final class DiskAnalyzerViewModel: ObservableObject {
                 DiskReviewResolver.onlyCopiesLeftOut(entryPath: entry.url.path, findings: findingsProvider()))
         case .insideFinding(let finding):
             merge([finding])
-        case .holdsOnlyCopies, .notCandidate, .noScan:
+        case .holdsOnlyCopies, .holdsReportOnly, .notCandidate, .noScan:
             break
         }
         return resolution
@@ -220,7 +220,7 @@ final class DiskAnalyzerViewModel: ObservableObject {
         let before = reviewTrayFindings
         let gone = before.filter { latest[$0.path] == nil }.map { CleanReview.LeftOut(finding: $0, reason: .missing) }
         let sizeOnly = before.compactMap { latest[$0.path] }.filter { $0.riskLevel == .advanced }
-            .map { CleanReview.LeftOut(finding: $0, reason: .sizeOnly) }
+            .map(CleanReview.LeftOut.measuredOnly)
         reviewFindingsByPath = reviewFindingsByPath.compactMapValues { latest[$0.path] }
             .filter { $0.value.riskLevel != .advanced }
         return gone + sizeOnly

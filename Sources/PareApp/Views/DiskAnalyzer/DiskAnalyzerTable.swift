@@ -212,7 +212,7 @@ struct DiskAnalyzerTable: View {
     private func isAddableToReview(_ entry: DiskEntry) -> Bool {
         switch reviewResolution(entry) {
         case .covered, .insideFinding: return true
-        case .holdsOnlyCopies, .notCandidate, .noScan: return false
+        case .holdsOnlyCopies, .holdsReportOnly, .notCandidate, .noScan: return false
         }
     }
 
@@ -227,6 +227,8 @@ struct DiskAnalyzerTable: View {
             }
         case .holdsOnlyCopies:
             Button(OnlyCopyText.insideFolder) {}.disabled(true)
+        case .holdsReportOnly(let note):
+            Button(note.text) {}.disabled(true)
         case .notCandidate:
             Button("Not in Smart Scan") {}.disabled(true)
         case .noScan:

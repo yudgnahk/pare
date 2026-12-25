@@ -35,7 +35,7 @@ final class CleanupUndoTests: XCTestCase {
         let cache = try fixture.makePermanentCache()
         let coordinator = fixture.makeRoutedCoordinator()
 
-        coordinator.confirm(.selected, findings: [finding(cache, .developerPackageCaches)])
+        coordinator.confirm(.selected, reportOnly: .none, findings: [finding(cache, .developerPackageCaches)])
         await waitForCleanupToFinish(coordinator)
 
         XCTAssertEqual(coordinator.lastOutcome?.totals.kind, .permanentOnly)
@@ -48,7 +48,7 @@ final class CleanupUndoTests: XCTestCase {
         let file = try fixture.makeFile(named: "trashed.bin")
         let coordinator = fixture.makeRoutedCoordinator()
 
-        coordinator.confirm(.selected, findings: [finding(cache, .developerPackageCaches), finding(file)])
+        coordinator.confirm(.selected, reportOnly: .none, findings: [finding(cache, .developerPackageCaches), finding(file)])
         await waitForCleanupToFinish(coordinator)
         XCTAssertEqual(coordinator.lastOutcome?.totals.kind, .mixed)
         XCTAssertTrue(coordinator.canUndo)
@@ -63,7 +63,7 @@ final class CleanupUndoTests: XCTestCase {
     func testSecondUndoRetriesOnlyWhatFailed() async throws {
         let files = try ["kept.bin", "remade.bin"].map { try fixture.makeFile(named: $0) }
         let coordinator = fixture.makeRoutedCoordinator()
-        coordinator.confirm(.selected, findings: files.map { finding($0) })
+        coordinator.confirm(.selected, reportOnly: .none, findings: files.map { finding($0) })
         await waitForCleanupToFinish(coordinator)
         _ = try fixture.makeFile(named: "remade.bin", contents: "new")
 
@@ -86,7 +86,7 @@ final class CleanupUndoTests: XCTestCase {
     func testAnItemGoneFromTheTrashOffersNoRetry() async throws {
         let file = try fixture.makeFile(named: "emptied.bin")
         let coordinator = fixture.makeRoutedCoordinator()
-        coordinator.confirm(.selected, findings: [finding(file)])
+        coordinator.confirm(.selected, reportOnly: .none, findings: [finding(file)])
         await waitForCleanupToFinish(coordinator)
         let trashed = try XCTUnwrap(coordinator.lastResult?.succeeded.first?.trashedPath)
         try FileManager.default.removeItem(atPath: trashed)
@@ -103,7 +103,7 @@ final class CleanupUndoTests: XCTestCase {
         let cache = try fixture.makePermanentCache()
         let file = try fixture.makeFile(named: "trashed.bin")
         let coordinator = fixture.makeRoutedCoordinator()
-        coordinator.confirm(.selected, findings: [finding(cache, .developerPackageCaches), finding(file)])
+        coordinator.confirm(.selected, reportOnly: .none, findings: [finding(cache, .developerPackageCaches), finding(file)])
         await waitForCleanupToFinish(coordinator)
 
         await undo(coordinator)

@@ -121,7 +121,7 @@ struct CleanTaskFixture {
     /// What the tray hands the shared coordinator: its own findings, as `.diskReview`.
     func startTrayClean(_ cleanup: CleanupCoordinator, named name: String = "tray.bin") throws -> URL {
         let file = try hermetic.makeFile(named: name)
-        cleanup.confirm(.diskReview, findings: [finding(file)])
+        cleanup.confirm(.diskReview, reportOnly: .none, findings: [finding(file)])
         return file
     }
 

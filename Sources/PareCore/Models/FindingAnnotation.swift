@@ -18,6 +18,8 @@ public enum FindingAnnotation: Sendable, Equatable {
     case onlyDeviceBackup
     /// The row said every newer backup of the device is unencrypted, so without passwords and Health data.
     case onlyEncryptedDeviceBackup
+    /// The folder holds something Pare only reports, so it is size only.
+    case holdsReportOnly(ReportOnlyNote)
 }
 
 /// A process holding deleted files open, named the way the user knows it.

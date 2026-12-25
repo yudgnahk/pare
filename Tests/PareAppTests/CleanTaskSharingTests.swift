@@ -144,7 +144,7 @@ final class CleanTaskSharingTests: XCTestCase {
         let log = TaskStatusLog(models.flow)
         let other = try fx.hermetic.makeFile(named: "sheet.bin")
 
-        models.cleanup.confirm(.selected, findings: [fx.finding(other)])
+        models.cleanup.confirm(.selected, reportOnly: .none, findings: [fx.finding(other)])
         await waitForCleanupToFinish(models.cleanup)
 
         XCTAssertEqual(models.cleanup.owner, .selected)
@@ -216,7 +216,7 @@ final class CleanTaskSharingTests: XCTestCase {
         let log = TaskStatusLog(tray.flow)
         let other = try fx.hermetic.makeFile(named: "selected.bin")
 
-        tray.cleanup.confirm(.selected, findings: [fx.finding(other)])
+        tray.cleanup.confirm(.selected, reportOnly: .none, findings: [fx.finding(other)])
         XCTAssertNil(tray.flow.phase)
         await waitForCleanupToFinish(tray.cleanup)
         XCTAssertFalse(fx.exists(other))
@@ -245,7 +245,7 @@ final class CleanTaskSharingTests: XCTestCase {
         kept.canUndo = false
         let other = try fx.hermetic.makeFile(named: "selected.bin")
 
-        tray.cleanup.confirm(.selected, findings: [fx.finding(other)])
+        tray.cleanup.confirm(.selected, reportOnly: .none, findings: [fx.finding(other)])
 
         XCTAssertEqual(tray.flow.result, kept, "Readable as before, without Undo")
         XCTAssertNil(tray.flow.ownedSerial)

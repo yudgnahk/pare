@@ -45,6 +45,7 @@ struct CleanSource {
                 let findings = disk.reviewTrayFindings
                 return CleanReview(
                     findings: findings, permanentPaths: router.permanentPaths(in: findings),
+                    reportOnly: scan.reportOnlyHolders,
                     holds: trayHolds(scan.cleanHolds, onlyCopiesIn: findings), leftOut: leftOut, owner: .diskReview
                 )
             },

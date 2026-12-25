@@ -32,6 +32,16 @@ Findings that say what is wrong and what to do. Pare never cleans them.
 - A size that stopped early reads "≥"; one such size inside a fold makes the fold's total "≥".
 - A diagnostic without a brief is shown as a fix-now row with the reason up to " — " as its title. It is never dropped.
 
+## Folders around a diagnostic
+
+A cleanable folder goes to the Trash whole, so a note about something the user may want inside it makes the folder size
+only (`DiagnosticKind.marksSomethingToKeep`, `ReportOnlyHolders`). A note at the folder's own path never holds it.
+
+| | Kinds |
+|---|---|
+| Hold the folder | large files, old archives in Downloads, partial downloads, VM disks, Android emulators, AI models, dot folders, Go toolchains, iCloud uploads, launch agent loop, any note without a brief |
+| Do not | swap, memory pressure, Docker memory (state of the Mac); deleted open files (already gone, and the in-use gate covers the folder); tiny-file queue (a cache to rebuild); browser old versions (the app-copy gate decides); npm projects (the note is on `node_modules` itself) |
+
 ## Buttons
 
 | Action | Opens | Used by |

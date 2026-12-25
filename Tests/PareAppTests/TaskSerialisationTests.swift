@@ -176,8 +176,8 @@ final class TaskSerialisationTests: XCTestCase {
         let findings = SnapshotFixtures.scanReport.findings
         let flow = startTask(in: store)
 
-        store.cleanup.confirm(.selected, findings: findings)
-        store.cleanup.confirm(.diskReview, findings: findings)
+        store.cleanup.confirm(.selected, reportOnly: .none, findings: findings)
+        store.cleanup.confirm(.diskReview, reportOnly: .none, findings: findings)
 
         XCTAssertEqual(store.cleanup.state, .idle)
         withExtendedLifetime(flow) {}

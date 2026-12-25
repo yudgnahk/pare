@@ -359,7 +359,7 @@ final class DiskAnalyzerViewModelTests: XCTestCase {
         XCTAssertEqual(vm.reviewTrayCount, 2)
 
         // What the tray's flow hands the coordinator.
-        coordinator.confirm(.diskReview, findings: vm.reviewTrayFindings)
+        coordinator.confirm(.diskReview, reportOnly: .none, findings: vm.reviewTrayFindings)
         await waitForCleanupToFinish(coordinator)
 
         XCTAssertEqual(coordinator.state, .done(bytesFreed: 4, skippedCount: 1))
@@ -409,7 +409,7 @@ final class DiskAnalyzerViewModelTests: XCTestCase {
             .first { level in !level.entries.contains { $0.name == "trashable.bin" } }
             .sink { _ in reloaded.fulfill() }
         vm.addToReview(entry)
-        coordinator.confirm(.diskReview, findings: vm.reviewTrayFindings)
+        coordinator.confirm(.diskReview, reportOnly: .none, findings: vm.reviewTrayFindings)
         await fulfillment(of: [reloaded], timeout: 10)
         subscription.cancel()
 
@@ -450,7 +450,7 @@ final class DiskAnalyzerViewModelTests: XCTestCase {
             .compactMap { $0?.entries.first { $0.name == folderName }?.itemCount }
             .first { $0 == 2 }
             .sink { _ in reloaded.fulfill() }
-        coordinator.confirm(.selected, findings: [findings[0]])
+        coordinator.confirm(.selected, reportOnly: .none, findings: [findings[0]])
         await fulfillment(of: [reloaded], timeout: 10)
         subscription.cancel()
 

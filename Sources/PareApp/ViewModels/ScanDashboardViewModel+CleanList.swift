@@ -280,8 +280,9 @@ extension ScanDashboardViewModel {
     }
 
     /// `~/path`, then why an Xcode folder may be the only copy or why the row is held, else its project activity when known.
-    /// A project row leaves the path to its tooltip unless another has the same title.
+    /// A project row leaves the path to its tooltip unless another has the same title; a held folder always does, so its reason is never cut.
     func rowSubtitle(_ row: CleanRow) -> String {
+        if let note = row.record.reportOnlyInside { return note.text }
         let showsPath = row.group != .projects || sharedProjectTitles.contains(Self.rowTitle(row))
         let parts = [
             showsPath ? FolderRollup.abbreviatePath(row.record.folderPath) : nil,

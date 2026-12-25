@@ -43,12 +43,13 @@ enum CleanReviewFixture {
 
     /// Every finding is listed under `group`, unless `groups` names another one for its path.
     static func review(
-        _ findings: [ScanFinding], permanent: Set<String> = [], holds: CleanReview.Holds = .none,
+        _ findings: [ScanFinding], permanent: Set<String> = [], reportOnly: ReportOnlyHolders = .none,
+        holds: CleanReview.Holds = .none,
         group: CleanCategory = .appCaches, groups: [String: CleanCategory] = [:], unlisted: Set<String> = []
     ) -> CleanReview {
         let listed = findings.filter { !unlisted.contains($0.path) }
         return CleanReview(
-            findings: findings, permanentPaths: permanent, holds: holds,
+            findings: findings, permanentPaths: permanent, reportOnly: reportOnly, holds: holds,
             rows: listed.map { row($0, group: groups[$0.path] ?? group) },
             folderIdByPath: Dictionary(uniqueKeysWithValues: listed.map { ($0.path, folderId($0)) })
         )
@@ -65,6 +66,7 @@ final class CleanReviewTests: XCTestCase {
     private let build = Fixture.finding("Build", Fixture.large, category: .projectArtifacts)
     private let site = Fixture.finding("Site", Fixture.small, risk: .review, category: .browserCaches)
     private let backup = Fixture.onlyBackup("Backup", Fixture.large)
+    private static let dump = ReportOnlyNote(name: "dump.sql", isFile: true)
 
     private func paths(_ review: CleanReview) -> [String] { review.findings.map(\.path) }
 
@@ -129,6 +131,7 @@ final class CleanReviewTests: XCTestCase {
             ("advanced", Current(advanced: [path]), .sizeOnly),
             ("risk went up", Current(needsReview: [path]), .needsReview),
             ("size only wins over review", Current(advanced: [path], needsReview: [path]), .sizeOnly),
+            ("held for what is inside", Current(advanced: [path], reportOnlyInside: [path: Self.dump]), .reportOnlyInside),
             ("excluded", Current(excluded: [path]), .excluded),
             ("gone from the scan", Current(missing: [path]), .missing),
             ("excluded wins over hot", Current(holds: .init(hot: [path]), excluded: [path]), .excluded),
@@ -224,7 +227,7 @@ final class CleanReviewTests: XCTestCase {
 
         let review = CleanReview.rest(
             of: kept([cache, site, sizeOnly, note, gone]), in: byPath([grown, site, sizeOnly, note, stranger]),
-            holds: .none, permanentPaths: [cache.path, stranger.path],
+            reportOnly: .none, holds: .none, permanentPaths: [cache.path, stranger.path],
             rows: [Fixture.row(grown, group: .appCaches)], folderIdByPath: [cache.path: Fixture.folderId(cache)]
         )
 
@@ -243,7 +246,7 @@ final class CleanReviewTests: XCTestCase {
         let all = [backup, build, cache, logs, site]
 
         let review = CleanReview.rest(
-            of: kept([backup, build, cache, logs, safeBefore]), in: byPath(all),
+            of: kept([backup, build, cache, logs, safeBefore]), in: byPath(all), reportOnly: .none,
             holds: .init(hot: [cache.path], projectHeld: [build.path], onlyCopies: [backup.path])
         )
 
@@ -260,14 +263,14 @@ final class CleanReviewTests: XCTestCase {
     }
 
     func testAnOnlyCopyIsLeftOutOfTheRestEvenWithoutItsHold() {
-        let review = CleanReview.rest(of: kept([backup, logs]), in: byPath([backup, logs]), holds: .none)
+        let review = CleanReview.rest(of: kept([backup, logs]), in: byPath([backup, logs]), reportOnly: .none, holds: .none)
 
         XCTAssertEqual(paths(review), [logs.path])
         XCTAssertEqual(review.leftOut.map(\.reason), [.onlyCopy])
     }
 
     func testARefreshOfTheRestStaysTheRest() {
-        let review = CleanReview.rest(of: kept([cache, logs]), in: byPath([cache, logs]), holds: .none)
+        let review = CleanReview.rest(of: kept([cache, logs]), in: byPath([cache, logs]), reportOnly: .none, holds: .none)
 
         let again = review.refreshed(CleanReview.Current(holds: .init(hot: [logs.path])))
 

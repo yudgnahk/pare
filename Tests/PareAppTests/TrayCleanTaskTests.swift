@@ -336,7 +336,7 @@ final class TrayCleanTaskTests: XCTestCase {
     func testARowAnotherCleanTookIsNotSentAgain() async throws {
         let models = try fx.makeTrayModels()
         XCTAssertTrue(models.flow.open())
-        models.cleanup.confirm(.selected, findings: [fx.finding(models.files[0])])
+        models.cleanup.confirm(.selected, reportOnly: .none, findings: [fx.finding(models.files[0])])
         XCTAssertEqual(models.flow.waitingFor, "Cleaning")
         await waitForCleanupToFinish(models.cleanup)
         XCTAssertEqual(fx.trayPaths(models), [models.files[1].path])

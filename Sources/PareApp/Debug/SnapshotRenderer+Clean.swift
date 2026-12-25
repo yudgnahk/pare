@@ -46,6 +46,11 @@ extension SnapshotRenderer {
                 store.cleanTask.openRest()
             },
             clean("13r-clean-review-dependencies", prepare: openDependencyReview),
+            clean("13s-clean-review-held-folder", opensReasons: true) { store in
+                openReview(store, report: SnapshotFixtures.scanReport)
+                store.scan.applySnapshotResults(SnapshotFixtures.heldFolderReport, owners: SnapshotFixtures.ownerInputs)
+                store.cleanTask.refreshReview()
+            },
         ] + trayCleanScenes
     }
 

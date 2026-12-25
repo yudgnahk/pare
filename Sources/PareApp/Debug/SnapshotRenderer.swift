@@ -218,6 +218,10 @@ extension SnapshotRenderer {
                 store.scan.applySnapshotResults(SnapshotFixtures.onlyCopyReport, owners: SnapshotFixtures.ownerInputs)
                 CleanCategory.allCases.forEach(store.scan.toggleCleanExpanded)
             },
+            Scene(name: "03q-smart-scan-held-folder", destination: .smartScan, width: AppTheme.Window.minWidth, height: 1350) { store in
+                store.scan.applySnapshotResults(SnapshotFixtures.heldFolderReport, owners: SnapshotFixtures.ownerInputs)
+                store.scan.toggleCleanExpanded(.sizeOnly)
+            },
             Scene(name: "05-disk-analyzer-empty", destination: .disk) { _ in },
             Scene(name: "05b-disk-analyzer-folder", destination: .disk, settleSeconds: 5) { store in
                 store.scan.applySnapshotResults(SnapshotFixtures.scanReport, owners: SnapshotFixtures.ownerInputs)

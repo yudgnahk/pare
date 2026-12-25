@@ -13,6 +13,7 @@ afterwards is in [cleanup-safety.md](cleanup-safety.md).
 - `customScanThrowing` lets a failing rule show as failed; `customScanResult` lets one that ran out of time return a
   partial result with a notice. Neither may look like "found nothing".
 - `FindingDeduplicator` counts each path once when rules overlap. `.advanced` findings never count as reclaimable.
+  A folder around one is size only too, also around a diagnostic about something to keep (`ReportOnlyHolders`).
 - An exclusion list that exists but can't be read leaves nothing `.safe`.
 - `FullDiskAccessChecker` guesses from unreadable Library folders whether Full Disk Access is missing, for the card in the app.
 - A rule that reads a fixed folder (browser profiles and caches, device backups, Docker's containers) lists it through

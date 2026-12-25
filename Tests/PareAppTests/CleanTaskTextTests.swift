@@ -110,6 +110,18 @@ final class CleanTaskTextTests: XCTestCase {
         XCTAssertEqual(Text.leftOutReason(.missing), "no longer in the scan")
     }
 
+    func testAFolderHeldForWhatIsInsideNamesTheFile() {
+        let note = ReportOnlyNote(name: "dump.sql", isFile: true)
+        let review = Fixture.review([cache, logs]).refreshed(CleanReview.Current(
+            advanced: [logs.path], reportOnlyInside: [logs.path: note]
+        ))
+
+        let lines = Text.leftOutLines(review)
+
+        XCTAssertEqual(lines.map(\.text), ["1 item left out: holds items Pare only reports."])
+        XCTAssertEqual(lines.first?.items, [.init(path: logs.path, detail: "dump.sql")])
+    }
+
     func testAnEmptyReviewHasItsOwnTextAndOnlyDone() {
         let review = Fixture.review([cache]).refreshed(CleanReview.Current(holds: .init(hot: [cache.path])))
 
@@ -297,7 +309,7 @@ final class CleanTaskTextTests: XCTestCase {
     func testTheReviewOfTheRestHasItsOwnTitleAndFacts() {
         let review = CleanReview.rest(
             of: [cache, logs].map { CleanReview.Kept(path: $0.path, risk: .safe) },
-            in: [cache.path: cache, logs.path: logs], holds: .init(hot: [logs.path])
+            in: [cache.path: cache, logs.path: logs], reportOnly: .none, holds: .init(hot: [logs.path])
         )
 
         XCTAssertEqual(Text.reviewHeader(review).title, "Clean the Rest")

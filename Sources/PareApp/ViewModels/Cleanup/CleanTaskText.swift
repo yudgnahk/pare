@@ -171,10 +171,10 @@ enum CleanTaskText {
     /// One line per reason a refresh took rows out, with those rows behind it.
     static func leftOutLines(_ review: CleanReview) -> [SkipReasonLine] {
         Dictionary(grouping: review.leftOut, by: \.reason).sorted { $0.key < $1.key }.map { reason, rows in
-            let paths = rows.map(\.finding.path).sorted()
+            let items = rows.sorted { $0.finding.path < $1.finding.path }.prefix(CleanupSkipGroup.itemLimit)
             return SkipReasonLine(
                 text: "\(rows.count) item\(rows.count == 1 ? "" : "s") left out: \(leftOutReason(reason)).",
-                count: rows.count, items: paths.prefix(CleanupSkipGroup.itemLimit).map { .init(path: $0) }
+                count: rows.count, items: items.map { .init(path: $0.finding.path, detail: $0.detail) }
             )
         }
     }
@@ -183,6 +183,7 @@ enum CleanTaskText {
         switch reason {
         case .excluded: return "now excluded from scans"
         case .missing: return "no longer in the scan"
+        case .reportOnlyInside: return ReportOnlyNote.groupText
         case .sizeOnly: return "now " + lowercasedFirst(ScanDashboardViewModel.cleanTitle(.sizeOnly))
         case .needsReview: return "now needs your review"
         case .onlyCopy: return lowercasedFirst(ScanDashboardViewModel.onlyCopyReason)

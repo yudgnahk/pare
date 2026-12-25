@@ -94,9 +94,9 @@ final class CleanRestTests: XCTestCase {
 
         XCTAssertEqual(kept, [CleanReview.Kept(path: unchecked.path, risk: .review)])
         let found = [unchecked.path: unchecked]
-        XCTAssertEqual(CleanReview.rest(of: kept, in: found, holds: .none).findings.map(\.path), [unchecked.path])
+        XCTAssertEqual(CleanReview.rest(of: kept, in: found, reportOnly: .none, holds: .none).findings.map(\.path), [unchecked.path])
         let stillUnknown = CleanReview.rest(
-            of: kept, in: found, holds: .init(projectHeld: [unchecked.path], projectUnchecked: [unchecked.path])
+            of: kept, in: found, reportOnly: .none, holds: .init(projectHeld: [unchecked.path], projectUnchecked: [unchecked.path])
         )
         XCTAssertTrue(stillUnknown.isEmpty, "the new scan could not check it either")
         XCTAssertEqual(stillUnknown.leftOut.map(\.reason), [.projectUnchecked])

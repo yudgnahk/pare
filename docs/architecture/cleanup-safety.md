@@ -36,7 +36,8 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
 5. **Labels and what the folder holds.** `.advanced` risk and the `.diagnostics` category are report-only. A `.safe` label is
    refused where `requiresReview` says otherwise (service worker data, some `Library/Caches` folders, npx and `dlx`
    installs, Xcode archives). A folder is refused when it holds a never-clean location, a Go cache or a report-only
-   finding of the same scan.
+   finding of the same scan. The engine finds those in the list it is handed, and the app filters report-only findings
+   out of that list, so both clean flows also pass the scan's `ReportOnlyHolders` as `clean(reportOnly:)`.
 6. **Exclusive routing.** The first class that matches decides. Each class passes only through its own
    fail-closed predicate, never through the generic allow-lists:
    1. an `.app` directly in `/Applications` or `~/Applications` → `oldAppCopyRefusal`
@@ -160,6 +161,12 @@ Undo and History both use `CleanupEngine.restore` (`TrashRestorer`), which marks
 - **Always refused means not offered.** `~/Library/Caches/JetBrains` (Local History) and `ms-playwright-mcp` (signed-in
   profiles) are size-only rows, and `UserCachesRule` skips names the path gate refuses. Browser history, cookies,
   sessions and Firefox profiles are not offered.
+- **A folder around something Pare only reports is size only.** `FindingDeduplicator` holds a build folder with a
+  `dump.sql` in it (`.advanced`, annotation `.holdsReportOnly`), so nothing ticks or counts it and its row says "Holds a
+  file Pare only reports: dump.sql". Only folders above the finding are held, never one at the same path. Which
+  diagnostics hold is in [diagnostics.md](../features/diagnostics.md#folders-around-a-diagnostic).
+  A Review keeps the `ReportOnlyHolders` of the scan its rows came from. A newer scan can only take rows out, and without
+  a scan's list there are no rows, so nothing is cleaned.
 - **A possible only copy needs its own tick** (`ScanFinding.mayBeOnlyCopy`: Xcode archives, folders in DerivedData that
   Xcode did not make, a device's last complete or last encrypted backup). `deepClean` drops these, the app holds them out of every bulk tick (Select → Safe Items, category checkbox), and the clean's Review names each ticked one.
   In the Disk Analyzer, adding a parent folder leaves them out and says how many; added on their own, the tray and its
