@@ -138,7 +138,7 @@ public struct MemoryPressureRule: ScanRule {
     }
 
     private static let homeVolumeFreeBytes: @Sendable () -> Int64? = {
-        SystemVolumeFreeSpace().freeSpace(forVolumeContaining: FileManager.default.homeDirectoryForCurrentUser)?.importantUsageBytes
+        SystemVolumeFreeSpace().freeSpace(forVolumeContaining: FileManager.default.homeDirectoryForCurrentUser)?.bestKnownBytes
     }
 }
 

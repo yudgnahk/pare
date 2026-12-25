@@ -234,7 +234,7 @@ public enum DiskPressure {
 
     /// Finder's figure (purgeable included) when known, as the free-space header shows it.
     public static func tier(for reading: VolumeFreeSpace?) -> DiskPressureTier {
-        guard let free = reading?.importantUsageBytes ?? reading?.availableBytes,
+        guard let free = reading?.bestKnownBytes,
               let total = reading?.totalBytes else { return .comfortable }
         return ScanPolicy.diskPressureTier(freeBytes: free, totalBytes: total)
     }

@@ -33,6 +33,24 @@ final class VolumeFreeSpaceTests: XCTestCase {
         XCTAssertNotNil(SystemVolumeFreeSpace().freeSpace(forVolumeContaining: folder)?.totalBytes)
     }
 
+    /// What macOS returns for an external disk: 0 for "important usage" beside the real free space.
+    func testZeroImportantUsageBesideFreeSpaceIsUnknown() throws {
+        let gb: Int64 = 1_000_000_000
+        let external = try XCTUnwrap(SystemVolumeFreeSpace.reading(importantUsage: 0, available: 500 * gb, total: 1_000 * gb))
+
+        XCTAssertNil(external.importantUsageBytes)
+        XCTAssertEqual(external.bestKnownBytes, 500 * gb)
+        XCTAssertEqual(DiskPressure.tier(for: external), .comfortable)
+    }
+
+    func testAFullDiskStaysFull() throws {
+        let full = try XCTUnwrap(SystemVolumeFreeSpace.reading(importantUsage: 0, available: 0, total: 1_000))
+
+        XCTAssertEqual(full.importantUsageBytes, 0)
+        XCTAssertEqual(DiskPressure.tier(for: full), .critical)
+        XCTAssertNil(SystemVolumeFreeSpace.reading(importantUsage: nil, available: nil, total: 1_000))
+    }
+
     /// Unknown free space must never shorten how long a project has to be idle.
     func testUnknownReadingGivesTheStrictestTier() {
         let unknown: [VolumeFreeSpace?] = [
