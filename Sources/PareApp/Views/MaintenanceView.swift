@@ -4,6 +4,8 @@ import PareCore
 struct MaintenanceView: View {
     @ObservedObject var viewModel: MaintenanceViewModel
     @Environment(\.pareDisplayScale) private var scale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.runningTaskLabel) private var runningTask
 
     var body: some View {
         VStack(spacing: 0) {
@@ -11,36 +13,37 @@ struct MaintenanceView: View {
                 destination: .maintenance,
                 subtitle: viewModel.visibleActions.contains(where: \.isDocker) ? "Docker prune skips the Trash." : nil
             )
-            ScrollView {
-                sections
-                    .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
-                    .padding(.top, AppTheme.Spacing.sm)
-                    .padding(.bottom, AppTheme.Spacing.pageVertical)
-                    .frame(maxWidth: .infinity)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    sections
+                        .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+                        .padding(.top, AppTheme.Spacing.sm)
+                        .padding(.bottom, AppTheme.Spacing.pageVertical)
+                        .frame(maxWidth: .infinity)
+                }
+                .onChange(of: viewModel.pendingConfirmation?.id) { showQuestion(of: $0, with: proxy) }
+                // Its waiting line pushes the buttons down.
+                .onChange(of: runningTask) { _ in showQuestion(of: viewModel.pendingConfirmation?.id, with: proxy) }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear { viewModel.onAppear() }
-        .confirmationDialog(
-            "\(viewModel.pendingConfirmation?.title ?? "Run")?",
-            isPresented: confirmationPresented,
-            titleVisibility: .visible,
-            presenting: viewModel.pendingConfirmation
-        ) { action in
-            Button(action.confirmation?.button ?? "Run", role: .destructive) { viewModel.confirm(action) }
-            // Return cancels: a prune or a stopped copy cannot be undone, so it must be a deliberate click.
-            Button("Cancel", role: .cancel) { viewModel.cancelPending() }
-                .keyboardShortcut(.defaultAction)
-        } message: { action in
-            Text(LocalizedStringKey(viewModel.confirmationMessage(for: action)))
-        }
+        .inlineConfirmPage(isArmed: viewModel.pendingConfirmation != nil, cancel: viewModel.cancelPending)
     }
 
-    private var confirmationPresented: Binding<Bool> {
-        Binding(
-            get: { viewModel.pendingConfirmation != nil },
-            set: { if !$0 { viewModel.cancelPending() } }
-        )
+    private static let questionLayoutDelay: TimeInterval = 0.05
+
+    /// The question makes its card taller, so near the bottom edge its buttons would be out of sight.
+    /// To the question, not the card: a card with output can be taller than the window.
+    private func showQuestion(of actionID: String?, with proxy: ScrollViewProxy) {
+        guard let actionID else { return }
+        // The card first: the lazy grid knows the question, at its full height, only once the card is drawn.
+        proxy.scrollTo(actionID)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.questionLayoutDelay) {
+            MotionPolicy.perform(AppTheme.Motion.standard, reduceMotion: reduceMotion) {
+                proxy.scrollTo(ActionCard.questionID(actionID))
+            }
+        }
     }
 
     // MARK: - Action cards
@@ -95,7 +98,14 @@ private struct ActionCard: View {
                 topRow
                 descriptionRow
                 if let reason = state.reason { reasonRow(reason) }
-                metaRow
+                if viewModel.pendingConfirmation == action {
+                    Divider().opacity(0.4).padding(.top, 14)
+                }
+                runRow
+                    .padding(.top, 12)
+                    .padding(.bottom, Self.questionMargin)
+                    .id(Self.questionID(action.id))
+                    .padding(.bottom, -Self.questionMargin)
                 if hasLog {
                     Divider().opacity(0.12).padding(.top, 14)
                     logView
@@ -162,7 +172,6 @@ private struct ActionCard: View {
             runButton
         }
         .foregroundStyle(AppTheme.textTertiary)
-        .padding(.top, 12)
     }
 
     // MARK: Status badge
@@ -204,7 +213,25 @@ private struct ActionCard: View {
         }
     }
 
-    // MARK: Run button
+    // MARK: Run button and its question
+
+    static func questionID(_ actionID: String) -> String { "\(actionID)-question" }
+
+    /// Kept between the buttons and the window's edge when the page scrolls to the question.
+    private static let questionMargin = AppTheme.Spacing.card
+
+    /// A prune or a stopped copy cannot be undone, so the second answer is a click of its own.
+    private var runRow: some View {
+        InlineConfirm(
+            isArmed: Binding(
+                get: { viewModel.pendingConfirmation == action },
+                set: { if !$0, viewModel.pendingConfirmation == action { viewModel.cancelPending() } }
+            ),
+            question: "\(action.title)?", details: viewModel.confirmationLines(for: action),
+            confirmTitle: action.confirmation?.button ?? "Run", waitingFor: runningTask,
+            onConfirm: { viewModel.confirm(action) }
+        ) { metaRow }
+    }
 
     private var runButton: some View {
         SecondaryActionButton(

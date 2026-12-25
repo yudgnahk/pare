@@ -38,7 +38,8 @@ final class MaintenanceViewModel: ObservableObject {
     @Published private(set) var states: [String: ActionState] = [:]
     @Published private(set) var logs: [String: [String]] = [:]
     @Published private(set) var dockerEndpoint: LocalDockerEndpoint?
-    @Published var pendingConfirmation: MaintenanceAction?
+    /// The action whose card asks its question; only one at a time.
+    @Published private(set) var pendingConfirmation: MaintenanceAction?
 
     /// The lists below the cards; they publish on their own.
     let leftBehind: LeftBehindViewModel
@@ -75,11 +76,12 @@ final class MaintenanceViewModel: ObservableObject {
         logs[action.id] ?? []
     }
 
-    func confirmationMessage(for action: MaintenanceAction) -> String {
-        guard let confirmation = action.confirmation else { return "" }
-        guard let command = confirmation.command else { return confirmation.message }
+    /// What the user agrees to: what it deletes or stops, then the exact command and where it runs.
+    func confirmationLines(for action: MaintenanceAction) -> [String] {
+        guard let confirmation = action.confirmation else { return [] }
+        guard let command = confirmation.command else { return [confirmation.message] }
         let target = action.isDocker ? dockerEndpoint.map { " on Docker context `\($0.context)`" } ?? "" : ""
-        return "\(confirmation.message)\n\nRuns `\(command)`\(target)."
+        return [confirmation.message, "Runs `\(command)`\(target)."]
     }
 
     // MARK: - Lifecycle
@@ -88,14 +90,21 @@ final class MaintenanceViewModel: ObservableObject {
         #if DEBUG
         guard !isSnapshotPinned else { return }
         #endif
-        Task { dockerEndpoint = await runner.localDockerEndpoint() }
+        Task { showDocker(await runner.localDockerEndpoint()) }
         leftBehind.reload()
+    }
+
+    /// An open Docker question named the old context, so it closes when the context changed.
+    private func showDocker(_ endpoint: LocalDockerEndpoint?) {
+        if endpoint != dockerEndpoint, pendingConfirmation?.isDocker == true { cancelPending() }
+        dockerEndpoint = endpoint
     }
 
     // MARK: - Run
 
     /// Actions with a confirmation wait for `confirm(_:)`; the rest run now.
     func requestRun(_ action: MaintenanceAction) {
+        guard state(for: action) != .running else { return }
         guard action.confirmation != nil, busyCheck() == nil else {
             runAction(action)
             return
@@ -103,17 +112,19 @@ final class MaintenanceViewModel: ObservableObject {
         pendingConfirmation = action
     }
 
-    /// Takes the presented action so a dismissal clearing `pendingConfirmation` first cannot drop the run.
+    /// Only from the open question; asks again whether something else runs by now.
     func confirm(_ action: MaintenanceAction) {
+        guard pendingConfirmation == action else { return }
         pendingConfirmation = nil
         runAction(action)
     }
 
     func cancelPending() {
+        guard pendingConfirmation != nil else { return }
         pendingConfirmation = nil
     }
 
-    func runAction(_ action: MaintenanceAction) {
+    private func runAction(_ action: MaintenanceAction) {
         guard state(for: action) != .running else { return }
         if let running = busyCheck() {
             states[action.id] = .nothingDone(TaskBusyText.waiting(for: running))

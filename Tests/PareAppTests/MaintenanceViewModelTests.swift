@@ -50,6 +50,10 @@ final class MaintenanceViewModelTests: XCTestCase {
         XCTAssertNil(viewModel.pendingConfirmation, "No question while nothing may run")
         XCTAssertEqual(viewModel.state(for: MaintenanceCatalog.dockerPrune), waiting)
 
+        // The task starts while the question is open.
+        viewModel.busyCheck = { nil }
+        viewModel.requestRun(MaintenanceCatalog.restartFinder)
+        viewModel.busyCheck = { "Uninstalling 2 of 5" }
         viewModel.confirm(MaintenanceCatalog.restartFinder)
         try await Task.sleep(nanoseconds: 100_000_000)
 
@@ -65,7 +69,7 @@ final class MaintenanceViewModelTests: XCTestCase {
         try await Task.sleep(nanoseconds: 100_000_000)
 
         XCTAssertEqual(viewModel.pendingConfirmation, MaintenanceCatalog.restartFinder)
-        XCTAssertEqual(viewModel.confirmationMessage(for: MaintenanceCatalog.restartFinder), "Stops any copy in progress.")
+        XCTAssertEqual(viewModel.confirmationLines(for: MaintenanceCatalog.restartFinder), ["Stops any copy in progress."])
         XCTAssertTrue(stub.executables.isEmpty)
 
         viewModel.confirm(MaintenanceCatalog.restartFinder)
@@ -161,8 +165,8 @@ final class MaintenanceViewModelTests: XCTestCase {
 
         XCTAssertEqual(viewModel.visibleActions.filter(\.isDocker).count, 1)
         XCTAssertEqual(viewModel.visibleActions.count, MaintenanceCatalog.all.count)
-        XCTAssertTrue(viewModel.confirmationMessage(for: MaintenanceCatalog.dockerPrune).contains("desktop-linux"))
-        XCTAssertFalse(viewModel.confirmationMessage(for: MaintenanceCatalog.restartFinder).contains("desktop-linux"))
+        XCTAssertTrue(viewModel.confirmationLines(for: MaintenanceCatalog.dockerPrune).joined().contains("desktop-linux"))
+        XCTAssertFalse(viewModel.confirmationLines(for: MaintenanceCatalog.restartFinder).joined().contains("desktop-linux"))
 
         viewModel.requestRun(MaintenanceCatalog.dockerPrune)
         viewModel.confirm(MaintenanceCatalog.dockerPrune)
