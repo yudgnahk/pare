@@ -110,7 +110,7 @@ struct CleanActionBar: View {
                 isLoading: viewModel.isCleaning,
                 style: .compact,
                 tint: .success,
-                isEnabled: hasSelection && actionsEnabled
+                isEnabled: hasSelection && actionsEnabled && runningTask == nil
             ) {
                 viewModel.requestCleanSelected()
             }

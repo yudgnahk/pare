@@ -125,7 +125,7 @@ struct DiskReviewTray: View {
                 title: "Review & Clean",
                 systemImage: "checkmark.circle.fill",
                 role: reviewRiskCount > 0 ? .destructive : .accent,
-                isEnabled: !isCleaning && blockedReason == nil,
+                isEnabled: !isCleaning && blockedReason == nil && runningTask == nil,
                 action: onReviewAndClean
             )
             .waits(for: runningTask, help: blockedReason ?? "Check the staged findings first")

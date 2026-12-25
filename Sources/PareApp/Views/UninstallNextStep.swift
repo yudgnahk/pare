@@ -25,14 +25,14 @@ struct UninstallNextStep: View {
             line("Has system files. If it came with an uninstaller, run that first.", color: AppTheme.warning)
         }
         if canQuit, outcome != nil {
-            SecondaryActionButton(title: "Quit and Continue", action: onQuit)
+            SecondaryActionButton(title: "Quit and Continue", isEnabled: waitingFor == nil, action: onQuit)
                 .waits(for: waitingFor)
         }
         if let homebrew {
             HStack(spacing: 8) {
                 line(homebrew.text, color: AppTheme.textSecondary)
                 if homebrew.token != nil {
-                    SecondaryActionButton(title: "Remove From Homebrew", action: onRemoveRecord)
+                    SecondaryActionButton(title: "Remove From Homebrew", isEnabled: waitingFor == nil, action: onRemoveRecord)
                         .waits(for: waitingFor, help: "Removes Homebrew's record")
                 }
             }

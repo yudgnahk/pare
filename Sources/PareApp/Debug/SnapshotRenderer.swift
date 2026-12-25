@@ -350,6 +350,12 @@ extension SnapshotRenderer {
                 // Through the real feed: an uninstall waits for a clean.
                 store.cleanup.applySnapshotState(.cleaning)
             },
+            Scene(name: "06l-clean-waits-for-uninstall", destination: .smartScan) { store in
+                showCleaned(store)
+                store.apps.applySnapshotUninstall(
+                    apps: SnapshotFixtures.uninstallApps, selected: [], batch: SnapshotFixtures.uninstallBatch, isRunning: true
+                )
+            },
             Scene(name: "07-maintenance", destination: .maintenance) { $0.maintenance.applySnapshot() },
             Scene(name: "07b-maintenance-results", destination: .maintenance) { store in
                 store.maintenance.applySnapshot(

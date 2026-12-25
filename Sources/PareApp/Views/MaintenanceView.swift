@@ -192,7 +192,8 @@ private struct ActionCard: View {
             title: state == .running ? "Running…" : (state == .success ? "Run Again" : "Run"),
             systemImage: state == .success ? "arrow.clockwise" : "play.fill",
             isLoading: state == .running,
-            role: .accent
+            role: .accent,
+            isEnabled: runningTask == nil
         ) {
             viewModel.requestRun(action)
         }

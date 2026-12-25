@@ -117,7 +117,10 @@ struct CleanResultCard: View {
     private var actions: some View {
         HStack(spacing: 8) {
             if canUndo {
-                SecondaryActionButton(title: "Undo", systemImage: "arrow.uturn.backward", role: .accent, action: onUndo)
+                SecondaryActionButton(
+                    title: "Undo", systemImage: "arrow.uturn.backward", role: .accent, isEnabled: runningTask == nil,
+                    action: onUndo
+                )
                     .waits(
                         for: runningTask,
                         help: outcome.totals.permanent.isEmpty ? "Put everything back" : "Put back what went to the Trash"

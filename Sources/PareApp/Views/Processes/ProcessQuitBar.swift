@@ -39,7 +39,7 @@ struct ProcessQuitBar: View {
                     isLoading: viewModel.isQuitting,
                     style: .compact,
                     tint: .warning,
-                    isEnabled: count > 0 && !viewModel.isQuitting
+                    isEnabled: count > 0 && !viewModel.isQuitting && runningTask == nil
                 ) {
                     viewModel.requestQuit()
                 }
