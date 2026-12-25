@@ -168,8 +168,17 @@ final class ProcessMonitorViewModelTests: XCTestCase {
         XCTAssertLessThan(tree.totalResidentBytes, tree.totalFootprintBytes)
     }
 
+    func testSnapshotFixtureHasRowsThatMayAndMayNotBeQuit() {
+        let eligibility = ProcessQuitPolicy.eligibility(in: SnapshotFixtures.processTree, context: SnapshotFixtures.processQuitContext)
+
+        XCTAssertEqual(eligibility[SnapshotFixtures.xcodeProcess], .allowed)
+        XCTAssertEqual(eligibility[SnapshotFixtures.slackProcess], .allowed)
+        XCTAssertEqual(eligibility[SnapshotFixtures.paseoProcess], .viaPaseo(agentID: nil))
+        XCTAssertEqual(eligibility[ProcessID(pid: 3300, startMicros: 1)], .blocked(.systemProcess), "Finder")
+    }
+
     func testPinnedTreePublishesRepeatedKinds() {
-        let model = ProcessMonitorViewModel(monitor: ProcessMonitor(provider: EmptyProvider(), paseo: nil), vitals: nil)
+        let model = ProcessMonitorViewModel.fixture()
 
         model.applySnapshotTree(SnapshotFixtures.processTree, expanded: [])
 
@@ -224,7 +233,7 @@ final class ProcessMonitorViewModelTests: XCTestCase {
         XCTAssertEqual(ProcessFormat.duration(2 * 86400), "2 d")
         XCTAssertNil(ProcessFormat.quiet(nil))
         XCTAssertNil(ProcessFormat.quiet(119))
-        XCTAssertEqual(ProcessFormat.quiet(7 * 60), "0% CPU · 7 min")
+        XCTAssertEqual(ProcessFormat.quiet(7 * 60), "quiet 7 min")
     }
 
     func testMemoryAndCPUFormatting() {
@@ -246,13 +255,13 @@ final class ProcessMonitorViewModelTests: XCTestCase {
 
         XCTAssertEqual(
             ProcessFormat.accessibilityValue(.init(branchOf: measured)),
-            "Memory \(ProcessFormat.memory(2_000_000)), resident \(ProcessFormat.memory(1_000_000)), CPU 3.2%"
+            "Memory \(ProcessFormat.memory(2_000_000)), \(ProcessFormat.memory(1_000_000)) in RAM now, CPU 3.2%"
         )
         XCTAssertTrue(ProcessFormat.accessibilityValue(.init(branchOf: node(1))).hasSuffix("CPU not measured yet"))
     }
 
     func testChipExpandsEveryBranchHoldingACopy() {
-        let model = ProcessMonitorViewModel(monitor: ProcessMonitor(provider: EmptyProvider(), paseo: nil), vitals: nil)
+        let model = ProcessMonitorViewModel.fixture()
         model.applySnapshotTree(SnapshotFixtures.processTree, expanded: [])
 
         model.expandBranches(containing: "gitnexus mcp")
@@ -263,7 +272,7 @@ final class ProcessMonitorViewModelTests: XCTestCase {
     }
 
     func testSnapshotPinsVitals() {
-        let model = ProcessMonitorViewModel(monitor: ProcessMonitor(provider: EmptyProvider(), paseo: nil), vitals: nil)
+        let model = ProcessMonitorViewModel.fixture()
         model.applySnapshotTree(SnapshotFixtures.processTree, expanded: [])
         XCTAssertEqual(model.screen.vitals, SnapshotFixtures.vitals)
     }

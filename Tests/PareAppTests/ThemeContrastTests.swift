@@ -151,6 +151,53 @@ final class ThemeContrastTests: XCTestCase {
         }
     }
 
+    /// Process rows on the list card, at rest, under the pointer and ticked; bars, dots and symbols are graphics (3:1).
+    func testProcessRowsAreReadableAtRestHoveredAndTicked() {
+        let swatch = AppTheme.Swatch.self
+        let texts = [("name", swatch.textPrimary), ("project", swatch.textSecondary), ("state", swatch.textTertiary)]
+        // The count and the buttons sit on a control fill of their own.
+        let onControl = [("count", swatch.textSecondary), ("Open in Paseo", swatch.accent), ("Quit", swatch.textPrimary)]
+        let sides: [(String, KeyPath<ThemeSwatch, RGBA>)] = [("light", \.light), ("dark", \.dark)]
+        for (mode, side) in sides {
+            for base in [swatch.base, swatch.panelSecondary] {
+                let card = Self.composite(swatch.cardFill[keyPath: side], over: base[keyPath: side])
+                let grounds = [
+                    ("resting", card, false),
+                    ("hovered", Self.composite(swatch.fillSubtle[keyPath: side], over: card), false),
+                    ("ticked", Self.composite(ProcessRowStyle.tickedWash[keyPath: side], over: card), true)
+                ]
+                for (row, ground, isTicked) in grounds {
+                    let control = Self.composite(swatch.fillControl[keyPath: side], over: ground)
+                    let memory = [("memory", isTicked ? swatch.warmText : swatch.textPrimary)]
+                    for (name, text) in texts + memory {
+                        let ratio = WCAG.contrastRatio(text[keyPath: side], ground)
+                        XCTAssertGreaterThanOrEqual(ratio, 4.5, "\(name) on a \(row) row, \(mode): \(ratio)")
+                    }
+                    for (name, text) in onControl {
+                        let ratio = WCAG.contrastRatio(text[keyPath: side], control)
+                        XCTAssertGreaterThanOrEqual(ratio, 4.5, "\(name) on a \(row) row, \(mode): \(ratio)")
+                    }
+                    let bars = [
+                        ProcessRowStyle.memoryBar(isTicked: isTicked), ProcessRowStyle.cpuBar(isHot: false), ProcessRowStyle.cpuBar(isHot: true)
+                    ]
+                    for bar in bars {
+                        XCTAssertGreaterThanOrEqual(WCAG.contrastRatio(bar[keyPath: side], control), 3.0, "bar on a \(row) row, \(mode)")
+                    }
+                    for graphic in [swatch.success, swatch.accent, swatch.textTertiary] {
+                        XCTAssertGreaterThanOrEqual(WCAG.contrastRatio(graphic[keyPath: side], ground), 3.0, "mark on a \(row) row, \(mode)")
+                    }
+                }
+            }
+        }
+    }
+
+    func testOnlyATickedRowIsApricotAndOnlyAHotBarWarns() {
+        XCTAssertEqual(ProcessRowStyle.memoryBar(isTicked: false).light, AppTheme.Swatch.accent.light)
+        XCTAssertEqual(ProcessRowStyle.memoryBar(isTicked: true).light, AppTheme.Swatch.warmText.light)
+        XCTAssertEqual(ProcessRowStyle.cpuBar(isHot: false).light, AppTheme.Swatch.textTertiary.light)
+        XCTAssertEqual(ProcessRowStyle.cpuBar(isHot: true).light, AppTheme.Swatch.warning.light)
+    }
+
     func testHealthCardTintsOnlyWarningsAndLinesTakeTheirTagColour() {
         XCTAssertNil(HealthStyle.wash(.unknown))
         XCTAssertNil(HealthStyle.wash(.normal))

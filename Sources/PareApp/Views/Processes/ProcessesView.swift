@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 import PareCore
 
@@ -7,7 +6,6 @@ struct ProcessesView: View {
     @ObservedObject var viewModel: ProcessMonitorViewModel
     /// Refreshed on appear; the verdict reads it through the view model at each sample.
     let volume: VolumeUsageModel
-    @Environment(\.pareDisplayScale) private var scale
     @Environment(\.runningTaskLabel) private var runningTask
     /// Each window's copy of the tab is its own sampling host; all windows share one view model.
     @State private var hostID = UUID()
@@ -61,83 +59,25 @@ struct ProcessesView: View {
     @ViewBuilder
     private var content: some View {
         switch (screen.loadState, screen.processCount == 0) {
-        case (.error(let message), true):
-            EmptyStateView(
-                icon: "exclamationmark.triangle",
-                title: "Processes unavailable",
-                message: message,
-                tint: AppTheme.warning
-            )
+        case (.error(let message), true) where !screen.hasReadings:
+            ProcessesUnavailableView(title: "Processes unavailable", message: message)
         case (.loaded, true):
             EmptyStateView(
                 icon: "cpu",
                 message: "No processes found",
                 tint: DestinationStyle.tint(for: .processes)
             )
-        case (_, true):
-            LoadingStateView(message: "Reading processes…")
-        case (_, false):
+        case (.error, _), (_, false):
             VStack(alignment: .leading, spacing: AppTheme.Spacing.md) {
-                if case .error(let message) = screen.loadState {
-                    ErrorBanner(message: message)
-                }
                 HealthCard(health: screen.health, vitals: screen.vitals, history: screen.history)
                     .equatable()
                 if !screen.kinds.isEmpty {
                     ProcessKindStrip(kinds: screen.kinds) { viewModel.expandBranches(containing: $0) }
                 }
-                table
+                ProcessListCard(viewModel: viewModel, screen: screen, hostID: hostID)
             }
+        case (_, true):
+            LoadingStateView(message: "Reading processes…")
         }
     }
-
-    private var table: some View {
-        GlassCard(padding: 0) {
-            VStack(spacing: 0) {
-                TableHeaderRow(spacing: AppTheme.Spacing.md) {
-                    Color.clear.frame(width: ProcessColumns.checkbox(scale), height: 1)
-                    Text(screen.countText).frame(maxWidth: .infinity, alignment: .leading)
-                    Text("Memory").frame(width: ProcessColumns.memory(scale), alignment: .trailing)
-                        .help(ProcessFormat.memoryHelp)
-                    Text("Resident").frame(width: ProcessColumns.resident(scale), alignment: .trailing)
-                        .help(ProcessFormat.residentHelp)
-                    Text("CPU").frame(width: ProcessColumns.cpu(scale), alignment: .trailing)
-                }
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(screen.rows) { row in
-                            ProcessTreeRowView(
-                                row: row,
-                                isQuitting: viewModel.isQuitting,
-                                onToggle: { viewModel.toggle(row.id) },
-                                onOpenInPaseo: { viewModel.openInPaseo(row.id) },
-                                onReveal: { reveal(row.id) },
-                                onSelect: { viewModel.toggleSelection(row.id) },
-                                onQuit: { viewModel.requestQuit(only: row.id) }
-                            )
-                            .equatable()
-                        }
-                    }
-                    .padding(.vertical, AppTheme.Spacing.xs)
-                    // Room for the floating quit bar so the last row never hides under it.
-                    .padding(.bottom, viewModel.showsQuitBar ? scale.space(88) : 0)
-                }
-            }
-        }
-        .frame(maxHeight: .infinity, alignment: .top)
-        .onHover { viewModel.setAiming($0, at: .pointer, host: hostID) }
-    }
-
-    private func reveal(_ id: ProcessID) {
-        guard let path = viewModel.finderPath(of: id) else { return }
-        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
-    }
-}
-
-/// Column widths shared by the header and every row.
-enum ProcessColumns {
-    static func checkbox(_ scale: DisplayScale) -> CGFloat { scale.scaled(18) }
-    static func memory(_ scale: DisplayScale) -> CGFloat { scale.scaled(96) }
-    static func resident(_ scale: DisplayScale) -> CGFloat { scale.scaled(96) }
-    static func cpu(_ scale: DisplayScale) -> CGFloat { scale.scaled(64) }
 }

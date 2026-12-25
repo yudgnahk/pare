@@ -1,8 +1,8 @@
+import PareCore
 import SwiftUI
 
 #if DEBUG
 import AppKit
-import PareCore
 
 /// DEBUG-only: `PARE_SNAPSHOT_DIR=<dir> PareApp` renders key screens to PNG in light + dark, then quits.
 @MainActor
@@ -348,10 +348,20 @@ private struct SnapshotRenderingKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+private struct SnapshotHoveredProcessKey: EnvironmentKey {
+    static let defaultValue: ProcessID? = nil
+}
+
 extension EnvironmentValues {
     /// True only inside the DEBUG snapshot renderer; swaps live AppKit materials for opaque fills.
     var isSnapshotRendering: Bool {
         get { self[SnapshotRenderingKey.self] }
         set { self[SnapshotRenderingKey.self] = newValue }
+    }
+
+    /// The row drawn as if the pointer were on it; nil outside the DEBUG snapshot renderer.
+    var snapshotHoveredProcess: ProcessID? {
+        get { self[SnapshotHoveredProcessKey.self] }
+        set { self[SnapshotHoveredProcessKey.self] = newValue }
     }
 }

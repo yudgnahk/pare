@@ -62,7 +62,7 @@ struct DiagnosticActionPerformer {
         for url in urls where NSWorkspace.shared.open(url) { return }
     }
 
-    private static func openActivityMonitor() {
+    static func openActivityMonitor() {
         openApplication(bundleID: activityMonitorBundleID)
     }
 

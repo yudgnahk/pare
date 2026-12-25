@@ -65,7 +65,7 @@ final class ProcessRowModelTests: XCTestCase {
                        .paseo(project: "storefront", activity: .idle("idle 41 min")))
         XCTAssertEqual(model(node(quiet: 600, agent: agent("running"))).context,
                        .paseo(project: "storefront", activity: .status("running")))
-        XCTAssertEqual(model(node(quiet: 600)).context, .quiet("0% CPU · 10 min"))
+        XCTAssertEqual(model(node(quiet: 600)).context, .quiet("quiet 10 min"))
         XCTAssertNil(model(node(quiet: 60)).context)
     }
 
@@ -97,10 +97,13 @@ final class ProcessRowModelTests: XCTestCase {
         for block in blocks {
             let row = model(node(), eligibility: .blocked(block))
             XCTAssertEqual(row.lockReason, block.reason)
+            XCTAssertEqual(row.lockHelp, "Can't quit: " + block.reason)
             XCTAssertFalse(row.canQuit)
         }
         XCTAssertEqual(model(node(), eligibility: .viaPaseo(agentID: nil)).lockReason, "Close it in Paseo.")
+        XCTAssertEqual(model(node(), eligibility: .viaPaseo(agentID: nil)).lockHelp, "Close it in Paseo.")
         XCTAssertNil(model(node()).lockReason)
+        XCTAssertNil(model(node()).lockHelp)
         XCTAssertTrue(model(node()).canQuit)
         XCTAssertFalse(model(node(), eligibility: nil).canQuit, "not judged yet")
     }
@@ -120,12 +123,65 @@ final class ProcessRowModelTests: XCTestCase {
     func testTooltipNamesTheProcessAndItsBranch() {
         let leaf = model(node(cpu: 3.24))
         let size = ProcessFormat.memory(gigabyte)
-        XCTAssertEqual(leaf.helpText, "node · PID 10\nThis process: \(size), \(size) resident, CPU 3.2%")
+        XCTAssertEqual(leaf.helpText, "node · PID 10\nThis process: \(size), \(size) in RAM now, CPU 3.2%")
+        XCTAssertNil(leaf.processCount)
         XCTAssertNil(leaf.countText)
 
         let branch = model(node(cpu: 3.24, children: [node(11)]))
-        XCTAssertTrue(branch.helpText.hasSuffix("\nWith its 1 child processes: \(size), \(size) resident, CPU 3.2%"))
+        XCTAssertTrue(branch.helpText.hasSuffix("\nWith its 1 child processes: \(size), \(size) in RAM now, CPU 3.2%"))
+        XCTAssertEqual(branch.processCount, 2)
         XCTAssertEqual(branch.countText, "2 processes")
+    }
+
+    func testTooltipKeepsWhatANarrowRowLeavesOut() {
+        let agent = PaseoAgentInfo(id: UUID(), cwd: "/u/work/storefront", lastStatus: "running", lastActivityAt: nil)
+        XCTAssertTrue(model(node(agent: agent)).helpText.contains("\nstorefront · running\n"))
+        XCTAssertTrue(model(node(quiet: 600)).helpText.contains("\nquiet 10 min\n"))
+        XCTAssertTrue(model(node(), eligibility: .blocked(.systemProcess)).helpText.hasSuffix("\nCan't quit: Part of macOS."))
+        XCTAssertTrue(model(node(), eligibility: .viaPaseo(agentID: nil)).helpText.hasSuffix("\nClose it in Paseo."))
+        XCTAssertFalse(model(node()).helpText.contains("quit"))
+    }
+
+    func testStateTextAndHelp() {
+        let running = ProcessRowContext.paseo(project: "storefront", activity: .status("running"))
+        let idle = ProcessRowContext.paseo(project: nil, activity: .idle("idle 41 min"))
+        let quiet = ProcessRowContext.quiet("quiet 47 min")
+        let silent = ProcessRowContext.paseo(project: "storefront", activity: nil)
+
+        XCTAssertEqual([running, idle, quiet, silent].map(\.stateText), ["running", "idle 41 min", "quiet 47 min", nil])
+        XCTAssertEqual([running, idle, quiet, silent].map(\.projectName), ["storefront", nil, nil, "storefront"])
+        XCTAssertEqual([running, idle, quiet, silent].map(\.isRunning), [true, false, false, false])
+        XCTAssertNil(running.stateHelp)
+        XCTAssertEqual(idle.stateHelp, "Idle in Paseo.")
+        XCTAssertEqual(quiet.stateHelp, "No CPU use while this tab was open.")
+        XCTAssertFalse(ProcessRowContext.paseo(project: "storefront", activity: .status("closed")).isRunning)
+    }
+
+    func testVoiceOverReadsEverythingARowShows() {
+        let size = ProcessFormat.memory(gigabyte)
+        let agent = PaseoAgentInfo(id: UUID(), cwd: "/u/work/storefront", lastStatus: "running", lastActivityAt: nil)
+        let scale = ProcessBarScale(tree: .empty, physicalBytes: 16 << 30)
+        let branch = ProcessRowModel(
+            ProcessRow(node: node(name: "Claude Code", cpu: 3.24, agent: agent, children: [node(11)]), depth: 1, isExpanded: true),
+            eligibility: .viaPaseo(agentID: agent.id), scale: scale, now: now
+        )
+        XCTAssertEqual(branch.accessibilityLabel, "Claude Code, storefront")
+        XCTAssertEqual(
+            branch.accessibilityValue,
+            "Memory \(size), \(size) in RAM now, CPU 3.2%, running, level 2, 2 processes, expanded, Close it in Paseo."
+        )
+
+        let leaf = model(node(quiet: 600), eligibility: .blocked(.systemProcess))
+        XCTAssertEqual(leaf.accessibilityLabel, "node")
+        XCTAssertEqual(
+            leaf.accessibilityValue,
+            "Memory \(size), \(size) in RAM now, CPU not measured yet, quiet 10 min, level 1, Can't quit: Part of macOS."
+        )
+    }
+
+    func testABarNeedsAReading() {
+        XCTAssertFalse(model(node()).hasCPUReading)
+        XCTAssertTrue(model(node(cpu: 0)).hasCPUReading)
     }
 
     func testAnUnchangedRowIsEqual() {

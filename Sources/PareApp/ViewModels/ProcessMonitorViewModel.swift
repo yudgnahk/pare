@@ -270,5 +270,11 @@ final class ProcessMonitorViewModel: ObservableObject {
             $0.canOpenPaseo = true
         }
     }
+
+    /// Readings, but no process list.
+    func applySnapshotFailure(readings: [SystemVitalsReading]) {
+        applySnapshotTree(.empty, expanded: [], readings: readings)
+        apply(.failure(CancellationError()), reading: nil)
+    }
     #endif
 }

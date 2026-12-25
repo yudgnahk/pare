@@ -115,13 +115,14 @@ Nothing under `~/Library/Mobile Documents` (iCloud Drive) is listed. OpenCode da
 caches and the Docker VM disk (if present) can never be ticked.
 
 **9. Processes tab.**
-*Expected:* a process tree with Memory, Resident and CPU; CPU reads "—" for the first sample, then
-numbers. The CPU, GPU, Memory, Swap, Free space, Network and Thermals cards and the health verdict fill
+*Expected:* a process tree with Memory and CPU, each with a bar; CPU reads "—" for the first sample, then
+numbers. A click on either header sorts by it. The CPU, GPU, Memory, Swap, Free space, Network and Thermals cards and the health verdict fill
 in (an unknown value reads "—"). "Many copies" chips appear when a process runs 2+ times, and clicking
-one expands those branches. Tick `qtest-sleep` → **Quit…** → confirm: it exits. Pare itself and system
-processes (for example anything under `/usr/libexec`) have a greyed-out checkbox whose tooltip gives
+one expands those branches. Point at `qtest-sleep`: a checkbox and **Quit** appear and no number moves. Tick it → **Quit…** →
+confirm: it exits. While something is ticked, Pare itself and system
+processes (for example anything under `/usr/libexec`) show a lock whose tooltip gives
 the reason ("Can't quit: Part of macOS.", "Can't quit: This is Pare."). With Paseo running, agents
-show their project and "Open in Paseo"; their checkbox is greyed out ("Close it in Paseo.").
+show their project, and "Open in Paseo" under the pointer; they get a lock too ("Close it in Paseo.").
 
 **10. Maintenance → Vacuum SQLite Databases.** Open Mail and Safari, then run it. Quit Safari only and
 run it again. Quit both and run it once more.

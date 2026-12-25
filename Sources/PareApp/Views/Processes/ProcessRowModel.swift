@@ -84,6 +84,29 @@ enum ProcessRowContext: Equatable, Sendable {
         let idle = agent.idleSeconds(now: now).map { PaseoActivity.idle("idle " + ProcessFormat.duration($0)) }
         return .paseo(project: agent.projectName, activity: idle ?? agent.lastStatus.map(PaseoActivity.status))
     }
+
+    var projectName: String? {
+        guard case .paseo(let project, _) = self else { return nil }
+        return project
+    }
+
+    /// "running", "idle 41 min" or "quiet 47 min".
+    var stateText: String? {
+        switch self {
+        case .quiet(let text), .paseo(_, .idle(let text)?), .paseo(_, .status(let text)?): return text
+        case .paseo(_, nil): return nil
+        }
+    }
+
+    var stateHelp: String? {
+        switch self {
+        case .quiet: return "No CPU use while this tab was open."
+        case .paseo(_, .idle?): return "Idle in Paseo."
+        case .paseo: return nil
+        }
+    }
+
+    var isRunning: Bool { self == .paseo(project: projectName, activity: .status("running")) }
 }
 
 /// A row as drawn: texts are formatted at sample time, so an unchanged row costs nothing.
@@ -94,16 +117,18 @@ struct ProcessRowModel: Identifiable, Equatable, Sendable {
     let icon: ProcessIconSource
     let hasChildren: Bool
     let isExpanded: Bool
-    /// "12 processes" on a branch, itself included.
-    let countText: String?
+    /// Processes in a branch, itself included; nil without children.
+    let processCount: Int?
     let context: ProcessRowContext?
     let memoryText: String
-    let residentText: String
     let cpuText: String
     let memoryFraction: Double
     let cpuFraction: Double
     /// At least one whole core.
     let isCPUHot: Bool
+    /// False until a second sample.
+    let hasCPUReading: Bool
+    let accessibilityLabel: String
     let accessibilityValue: String
     let helpText: String
     let eligibility: ProcessQuitEligibility?
@@ -116,8 +141,11 @@ struct ProcessRowModel: Identifiable, Equatable, Sendable {
 
     var canQuit: Bool { eligibility == .allowed }
 
+    var countText: String? { processCount.map { "\($0) processes" } }
+
     /// Why it can't be quit from Pare; nil when it can.
-    var lockReason: String? { eligibility.flatMap(\.lockReason) }
+    var lockReason: String? { eligibility?.lockReason }
+    var lockHelp: String? { eligibility?.lockHelp }
 
     init(
         _ row: ProcessRow, eligibility: ProcessQuitEligibility?, isSelected: Bool = false, isSearchContext: Bool = false,
@@ -130,17 +158,19 @@ struct ProcessRowModel: Identifiable, Equatable, Sendable {
         icon = .make(name: node.name, executablePath: node.executablePath, parentPath: row.parentPath)
         hasChildren = row.hasChildren
         isExpanded = row.isExpanded
-        countText = row.hasChildren ? "\(node.descendantCount + 1) processes" : nil
-        context = .make(node, now: now)
+        processCount = row.hasChildren ? node.descendantCount + 1 : nil
+        let context = ProcessRowContext.make(node, now: now)
+        self.context = context
         let branch = ProcessFormat.Usage(branchOf: node)
         memoryText = branch.memory
-        residentText = branch.resident
         cpuText = branch.cpu
         memoryFraction = scale.memoryFraction(node.branchFootprintBytes)
         cpuFraction = scale.cpuFraction(node.branchCPUPercent)
         isCPUHot = (node.branchCPUPercent ?? 0) >= ProcessBarScale.cpuFloorPercent
-        accessibilityValue = ProcessFormat.accessibilityValue(branch)
-        helpText = ProcessFormat.help(node, branch: branch, hasChildren: row.hasChildren)
+        hasCPUReading = node.branchCPUPercent != nil
+        accessibilityLabel = [node.name, context?.projectName].compactMap { $0 }.joined(separator: ", ")
+        accessibilityValue = ProcessFormat.spokenRow(row, branch: branch, context: context, lock: eligibility?.lockHelp)
+        helpText = ProcessFormat.help(row, branch: branch, context: context, lock: eligibility?.lockHelp)
         self.eligibility = eligibility
         self.isSelected = isSelected
         self.isSearchContext = isSearchContext
@@ -157,11 +187,17 @@ extension ProcessQuitEligibility {
         case .viaPaseo: return ProcessQuitBlock.paseo.reason
         }
     }
+
+    /// The reason as a sentence of its own.
+    var lockHelp: String? {
+        guard case .blocked(let block) = self else { return lockReason }
+        return "Can't quit: " + block.reason
+    }
 }
 
 enum ProcessFormat {
     static let memoryHelp = "Memory as Activity Monitor shows it, including compressed and swapped pages."
-    static let residentHelp = "In RAM right now; shared pages count in every process using them."
+    static let cpuHelp = "100% is one core."
     static let unmeasuredCPU = "—"
 
     /// One process's or branch's numbers as text, formatted once for the columns, the tooltip and VoiceOver.
@@ -182,7 +218,7 @@ enum ProcessFormat {
             cpu = ProcessFormat.cpu(node.cpuPercent)
         }
 
-        var line: String { "\(memory), \(resident) resident, CPU \(cpu)" }
+        var line: String { "\(memory), \(resident) in RAM now, CPU \(cpu)" }
     }
 
     static func memory(_ bytes: UInt64) -> String {
@@ -192,10 +228,10 @@ enum ProcessFormat {
     /// Quiet time is shown only once it says something: two minutes without CPU.
     static let minQuietSeconds: Double = 120
 
-    /// "0% CPU · 7 min" for a branch quiet at least `minQuietSeconds`.
+    /// "quiet 7 min" for a branch quiet at least `minQuietSeconds`.
     static func quiet(_ seconds: Double?) -> String? {
         guard let seconds, seconds >= minQuietSeconds else { return nil }
-        return "0% CPU · " + duration(seconds)
+        return "quiet " + duration(seconds)
     }
 
     /// "<1 min", "52 min", "3 h", "2 d".
@@ -207,17 +243,32 @@ enum ProcessFormat {
         return "\(minutes / (24 * 60)) d"
     }
 
-    /// VoiceOver value for a row's numbers: "Memory 1.2 GB, resident 800 MB, CPU 3.2%".
+    /// VoiceOver value for a row's numbers: "Memory 1.2 GB, 800 MB in RAM now, CPU 3.2%".
     static func accessibilityValue(_ branch: Usage) -> String {
         let cpuText = branch.cpu == unmeasuredCPU ? "not measured yet" : branch.cpu
-        return "Memory \(branch.memory), resident \(branch.resident), CPU \(cpuText)"
+        return "Memory \(branch.memory), \(branch.resident) in RAM now, CPU \(cpuText)"
     }
 
-    static func help(_ node: ProcessNode, branch: Usage, hasChildren: Bool) -> String {
+    /// The numbers, then what the row shows without words: its state, level, branch and lock.
+    static func spokenRow(_ row: ProcessRow, branch: Usage, context: ProcessRowContext?, lock: String?) -> String {
+        let count = row.hasChildren ? "\(row.node.descendantCount + 1) processes, " + (row.isExpanded ? "expanded" : "collapsed") : nil
+        return [accessibilityValue(branch), context?.stateText, "level \(row.depth + 1)", count, lock]
+            .compactMap { $0 }.joined(separator: ", ")
+    }
+
+    /// Repeats the project and state, which a narrow row leaves out.
+    static func help(_ row: ProcessRow, branch: Usage, context: ProcessRowContext?, lock: String?) -> String {
+        let node = row.node
         // A leaf's own numbers are its branch's.
-        let own = hasChildren ? Usage(ownOf: node) : branch
-        let process = "\(node.executableName) · PID \(node.id.pid)\nThis process: \(own.line)"
-        return hasChildren ? process + "\nWith its \(node.descendantCount) child processes: \(branch.line)" : process
+        let own = row.hasChildren ? Usage(ownOf: node) : branch
+        let state = [context?.projectName, context?.stateText].compactMap { $0 }.joined(separator: " · ")
+        return [
+            "\(node.executableName) · PID \(node.id.pid)",
+            state.isEmpty ? nil : state,
+            "This process: \(own.line)",
+            row.hasChildren ? "With its \(node.descendantCount) child processes: \(branch.line)" : nil,
+            lock
+        ].compactMap { $0 }.joined(separator: "\n")
     }
 
     /// "—" until a second sample makes CPU measurable.

@@ -24,7 +24,51 @@ extension SnapshotRenderer {
                 }
                 show(store, SnapshotFixtures.heavySwapReadings, tree: SnapshotFixtures.heavyProcessTree)
             },
+        ] + processRowScenes
+    }
+
+    /// Ticked rows and locks, the row under the pointer, the largest text, and no list at all.
+    private static var processRowScenes: [Scene] {
+        let smallest = (width: AppTheme.Window.minWidth, height: AppTheme.Window.minHeight)
+        return [
+            Scene(name: "11h-processes-selecting", destination: .processes, prepare: showTicked),
+            Scene(name: "11i-processes-selecting-smallest", destination: .processes, width: smallest.width, height: smallest.height, prepare: showTicked),
+            Scene(name: "11j-processes-hover-agent", destination: .processes, sheet: { shell($0, hovered: SnapshotFixtures.agentProcess) }) {
+                show($0, SnapshotFixtures.calmReadings)
+            },
+            Scene(name: "11k-processes-hover-smallest", destination: .processes, width: smallest.width, height: smallest.height,
+                  sheet: { shell($0, hovered: SnapshotFixtures.chromeProcess) }) {
+                $0.processes.applySnapshotTree(SnapshotFixtures.processTree, expanded: [SnapshotFixtures.chromeProcess])
+            },
+            // Tall enough to see rows below the health card.
+            Scene(name: "11l-processes-largest-text", destination: .processes, width: smallest.width, height: 1_100,
+                  sheet: { shell($0, zoom: TextZoomController.maxFactor) }) {
+                show($0, SnapshotFixtures.calmReadings)
+            },
+            Scene(name: "11m-processes-unavailable", destination: .processes) {
+                $0.processes.applySnapshotFailure(readings: SnapshotFixtures.calmReadings)
+            },
+            Scene(name: "11n-processes-nothing-readable", destination: .processes) { $0.processes.applySnapshotFailure(readings: []) },
         ]
+    }
+
+    /// Two ticked apps among rows that can't be quit, with a browser open to show helpers without an icon.
+    private static func showTicked(_ store: AppModelStore) {
+        store.processes.applySnapshotTree(
+            SnapshotFixtures.heavyProcessTree, expanded: [SnapshotFixtures.paseoProcess, SnapshotFixtures.chromeProcess],
+            readings: SnapshotFixtures.pressureReadings
+        )
+        store.processes.toggleSelection(SnapshotFixtures.xcodeProcess)
+        store.processes.toggleSelection(SnapshotFixtures.slackProcess)
+    }
+
+    /// The whole shell, so what is set here sits inside the scale reader and wins over it.
+    private static func shell(_ store: AppModelStore, hovered: ProcessID? = nil, zoom: CGFloat? = nil) -> AnyView {
+        let shell = MainShellView(selection: .constant(.processes), models: store)
+            .environment(\.snapshotHoveredProcess, hovered)
+        guard let zoom else { return AnyView(shell) }
+        let scale = DisplayScale(sizeClass: .compact, baseFactor: DisplayScale.compactBase, userZoom: zoom)
+        return AnyView(shell.environment(\.pareDisplayScale, scale))
     }
 
     private static func show(

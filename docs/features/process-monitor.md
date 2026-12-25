@@ -6,8 +6,8 @@ agents → one `code-review-graph serve` and one `gitnexus mcp` each. A process 
 ## Decisions (maintainer, 2026-10-13)
 
 - **Memory is `phys_footprint`** (`proc_pid_rusage`, `RUSAGE_INFO_V2`), the figure Activity Monitor
-  shows. **Resident** (`ri_resident_size` from the same call, no extra syscall) sits beside it; see
-  below. **CPU %** is user + system CPU time between two samples over the wall time between
+  shows. **Resident** (`ri_resident_size` from the same call, no extra syscall) is in the tooltip and
+  VoiceOver as "in RAM now"; see below. **CPU %** is user + system CPU time between two samples over the wall time between
   them; 100 % is one core. CPU reads "—" until a second sample exists, and a baseline older than 10 s
   (tab left and reopened) is discarded.
 - **Current user only:** effective and real uid both equal `getuid()`. Zombies are skipped.
@@ -34,8 +34,29 @@ agents → one `code-review-graph serve` and one `gitnexus mcp` each. A process 
   user set), and every change goes through `update(_:)`. A failed process read still publishes the fresh readings, over the last tree.
 - **Rows are values.** `ProcessRowModel` carries formatted texts, made at sample time; the row view is `.equatable()`, so
   an unchanged row is not drawn again. It holds no path beyond the `.app`, and no arguments.
-- **Bars** (not drawn yet) share one scale: memory against the heaviest top-level branch or an eighth of physical memory,
+- **Bars** share one scale: memory against the heaviest top-level branch or an eighth of physical memory,
   CPU against the busiest one or one core, whichever is larger.
+- **Nothing in the list animates on a sample**: the card clears any animation around it, and the bar shape has no animatable data.
+
+## Rows (2026-12-26)
+
+One line each: checkbox or lock, disclosure, icon, name, Paseo project, process count, one state, then memory and CPU with
+their bars.
+
+- **State:** `running` (dot and word), `idle 41 min` or `quiet 47 min`.
+- **Bars** (`ShareBar`): any value above zero draws at least 2 pt; no CPU reading draws none. The CPU bar turns to the warning
+  colour from one whole core. A ticked row has an apricot wash, memory bar and number.
+- **Icons** (`ProcessIconView`): the outermost `.app` of the executable path through `AppIconCache`, loaded in `.task`; a
+  process of its parent's app shows none; outside an app, a symbol on a quiet tile.
+- **Controls appear when needed.** The pointer shows a checkbox and `Quit` on rows that may be quit, and `Open in Paseo` on
+  agents. With something ticked or a question open (`ProcessScreenModel.isSelecting`), every row shows its checkbox, or a lock
+  with the policy's reason in its tooltip. The reason also ends the row's own tooltip and VoiceOver value. Every control is
+  in the context menu and in the VoiceOver actions too. They use the name's room, so the numbers never move.
+- **Room** (`ProcessColumns`, list width against the text scale): from 820 pt both bars; from 480 pt a short memory bar and
+  buttons as icons; under that no bars and no icons. A name line drops its state first, then cuts and drops the project, then the
+  count; the tooltip keeps project and state. The indent stops growing where a name would have under 12 characters.
+- **Unreadable:** with an older list on screen, a line above it says so. Without one, the list card says it below the health
+  card; with no readings either, the whole page does. Both offer Activity Monitor.
 
 ## Paseo agents (2026-12-06)
 
@@ -49,7 +70,7 @@ Pare only reads `~/.paseo`.
 
 ## Quiet time
 
-Other rows show "0 % CPU · 7 min" once a whole branch has stayed under 0.1 % CPU for 2 minutes.
+Other rows show "quiet 7 min" once a whole branch has stayed under 0.1 % CPU for 2 minutes.
 `ProcessMonitor` keeps the monotonic start of each process's quiet run; a busy sample, an exited
 process, a reused pid (new start time) or a discarded baseline (> 10 s gap, i.e. the tab was closed)
 ends it. A branch is as quiet as its most recently busy process, so time only counts while the tab is open.
@@ -75,11 +96,11 @@ diverge: a Paseo tree measured 6.22 GB footprint but 3.09 GB resident, and 18 id
 `code-review-graph serve` servers 1.41 GB footprint but 0.09 GB resident. Quitting those servers
 frees swap and compressor space, not 1.41 GB of RAM.
 
-- **Two columns, not a "compressed/swapped" column.** Footprint − RSS is not the compressed amount:
+- **One column (2026-12-26): Memory.** Resident is "in RAM now" in the row's tooltip and VoiceOver, since it only matters
+  when quitting. There is no "compressed/swapped" number: footprint − RSS is not the compressed amount, as
   RSS also counts shared pages (frameworks, mapped files) that the footprint leaves out, so the
   difference can be negative or misleading. Both figures are kernel-reported as they are.
-- Every row, branch total and the header bar sum both columns. Resident sums can over-count pages
-  shared between processes; the column tooltip says so.
+- Rows sum both figures over their branch. Resident sums can over-count pages shared between processes.
 
 ## Many copies
 
@@ -143,8 +164,10 @@ derived name: at most two with 10 % of physical memory each, or the busiest one 
 verdict. `VitalsHistory` keeps 60 readings in memory, cleared after a 10 s gap (the tab was left); a missing reading
 stays missing.
 
-## Sort and search (no controls yet)
+## Sort and search (search has no field yet)
 
+- **Sort:** a click on the Memory or CPU header, always descending; an arrow marks the current one and VoiceOver reads
+  "Memory, sorted descending".
 - `ProcessTreeSorter`: siblings at every level by branch memory or CPU, descending; without a CPU reading, by
   memory. Given `keeping` places, rows stay put and new processes go to the end of their level.
 - **The order holds** while the pointer or keyboard focus is in the list, something is ticked or a quit question is open;
@@ -156,7 +179,7 @@ stays missing.
 
 ## Quit (2026-12-06)
 
-Rows get a checkbox only when `ProcessQuitPolicy` says `.allowed`; the reason sits in the tooltip otherwise.
+Rows get a checkbox and `Quit` only when `ProcessQuitPolicy` says `.allowed`; otherwise a lock and the reason (see Rows).
 "Quit…" (bar or row menu) always opens a confirmation sheet; survivors after 5 s get a second
 "Force Quit" sheet.
 

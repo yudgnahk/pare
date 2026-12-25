@@ -22,6 +22,8 @@ struct ProcessScreenModel: Equatable {
     let search: Search?
     let rows: [ProcessRowModel]
     let selectedBytes: UInt64
+    /// Something is ticked or a quit question is open, so every row shows its checkbox or lock.
+    let isSelecting: Bool
 
     init(_ inputs: ProcessScreenInputs = ProcessScreenInputs()) {
         let tree = inputs.tree
@@ -48,6 +50,12 @@ struct ProcessScreenModel: Equatable {
             )
         }
         selectedBytes = tree.branchFootprint(of: inputs.selection)
+        isSelecting = !inputs.selection.isEmpty || inputs.quitRequest != nil || inputs.forceQuitRequest != nil
+    }
+
+    /// False when the health card would have no number to show.
+    var hasReadings: Bool {
+        vitals?.memoryUsedBytes != nil || vitals?.cpuPercent != nil || vitals?.swapUsedBytes != nil
     }
 
     /// "19 processes", or "3 of 51 · 351 MB" while searching.

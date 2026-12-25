@@ -130,6 +130,42 @@ final class ProcessScreenTests: XCTestCase {
         XCTAssertEqual(pids(model), [20, 10])
     }
 
+    // MARK: - Selection mode
+
+    func testATickOrAnOpenQuestionShowsEveryRowsControl() async {
+        let model = ProcessMonitorViewModel.fixture(ScreenProvider([slack, figma]))
+        await model.refreshOnce()
+        XCTAssertFalse(model.screen.isSelecting)
+
+        model.toggleSelection(slack.id)
+        XCTAssertTrue(model.screen.isSelecting)
+        model.toggleSelection(slack.id)
+        XCTAssertFalse(model.screen.isSelecting)
+
+        model.requestQuit(only: slack.id)
+        XCTAssertTrue(model.screen.isSelecting)
+        XCTAssertTrue(model.selection.isEmpty, "a question about one row ticks nothing")
+        model.quitRequest = nil
+        XCTAssertFalse(model.screen.isSelecting)
+
+        model.forceQuitRequest = ProcessQuitRequest(targets: [.init(id: slack.id, name: "Slack")], memoryBytes: 1)
+        XCTAssertTrue(model.screen.isSelecting)
+    }
+
+    func testReadingsWithoutAProcessListStillFillTheHealthCard() async {
+        let provider = ScreenProvider()
+        provider.set(nil)
+        let blind = ProcessMonitorViewModel.fixture(provider)
+        await blind.refreshOnce()
+        XCTAssertFalse(blind.screen.hasReadings)
+
+        let model = ProcessMonitorViewModel.fixture(provider, vitals: SystemVitalsMonitor(sampler: ScreenSampler()))
+        await model.refreshOnce()
+        XCTAssertTrue(model.screen.hasReadings)
+        XCTAssertEqual(model.screen.processCount, 0)
+        XCTAssertEqual(model.screen.loadState, .error("Can't read processes. Retrying."))
+    }
+
     // MARK: - Search
 
     func testSearchLeavesTicksAndOpenRowsAlone() async {

@@ -1,0 +1,155 @@
+import AppKit
+import SwiftUI
+import PareCore
+
+/// The outline with its sortable header, or why there is none.
+struct ProcessListCard: View {
+    /// Not observed here: the page passes `screen` once per change.
+    let viewModel: ProcessMonitorViewModel
+    let screen: ProcessScreenModel
+    let hostID: UUID
+
+    @Environment(\.pareDisplayScale) private var scale
+    @Environment(\.snapshotHoveredProcess) private var snapshotHoveredProcess
+    /// What a scroll bar that is always shown takes from the rows; the header leaves it out too.
+    @State private var scrollerInset: CGFloat = 0
+
+    var body: some View {
+        GeometryReader { geometry in
+            GlassCard(padding: 0, cornerRadius: AppTheme.Radius.lg) {
+                content(ProcessColumns(listWidth: geometry.size.width, scale: scale), width: geometry.size.width)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.lg, style: .continuous))
+            }
+        }
+        // A sample can arrive inside the quit bar's animation; rows, bars and numbers still snap.
+        .transaction { $0.animation = nil }
+        .onHover { viewModel.setAiming($0, at: .pointer, host: hostID) }
+    }
+
+    @ViewBuilder
+    private func content(_ columns: ProcessColumns, width: CGFloat) -> some View {
+        if case .error(let message) = screen.loadState, screen.processCount == 0 {
+            ProcessesUnavailableView(title: nil, message: message)
+        } else {
+            VStack(spacing: 0) {
+                if case .error(let message) = screen.loadState {
+                    ErrorBanner(message: message)
+                        .padding(.horizontal, AppTheme.Spacing.lg)
+                        .padding(.vertical, AppTheme.Spacing.sm)
+                }
+                header(columns)
+                rows(columns)
+                    .onPreferenceChange(RowsWidthKey.self) { rows in
+                        scrollerInset = rows.map { max(0, width - $0) } ?? 0
+                    }
+            }
+        }
+    }
+
+    // MARK: - Header
+
+    private func header(_ columns: ProcessColumns) -> some View {
+        TableHeaderRow(spacing: ProcessColumns.spacing) {
+            Color.clear.frame(width: columns.control, height: 1)
+            Text(screen.countText)
+                .monospacedDigit()
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            sortButton("Memory", by: .memory, width: columns.memory, help: ProcessFormat.memoryHelp)
+            sortButton("CPU", by: .cpu, width: columns.cpu, help: ProcessFormat.cpuHelp)
+        }
+        .padding(.trailing, scrollerInset)
+        .background(alignment: .trailing) {
+            AppTheme.tableHeaderBackground.frame(width: scrollerInset)
+        }
+    }
+
+    private func sortButton(_ title: String, by sort: ProcessSort, width: CGFloat, help: String) -> some View {
+        let isSorted = screen.sort == sort
+        return Button { viewModel.sort = sort } label: {
+            HStack(spacing: 3) {
+                Text(title)
+                if isSorted {
+                    Image(systemName: "arrow.down")
+                        .font(scale.font(9, weight: .bold))
+                        .foregroundStyle(AppTheme.accent)
+                }
+            }
+            .lineLimit(1)
+            .fixedSize()
+            .frame(width: width, alignment: .trailing)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(Self.headerLabel(title, isSorted: isSorted))
+        .accessibilityHint(isSorted ? "" : "Sorts by \(title).")
+    }
+
+    static func headerLabel(_ title: String, isSorted: Bool) -> String {
+        isSorted ? title + ", sorted descending" : title
+    }
+
+    // MARK: - Rows
+
+    private func rows(_ columns: ProcessColumns) -> some View {
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                ForEach(screen.rows) { row in
+                    ProcessTreeRowView(
+                        row: row, columns: columns, isSelecting: screen.isSelecting, isQuitting: viewModel.isQuitting,
+                        startsHovered: snapshotHoveredProcess == row.id, actions: actions(for: row.id)
+                    )
+                    .equatable()
+                }
+            }
+            .padding(.vertical, AppTheme.Spacing.xs)
+            // Room for the floating quit bar so the last row never hides under it.
+            .padding(.bottom, viewModel.showsQuitBar ? scale.space(88) : 0)
+            .background {
+                GeometryReader { Color.clear.preference(key: RowsWidthKey.self, value: $0.size.width) }
+            }
+        }
+    }
+
+    private func actions(for id: ProcessID) -> ProcessRowActions {
+        ProcessRowActions(
+            toggle: { viewModel.toggle(id) },
+            select: { viewModel.toggleSelection(id) },
+            quit: { viewModel.requestQuit(only: id) },
+            openInPaseo: { viewModel.openInPaseo(id) },
+            reveal: { reveal(id) }
+        )
+    }
+
+    private func reveal(_ id: ProcessID) {
+        guard let path = viewModel.finderPath(of: id) else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+    }
+}
+
+private struct RowsWidthKey: PreferenceKey {
+    static let defaultValue: CGFloat? = nil
+    static func reduce(value: inout CGFloat?, nextValue: () -> CGFloat?) {
+        value = nextValue() ?? value
+    }
+}
+
+/// No process list; Activity Monitor may still have one.
+struct ProcessesUnavailableView: View {
+    let title: String?
+    let message: String
+
+    var body: some View {
+        EmptyStateView(
+            icon: "exclamationmark.triangle",
+            title: title,
+            message: message,
+            tint: AppTheme.warning,
+            actions: [.init(title: "Open Activity Monitor", icon: "waveform.path.ecg") {
+                DiagnosticActionPerformer.openActivityMonitor()
+            }]
+        )
+    }
+}
