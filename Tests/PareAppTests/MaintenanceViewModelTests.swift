@@ -110,7 +110,8 @@ final class MaintenanceViewModelTests: XCTestCase {
         let probe = ContextProbe(host: "unix:///Users/u/.docker/run/docker.sock", daemonUp: false)
         let docker = try ConfirmedDocker()
         let viewModel = MaintenanceViewModel(
-            runner: MaintenanceRunner(processRunner: stub, toolRegistry: docker.registry, boundedRunner: probe)
+            runner: MaintenanceRunner(processRunner: stub, toolRegistry: docker.registry, boundedRunner: probe),
+            leftBehind: LeftBehindKit.quiet()
         )
 
         viewModel.onAppear()
@@ -130,7 +131,8 @@ final class MaintenanceViewModelTests: XCTestCase {
         let probe = ContextProbe(host: "ssh://me@prod", daemonUp: true)
         let docker = try ConfirmedDocker()
         let viewModel = MaintenanceViewModel(
-            runner: MaintenanceRunner(processRunner: RecordingProcessRunner(), toolRegistry: docker.registry, boundedRunner: probe)
+            runner: MaintenanceRunner(processRunner: RecordingProcessRunner(), toolRegistry: docker.registry, boundedRunner: probe),
+            leftBehind: LeftBehindKit.quiet()
         )
 
         viewModel.onAppear()
@@ -148,7 +150,8 @@ final class MaintenanceViewModelTests: XCTestCase {
         let probe = ContextProbe(host: "unix:///Users/u/.docker/run/docker.sock", daemonUp: true)
         let docker = try ConfirmedDocker()
         let viewModel = MaintenanceViewModel(
-            runner: MaintenanceRunner(processRunner: stub, toolRegistry: docker.registry, boundedRunner: probe)
+            runner: MaintenanceRunner(processRunner: stub, toolRegistry: docker.registry, boundedRunner: probe),
+            leftBehind: LeftBehindKit.quiet()
         )
 
         viewModel.onAppear()

@@ -92,6 +92,20 @@ final class TaskSerialisationTests: XCTestCase {
         }
     }
 
+    func testAnEjectIsOutsideWorkWhileItRuns() {
+        let store = SnapshotFixtures.makeModelStore()
+        let image = SnapshotFixtures.idleDiskImage
+
+        store.maintenance.leftBehind.applySnapshot(images: [], commands: [], ejecting: [image])
+        XCTAssertEqual(store.apps.busyCheck(), "Ejecting \(image.name)")
+        XCTAssertNil(store.history.busyCheck(), "Only a task stops the other pages")
+        XCTAssertEqual(store.tasks.activities[.maintenance]?.label, "Ejecting \(image.name)")
+
+        store.maintenance.leftBehind.applySnapshot(images: [], commands: [])
+        XCTAssertNil(store.apps.busyCheck())
+        XCTAssertNil(store.tasks.activities[.maintenance])
+    }
+
     func testOutsideWorkNamesARestore() {
         func label(isRestoring: Bool = false) -> String? {
             OutsideWork.label(isRestoring: isRestoring, maintenance: [:])

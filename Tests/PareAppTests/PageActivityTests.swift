@@ -20,6 +20,15 @@ final class PageActivityTests: XCTestCase {
         )
     }
 
+    func testMaintenanceCountsAnEject() {
+        let image = SnapshotFixtures.idleDiskImage
+        XCTAssertEqual(PageActivity.maintenance([:], ejecting: [image])?.label, "Ejecting \(image.name)")
+        XCTAssertEqual(
+            PageActivity.maintenance([MaintenanceCatalog.restartFinder.id: .running], ejecting: [image])?.label,
+            "Running 2 maintenance actions"
+        )
+    }
+
     func testOnlyARunningCleanOrUndoIsActivity() {
         XCTAssertEqual(PageActivity.cleanup(.cleaning)?.label, "Cleaning")
         XCTAssertEqual(PageActivity.cleanup(.undoing)?.label, "Undoing the last clean")
