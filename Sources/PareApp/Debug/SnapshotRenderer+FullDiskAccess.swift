@@ -51,10 +51,10 @@ extension SnapshotRenderer {
                 PermissionCoachingModel.snapshotOverride = stepsOutsideApplications
                 showResults(store)
             },
-            Scene(name: "03i-results-no-disk-access-27.3-steps-cleaning", destination: .smartScan) { store in
+            Scene(name: "03i-results-no-disk-access-27.3-steps-waiting", destination: .smartScan) { store in
                 PermissionCoachingModel.snapshotOverride = stepsOutsideApplications
                 showResults(store)
-                store.cleanup.applySnapshotState(.cleaning)
+                store.tasks.setOutsideWork(OutsideWork.restoring)
             },
             Scene(name: "03k-results-unread-places-warning", destination: .smartScan) { store in
                 PermissionCoachingModel.snapshotOverride = Coaching(status: .denied, bannerDismissed: true)
