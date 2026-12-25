@@ -108,12 +108,40 @@ to another page at any time; the task waits or runs on, and the sidebar marks Ap
 - Coming back to a Review from another page reads every bundle and its leftovers again (`refreshReview`); ticks made by hand
   stay, and Uninstall waits for the new check. Nothing is re-read while a run is on.
 - `AppManagerViewModel` has no state of its own for the task: `UninstallTaskText.status` derives the `TaskStatus` from
-  `uninstallBatch`, `uninstallState` and `uninstallOutcomes`. Quit and Continue and a leftover pass are Progress too.
+  `uninstallBatch`, `uninstallState`, `uninstallOutcomes` and `uninstallRecords`. Quit and Continue, a leftover pass and an
+  Undo are Progress too.
+- **Progress** lists every app with its state (`UninstallRowState`, pure): waiting, moving, or its outcome (done, kept,
+  failed). Several apps get a bar by finished apps; one app gets a bar without an amount.
+- **Stop.** `UninstallBatchRunner.run` asks `shouldContinue` before each app and nowhere else: the app that is moving
+  always finishes, with its record, its launch agents and its checks as in any run. After the click the button is off and
+  the footer reads "Stopping. Finishes the app it is on." The apps that were not started read "Stopped before this app.
+  Nothing was removed." and Try Again takes them. A run of one app has no Stop, and neither has Quit and Continue or the
+  last app of a run: there is nothing to stop before.
+- **Undo** in the Result (`undoUninstall`) puts back every History record of this task, newest first, also those written by
+  Try Again and Quit and Continue. It calls `HistoryViewModel.restoreForTask`, which ends in the same `CleanupEngine.restore`
+  as History's buttons: nothing is overwritten or merged, and History shows the same marks.
+  - It is Progress: the sidebar marks Apps, every other task waits, the task can't be left, and a quit is cancelled with
+    "Pare is still putting items back. Quit again when it is done."
+  - It waits, with the reason in the footer, while another task or work without a task screen runs, while Homebrew is
+    busy, and while this task removes a Homebrew record. Checked again at the click.
+  - After it the title reads "Put back 41 items" or "Put back 38 of 41". Each app's row says what came back; what stayed
+    is listed under it with the restore's reason, three lines at most, then "N more in History." A second Undo asks only
+    for what can still work (a new copy in the way, an unreadable Trash, a disk that was away). What left the Trash is
+    not asked for again.
+  - A record that can't be read counts as not put back and says "Try History". An app whose undo record was not fully
+    saved keeps "Undo could not be fully saved. See History."
+  - **What does not come back:** a launch agent that was unloaded is not loaded again; its file is back and the header
+    says "Background items start again at your next login." A removed Homebrew record stays removed, and its line "If
+    you restore the app, Homebrew won't update it." stays on the row. An item emptied from the Trash is gone.
+  - The apps that are back are listed at once, so the next check protects their data; then the Apps list is read again
+    and the Homebrew tab is told. Try Again after an Undo starts a Review without the apps that are back; what an Undo
+    left in the Trash stays restorable in History.
 - **One at a time.** Uninstall, Quit and Continue and Remove From Homebrew wait while a clean, an Undo, a History restore, a
   Maintenance action or a Homebrew operation runs: the button is off and the footer reads `Waiting for “Cleaning”.` While an
   uninstall runs, those wait in the same way. Checked again at the moment of confirming (`busyCheck`).
 - **Quit.** ⌘Q or a logout during the run is cancelled; the window goes to Apps and says "Pare is still uninstalling. Quit
   again when it is done." until the run ends (`TaskQuitGuard`). Closing the window does not stop the run; a new window shows it.
+  An Undo says its own words (`TaskStatus.quitNotice`).
 
 ### Ways out of a refusal
 

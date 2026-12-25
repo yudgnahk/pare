@@ -24,7 +24,7 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
   ends in `TaskCenter.busyLabel(excluding: self)`. Nil means go; a label means do nothing and show
   `TaskBusyText.waiting(for:)`: `Waiting for “Uninstalling 2 of 5”.` A model that is not a flow passes `nil`.
 - The check runs at the moment of confirming, not only when the button is drawn: `confirmUninstall`, `quitAndContinue`,
-  `removeHomebrewRecord`; `CleanupCoordinator.request`, `confirm` and `undoLastCleanup`; History restores; `runAction` of
+  `removeHomebrewRecord`, `undoUninstall`; `CleanupCoordinator.request`, `confirm` and `undoLastCleanup`; History restores; `runAction` of
   Maintenance; `requestQuit`, `confirmQuit` and `confirmForceQuit` of Processes; `confirmPendingOperation`,
   `confirmLeaveHomebrew`, `startOperation` and `brew cleanup`. Scans, measuring and list refreshes stay free.
 - Pages read `\.runningTaskLabel` from the environment (`TaskCenterReader`) and switch their buttons off with `.waits(for:)`.
@@ -35,6 +35,10 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
 - The excuse is by flow, not by destination: two flows can share a destination, and excusing the destination would let both
   run. A weak `TaskCenter` that is gone must count as busy.
 - `TaskCenter.running` is the task in Progress, also when it holds no slot.
+- An Undo inside a Result is Progress of the same task, not a new one: the flow goes Result, Progress, Result. It restores
+  through `HistoryViewModel.restoreForTask`, which skips History's own busy check because the asker holds the slot.
+- **Stop** ends a run between two units of work, never inside one. A flow offers it only when there is a unit left to
+  stop before, switches it off after the click and says in the footer what still finishes.
 - The engine-level guards stay as the second line.
 
 ## Where state lives
@@ -89,8 +93,9 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
 
 ## Quitting during a task
 
-Until the full guard lands, `TaskQuitGuard` answers `applicationShouldTerminate` with cancel while an uninstall is in
-Progress, reveals its destination and shows a `ShellNotice`. `HomebrewQuitGuard` runs after it, unchanged.
+Until the full guard lands, `TaskQuitGuard` answers `applicationShouldTerminate` with cancel while an uninstall or its
+Undo is in Progress, reveals its destination and shows a `ShellNotice`. The words are the kind's own, or
+`TaskStatus.quitNotice` when the task says something else. `HomebrewQuitGuard` runs after it, unchanged.
 
 ## Adding a flow
 
