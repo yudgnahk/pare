@@ -175,8 +175,19 @@ extension AppManagerViewModel {
             }
             isRemovingRecord = false
             onInstalledAppsChanged?()
-            guard uninstallBatch?.id == batchID else { return }
+            finishRecordRemoval(of: app, step: step, batchID: batchID)
+        }
+    }
+}
+
+extension AppManagerViewModel {
+    /// On the app's row while its Result is open; after that only a failure is said, by the shell.
+    private func finishRecordRemoval(of app: InstalledApp, step: HomebrewRecordStep, batchID: UUID) {
+        // Try Again keeps the batch but drops the row's line.
+        if uninstallBatch?.id == batchID, homebrewRecords[app.id] == .removing {
             homebrewRecords[app.id] = step
+        } else if case .failed(let reason, _) = step {
+            onRecordNotRemoved(app.name, reason)
         }
     }
 }

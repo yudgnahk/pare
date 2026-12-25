@@ -65,6 +65,7 @@ final class AppModelStore: ObservableObject {
         self.processes.volumeUsage = { [volume] in volume.usage }
         apps.homebrew = self.homebrew
         apps.onInstalledAppsChanged = { [weak homebrew = self.homebrew] in homebrew?.markStale() }
+        apps.onRecordNotRemoved = { [weak tasks] in tasks?.show(.homebrewRecordNotRemoved(app: $0, reason: $1)) }
         self.homebrew.onInstalledAppsChanged = { [weak apps] in apps?.markStale() }
         cleanup.addCompletionHandler { [volume, apps, history = self.history] in
             // A clean can remove an old app copy, and Undo can bring one back.

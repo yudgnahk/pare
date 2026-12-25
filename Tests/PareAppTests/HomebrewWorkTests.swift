@@ -11,11 +11,15 @@ final class HomebrewWorkTests: XCTestCase {
     private final class SlowRecords: CaskRecordCleaning, @unchecked Sendable {
         private let lock = NSLock()
         private var mayEnd = false
+        private let error: CaskRecordError?
+
+        init(failingWith error: CaskRecordError? = nil) { self.error = error }
 
         func finish() { lock.withLock { mayEnd = true } }
         func state(forRemovedApp path: String) async throws -> CaskRecordState { .removable(token: "paint") }
         func removeRecord(token: String, forRemovedApp path: String) async throws {
             while !lock.withLock({ mayEnd }) { try await Task.sleep(nanoseconds: 10_000_000) }
+            if let error { throw error }
         }
     }
 
@@ -99,6 +103,95 @@ final class HomebrewWorkTests: XCTestCase {
         XCTAssertTrue(apps.isRemovingRecord)
         records.finish()
         try await waitUntil { !apps.isRemovingRecord }
+    }
+
+    // MARK: - A removal that fails
+
+    /// An uninstall Result whose record removal was just started; the box collects what the shell is told.
+    private func removing(_ records: SlowRecords) throws -> (apps: AppManagerViewModel, app: InstalledApp, told: ToldFailures) {
+        let apps = AppManagerViewModel(caskRecords: records, homebrewIsBusy: { false })
+        let told = ToldFailures()
+        apps.onRecordNotRemoved = { told.lines.append("\($0): \($1)") }
+        apps.applySnapshotUninstall(
+            apps: SnapshotFixtures.uninstallApps, selected: [], batch: SnapshotFixtures.uninstallBatch,
+            outcomes: SnapshotFixtures.removedOutcomes
+        )
+        let app = try XCTUnwrap(SnapshotFixtures.uninstallApps.first)
+        apps.homebrewRecords[app.id] = .removable(token: "whisper")
+        apps.removeHomebrewRecord(of: app)
+        return (apps, app, told)
+    }
+
+    @MainActor
+    private final class ToldFailures {
+        var lines: [String] = []
+    }
+
+    func testAFailureAfterDoneIsToldByTheShell() async throws {
+        let records = SlowRecords(failingWith: .stillListed)
+        let (apps, _, told) = try removing(records)
+        apps.leaveTask()
+        XCTAssertNil(apps.uninstallBatch)
+
+        records.finish()
+        try await waitUntil { !apps.isRemovingRecord }
+
+        XCTAssertEqual(told.lines, ["Whisper: Homebrew did not remove its record."])
+        XCTAssertTrue(apps.homebrewRecords.isEmpty)
+    }
+
+    func testAFailureWithTheResultOpenStaysOnItsRow() async throws {
+        let records = SlowRecords(failingWith: .stillListed)
+        let (apps, app, told) = try removing(records)
+
+        records.finish()
+        try await waitUntil { !apps.isRemovingRecord }
+
+        XCTAssertEqual(apps.homebrewRecords[app.id], .failed("Homebrew did not remove its record.", token: nil))
+        XCTAssertEqual(told.lines, [])
+    }
+
+    func testASuccessAfterDoneSaysNothing() async throws {
+        let records = SlowRecords()
+        let (apps, _, told) = try removing(records)
+        apps.leaveTask()
+
+        records.finish()
+        try await waitUntil { !apps.isRemovingRecord }
+
+        XCTAssertEqual(told.lines, [])
+    }
+
+    func testTheShellNoticeNamesTheAppAndTheReason() {
+        let store = SnapshotFixtures.makeModelStore()
+        store.apps.onRecordNotRemoved("Whisper", "Homebrew did not remove its record.")
+
+        XCTAssertEqual(store.tasks.notice?.text, "Homebrew's record of Whisper was not removed.")
+        XCTAssertEqual(store.tasks.notice?.detail, "Homebrew did not remove its record. See the Homebrew tab.")
+        XCTAssertEqual(store.tasks.notice?.isError, true)
+    }
+
+    // MARK: - Uninstall waits
+
+    func testAnUninstallDoesNotStartWhileARecordIsRemoved() async throws {
+        typealias Kit = UninstallTestKit
+        let store = SnapshotFixtures.makeModelStore()
+        let uninstaller = RecordingUninstaller()
+        let apps = Kit.model(apps: ["Tidepool"], uninstaller: uninstaller)
+        // The store's own answer, on a model that uninstalls nothing.
+        apps.busyCheck = store.apps.busyCheck
+        try await Kit.openReview(apps)
+        store.apps.isRemovingRecord = true
+
+        XCTAssertEqual(apps.busyCheck().map(TaskBusyText.waiting(for:)), "Waiting for “Removing Homebrew's record”.")
+        apps.confirmUninstall()
+        XCTAssertEqual(apps.uninstallState, .confirming)
+        XCTAssertEqual(uninstaller.calls, [])
+
+        store.apps.isRemovingRecord = false
+        apps.confirmUninstall()
+        try await waitUntil { apps.uninstallState == .finished }
+        XCTAssertEqual(uninstaller.calls.count, 1)
     }
 
     func testTheListIsNotUpdatedWhileHomebrewChangesSomething() {

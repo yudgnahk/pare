@@ -216,7 +216,12 @@ counts in `isClean`.
 
 After a removal, "Remove From Homebrew" runs `brew uninstall --cask` (`CaskRecordCleaner`) only when the install receipt proves the
 cask had nothing but apps, all of them gone, and no launch items to delete. The list and the disk are read again right before it.
-Otherwise the line points to the Homebrew tab. An app an Undo put back is not asked about, now or after a later run. An app restored later works, but Homebrew no longer updates it.
+Otherwise the line points to the Homebrew tab. An app an Undo put back is not asked about, now or after a later run. An app restored
+later works, but Homebrew no longer updates it.
+
+The screen stays a Result while the record goes, so Done can close it. A removal that fails after that is said by a shell notice;
+with the Result open the row says it. It counts as Homebrew at work: Uninstall, like everything else, waits with
+"Waiting for “Removing Homebrew's record”."
 
 Homebrew-managed apps are detected from the caskroom receipt (`HomebrewCaskroom`).
 

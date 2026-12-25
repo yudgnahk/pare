@@ -69,6 +69,8 @@ final class AppManagerViewModel: ObservableObject {
     var updateTaskOnPage: @MainActor () -> TaskStatus? = { nil }
     /// Says why a request did nothing while another task holds Apps.
     var onRefusedRequest: (String) -> Void = { _ in }
+    /// App name and reason, when Homebrew's record stayed after its Result was closed.
+    var onRecordNotRemoved: (String, String) -> Void = { _, _ in }
     var bundleVersion: (String) -> BundleVersion? = BundleVersion.read(appPath:)
     var needsReload = false
     /// What the user confirmed; Quit and Continue runs exactly this again.

@@ -6,6 +6,10 @@ extension ShellNotice {
         ShellNotice(id: UUID(), text: "Exclusion not saved.", detail: reason)
     }
 
+    static func homebrewRecordNotRemoved(app: String, reason: String) -> ShellNotice {
+        ShellNotice(id: UUID(), text: "Homebrew's record of \(app) was not removed.", detail: "\(reason) See the Homebrew tab.")
+    }
+
     static func exportFailed(_ reason: String) -> ShellNotice {
         ShellNotice(id: UUID(), text: "Export failed.", detail: reason)
     }
