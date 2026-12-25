@@ -35,32 +35,18 @@ public struct NpmDuplicateDependenciesRule: ScanRule {
 
     public func customScan(environment: ScanEnvironment) async -> [ScanFinding]? {
         var seen = Set<String>()
-        var candidates: [(url: URL, bytes: Int64, complete: Bool)] = []
+        var candidates: [ExplainOnlyCandidate] = []
         for project in await projects() where !Task.isCancelled {
             let modules = project.appending(path: "node_modules")
             guard seen.insert(modules.standardizedFileURL.path).inserted, Self.isNpmManaged(project: project) else { continue }
             let sized = environment.sizeIndex.directorySizeResult(url: modules)
             guard sized.bytes >= minimumBytes else { continue }
-            candidates.append((modules, sized.bytes, sized.isComplete))
+            candidates.append(ExplainOnlyCandidate(
+                url: modules, bytes: sized.bytes, headline: "\"\(project.lastPathComponent)\" uses npm",
+                action: Self.action, isSizeComplete: sized.isComplete
+            ))
         }
-        let sorted = candidates.sorted { ($0.bytes, $1.url.path) > ($1.bytes, $0.url.path) }
-        let shown = sorted.prefix(Self.maxFindings)
-        let hidden = sorted.count - shown.count
-        return shown.enumerated().map { index, entry in
-            let more = hidden > 0 && index == shown.count - 1 ? " (+\(hidden) more)" : ""
-            let name = entry.url.deletingLastPathComponent().lastPathComponent
-            return ScanFinding(
-                category: category,
-                riskLevel: riskLevel,
-                reason: "\"\(name)\" uses npm\(more) — \(Self.action)",
-                path: entry.url.path,
-                sizeBytes: entry.bytes,
-                lastUsed: nil,
-                confidence: confidence,
-                annotations: [.explainOnly(action: Self.action)],
-                isSizeComplete: entry.complete
-            )
-        }
+        return ExplainOnlyFindings.largest(candidates, limit: Self.maxFindings, rule: self)
     }
 
     /// Each root, plus its direct children so a folder of projects added in Settings is covered.

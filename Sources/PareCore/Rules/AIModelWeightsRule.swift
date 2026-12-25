@@ -39,21 +39,15 @@ public struct AIModelWeightsRule: ScanRule {
     public func targetDirectories(environment: ScanEnvironment) -> [URL] { [] }
     public func include(fileURL: URL, resourceValues: URLResourceValues) -> Bool { false }
 
-    private struct Candidate {
-        let url: URL
-        let bytes: Int64
-        let isComplete: Bool
-        let headline: String
-        let action: String
-    }
-
     public func customScan(environment scan: ScanEnvironment) async -> [ScanFinding]? {
         let home = scan.homeDirectory
         var seen = Set<String>()
-        var candidates: [Candidate] = []
+        var candidates: [ExplainOnlyCandidate] = []
         func add(_ url: URL, bytes: Int64, complete: Bool, headline: String, action: String) {
             guard bytes >= minimumBytes, seen.insert(url.resolvingSymlinksInPath().standardizedFileURL.path).inserted else { return }
-            candidates.append(Candidate(url: url, bytes: bytes, isComplete: complete, headline: headline, action: action))
+            candidates.append(ExplainOnlyCandidate(
+                url: url, bytes: bytes, headline: headline, action: action, isSizeComplete: complete
+            ))
         }
 
         for hub in huggingFaceHubs(home: home) where !Task.isCancelled {
@@ -75,23 +69,7 @@ public struct AIModelWeightsRule: ScanRule {
             add(folder, bytes: bytes, complete: true, headline: "Model files of \"\(owner)\"", action: Self.appAction)
         }
 
-        let sorted = candidates.sorted { ($0.bytes, $1.url.path) > ($1.bytes, $0.url.path) }
-        let shown = sorted.prefix(Self.maxFindings)
-        let hidden = sorted.count - shown.count
-        return shown.enumerated().map { index, entry in
-            let more = hidden > 0 && index == shown.count - 1 ? " (+\(hidden) more)" : ""
-            return ScanFinding(
-                category: category,
-                riskLevel: riskLevel,
-                reason: "\(entry.headline)\(more) — \(entry.action)",
-                path: entry.url.path,
-                sizeBytes: entry.bytes,
-                lastUsed: nil,
-                confidence: confidence,
-                annotations: [.explainOnly(action: entry.action)],
-                isSizeComplete: entry.isComplete
-            )
-        }
+        return ExplainOnlyFindings.largest(candidates, limit: Self.maxFindings, rule: self)
     }
 
     /// `HF_HUB_CACHE`, `HF_HOME/hub`, `XDG_CACHE_HOME/huggingface/hub` and the default, absolute values only.

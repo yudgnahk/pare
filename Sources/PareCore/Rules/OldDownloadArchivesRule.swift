@@ -45,23 +45,10 @@ public struct OldDownloadArchivesRule: ScanRule {
         ) else { return [] }
         let reference = now()
         let candidates = entries.compactMap { candidate(for: $0, now: reference) }
-            .sorted { ($0.allocated, $1.url.path) > ($1.allocated, $0.url.path) }
-        let shown = candidates.prefix(Self.maxFindings)
-        let hidden = candidates.count - shown.count
-        return shown.enumerated().map { index, entry in
-            let more = hidden > 0 && index == shown.count - 1 ? " (+\(hidden) more)" : ""
-            return finding(for: entry, suffix: more)
-        }
+        return ExplainOnlyFindings.largest(candidates, limit: Self.maxFindings, rule: self)
     }
 
-    private struct Candidate {
-        let url: URL
-        let allocated: Int64
-        let lastTouched: Date
-        let days: Int
-    }
-
-    private func candidate(for url: URL, now: Date) -> Candidate? {
+    private func candidate(for url: URL, now: Date) -> ExplainOnlyCandidate? {
         guard Self.isCandidateName(url.lastPathComponent),
               let values = try? url.resourceValues(forKeys: Set(Self.resourceKeys)),
               values.isSymbolicLink != true, values.isRegularFile == true,
@@ -70,20 +57,9 @@ public struct OldDownloadArchivesRule: ScanRule {
               let lastTouched = Self.lastTouched(values) else { return nil }
         let days = Int(now.timeIntervalSince(lastTouched) / .day)
         guard days > Self.minimumAgeDays, !InstallerFileRule.isInstallerZip(at: url) else { return nil }
-        return Candidate(url: url, allocated: allocated, lastTouched: lastTouched, days: days)
-    }
-
-    private func finding(for entry: Candidate, suffix: String) -> ScanFinding {
-        let headline = "\"\(entry.url.lastPathComponent)\" in Downloads, unchanged for \(entry.days) days\(suffix)"
-        return ScanFinding(
-            category: category,
-            riskLevel: riskLevel,
-            reason: "\(headline) — \(Self.action)",
-            path: entry.url.path,
-            sizeBytes: entry.allocated,
-            lastUsed: entry.lastTouched,
-            confidence: confidence,
-            annotations: [.explainOnly(action: Self.action)]
+        return ExplainOnlyCandidate(
+            url: url, bytes: allocated, lastUsed: lastTouched,
+            headline: "\"\(url.lastPathComponent)\" in Downloads, unchanged for \(days) days", action: Self.action
         )
     }
 
