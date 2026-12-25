@@ -78,8 +78,15 @@ every new button that starts work and can appear by itself or in the place of an
   does not stop the other pages. An uninstall, from Apps or Homebrew, waits for it: `OutsideWork.label` derives one label from
   what those view models publish, and `TaskCenter.outsideWork` mirrors it. A slice that gives one of them a task screen
   removes it there.
-- Every Homebrew operation is a task in all three phases, so `OutsideWork` does not read Homebrew at all: a run counted
-  there too would wait for itself. Homebrew's `busyCheck` excuses its own flow and does not read `outsideWork`; only
+- **Homebrew at work without a task in Progress** (`TaskCenter.homebrewWork`) holds everything back, because it can change any
+  app: every start, Undo, restore, Maintenance action and quit in Processes waits with "Waiting for …", the Homebrew row in the
+  sidebar carries the same label, and the Full Disk Access button is off. Three cases (`PageActivity.homebrew`): "Stopping
+  Homebrew", when a run or `brew cleanup` ended its task but brew itself has not ended; "Removing Homebrew's record", from an
+  uninstall Result; "Updating the Homebrew list". It comes from `HomebrewActivity.isChanging`, read again on each of its `changes`
+  and whenever a task starts or ends, so it goes by itself when brew ends. A Homebrew task in Progress never counts, or its
+  run would wait for itself. A brew that never ends: the Result says "If it never ends, quit Pare and open it again.", and ⌘Q
+  leads to `Quit Anyway`.
+- `OutsideWork` does not read Homebrew: its work is a task or `homebrewWork`. Homebrew's `busyCheck` excuses its own flow and does not read `outsideWork`; only
   the start of a task run reads it, through `outsideWorkCheck`.
 - An update Review can hold only rows the user finishes (App Store, the app's own updater). It has no primary and starts no
   work, but it is still the one update task: Homebrew's requests wait for it like for any Review.

@@ -43,7 +43,7 @@ extension SnapshotRenderer {
             run("10r-homebrew-run-not-stopped") { model in
                 let run = uninstallRun([SnapshotFixtures.brewCasks[1]], removed: nil, wasStopped: true)
                 model.applySnapshotOperation(
-                    .stopped, log: log, summary: ["Homebrew has not stopped yet.", "It may still be working."], run: run
+                    .stopped, log: log, summary: BrewRunText.stillRunningSummary, run: run
                 )
             },
         ]

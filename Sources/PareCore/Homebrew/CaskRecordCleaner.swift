@@ -56,11 +56,10 @@ public struct CaskRecordCleaner: CaskRecordCleaning {
     }
 
     public func removeRecord(token: String, forRemovedApp path: String) async throws {
-        let listed = try await listedCask(forRemovedApp: path)
-        // From here on no Restore may bring the app back before Homebrew is done.
+        // From here on no Restore may bring the app back and no other brew command may start.
         let operation = activity.beginOperation {}
         defer { activity.end(operation) }
-        // Checked after that read, which takes long enough for Undo to bring the app back.
+        let listed = try await listedCask(forRemovedApp: path)
         guard let cask = listed, cask.token == token, Self.isOnlyARecord(cask, of: path) else { throw CaskRecordError.changed }
         if let app = cask.appToQuit(among: runningApps.runningApps()) { throw CaskRecordError.appRunning(app.name) }
         _ = try await runner.run(["uninstall", "--cask", token])

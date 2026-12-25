@@ -156,6 +156,8 @@ final class HomebrewManagerViewModel: ObservableObject {
     /// Fetches Homebrew's newest list, then reads everything again; never runs just because the screen opened.
     func refresh() {
         guard !isUpdatingList, !isOperationRunning, loadState != .loading, !listIsHeld else { return }
+        // A run that did not stop, or the removal of a record: never two changing commands at once.
+        guard !activity.isChanging else { return reloadError = Self.busyText }
         isUpdatingList = true
         updateProgress = nil
         updateTask = Task {
@@ -370,7 +372,7 @@ final class HomebrewManagerViewModel: ObservableObject {
     private func finishStillRunning() {
         flushLogNow()
         finishedReload = .everything
-        operationSummary = ["Homebrew has not stopped yet.", "It may still be working."]
+        operationSummary = BrewRunText.stillRunningSummary
         operationState = .stopped
     }
 
@@ -492,7 +494,7 @@ final class HomebrewManagerViewModel: ObservableObject {
     }
 
     /// From here on nothing is left that quitting could cut short.
-    private func endActivity() {
+    func endActivity() {
         canStopOperation = false
         activityID.map(activity.end)
         activityID = nil

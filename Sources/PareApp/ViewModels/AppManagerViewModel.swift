@@ -48,6 +48,8 @@ final class AppManagerViewModel: ObservableObject {
     @Published var quittableAppIDs: Set<String> = []
     /// By app ID, for removed apps that Homebrew installed.
     @Published var homebrewRecords: [String: HomebrewRecordStep] = [:]
+    /// Outlives the Result it was started from, which can be closed meanwhile.
+    @Published var isRemovingRecord = false
     /// Opened rows and groups (`UninstallOpenKey`); kept here so a tab switch keeps them, dropped with the task.
     @Published var uninstallOpenKeys: Set<String> = []
     /// Undo records of this task, oldest first; Try Again and Quit and Continue add theirs.

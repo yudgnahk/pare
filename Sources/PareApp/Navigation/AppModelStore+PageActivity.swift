@@ -18,8 +18,22 @@ extension AppModelStore {
             feed(.disk, measuring.map { $0 ? .measuringFolders : nil }),
             feed(.maintenance, maintenance.$states.combineLatest(maintenance.leftBehind.$ejecting)
                 .map { PageActivity.maintenance($0, ejecting: $1) }),
-            feed(.homebrew, homebrew.$isUpdatingList.map { $0 ? .updatingHomebrewList : nil }),
+            feed(.homebrew, homebrewActivity),
         ]
+    }
+
+    /// `isChanging` is read again on each value, so a task that ends while brew still runs leaves no gap.
+    private var homebrewActivity: AnyPublisher<PageActivity?, Never> {
+        let activity = homebrew.activity
+        let hasTask = tasks.$running.map { $0.map { !$0.kind.movesFiles } ?? false }
+        let changes = activity.changes.receive(on: DispatchQueue.main).prepend(())
+        return hasTask.combineLatest(apps.$isRemovingRecord, homebrew.$isUpdatingList, changes)
+            .map { hasTask, isRemoving, isUpdating, _ in
+                .homebrew(
+                    isRemovingRecord: isRemoving, isUpdatingList: isUpdating, isChanging: activity.isChanging, hasTask: hasTask
+                )
+            }
+            .eraseToAnyPublisher()
     }
 
     /// Captures only `tasks`, which never points back at the store.

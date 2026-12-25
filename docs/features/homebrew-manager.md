@@ -30,7 +30,8 @@ casks, and runs `brew cleanup`. Code: `Sources/PareCore/Homebrew/`.
 
 ## Refresh
 
-Refresh runs `brew update` (3-minute limit, can be stopped), then reloads. Opening the screen never does.
+Refresh runs `brew update` (3-minute limit, can be stopped), then reloads. Opening the screen never does. It does not start
+while another brew command changes something ("Homebrew is busy."), and other work waits until it has ended.
 When the update fails, the old list stays and a banner gives its date (`BrewCatalogUpdater`).
 
 ## Inventory and outdated
@@ -110,7 +111,9 @@ Words and rows: `BrewRunText`, pure, for any batch kind. Views: `BrewRunContent`
   target, "Not started. You stopped the run.", else "Not uninstalled. The log says why." When Homebrew could not be read, a
   clean exit is "Homebrew reported no error. Pare could not check.", not done.
 - **Homebrew did not stop in time:** title "Homebrew has not stopped yet", "It may still be working.", and every row
-  "Not checked. Homebrew may still be working."
+  "Not checked. Homebrew may still be working." Until brew ends everything else waits for "Stopping Homebrew"
+  ([task-screens.md](../architecture/task-screens.md#one-task-in-progress)); the Result says so, and that quitting Pare and
+  opening it again is the way out. Same after `brew cleanup`.
 - Repairs and commands that need a password sit above the footer buttons with `Copy Command` (`TaskFooterModel.commands`).
 - Done, Back and Esc all run `dismissOperation()`: Apps hears about the change and Homebrew is read again.
 - While the run or its unread Result holds the screen, a new uninstall, upgrade, adopt, Leave Homebrew and Update in Apps

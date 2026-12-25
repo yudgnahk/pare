@@ -200,6 +200,8 @@ Copy any small app to `~/Library/Application Support/Pare/leaving/test/0/` and o
 - Homebrew: `brew install --cask` a large app, uninstall it in Pare and press ⌘Q from another tab. The window goes to Homebrew and asks
   "Homebrew is still working". Return keeps it running. ⌘Q twice shows one question. **Stop and Quit** shows "Stopping Homebrew",
   then Pare quits; `pgrep -fl brew` is empty. Again with **Don't Quit** while it stops: Pare stays open with the Result.
+- Uninstall an app that Homebrew installed, press **Remove From Homebrew** in the Result and go to Maintenance and Smart Scan at once:
+  their buttons are off with "Waiting for “Removing Homebrew's record”.", the Homebrew row is marked, and both end by themselves.
 - Leave Homebrew, at "didn't quit": ⌘Q, then Return. The force quit question is back and still open. ⌘Q and **Stop and Quit**: the app is
   still in Applications and `brew list --cask` still has it.
 - A clean of several GB: ⌘Q, **Quit When Done**. Pare quits by itself when the clean ends; reopened, History lists the clean. Again with a

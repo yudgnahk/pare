@@ -8,8 +8,8 @@ enum OutsideWork {
     /// Said when the task center is gone, which must count as busy.
     static let unknown = "another task"
 
-    /// Homebrew is not here: each of its operations is a task, and counting one twice would make it wait for itself.
-    /// Nor is a clean: both are tasks.
+    /// Homebrew is not here: its work without a task is `TaskCenter.homebrewWork`, for which every page waits.
+    /// Nor is a clean, which is a task.
     static func label(
         isRestoring: Bool, maintenance: [String: MaintenanceViewModel.ActionState], ejecting: [OpenDiskImage] = []
     ) -> String? {

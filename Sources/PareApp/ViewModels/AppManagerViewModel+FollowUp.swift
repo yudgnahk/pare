@@ -155,6 +155,7 @@ extension AppManagerViewModel {
             return
         }
         homebrewRecords[app.id] = .removing
+        isRemovingRecord = true
         Task {
             let step: HomebrewRecordStep
             do {
@@ -167,6 +168,7 @@ extension AppManagerViewModel {
             } catch {
                 step = .failed("Homebrew could not remove its record.", token: token)
             }
+            isRemovingRecord = false
             onInstalledAppsChanged?()
             guard uninstallBatch?.id == batchID else { return }
             homebrewRecords[app.id] = step

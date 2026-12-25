@@ -90,7 +90,7 @@ enum BrewCleanupText {
     static let stopped = "What Homebrew already removed is gone; the rest is untouched."
     static let failedTitle = "Operation Failed"
     static let failedLabel = "Homebrew cleanup failed"
-    static let stillRunning = "It may still be working."
+    static let stillRunning = BrewRunText.mayStillWork
     /// Every SF Symbol this type names; a test checks that each one exists.
     static let symbols = [primarySymbol]
 
@@ -181,7 +181,8 @@ enum BrewCleanupText {
         case .previewing: return asking
         case .nothingToClean: return nothing
         case .failed(let text): return text
-        case .ready, .running, .finished, .stopped, .stillRunning: return nil
+        case .stillRunning: return BrewRunText.othersWait + "\n" + BrewRunText.neverEnds
+        case .ready, .running, .finished, .stopped: return nil
         }
     }
 

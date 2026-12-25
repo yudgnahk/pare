@@ -16,6 +16,10 @@ enum BrewRunText {
     static let unverified = "Homebrew reported no error. Pare could not check."
     static let completed = "Operation Completed"
     static let stillRunningTitle = "Homebrew has not stopped yet"
+    static let mayStillWork = "It may still be working."
+    static let othersWait = "Other work waits until it ends."
+    static let neverEnds = "If it never ends, quit Pare and open it again."
+    static let stillRunningSummary = [stillRunningTitle + ".", mayStillWork, othersWait, neverEnds]
     static let repairSuffix = " Run this in Terminal:"
     static let passwordTitle = "Needs your password: run this in Terminal"
     static let upgrading = "Upgrading"

@@ -5,7 +5,17 @@ import PareCore
 extension PageActivity {
     static let scanning = PageActivity(label: "Scanning")
     static let updatingHomebrewList = PageActivity(label: "Updating the Homebrew list")
+    static let removingHomebrewRecord = PageActivity(label: "Removing Homebrew's record")
+    /// Its task ended, but brew did not end in time after Stop, a failure or the time limit.
+    static let stoppingHomebrew = PageActivity(label: "Stopping Homebrew")
     static let measuringFolders = PageActivity(label: "Measuring folders")
+
+    /// Homebrew at work that no task in Progress stands for; a task's own run never counts, or it would wait for itself.
+    static func homebrew(isRemovingRecord: Bool, isUpdatingList: Bool, isChanging: Bool, hasTask: Bool) -> PageActivity? {
+        if isRemovingRecord { return .removingHomebrewRecord }
+        if isUpdatingList { return .updatingHomebrewList }
+        return isChanging && !hasTask ? .stoppingHomebrew : nil
+    }
 
     static func maintenance(
         _ states: [String: MaintenanceViewModel.ActionState], ejecting: [OpenDiskImage] = [],

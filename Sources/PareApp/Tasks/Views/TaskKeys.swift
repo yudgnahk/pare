@@ -79,7 +79,7 @@ private struct RunningTaskLabelKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// Label of the task in Progress; pages switch off what must wait for it.
+    /// Label of the task in Progress or of Homebrew work without one; pages switch off what must wait for it.
     var runningTaskLabel: String? {
         get { self[RunningTaskLabelKey.self] }
         set { self[RunningTaskLabelKey.self] = newValue }
@@ -105,7 +105,7 @@ struct TaskCenterReader: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .environment(\.runningTaskLabel, tasks.running?.label)
+            .environment(\.runningTaskLabel, tasks.busyLabel(excluding: nil))
             .environment(\.workCutByQuitting, tasks.workCutByQuitting)
             .onReceive(tasks.revealRequests) { selection = $0 }
             // A window opened for a quit question was not there when it was revealed.

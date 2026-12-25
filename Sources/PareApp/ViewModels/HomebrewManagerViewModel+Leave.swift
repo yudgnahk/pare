@@ -91,6 +91,8 @@ extension HomebrewManagerViewModel {
         finishedReload = .everything
         // Before the state: a Result never shows without the copy it has to name.
         leaving = leaving?.keeping(strandedApps().filter { !copiesBefore.contains($0) })
+        // Before the state too: a Result whose run still counts would hold every other task back.
+        endActivity()
         operationSummary = end.summary
         operationState = end.state
     }

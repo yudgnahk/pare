@@ -60,14 +60,18 @@ final class TaskCenter: ObservableObject {
         return attachments.first { $0.token == token }?.flow
     }
 
-    /// Nil when the asker may start work now; else the label of the task in Progress. Only the asker's own task is excused.
+    /// Nil when the asker may start work now; else the label of the task in Progress, or of Homebrew work without one.
+    /// Only the asker's own task is excused.
     func busyLabel(excluding asker: (any TaskFlow)?) -> String? {
-        attachments.first { $0.status?.phase == .progress && (asker == nil || $0.flow !== asker) }?.status?.label
+        attachments.first { $0.status?.phase == .progress && (asker == nil || $0.flow !== asker) }?.status?.label ?? homebrewWork
     }
 
-    /// Everything that a quit from outside would cut: tasks, work without a screen, and Homebrew updating its list.
+    /// Homebrew at work without a task in Progress; it can change any app, so everything waits for it.
+    var homebrewWork: String? { activities[.homebrew]?.label }
+
+    /// Everything that a quit from outside would cut: tasks, work without a screen, and Homebrew's.
     var workCutByQuitting: String? {
-        running?.label ?? outsideWork ?? activities[.homebrew]?.label
+        running?.label ?? outsideWork ?? homebrewWork
     }
 
     /// Back and Esc of a task screen; a task in Progress can't be left.
