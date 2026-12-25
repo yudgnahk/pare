@@ -93,6 +93,38 @@ final class ThemeContrastTests: XCTestCase {
         }
     }
 
+    /// Sidebar marks are graphics (3:1), drawn on the opaque sidebar under its brand gradient; the top stop is the tightest.
+    func testSidebarMarksAreReadableOnPlainHoveredAndSelectedRows() {
+        let symbols: [SidebarMark.Symbol] = [.ring(percent: 40), .needsAnswer, .done, .doneWithProblems]
+        let accent = AppTheme.Swatch.accent
+        let hover = AppTheme.Swatch.fillSubtle
+        let sides: [(String, KeyPath<ThemeSwatch, RGBA>)] = [("light", \.light), ("dark", \.dark)]
+        for (mode, side) in sides {
+            let tint = accent[keyPath: side]
+            let plain = Self.composite(RGBA(tint.hex, alpha: 0.18), over: AppTheme.Swatch.sidebar[keyPath: side])
+            let grounds = [
+                ("plain", plain),
+                ("hovered", Self.composite(hover[keyPath: side], over: plain)),
+                ("selected", Self.composite(RGBA(tint.hex, alpha: 0.14), over: plain)),
+            ]
+            for symbol in symbols {
+                guard let swatch = symbol.swatch else { return XCTFail("\(symbol) has no color") }
+                XCTAssertNotEqual(swatch.light.hex, AppTheme.Swatch.warm.light.hex, "\(symbol) is apricot")
+                XCTAssertNotEqual(swatch.dark.hex, AppTheme.Swatch.warm.dark.hex, "\(symbol) is apricot")
+                for (name, ground) in grounds {
+                    let ratio = WCAG.contrastRatio(swatch[keyPath: side], ground)
+                    XCTAssertGreaterThanOrEqual(ratio, 3.0, "\(symbol) on a \(name) row, \(mode): \(ratio)")
+                }
+            }
+            // The still arc that replaces the system spinner in snapshots.
+            for (name, ground) in grounds {
+                let ratio = WCAG.contrastRatio(AppTheme.Swatch.textSecondary[keyPath: side], ground)
+                XCTAssertGreaterThanOrEqual(ratio, 3.0, "spinner stand-in on a \(name) row, \(mode): \(ratio)")
+            }
+        }
+        XCTAssertNil(SidebarMark.Symbol.spinner.swatch)
+    }
+
     private static func composite(_ top: RGBA, over ground: RGBA) -> RGBA {
         func channel(_ top: Double, _ ground: Double, _ alpha: Double) -> UInt32 {
             UInt32((255 * (top * alpha + ground * (1 - alpha))).rounded())

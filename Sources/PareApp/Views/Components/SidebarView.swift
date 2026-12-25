@@ -6,6 +6,8 @@ struct SidebarView: View {
     @Environment(\.pareDisplayScale) private var scale
     @Environment(\.isSnapshotRendering) private var isSnapshotRendering
     @ObservedObject var volume: VolumeUsageModel
+    /// Only `TaskCenter`: a view model here would redraw the sidebar on every progress tick.
+    @ObservedObject var tasks: TaskCenter
     @State private var hovered: AppDestination?
 
     var body: some View {
@@ -70,6 +72,7 @@ struct SidebarView: View {
     private func sidebarRow(_ destination: AppDestination) -> some View {
         let selected = selection == destination
         let isHovered = hovered == destination && !selected
+        let mark = SidebarMark(status: tasks.statuses[destination], activity: tasks.activities[destination])
         return Button {
             withAnimation(AppTheme.Motion.standard) {
                 selection = destination
@@ -84,6 +87,13 @@ struct SidebarView: View {
                     .lineLimit(1)
 
                 Spacer(minLength: 0)
+
+                // Always reserved, so a mark never moves or shortens the title.
+                Color.clear
+                    .frame(width: SidebarMark.size, height: SidebarMark.size)
+                    .overlay {
+                        if let symbol = mark?.symbol { SidebarActivityMark(symbol: symbol) }
+                    }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 7)
@@ -95,7 +105,8 @@ struct SidebarView: View {
         .animation(AppTheme.Motion.quick, value: selected)
         .animation(AppTheme.Motion.quick, value: isHovered)
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .help(destination.sidebarHelp)
+        .accessibilityValue(mark?.spokenValue ?? "")
+        .help(mark?.tooltip ?? destination.sidebarHelp)
     }
 
     private func rowBackground(selected: Bool, hovered: Bool) -> some View {

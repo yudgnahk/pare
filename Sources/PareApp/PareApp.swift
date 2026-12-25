@@ -79,7 +79,7 @@ struct MainShellView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            SidebarView(selection: $selection, volume: models.volume)
+            SidebarView(selection: $selection, volume: models.volume, tasks: models.tasks)
                 .frame(width: max(200, AppTheme.Spacing.sidebarWidth * scale.spacingFactor))
                 .frame(maxHeight: .infinity)
 
