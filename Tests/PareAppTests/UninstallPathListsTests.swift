@@ -21,7 +21,7 @@ final class UninstallPathListsTests: XCTestCase {
         path: "/tmp/pare-test/Group-1", sizeBytes: 10, category: .groupContainers, isGroupContainer: true
     )
 
-    private func model(finding leftovers: [AppLeftover]) -> AppManagerViewModel {
+    private func makeModel(finding leftovers: [AppLeftover]) -> AppManagerViewModel {
         let model = AppManagerViewModel(
             leftoverFinder: { _, _, _ in leftovers },
             batchRunner: UninstallBatchRunner(uninstaller: RecordingUninstaller()),
@@ -37,8 +37,8 @@ final class UninstallPathListsTests: XCTestCase {
     // MARK: - Opening
 
     func testFewPathsOpenByThemselvesAndManyWait() async throws {
-        let few = model(finding: Self.derived(UninstallPathLists.opensUpTo) + [Self.group])
-        let many = model(finding: Self.derived(UninstallPathLists.opensUpTo + 1) + [Self.group])
+        let few = makeModel(finding: Self.derived(UninstallPathLists.opensUpTo) + [Self.group])
+        let many = makeModel(finding: Self.derived(UninstallPathLists.opensUpTo + 1) + [Self.group])
         try await Kit.openReview(few)
         try await Kit.openReview(many)
 
@@ -50,7 +50,7 @@ final class UninstallPathListsTests: XCTestCase {
     }
 
     func testAGroupTheUserClosedStaysClosedAfterANewCheck() async throws {
-        let model = model(finding: Self.derived(2))
+        let model = makeModel(finding: Self.derived(2))
         try await Kit.openReview(model)
         model.toggleOpen(uncertainKey)
 
@@ -61,7 +61,7 @@ final class UninstallPathListsTests: XCTestCase {
     }
 
     func testTheNextTaskStartsAnew() async throws {
-        let model = model(finding: Self.derived(2))
+        let model = makeModel(finding: Self.derived(2))
         try await Kit.openReview(model)
         model.toggleOpen(uncertainKey)
         model.showMorePaths(of: uncertainKey)

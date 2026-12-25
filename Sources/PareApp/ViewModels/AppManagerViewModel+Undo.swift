@@ -54,6 +54,7 @@ extension AppManagerViewModel {
         guard canUndoUninstall, undoBlocker == nil else { return }
         let queue = uninstallRecords.reversed().filter(\.canUndo)
         uninstallRunCount = queue.count
+        dropOlderScan()
         // The state first: the task status then goes straight from Result to Progress.
         uninstallState = .undoing
         undoQueue = queue.map(\.id)

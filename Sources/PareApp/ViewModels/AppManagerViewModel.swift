@@ -91,7 +91,7 @@ final class AppManagerViewModel: ObservableObject {
 
     // MARK: - Private
 
-    private let inventory = AppInventory()
+    private let scanApps: AppScanner
     private let checker = OutdatedChecker()
     private var scanTask: Task<Void, Never>?
     private var updateCheckTask: Task<Void, Never>?
@@ -106,6 +106,8 @@ final class AppManagerViewModel: ObservableObject {
 
     typealias LeftoverFinder = @Sendable (_ app: InstalledApp, _ otherBundleIDs: Set<String>, _ otherCopyPaths: [String]) -> [AppLeftover]
 
+    typealias AppScanner = @Sendable () async -> [InstalledApp]
+
     typealias BundleStateReader = (InstalledApp) -> AppBundleState
 
     init(
@@ -115,7 +117,8 @@ final class AppManagerViewModel: ObservableObject {
         processQuitter: any BundleProcessQuitting = BundleProcessQuitter(quitter: ProcessQuitter(signaller: AppProcessSignaller())),
         caskRecords: any CaskRecordCleaning = CaskRecordCleaner(),
         homebrewIsBusy: @escaping () -> Bool = { HomebrewActivity.shared.isChanging },
-        systemFiles: any SystemFilesInspecting = SystemFilesInspector()
+        systemFiles: any SystemFilesInspecting = SystemFilesInspector(),
+        scanApps: AppScanner? = nil
     ) {
         let uninstaller = AppUninstaller()
         self.batchRunner = batchRunner
@@ -127,6 +130,8 @@ final class AppManagerViewModel: ObservableObject {
         self.caskRecords = caskRecords
         self.homebrewIsBusy = homebrewIsBusy
         self.systemFiles = systemFiles
+        let inventory = AppInventory()
+        self.scanApps = scanApps ?? { await inventory.scan() }
     }
 
     // MARK: - Computed
@@ -170,6 +175,11 @@ final class AppManagerViewModel: ObservableObject {
 
     func loadApps() {
         guard loadState != .loading else { return }
+        // While files move, no scan can be right; it runs when the task closes.
+        guard !isUninstallBusy else {
+            needsReload = true
+            return
+        }
         loadState = .loading
         needsReload = false
 
@@ -178,7 +188,7 @@ final class AppManagerViewModel: ObservableObject {
         let shouldRecheckUpdates = hasCheckedUpdates || showOnlyOutdated || !previous.byBundleID.isEmpty
 
         scanTask = Task {
-            let found = await inventory.scan()
+            let found = await scanApps()
             guard !Task.isCancelled else { return }
 
             guard !found.isEmpty else {
@@ -205,6 +215,14 @@ final class AppManagerViewModel: ObservableObject {
         updateCheckTask = Task {
             await performUpdateCheck()
         }
+    }
+
+    /// Stops a scan that began before the list changed: its answer would bring the older state back.
+    func dropOlderScan() {
+        guard loadState == .loading else { return }
+        scanTask?.cancel()
+        loadState = .loaded
+        needsReload = true
     }
 
     func cancelLoad() {
@@ -325,6 +343,7 @@ final class AppManagerViewModel: ObservableObject {
         uninstallRequests = requests
         stopFlag = stop
         uninstallRunCount = requests.count
+        dropOlderScan()
         uninstallState = .uninstalling
         Task {
             let outcomes = await runner.run(
@@ -387,12 +406,15 @@ final class AppManagerViewModel: ObservableObject {
         resetSystemFiles()
         uninstallIcons = [:]
         resetOpenRows()
+        // The page stays mounted under the task, so its list is read again here.
+        if needsReload { loadIfNeeded() }
     }
 
     /// Apps the user moved in Finder while the task was open leave the list too.
     private func dropAppsGoneSinceListed() {
         let gone = Set((uninstallBatch?.items ?? []).filter { $0.bundleState == .gone }.map(\.id))
         guard apps.contains(where: { gone.contains($0.id) }) else { return }
+        dropOlderScan()
         apps = apps.filter { !gone.contains($0.id) }
         selectedAppIDs = selectedAppIDs.subtracting(gone)
         onInstalledAppsChanged?()

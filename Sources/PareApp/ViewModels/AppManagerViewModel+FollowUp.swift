@@ -68,6 +68,7 @@ extension AppManagerViewModel {
               let request = uninstallRequests.first(where: { $0.app.id == app.id }),
               let refused = uninstallOutcomes.first(where: { $0.id == app.id }) else { return }
         uninstallRunCount = 1
+        dropOlderScan()
         // The state first: the task status then goes straight from Result to Progress.
         uninstallState = .uninstalling
         uninstallOutcomes = uninstallOutcomes.filter { $0.id != app.id }
@@ -188,6 +189,8 @@ extension AppManagerViewModel {
 
     func loadIfNeeded() {
         guard loadState == .idle || needsReload, uninstallBatch == nil else { return }
+        // Marked stale while a scan runs: that scan began before the change.
+        dropOlderScan()
         loadApps()
     }
 }
