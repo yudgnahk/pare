@@ -90,8 +90,8 @@ final class BrewTaskTests: XCTestCase {
         subscription.cancel()
     }
 
-    /// Upgrades belong to the updates task; leave gets its screen later.
-    func testUpgradeAndLeaveGiveNoStatus() {
+    /// Upgrades belong to the updates task.
+    func testAnUpgradeGivesNoStatus() {
         let vm = HomebrewManagerViewModel()
         var seen: [TaskStatus?] = []
         let subscription = vm.taskStatus.sink { seen.append($0) }
@@ -103,10 +103,6 @@ final class BrewTaskTests: XCTestCase {
         vm.leaveTask()
         XCTAssertNotNil(vm.pendingConfirmation, "The sheet is not the task's to close")
         vm.cancelConfirmation()
-
-        vm.requestLeaveHomebrew(cask: cask("paint", known: true))
-        XCTAssertEqual(vm.leaveConfirmCask?.token, "paint")
-        vm.cancelLeaveHomebrew()
 
         XCTAssertNil(BrewTaskText.status(pending: nil))
         XCTAssertEqual(seen, [nil])
@@ -192,7 +188,7 @@ final class BrewTaskTests: XCTestCase {
         vm.requestLeaveHomebrew(cask: cask("other", known: true))
 
         XCTAssertEqual(vm.pendingConfirmation?.id, first, "The waiting Review is never replaced")
-        XCTAssertNil(vm.leaveConfirmCask)
+        XCTAssertNil(vm.leaving)
         XCTAssertEqual(said, [reason, reason, reason])
 
         let app = InstalledApp(

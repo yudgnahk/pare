@@ -634,7 +634,7 @@ final class HomebrewManagerViewModelTests: XCTestCase {
 
     func testLeaveSaysWhatHomebrewDoesBesidesLettingGo() {
         func note(launch: Bool = false, items: Bool = false, closes: [String] = []) -> String? {
-            LeaveHomebrewConfirmSheet.sideEffect(of: BrewCask(
+            BrewLeaveText.sideEffect(of: BrewCask(
                 token: "paint", version: "1", autoUpdates: false, installedAppNames: ["Paint.app"], installDate: nil,
                 removesLaunchItems: launch, removesLoginItems: items, closedAppIDs: closes
             ))
@@ -664,7 +664,8 @@ final class HomebrewManagerViewModelTests: XCTestCase {
         vm.cancelConfirmation()
         vm.requestLeaveHomebrew(cask: makeCask(token: "zoom"))
         vm.confirmLeaveHomebrew()
-        XCTAssertEqual(vm.leaveConfirmCask?.token, "zoom")
+        XCTAssertEqual(vm.leaving?.cask.token, "zoom")
+        XCTAssertEqual(vm.leaving?.isStarted, false, "The Review stays, with its button off")
         XCTAssertFalse(vm.isOperationRunning)
         XCTAssertTrue(brew.commands.isEmpty)
     }
@@ -711,13 +712,15 @@ final class HomebrewManagerViewModelTests: XCTestCase {
         let cask = makeCask(token: "zoom")
 
         vm.requestLeaveHomebrew(cask: cask)
-        XCTAssertEqual(vm.leaveConfirmCask?.token, "zoom")
-        XCTAssertFalse(vm.leaveQuitsApp)
+        XCTAssertEqual(vm.leaving?.cask.token, "zoom")
+        XCTAssertEqual(vm.leaving?.quitsApp, false)
 
-        vm.leaveQuitsApp = true
+        vm.setLeaveQuitsApp(true)
+        XCTAssertEqual(vm.leaving?.quitsApp, true)
         vm.cancelLeaveHomebrew()
-        XCTAssertNil(vm.leaveConfirmCask)
-        XCTAssertFalse(vm.leaveQuitsApp)
+        XCTAssertNil(vm.leaving)
+        vm.requestLeaveHomebrew(cask: cask)
+        XCTAssertEqual(vm.leaving?.quitsApp, false, "The tick starts off each time")
     }
 
     private struct StubbornApp: OpenAppQuitting {
@@ -738,13 +741,14 @@ final class HomebrewManagerViewModelTests: XCTestCase {
                     applicationSearchPaths: [], fileManager: .default, uninstall: { _ in XCTFail("nothing may be uninstalled") },
                     runningApps: open, quitter: StubbornApp()
                 )
-            }
+            },
+            strandedApps: { [] }
         )
         vm.requestLeaveHomebrew(cask: BrewCask(
             token: "paint", version: "1", autoUpdates: false, installedAppNames: ["Paint.app"], installDate: nil,
             installedAppPaths: [app.path], canLeaveHomebrew: true
         ))
-        vm.leaveQuitsApp = true
+        vm.setLeaveQuitsApp(true)
         vm.confirmLeaveHomebrew()
         try await waitUntil { vm.forceQuitQuestion != nil }
         XCTAssertEqual(vm.forceQuitQuestion?.title, "Paint didn't quit")
@@ -756,7 +760,7 @@ final class HomebrewManagerViewModelTests: XCTestCase {
         for isConfirmed in [false, true] {
             let vm = try await makeLeaveWaitingForAnAnswer(activity: HomebrewActivity())
 
-            vm.answerForceQuit(isConfirmed)
+            vm.answerForceQuit(isConfirmed, to: try XCTUnwrap(vm.forceQuitQuestion?.id))
             try await waitUntil { !vm.isOperationRunning }
 
             XCTAssertNil(vm.forceQuitQuestion)

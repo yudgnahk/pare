@@ -521,7 +521,7 @@ final class BrewRunTests: XCTestCase {
 
             XCTAssertEqual(said, Array(repeating: reason, count: 6))
             XCTAssertNil(vm.pendingConfirmation, reason)
-            XCTAssertNil(vm.leaveConfirmCask, reason)
+            XCTAssertNil(vm.leaving, reason)
         }
     }
 
@@ -542,9 +542,9 @@ final class BrewRunTests: XCTestCase {
             XCTAssertFalse(vm.isUpdatingList)
             XCTAssertTrue(vm.needsReload, "The reload waits for Done")
 
-            vm.leaveConfirmCask = vm.casks[0]
+            vm.leaving = BrewLeaveTask(cask: vm.casks[0])
             vm.confirmLeaveHomebrew()
-            XCTAssertNotNil(vm.leaveConfirmCask, "Leave did not start")
+            XCTAssertEqual(vm.leaving?.isStarted, false, "Leave did not start")
             XCTAssertNotNil(vm.taskRun)
         }
     }

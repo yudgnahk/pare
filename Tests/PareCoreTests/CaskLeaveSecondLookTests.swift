@@ -3,6 +3,8 @@ import XCTest
 
 /// Right before `brew uninstall`, Leave Homebrew asks the process list whether anything runs from the app.
 final class CaskLeaveSecondLookTests: XCTestCase {
+    private static let helperPath = "Contents/Frameworks/Paint Helper.app/Contents/MacOS/Paint Helper"
+
     private struct Outcome {
         let refusal: CaskLeaveError?
         let isUninstalled: Bool
@@ -26,6 +28,9 @@ final class CaskLeaveSecondLookTests: XCTestCase {
         let marker = app.appendingPathComponent("Contents/MacOS/Paint")
         try fm.createDirectory(at: marker.deletingLastPathComponent(), withIntermediateDirectories: true)
         try "keep".write(to: marker, atomically: true, encoding: .utf8)
+        let helper = app.appendingPathComponent(Self.helperPath)
+        try fm.createDirectory(at: helper.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "helper".write(to: helper, atomically: true, encoding: .utf8)
         defer { try? fm.removeItem(at: root) }
         let token = "paint-\(UUID().uuidString)"
         let uninstalled = Flag()
@@ -71,7 +76,7 @@ final class CaskLeaveSecondLookTests: XCTestCase {
     /// A helper deep in the bundle counts: Homebrew would delete it under itself too.
     func testAHelperInsideTheBundleStopsTheLeave() async throws {
         let outcome = try await leave { app in
-            [app.appendingPathComponent("Contents/Frameworks/Paint Helper.app/Contents/MacOS/Paint Helper").path]
+            [app.appendingPathComponent(Self.helperPath).path]
         }
         XCTAssertEqual(outcome.refusal, .openedMeanwhile(["Paint"]))
         assertNothingChanged(outcome)
