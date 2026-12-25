@@ -67,7 +67,7 @@ final class TaskSerialisationTests: XCTestCase {
         let store = SnapshotFixtures.makeModelStore()
         XCTAssertNil(store.apps.busyCheck())
 
-        store.cleanup.applySnapshotState(.cleaning)
+        store.cleanup.applySnapshotState(.cleaning, owner: .diskReview)
         XCTAssertEqual(store.apps.busyCheck(), "Cleaning")
         XCTAssertNil(store.history.busyCheck(), "Only a task stops the other pages")
         store.cleanup.applySnapshotState(.undoing)
@@ -183,6 +183,40 @@ final class TaskSerialisationTests: XCTestCase {
         XCTAssertEqual(store.cleanup.state, .confirming)
         XCTAssertEqual(store.cleanup.pending, .selected, "The confirmation stays, with its button off")
         withExtendedLifetime(flow) {}
+    }
+
+    /// The Smart Scan clean is a task: it stops every page once and is not outside work on top.
+    func testASmartScanCleanIsCountedOnceAsATask() {
+        let store = SnapshotFixtures.makeModelStore()
+
+        store.cleanup.applySnapshotState(.cleaning, owner: .selected)
+        store.cleanTask.applySnapshotStage(.cleaning)
+
+        XCTAssertNil(store.tasks.outsideWork)
+        XCTAssertEqual(store.tasks.running, CleanTaskModel.status(of: .cleaning))
+        XCTAssertEqual(store.tasks.statuses[.smartScan]?.kind, .clean)
+        XCTAssertTrue(store.tasks.activities.isEmpty)
+        XCTAssertEqual(store.apps.busyCheck(), "Cleaning")
+        XCTAssertEqual(store.history.busyCheck(), "Cleaning")
+
+        store.cleanTask.applySnapshotStage(.idle)
+        store.cleanup.applySnapshotState(.idle)
+        XCTAssertNil(store.tasks.running)
+        XCTAssertNil(store.apps.busyCheck())
+    }
+
+    /// Paths excluded anywhere reach an open Review through the scan model.
+    func testAnExclusionReachesTheOpenReview() throws {
+        let store = SnapshotFixtures.makeModelStore()
+        store.scan.applySnapshotResults(SnapshotFixtures.scanReport, owners: SnapshotFixtures.ownerInputs)
+        XCTAssertTrue(store.cleanTask.open())
+        let path = try XCTUnwrap(store.cleanTask.review?.findings.first?.path)
+
+        store.scan.applyExclusions(of: [path])
+
+        XCTAssertEqual(store.cleanTask.review?.leftOut.map(\.finding.path), [path])
+        XCTAssertEqual(store.cleanTask.review?.leftOut.map(\.reason), [.excluded])
+        XCTAssertEqual(store.tasks.statuses[.smartScan]?.phase, .review)
     }
 
     func testNoUndoStartsWhileATaskIsInProgress() {

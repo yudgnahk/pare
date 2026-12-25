@@ -147,21 +147,14 @@ extension SnapshotRenderer {
         ))
     }
 
-    private static func cleanSheet(_ store: AppModelStore) -> AnyView {
-        let view = ScanDashboardView(viewModel: store.scan, volume: store.volume, exclusions: store.exclusions)
-        return AnyView(sheet(view.selectedCleanConfig).fixedSize(horizontal: false, vertical: true))
-    }
-
     private static func sheet(_ config: CleanConfirmationSheet.Config) -> AnyView {
         AnyView(CleanConfirmationSheet(config: config, onCancel: {}, onConfirm: {}))
     }
 
+    /// The page after Done on a clean's Result: its rows are older than the clean.
     private static func showCleaned(_ store: AppModelStore) {
         store.scan.applySnapshotResults(SnapshotFixtures.scanReport, owners: SnapshotFixtures.ownerInputs)
-        store.cleanup.applySnapshotState(
-            .done(bytesFreed: 12_884_901_888, skippedCount: 0), outcome: SnapshotFixtures.cleanupOutcome,
-            undo: SnapshotFixtures.partlyRestoredTransaction
-        )
+        store.scan.applySnapshotCleaned()
     }
 
     /// One row per state, docker being the longest name.
@@ -230,22 +223,12 @@ extension SnapshotRenderer {
                 store.scan.setOwnerFilter(ScanDashboardViewModel.otherChipId)
                 store.scan.cleanSections.forEach { store.scan.toggleCleanExpanded($0.group) }
             },
-            Scene(name: "03h-clean-sheet-all-categories", destination: .smartScan, width: 480, height: 700, sheet: cleanSheet) { store in
-                store.scan.applySnapshotResults(
-                    SnapshotFixtures.scanReport, cacheActivity: SnapshotFixtures.cacheActivity, owners: SnapshotFixtures.ownerInputs
-                )
-                store.scan.cleanRows.filter { $0.record.riskLevel == .review }
-                    .forEach { store.scan.toggleFolder(ScanDashboardViewModel.folderRow($0)) }
-            },
-            Scene(name: "04-smart-scan-cleaned", destination: .smartScan, prepare: showCleaned),
             Scene(name: "04a-smart-scan-updating", destination: .smartScan) { store in
                 showCleaned(store)
-                store.scan.applySnapshotCleaned()
                 store.scan.applySnapshotScanning(step: 2, completed: 21, total: 36, title: "Browser caches…")
             },
             Scene(name: "04c-smart-scan-update-cancelled", destination: .smartScan, width: AppTheme.Window.minWidth, height: AppTheme.Window.minHeight) { store in
                 showCleaned(store)
-                store.scan.applySnapshotCleaned()
                 store.scan.applySnapshotScanning(step: 2, completed: 21, total: 36, title: "Browser caches…")
                 store.scan.cancelScan()
             },
@@ -256,13 +239,6 @@ extension SnapshotRenderer {
                 )
                 CleanCategory.allCases.forEach(store.scan.toggleCleanExpanded)
                 store.scan.toggleSmallRowsExpanded(.appCaches)
-            },
-            Scene(name: "03e-clean-sheet", destination: .smartScan, width: 480, sheet: cleanSheet) { store in
-                store.scan.applySnapshotResults(SnapshotFixtures.onlyCopyReport, owners: SnapshotFixtures.ownerInputs)
-                // One safe cache unticked, every Review row ticked.
-                let cache = store.scan.cleanRows.first { $0.record.riskLevel == .safe }
-                (store.scan.cleanRows.filter { $0.record.riskLevel == .review } + [cache].compactMap { $0 })
-                    .forEach { store.scan.toggleFolder(ScanDashboardViewModel.folderRow($0)) }
             },
             Scene(name: "03f-only-copy-rows", destination: .smartScan, height: 1200) { store in
                 store.scan.applySnapshotResults(SnapshotFixtures.onlyCopyReport, owners: SnapshotFixtures.ownerInputs)
@@ -336,14 +312,8 @@ extension SnapshotRenderer {
                 store.apps.applySnapshotUninstall(
                     apps: SnapshotFixtures.uninstallApps, selected: [], batch: SnapshotFixtures.singleUninstallBatch
                 )
-                // Through the real feed: an uninstall waits for a clean.
-                store.cleanup.applySnapshotState(.cleaning)
-            },
-            Scene(name: "06l-clean-waits-for-uninstall", destination: .smartScan) { store in
-                showCleaned(store)
-                store.apps.applySnapshotUninstall(
-                    apps: SnapshotFixtures.uninstallApps, selected: [], batch: SnapshotFixtures.uninstallBatch, isRunning: true
-                )
+                // Through the real feed: an uninstall waits for the tray's clean.
+                store.cleanup.applySnapshotState(.cleaning, owner: .diskReview)
             },
             Scene(name: "07-maintenance", destination: .maintenance) { $0.maintenance.applySnapshot() },
             Scene(name: "07b-maintenance-results", destination: .maintenance) { store in
@@ -373,6 +343,7 @@ extension SnapshotRenderer {
                 store.processes.applySnapshotTree(SnapshotFixtures.processTree, expanded: SnapshotFixtures.processSnapshotExpanded)
             }
         ] + fullDiskAccessScenes + homebrewScenes + taskFrameScenes + uninstallGroupScenes + uninstallUndoScenes + systemFilesScenes
+            + cleanTaskScenes
     }
 }
 #endif

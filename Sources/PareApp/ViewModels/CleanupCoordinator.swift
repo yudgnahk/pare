@@ -1,16 +1,14 @@
 import Foundation
 import PareCore
 
-/// Which cleanup confirmation sheet is pending.
+/// Who asks for a clean; only the tray's request waits in a confirmation sheet.
 enum PendingCleanup: String, Identifiable, Equatable {
+    /// The Smart Scan flow, which confirms from its Review.
     case selected
     /// Disk Analyzer tray; distinct from `.selected` so neither screen can confirm the other's request.
     case diskReview
 
     var id: String { rawValue }
-
-    /// Whether Smart Scan's dashboard owns this request (confirms it with its own findings).
-    var isSmartScan: Bool { self != .diskReview }
 }
 
 /// Drives one cleanup against `CleanupEngine`: confirm, clean, done, undo.
@@ -68,14 +66,6 @@ final class CleanupCoordinator: ObservableObject {
     var isUndoing: Bool {
         if case .undoing = state { return true }
         return false
-    }
-
-    /// True while a result card, undo state or error is on screen.
-    var hasResultToShow: Bool {
-        switch state {
-        case .idle, .confirming: return false
-        case .cleaning, .done, .undoing, .undone, .error: return true
-        }
     }
 
     /// Estimated vs measured reclaim for the last real cleanup; nil when nothing was cleaned.

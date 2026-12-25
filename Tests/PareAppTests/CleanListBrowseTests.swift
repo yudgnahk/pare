@@ -537,20 +537,21 @@ final class CleanListBrowseTests: XCTestCase {
         XCTAssertNotNil(notes[CleanCategory.siteData.rawValue])
     }
 
-    func testTheSheetSaysSelectedAndHidesAZeroReviewCount() throws {
+    func testTheReviewSaysSelectedAndHidesAZeroReviewCount() throws {
         let vm = loaded()
-        let view = ScanDashboardView(viewModel: vm, volume: VolumeUsageModel(), exclusions: ExclusionListViewModel())
-        XCTAssertEqual(view.selectedCleanConfig.subtitle, "6 items selected")
-        XCTAssertFalse(view.selectedCleanConfig.infoLines.contains { $0.text.contains("Review") })
+        func facts() throws -> String? { CleanTaskText.reviewHeader(try XCTUnwrap(vm.makeCleanReview())).facts }
+        func notes() throws -> [String] { CleanTaskText.reviewNotes(try XCTUnwrap(vm.makeCleanReview())).map(\.text) }
+        XCTAssertEqual(try facts(), "6 items selected")
+        XCTAssertFalse(try notes().contains { $0.contains("Review") })
 
         for path in reviewPaths { vm.toggleFolder(ScanDashboardViewModel.folderRow(try row(path, in: vm))) }
-        XCTAssertEqual(view.selectedCleanConfig.subtitle, "9 items selected")
-        XCTAssertTrue(view.selectedCleanConfig.infoLines.contains { $0.text == "3 Review items. Check them first." })
+        XCTAssertEqual(try facts(), "9 items selected")
+        XCTAssertTrue(try notes().contains("3 Review items. Check them first."))
 
         vm.applySnapshotResults(
             ScanReport(findings: [finding(.developerPackageCaches, .safe, npm, 5_000)], summaries: []), owners: inputs)
-        XCTAssertEqual(view.selectedCleanConfig.subtitle, "1 item selected")
-        XCTAssertFalse(view.selectedCleanConfig.infoLines.contains { $0.text.contains("Review") })
+        XCTAssertEqual(try facts(), "1 item selected")
+        XCTAssertFalse(try notes().contains { $0.contains("Review") })
     }
 
     func testACleanTakesNoUntickedItem() throws {

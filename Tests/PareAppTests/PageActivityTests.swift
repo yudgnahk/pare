@@ -81,25 +81,28 @@ final class PageActivityTests: XCTestCase {
         XCTAssertNil(store.tasks.activities[.maintenance])
     }
 
-    func testCleanMarksThePageThatAskedForIt() {
+    func testOnlyTheTraysCleanMarksItsPage() {
         let store = SnapshotFixtures.makeModelStore()
 
-        store.cleanup.applySnapshotState(.cleaning)
-        XCTAssertEqual(store.tasks.activities, [.smartScan: PageActivity(label: "Cleaning")])
-
+        store.cleanup.applySnapshotState(.cleaning, owner: .selected)
+        XCTAssertTrue(store.tasks.activities.isEmpty, "The Smart Scan clean is a task, not page activity")
         store.cleanup.applySnapshotState(.idle)
-        XCTAssertTrue(store.tasks.activities.isEmpty)
 
         store.cleanup.request(.diskReview)
         XCTAssertTrue(store.tasks.activities.isEmpty)
-        store.cleanup.applySnapshotState(.cleaning)
+        store.cleanup.applySnapshotState(.cleaning, owner: .diskReview)
         XCTAssertEqual(store.tasks.activities, [.disk: PageActivity(label: "Cleaning")])
+        store.cleanup.applySnapshotState(.undoing)
+        XCTAssertEqual(store.tasks.activities, [.disk: PageActivity(label: "Undoing the last clean")])
+
+        store.cleanup.applySnapshotState(.idle)
+        XCTAssertTrue(store.tasks.activities.isEmpty)
     }
 
-    func testScanWinsOverCleanOnSmartScan() {
+    func testScanningMarksSmartScanDuringAnUndo() {
         let store = SnapshotFixtures.makeModelStore()
 
-        store.cleanup.applySnapshotState(.undoing)
+        store.cleanup.applySnapshotState(.undoing, owner: .selected)
         store.scan.applySnapshotScanning(step: 1, completed: 0, total: 40, title: "Caches")
 
         XCTAssertEqual(store.tasks.activities[.smartScan], .scanning)

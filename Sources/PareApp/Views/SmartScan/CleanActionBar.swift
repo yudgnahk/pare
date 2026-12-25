@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// Floating bottom bar: what is selected, and the one clean, which opens its confirmation sheet.
+/// Floating bottom bar: what is selected, and the one clean, which opens its Review.
 struct CleanActionBar: View {
     @ObservedObject var viewModel: ScanDashboardViewModel
+    let onClean: () -> Void
 
     @Environment(\.pareDisplayScale) private var scale
-    @Environment(\.runningTaskLabel) private var runningTask
 
     private var hasSelection: Bool { viewModel.selectedCandidatesCount > 0 }
     private var actionsEnabled: Bool { viewModel.canRequestCleanup }
@@ -104,10 +104,10 @@ struct CleanActionBar: View {
             isLoading: viewModel.isCleaning,
             style: .compact,
             tint: .success,
-            isEnabled: hasSelection && actionsEnabled && runningTask == nil
-        ) {
-            viewModel.requestCleanSelected()
-        }
-        .waits(for: runningTask, help: "Selected items only")
+            // Another task need not be idle to look at the Review; its start waits there.
+            isEnabled: hasSelection && actionsEnabled,
+            action: onClean
+        )
+        .help("Selected items only")
     }
 }

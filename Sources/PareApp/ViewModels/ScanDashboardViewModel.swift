@@ -15,8 +15,6 @@ final class ScanDashboardViewModel: ObservableObject {
     enum Screen: Equatable {
         case start
         case results
-        /// The last clean's result without the rows it was made from, until a scan has replaced them.
-        case afterClean
     }
 
     // MARK: - Published scan state
@@ -85,6 +83,8 @@ final class ScanDashboardViewModel: ObservableObject {
     let cleanup: CleanupCoordinator
     /// Runs after cache or project labels changed what the list holds back; an open clean Review looks again.
     var onActivityLabelsApplied: () -> Void = {}
+    /// Runs after excluded paths left the results, whoever excluded them.
+    var onExclusionsApplied: ([String]) -> Void = { _ in }
 
     /// Everything the scan found, held rows included; the hero line shows this.
     private(set) var foundCandidateStats = CandidateStats()
@@ -157,7 +157,8 @@ final class ScanDashboardViewModel: ObservableObject {
     }
 
     var screen: Screen {
-        if areResultsOutdated { return cleanup.hasResultToShow ? .afterClean : .start }
+        // Rows from before a clean are never shown again: the start screen draws the rescan.
+        if areResultsOutdated { return .start }
         switch state {
         case .idle: return .start
         case .scanning: return summaries.isEmpty ? .start : .results
@@ -623,6 +624,7 @@ final class ScanDashboardViewModel: ObservableObject {
     func applyExclusions(of paths: [String]) {
         if isScanning { excludedDuringScan += paths }
         dropRows(excluded: paths)
+        onExclusionsApplied(paths)
     }
 
     private func dropRows(excluded paths: [String]) {

@@ -115,6 +115,7 @@ struct MainShellView: View {
         case .task(.brewBatch): return AnyView(BrewTaskScreen(viewModel: models.homebrew, tasks: models.tasks))
         case .task(.leaveHomebrew): return AnyView(BrewLeaveScreen(viewModel: models.homebrew, tasks: models.tasks))
         case .task(.brewCleanup): return AnyView(BrewCleanupScreen(viewModel: models.homebrew, tasks: models.tasks))
+        case .task(.clean): return AnyView(CleanTaskScreen(model: models.cleanTask))
         case .task(.appUpdates):
             return AnyView(UpdateTaskScreen(model: models.updates, homebrew: models.homebrew, tasks: models.tasks))
         default: return nil
@@ -127,7 +128,10 @@ struct MainShellView: View {
     private var detailContent: some View {
         switch selection {
         case .smartScan:
-            ScanDashboardView(viewModel: models.scan, volume: models.volume, exclusions: models.exclusions)
+            ScanDashboardView(
+                viewModel: models.scan, volume: models.volume, exclusions: models.exclusions,
+                onClean: { [cleanTask = models.cleanTask] in cleanTask.open() }
+            )
         case .apps:
             AppManagerView(viewModel: models.apps, homebrew: models.homebrew)
         case .homebrew:

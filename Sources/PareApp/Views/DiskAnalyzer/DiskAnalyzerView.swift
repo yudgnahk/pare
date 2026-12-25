@@ -103,7 +103,7 @@ struct DiskAnalyzerView: View {
     // MARK: Cleanup result banner
 
     private var showsCleanupBanner: Bool {
-        switch viewModel.cleanupState {
+        switch viewModel.trayCleanupState {
         case .idle, .confirming: return false
         default: return true
         }
@@ -111,7 +111,7 @@ struct DiskAnalyzerView: View {
 
     @ViewBuilder
     private var cleanupStatusBanner: some View {
-        switch viewModel.cleanupState {
+        switch viewModel.trayCleanupState {
         case .idle, .confirming:
             EmptyView()
 

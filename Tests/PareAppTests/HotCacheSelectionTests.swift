@@ -360,11 +360,12 @@ final class HotCacheSelectionTests: XCTestCase {
 
     // MARK: - Cleaning before labels land
 
-    private func pendingKind(after request: (ScanDashboardViewModel) -> Void, in vm: ScanDashboardViewModel) -> PendingCleanup? {
-        request(vm)
-        let kind = vm.pendingCleanup
-        vm.cancelPendingCleanup()
-        return kind
+    /// Whether the clean button would open a Review now; the Review is closed again.
+    private func opensReview(_ vm: ScanDashboardViewModel) -> Bool {
+        let flow = CleanTaskModel(cleanup: vm.cleanup, scan: vm)
+        let opened = flow.open()
+        flow.leaveTask()
+        return opened
     }
 
     func testCleanActionsAreRefusedUntilLabelsLand() {
@@ -373,13 +374,13 @@ final class HotCacheSelectionTests: XCTestCase {
         vm.applySnapshotLabelingCacheActivity()
 
         XCTAssertFalse(vm.canRequestCleanup)
-        XCTAssertNil(pendingKind(after: { $0.requestCleanSelected() }, in: vm))
+        XCTAssertFalse(opensReview(vm))
         XCTAssertNil(vm.findingsToClean(for: .selected))
 
         vm.applyCacheActivity([solo: hot], generation: vm.currentScanGeneration)
 
         XCTAssertTrue(vm.canRequestCleanup)
-        XCTAssertEqual(pendingKind(after: { $0.requestCleanSelected() }, in: vm), .selected)
+        XCTAssertTrue(opensReview(vm))
     }
 
     func testFindingsSentToCleanupNeverContainHotRows() {
@@ -439,14 +440,14 @@ final class HotCacheSelectionTests: XCTestCase {
         await gate.waitUntilHeld()
 
         XCTAssertFalse(vm.canRequestCleanup)
-        XCTAssertNil(pendingKind(after: { $0.requestCleanSelected() }, in: vm))
+        XCTAssertFalse(opensReview(vm))
         XCTAssertNil(vm.findingsToClean(for: .selected))
 
         await gate.release()
         await post.value
 
         XCTAssertTrue(vm.canRequestCleanup)
-        XCTAssertEqual(pendingKind(after: { $0.requestCleanSelected() }, in: vm), .selected)
+        XCTAssertTrue(opensReview(vm))
         XCTAssertEqual(Set(vm.findingsToClean(for: .selected)?.map(\.path) ?? []), [mixedOne, mixedTwo, other])
     }
 

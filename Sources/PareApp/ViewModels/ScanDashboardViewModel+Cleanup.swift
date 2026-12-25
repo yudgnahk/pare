@@ -4,9 +4,7 @@ import PareCore
 // MARK: - Clean candidates
 
 extension ScanDashboardViewModel {
-    var cleanupState: CleanupCoordinator.CleanupState { cleanup.state }
-
-    /// Whether clean actions may be requested; the request methods silently ignore clicks otherwise.
+    /// Whether a clean may be asked for; `CleanTaskModel.open` ignores the click otherwise.
     var canRequestCleanup: Bool {
         Self.cleanupActionsEnabled(
             state: state, isCleaning: cleanup.isCleaning, isUndoing: cleanup.isUndoing,
@@ -14,7 +12,7 @@ extension ScanDashboardViewModel {
         )
     }
 
-    /// Mirrors the guard in `requestCleanSelected`.
+    /// Mirrors the guard in `CleanTaskModel.open`.
     static func cleanupActionsEnabled(
         state: ScanState, isCleaning: Bool, isUndoing: Bool, isLabelingCacheActivity: Bool
     ) -> Bool {
@@ -22,56 +20,16 @@ extension ScanDashboardViewModel {
     }
     var isCleaning: Bool { cleanup.isCleaning }
     var isUndoing: Bool { cleanup.isUndoing }
-    var canUndo: Bool { cleanup.canUndo }
-
-    /// Drives the single cleanup confirmation sheet (`.sheet(item:)`); hides Disk Analyzer requests.
-    var pendingCleanup: PendingCleanup? {
-        get { cleanup.pending.flatMap { $0.isSmartScan ? $0 : nil } }
-        set {
-            if let newValue {
-                guard newValue.isSmartScan else { return }
-                cleanup.pending = newValue
-            } else if pendingCleanup != nil {
-                // Escape nils the binding before onDismiss, so this path must reset state too.
-                cleanup.cancelPending()
-            }
-        }
-    }
 
     var selectedCandidatesCount: Int { selection.selectedCount }
     var selectedCandidatesBytes: Int64 { selection.selectedBytes }
     var selectedReviewCount: Int { selection.selectedReviewCount }
-
-    /// True when the clean is large enough that Spotlight may busy-update for a while.
-    var selectedCleanMayTriggerSpotlightWork: Bool {
-        ScanPolicy.shouldWarnAboutSpotlightIndexing(
-            itemCount: selectedCandidatesCount,
-            totalBytes: selectedCandidatesBytes
-        )
-    }
 }
 
-// MARK: - Cleanup actions
+// MARK: - What a clean takes
 
 extension ScanDashboardViewModel {
-    func requestCleanSelected() {
-        guard selectedCandidatesCount > 0, canRequestScanCleanup else { return }
-        cleanup.request(.selected)
-    }
-
-    private var canRequestScanCleanup: Bool { state == .success && !isLabelingCacheActivity }
-
-    func confirmPendingCleanup() {
-        guard let kind = pendingCleanup else { return }
-        guard state == .success else {
-            cleanup.pending = nil
-            return
-        }
-        guard let findings = findingsToClean(for: kind) else { return }
-        cleanup.confirm(kind, findings: findings)
-    }
-
-    /// What `confirmPendingCleanup` sends the engine; nil while labels are pending, so no hot row is sent unlabeled.
+    /// What a Review freezes for the engine; nil while labels are pending, so no hot row is sent unlabeled.
     func findingsToClean(for kind: PendingCleanup) -> [ScanFinding]? {
         guard !isLabelingCacheActivity else { return nil }
         switch kind {
@@ -81,18 +39,5 @@ extension ScanDashboardViewModel {
         case .diskReview:
             return nil
         }
-    }
-
-    func cancelPendingCleanup() {
-        guard pendingCleanup != nil else { return }
-        cleanup.cancelPending()
-    }
-
-    func undoLastCleanup() {
-        cleanup.undoLastCleanup()
-    }
-
-    func dismissCleanupResult() {
-        cleanup.dismissResult()
     }
 }

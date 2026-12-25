@@ -52,7 +52,7 @@ extension AppModelStore {
                 tasks?.dismissNotice()
             }))
         }
-        // An uninstall also waits for the work that has no task screen yet.
+        // An uninstall also waits for the work that has no task screen yet; the clean flow needs no check of its own.
         apps.busyCheck = { [weak tasks, weak apps] in
             guard let tasks else { return OutsideWork.unknown }
             return tasks.busyLabel(excluding: apps) ?? tasks.outsideWork
@@ -63,8 +63,13 @@ extension AppModelStore {
     /// Every value comes from the publisher: `@Published` sends in willSet.
     private var outsideWork: AnyPublisher<String?, Never> {
         cleanup.$state
-            .combineLatest(history.$restoringRecordID, maintenance.$states)
-            .map { OutsideWork.label(clean: $0, isRestoring: $1 != nil, maintenance: $2) }
+            .combineLatest(cleanup.$owner, history.$restoringRecordID, maintenance.$states)
+            .map { state, owner, restoring, maintenance in
+                // The Smart Scan clean is a task; counted here too, it would wait for itself.
+                OutsideWork.label(
+                    clean: owner == .diskReview ? state : .idle, isRestoring: restoring != nil, maintenance: maintenance
+                )
+            }
             .eraseToAnyPublisher()
     }
 }

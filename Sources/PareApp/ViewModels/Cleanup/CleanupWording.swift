@@ -81,15 +81,6 @@ extension CleanupOutcome {
         return totals.kind == .empty ? .nothing : .complete
     }
 
-    /// Small capitals above the result card's headline.
-    var eyebrow: String {
-        switch completion {
-        case .complete: return "CLEANUP COMPLETE"
-        case .unfinished: return "CLEANUP NOT FINISHED"
-        case .nothing: return "NO CHANGES"
-        }
-    }
-
     /// Undo keeps working from the card itself, which holds the record in memory.
     static func historyWarning(canUndo: Bool) -> String {
         "History could not be fully saved" + (canUndo ? ". Undo from here." : "")
@@ -121,9 +112,6 @@ extension CleanupOutcome {
     var undoHelp: String {
         totals.permanent.isEmpty ? "Put everything back" : "Put back what went to the Trash"
     }
-
-    /// The result card's lines between the headline and the skip reasons.
-    var detailLines: [String] { [trashLine, unfinishedLine].compactMap { $0 } }
 
     /// One-line title for the Disk Analyzer banner.
     func bannerTitle(recordFailed: Bool) -> String {

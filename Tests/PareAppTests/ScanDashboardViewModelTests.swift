@@ -39,16 +39,16 @@ final class ScanDashboardViewModelTests: XCTestCase {
         XCTAssertTrue(store.disk.coordinator === store.cleanup)
     }
 
-    /// A Disk Analyzer request must never be confirmed (or cancelled) through Smart Scan's selection path.
-    func testDashboardCannotConfirmDiskReviewRequest() {
+    /// A Disk Analyzer request is never confirmed or cancelled through the Smart Scan flow.
+    func testTheCleanFlowLeavesADiskReviewRequestAlone() {
         let coordinator = makeCoordinator()
         let vm = ScanDashboardViewModel(cleanup: coordinator)
+        let flow = CleanTaskModel(cleanup: coordinator, scan: vm)
         coordinator.request(.diskReview)
 
-        XCTAssertNil(vm.pendingCleanup)
-        vm.confirmPendingCleanup()
-        vm.cancelPendingCleanup()
-        vm.pendingCleanup = nil
+        XCTAssertFalse(flow.open())
+        flow.start()
+        flow.leaveTask()
 
         XCTAssertEqual(coordinator.pending, .diskReview)
         XCTAssertEqual(coordinator.state, .confirming)
@@ -142,20 +142,6 @@ final class ScanDashboardViewModelTests: XCTestCase {
         vm.applySnapshotScanning(step: 1, completed: 0, total: 1, title: "Scanning")
 
         XCTAssertFalse(vm.canRequestCleanup)
-    }
-
-    /// Escape nils the sheet binding before `onDismiss` runs; the state must still return to idle.
-    func testEscapeDismissResetsSmartScanRequestToIdle() {
-        let coordinator = makeCoordinator()
-        let vm = ScanDashboardViewModel(cleanup: coordinator)
-        coordinator.request(.selected)
-        XCTAssertEqual(vm.pendingCleanup, .selected)
-
-        vm.pendingCleanup = nil
-        vm.cancelPendingCleanup()
-
-        XCTAssertNil(coordinator.pending)
-        XCTAssertEqual(coordinator.state, .idle)
     }
 
     func testUnreadPlacesWarningNamesThemAndLeavesTheCountOut() {

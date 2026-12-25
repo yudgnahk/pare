@@ -78,6 +78,10 @@ final class DiskAnalyzerViewModel: ObservableObject {
     // MARK: - Cleanup lifecycle (forwarded to `coordinator`)
 
     var cleanupState: CleanupCoordinator.CleanupState { coordinator.state }
+    /// The tray's own clean and Undo; a Smart Scan clean shows on its task screen.
+    var trayCleanupState: CleanupCoordinator.CleanupState {
+        coordinator.owner == .diskReview ? coordinator.state : .idle
+    }
     var canUndo: Bool { coordinator.canUndo }
     var undoReport: RestoreReport? { coordinator.undoReport }
     var cleanupIsBusy: Bool { coordinator.isCleaning || coordinator.isUndoing }

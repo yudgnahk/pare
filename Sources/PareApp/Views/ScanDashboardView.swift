@@ -7,8 +7,9 @@ struct ScanDashboardView: View {
     @ObservedObject var viewModel: ScanDashboardViewModel
     @ObservedObject var volume: VolumeUsageModel
     @ObservedObject var exclusions: ExclusionListViewModel
+    /// Opens the clean's Review on its task screen.
+    let onClean: () -> Void
     @Environment(\.pareDisplayScale) private var scale
-    @Environment(\.runningTaskLabel) private var runningTask
     @State private var showSettings = false
     @State private var showProjectPaths = false
     @State private var resultsAppeared = false
@@ -29,16 +30,6 @@ struct ScanDashboardView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // No global animations on the results tree — they re-run during scroll and lag hard.
-        .sheet(item: $viewModel.pendingCleanup, onDismiss: {
-            viewModel.cancelPendingCleanup()
-        }) { _ in
-            CleanConfirmationSheet(
-                config: selectedCleanConfig,
-                busyLabel: runningTask,
-                onCancel: { viewModel.cancelPendingCleanup() },
-                onConfirm: { viewModel.confirmPendingCleanup() }
-            )
-        }
         .sheet(isPresented: $showSettings) {
             ExclusionListView(viewModel: exclusions)
         }
@@ -67,13 +58,7 @@ struct ScanDashboardView: View {
             // Single lazy stack — nested LazyVStacks inside a VStack defeat laziness
             // and measure every expanded folder row up front (main-thread scroll lag).
             LazyVStack(spacing: AppTheme.Spacing.xl, pinnedViews: []) {
-                // Kept in one stack with the rows, so the card stays put when the new results arrive.
-                cleanupStatusBanner
-                if viewModel.screen == .afterClean {
-                    updatingResultsRow
-                } else {
-                    resultCards
-                }
+                resultCards
             }
             .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
             .padding(.top, AppTheme.Spacing.pageVertical)
@@ -83,7 +68,7 @@ struct ScanDashboardView: View {
         }
         .overlay(alignment: .bottom) {
             if viewModel.screen == .results {
-                CleanActionBar(viewModel: viewModel)
+                CleanActionBar(viewModel: viewModel, onClean: onClean)
                     .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
                     .padding(.bottom, AppTheme.Spacing.lg)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -113,23 +98,6 @@ struct ScanDashboardView: View {
         deviceBackupsSection
         categoryBrowser
             .modifier(RevealOnAppear(appeared: resultsAppeared, index: 1))
-    }
-
-    /// Under the result card while the rows are gone: the rescan, or a way to start it again.
-    private var updatingResultsRow: some View {
-        HStack(spacing: 10) {
-            if viewModel.isScanning {
-                ProgressView().controlSize(.small)
-                Text("Updating results…")
-                SecondaryActionButton(title: "Cancel", systemImage: "xmark") { viewModel.cancelScan() }
-            } else {
-                Text("Scan again to see what is left.")
-                SecondaryActionButton(title: "Scan", systemImage: "sparkles") { viewModel.runScan() }
-            }
-        }
-        .font(scale.body)
-        .foregroundStyle(AppTheme.textSecondary)
-        .frame(maxWidth: .infinity)
     }
 
     private func openExclusions() {
@@ -195,48 +163,6 @@ struct ScanDashboardView: View {
     private var deviceBackupsSection: some View {
         if !viewModel.deviceBackupFindings.isEmpty {
             DeviceBackupsCard(viewModel: viewModel)
-        }
-    }
-
-    @ViewBuilder
-    private var cleanupStatusBanner: some View {
-        switch viewModel.cleanupState {
-        case .idle, .confirming:
-            EmptyView()
-
-        case .cleaning:
-            StatusBanner(kind: .progress, title: CleanupProgressText.cleaning)
-
-        case .done:
-            CleanResultCard(
-                outcome: viewModel.cleanup.lastOutcome ?? .empty,
-                canUndo: viewModel.canUndo,
-                onUndo: { viewModel.undoLastCleanup() },
-                onOpenTrash: { TrashOpener().openTrash() },
-                historySaveFailed: viewModel.cleanup.transactionSaveError != nil,
-                reclaim: viewModel.cleanup.lastReclaim,
-                onDismiss: { viewModel.dismissCleanupResult() }
-            )
-            .transition(.scale(scale: 0.96).combined(with: .opacity))
-
-        case .undoing:
-            StatusBanner(kind: .progress, title: CleanupProgressText.undoing)
-
-        case .undone(let restoredCount, let failedCount):
-            UndoneBanner(
-                title: CleanupProgressText.undone(restored: restoredCount, failed: failedCount),
-                detail: viewModel.cleanup.undoReport?.detail,
-                hasFailures: failedCount > 0,
-                onRetry: viewModel.canUndo ? { viewModel.undoLastCleanup() } : nil,
-                onDismiss: { viewModel.dismissCleanupResult() }
-            )
-
-        case .error(let message):
-            StatusBanner(
-                kind: .error,
-                title: message,
-                onDismiss: { viewModel.dismissCleanupResult() }
-            )
         }
     }
 

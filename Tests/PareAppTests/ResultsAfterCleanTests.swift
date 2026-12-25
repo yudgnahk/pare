@@ -38,8 +38,7 @@ final class ResultsAfterCleanTests: XCTestCase {
 
     private func assertNothingCanBeCleaned(_ vm: ScanDashboardViewModel, line: UInt = #line) {
         XCTAssertFalse(vm.canRequestCleanup, line: line)
-        vm.requestCleanSelected()
-        XCTAssertNil(vm.pendingCleanup, line: line)
+        XCTAssertFalse(CleanTaskModel(cleanup: vm.cleanup, scan: vm).open(), line: line)
     }
 
     func testOldRowsAreGoneUntilTheRescanEnds() {
@@ -47,30 +46,31 @@ final class ResultsAfterCleanTests: XCTestCase {
         XCTAssertEqual(vm.screen, .results)
 
         finishClean(vm)
-        XCTAssertEqual(vm.screen, .afterClean)
+        XCTAssertEqual(vm.screen, .start, "the start screen draws the rescan")
+        XCTAssertTrue(vm.isScanning)
         assertNothingCanBeCleaned(vm)
 
         vm.applySnapshotResults(report)
         XCTAssertEqual(vm.screen, .results)
         XCTAssertFalse(vm.areResultsOutdated)
+        // The coordinator still holds the clean's result: only a clean that runs keeps the next one waiting.
+        XCTAssertEqual(vm.cleanup.state, .done(bytesFreed: 100, skippedCount: 0))
         XCTAssertTrue(vm.canRequestCleanup)
-        XCTAssertEqual(vm.cleanupState, .done(bytesFreed: 100, skippedCount: 0), "the card stays above the new results")
     }
 
-    func testCancelAfterACleanKeepsTheCardAndOffersNoOldRow() {
+    func testCancelAfterACleanShowsTheStartAndOffersNoOldRow() {
         let vm = loaded()
         finishClean(vm)
 
         vm.cancelScan()
 
-        XCTAssertEqual(vm.screen, .afterClean)
-        XCTAssertEqual(vm.cleanupState, .done(bytesFreed: 100, skippedCount: 0))
-        XCTAssertTrue(vm.canUndo)
+        XCTAssertEqual(vm.screen, .start)
+        XCTAssertTrue(vm.cleanup.canUndo, "the Result on the task screen keeps its Undo")
         XCTAssertFalse(vm.isScanning)
         assertNothingCanBeCleaned(vm)
 
-        vm.dismissCleanupResult()
-        XCTAssertEqual(vm.screen, .start, "without the card there is nothing current to show")
+        vm.cleanup.dismissResult()
+        XCTAssertEqual(vm.screen, .start)
         assertNothingCanBeCleaned(vm)
     }
 
@@ -79,7 +79,7 @@ final class ResultsAfterCleanTests: XCTestCase {
         let vm = loaded()
         finishClean(vm)
         vm.cancelScan()
-        vm.dismissCleanupResult()
+        vm.cleanup.dismissResult()
 
         startScan(vm)
         XCTAssertEqual(vm.screen, .start)
