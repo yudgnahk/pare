@@ -86,6 +86,37 @@ At most 7 picks. One free folder gives none: its own checkbox is the fast way.
 - **Same clean.** The selection is the only thing a clean takes, so a pick sends the same findings as ticking each
   row by hand, and the engine checks every folder again.
 
+## 300 projects
+
+One pick can tick hundreds of folders. Each limit below keeps a folder when it runs out; none lets one through.
+
+| Step | Limit | When it runs out |
+|---|---|---|
+| Scan: find folders, read activity, size them | 500,000 entries and 60 s for the whole rule, one after another | Folders not reached are missing; the rule reports "Stopped early" |
+| Activity walk of one project (scan and clean) | 20,000 entries and 2 s | Counts as active: no row in the scan, kept in a clean |
+| Size of one folder | 10 s, counted in the 60 s | The row shows a lower bound |
+| Labels after the scan | 2 s per project, 8 s in all, largest project first | Unknown, so the row is held and in no pick |
+| Git at clean time | 20 s for the whole batch, 10 s per call | "couldn't check with git" |
+| Activity at clean time | 30 s for the whole batch | "no longer safe to clean" |
+| Contents of one folder | 250,000 entries and 30 s, no limit for the batch | "too large to check" |
+| Open files | 10 s per listing, a new one after 30 s | "couldn't check if in use" |
+
+- **Git grows with the number of repositories**, not of folders: `rev-parse` for each, then `check-ignore` and `ls-files`
+  for each. All the `rev-parse` calls come first, so when they alone take 20 s no folder in a repository passes.
+- **A project is read three times:** by the scan, for its label and in the clean. The last one must stay, because the
+  project can change after the scan. Two dependency folders of one project are walked twice in one clean.
+- **A label covers the whole repository**, the gate only the folder's own project. So the packages of a repository with
+  more than 20,000 entries are offered by the scan and then held by the label.
+- **Two texts do not name the limit.** A row held for an unknown label says "Edited in the last 3 days", and a spent
+  activity budget says "no longer safe to clean", the same as a real refusal. `Clean the Rest` therefore leaves the
+  second kind out; a new scan and a new tick give those folders a new budget.
+- **Measured in CI:** see the `MEASURE A10` line of `ManyProjectsBudgetTests`. It has 300 projects (200 with 8 source
+  files, 90 with 120, 10 with 1,000), 20 of them in a git repository. `gate_s` counts against the 30 s, `label_s`
+  against the 8 s, `git_s` against the 20 s, and `engine_s` is the whole clean, git included.
+- **What a real Mac has and the fixture has not:** files not read since the last restart, dependency folders with
+  10,000 or more entries, a git repository for nearly every project, projects near 20,000 entries, and other
+  programs using the disk. The test is a debug build with coverage, which is slower than the released app.
+
 ## Not built yet
 
 See the Phase 12 open items in `docs/roadmap.md`: broken venvs, manifest-only projects with a drift
