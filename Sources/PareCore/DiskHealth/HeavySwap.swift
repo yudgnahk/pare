@@ -6,3 +6,10 @@ public enum HeavySwap {
 
     public static func isReached(_ usedBytes: Int64) -> Bool { usedBytes >= limitBytes }
 }
+
+/// The one limit below which any screen may call the disk low.
+public enum LowDisk {
+    public static let limitBytes: Int64 = 10_000_000_000
+
+    public static func isReached(freeBytes: Int64) -> Bool { freeBytes < limitBytes }
+}

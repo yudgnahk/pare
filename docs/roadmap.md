@@ -112,8 +112,7 @@ Sizes come from field scans between 2026-09-28 and 2026-12-10.
 - [ ] One running-process seam: `RunningAppChecking`, `RunningAppsProviding` and `RunningExecutablesProviding` overlap, plus
       direct `NSWorkspace` reads in `CodexStagingRule` and `CaskLeaveHomebrew`
 - [ ] One free-space seam: `FreeSpaceProviding` (statfs) and `VolumeFreeSpaceProviding`, plus private readers in
-      `DiskHeaderProvider`, `MemoryPressureRule` and `VolumeUsageModel`. The low-disk limit differs: 10 GB in
-      `DiskHeaderSnapshot`, 10 GiB in `MemoryPressureRule`
+      `DiskHeaderProvider`, `MemoryPressureRule` and `VolumeUsageModel`
 - [ ] One swap parser: `SwapUsageParser` and `SwapUsageRule.usedBytes`. Also two `lsof` field parsers (`OpenFileSnapshot`,
       `DeletedOpenFilesRule`)
 - [ ] `CrashLoopRule` keeps its facts only in `reason`; move them to `FindingAnnotation`

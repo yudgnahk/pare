@@ -91,7 +91,8 @@ final class DiskHeaderTests: XCTestCase {
             ("light swap, low disk", 2 * gb, 8 * gb, false),
             ("just under the swap limit", HeavySwap.limitBytes - 1, 8 * gb, false),
             ("at the swap limit", HeavySwap.limitBytes, 8 * gb, true),
-            ("at the free-space limit", HeavySwap.limitBytes, DiskHeaderSnapshot.lowFreeSpaceWarningBytes, false),
+            ("at the free-space limit", HeavySwap.limitBytes, LowDisk.limitBytes, false),
+            ("just under the free-space limit", HeavySwap.limitBytes, LowDisk.limitBytes - 1, true),
             ("swap unknown", nil, 1 * gb, false),
         ]
         for testCase in cases {

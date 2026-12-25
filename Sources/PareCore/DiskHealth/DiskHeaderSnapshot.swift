@@ -6,8 +6,6 @@ public struct DiskHeaderSnapshot: Sendable, Equatable {
     public let swapUsedBytes: Int64?
     public let localSnapshotCount: Int?
 
-    public static let lowFreeSpaceWarningBytes: Int64 = 10_000_000_000
-
     public init(purgeableBytes: Int64?, swapUsedBytes: Int64?, localSnapshotCount: Int?) {
         self.purgeableBytes = purgeableBytes
         self.swapUsedBytes = swapUsedBytes
@@ -34,7 +32,7 @@ public struct DiskHeaderSnapshot: Sendable, Equatable {
     /// Heavy swap on a nearly full disk: the system is short of both memory and room to page.
     public func warnsOfSwapPressure(freeBytes: Int64) -> Bool {
         guard let swapUsedBytes else { return false }
-        return HeavySwap.isReached(swapUsedBytes) && freeBytes < Self.lowFreeSpaceWarningBytes
+        return HeavySwap.isReached(swapUsedBytes) && LowDisk.isReached(freeBytes: freeBytes)
     }
 }
 

@@ -19,8 +19,6 @@ public struct MemoryPressureRule: ScanRule {
     public static let maxReportBytes = 8 * 1024 * 1024
     /// Apple silicon page size, used when a report omits it.
     public static let defaultPageSize: Int64 = 16_384
-    /// Below this much free disk, high swap use is worth a warning: swap needs disk to grow.
-    public static let lowDiskWarningBytes: Int64 = 10 * 1024 * 1024 * 1024
 
     private let reportDirectories: [URL]?
     private let swapUsedBytes: @Sendable () async -> Int64?
@@ -105,9 +103,10 @@ public struct MemoryPressureRule: ScanRule {
         return (Array(within), within.count < reports.count)
     }
 
+    /// Swap needs disk to grow, so the two together are worth a warning.
     private func lowDiskWithHighSwapWarning() async -> String? {
         guard let swap = await swapUsedBytes(), HeavySwap.isReached(swap),
-              let free = freeDiskBytes(), free < Self.lowDiskWarningBytes else { return nil }
+              let free = freeDiskBytes(), LowDisk.isReached(freeBytes: free) else { return nil }
         return "Low disk and heavy swap: free up disk space."
     }
 
