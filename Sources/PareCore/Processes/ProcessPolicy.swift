@@ -24,4 +24,17 @@ public enum ProcessPolicy {
         let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
         return length > 0 ? String(cString: buffer) : nil
     }
+
+    /// Every process id. Throws when the kernel gives no list, so "unknown" never reads as "nothing runs".
+    static func allPIDs() throws -> [pid_t] {
+        let estimate = proc_listallpids(nil, 0)
+        guard estimate > 0 else { throw ProcessSnapshotError.listingFailed(errno: errno) }
+        // Headroom for processes spawned between the two calls.
+        var pids = [pid_t](repeating: 0, count: Int(estimate) + 256)
+        let count = pids.withUnsafeMutableBytes { buffer in
+            proc_listallpids(buffer.baseAddress, Int32(buffer.count))
+        }
+        guard count > 0 else { throw ProcessSnapshotError.listingFailed(errno: errno) }
+        return pids.prefix(Int(count)).filter { $0 > 0 }
+    }
 }

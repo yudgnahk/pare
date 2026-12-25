@@ -34,4 +34,11 @@ final class ProcessPolicyTests: XCTestCase {
         XCTAssertNotNil(ProcessPolicy.executablePath(pid: getpid()))
         XCTAssertNil(ProcessPolicy.executablePath(pid: -1))
     }
+
+    func testPIDListHoldsThisProcessAndNoPlaceholders() throws {
+        let pids = try ProcessPolicy.allPIDs()
+
+        XCTAssertTrue(pids.contains(getpid()))
+        XCTAssertTrue(pids.allSatisfy { $0 > 0 })
+    }
 }

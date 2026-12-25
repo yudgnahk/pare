@@ -4,7 +4,6 @@ import Foundation
 /// Reads processes through libproc and `sysctl`, the same sources Activity Monitor uses.
 public struct LibprocProcessSnapshotProvider: ProcessSnapshotProviding {
     private static let zombieStatus: UInt32 = 5 // SZOMB
-    private static let pathBufferSize = 4 * Int(MAXPATHLEN) // PROC_PIDPATHINFO_MAXSIZE
 
     private let userID: uid_t
     private let timebase: mach_timebase_info_data_t
@@ -17,19 +16,7 @@ public struct LibprocProcessSnapshotProvider: ProcessSnapshotProviding {
     }
 
     public func listProcesses() throws -> [ProcessRecord] {
-        try allPIDs().compactMap(record(for:))
-    }
-
-    private func allPIDs() throws -> [pid_t] {
-        let estimate = proc_listallpids(nil, 0)
-        guard estimate > 0 else { throw ProcessSnapshotError.listingFailed(errno: errno) }
-        // Headroom for processes spawned between the two calls.
-        var pids = [pid_t](repeating: 0, count: Int(estimate) + 256)
-        let count = pids.withUnsafeMutableBytes { buffer in
-            proc_listallpids(buffer.baseAddress, Int32(buffer.count))
-        }
-        guard count > 0 else { throw ProcessSnapshotError.listingFailed(errno: errno) }
-        return Array(pids.prefix(Int(count)).filter { $0 > 0 })
+        try ProcessPolicy.allPIDs().compactMap(record(for:))
     }
 
     private func record(for pid: pid_t) -> ProcessRecord? {
@@ -46,7 +33,7 @@ public struct LibprocProcessSnapshotProvider: ProcessSnapshotProviding {
             id: ProcessID(pid: pid, startMicros: info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec),
             parentPID: Int32(bitPattern: info.pbi_ppid),
             kernelName: name.isEmpty ? Self.string(fromTuple: info.pbi_comm) : name,
-            executablePath: executablePath(pid),
+            executablePath: ProcessPolicy.executablePath(pid: pid),
             footprintBytes: usage.ri_phys_footprint,
             residentBytes: usage.ri_resident_size,
             cpuTimeNanos: nanos(fromMachTicks: usage.ri_user_time &+ usage.ri_system_time)
@@ -67,13 +54,6 @@ public struct LibprocProcessSnapshotProvider: ProcessSnapshotProviding {
     private func nanos(fromMachTicks ticks: UInt64) -> UInt64 {
         guard timebase.denom != 0, timebase.numer != timebase.denom else { return ticks }
         return UInt64(Double(ticks) * Double(timebase.numer) / Double(timebase.denom))
-    }
-
-    private func executablePath(_ pid: pid_t) -> String? {
-        var buffer = [CChar](repeating: 0, count: Self.pathBufferSize)
-        let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
-        guard length > 0 else { return nil }
-        return String(cString: buffer)
     }
 
     public func arguments(of pid: Int32) -> [String]? {

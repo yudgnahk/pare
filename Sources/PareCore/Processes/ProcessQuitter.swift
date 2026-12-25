@@ -166,15 +166,13 @@ public struct LibprocProcessInspector: ProcessInspecting {
         var info = proc_bsdinfo()
         let size = Int32(MemoryLayout<proc_bsdinfo>.size)
         guard pid > 0, proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
-        var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
-        let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
         return LiveProcessInfo(
             id: ProcessID(pid: pid, startMicros: info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec),
             parentPID: Int32(bitPattern: info.pbi_ppid),
             uid: info.pbi_uid,
             ruid: info.pbi_ruid,
             isZombie: info.pbi_status == 5, // SZOMB
-            executablePath: length > 0 ? String(cString: buffer) : nil
+            executablePath: ProcessPolicy.executablePath(pid: pid)
         )
     }
 }
