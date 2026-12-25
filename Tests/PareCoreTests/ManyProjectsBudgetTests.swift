@@ -46,7 +46,7 @@ final class ManyProjectsBudgetTests: XCTestCase {
         let fixture = try ManyProjectsFixture(
             in: root, count: Self.projectCount, idleDays: Self.idleDays, sourceFiles: Self.sourceFiles)
         let controls = try makeControls(in: fixture)
-        let repositories = try fixture.projects[Self.repositories].map { try makeRepository($0, git: git) }
+        let repositories = try fixture.projects[Self.repositories].map { try makeRepository($0, git: git, modified: fixture.idleSince) }
         var timings = Timings()
 
         let labels = await measureLabels(fixture, into: &timings)
@@ -217,7 +217,7 @@ final class ManyProjectsBudgetTests: XCTestCase {
     }
 
     /// Returns the path of the ignored `node_modules`.
-    private func makeRepository(_ project: URL, git: URL) throws -> String {
+    private func makeRepository(_ project: URL, git: URL, modified: Date) throws -> String {
         let process = Process()
         process.executableURL = git
         process.arguments = ["-C", project.path, "init", "-q"]
@@ -229,8 +229,7 @@ final class ManyProjectsBudgetTests: XCTestCase {
         XCTAssertEqual(process.terminationStatus, 0, "git init")
         let ignore = project.appending(path: ".gitignore")
         try Data("node_modules/\n".utf8).write(to: ignore)
-        let idle = Date(timeIntervalSinceNow: -Self.idleDays * .day)
-        try FileManager.default.setAttributes([.modificationDate: idle], ofItemAtPath: ignore.path)
+        try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: ignore.path)
         return project.path + "/node_modules"
     }
 
