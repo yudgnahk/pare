@@ -140,6 +140,8 @@ final class CleanTaskTextTests: XCTestCase {
         XCTAssertNil(listed.flatMap(Text.foldTitle))
         XCTAssertEqual(folded.flatMap(Text.foldTitle), "1 small item")
         XCTAssertEqual(folded.map { Text.size($0.totals.whole) }, size(cache.sizeBytes + logs.sizeBytes))
+        XCTAssertEqual(Text.showMore(left: 3_000), "Show 200 more")
+        XCTAssertEqual(Text.showMore(left: 7), "Show 7 more")
     }
 
     // MARK: - Progress and status
@@ -175,7 +177,7 @@ final class CleanTaskTextTests: XCTestCase {
         let bar = footer(result)
 
         XCTAssertEqual(header.title, "\(size(4 * Self.gb)) freed now")
-        XCTAssertEqual(header.facts, "CLEANUP COMPLETE")
+        XCTAssertNil(header.facts, "the headline says it")
         XCTAssertEqual(Text.resultNotes(result), [Text.Note(kind: .trash, text: "\(size(Self.gb)) moved to Trash")])
         XCTAssertEqual(bar.secondary.map(\.title), ["Undo", "Open Trash"])
         XCTAssertEqual(bar.note, "Put back what went to the Trash.")
@@ -212,7 +214,7 @@ final class CleanTaskTextTests: XCTestCase {
         )
         let result = CleanTaskResult(kind: .cleaned(mixedOutcome(unfinished: 1, skipLines: [quitFirst, inUse])))
 
-        XCTAssertEqual(Text.resultHeader(result).facts, "CLEANUP NOT FINISHED")
+        XCTAssertEqual(Text.resultHeader(result).facts, "Cleanup not finished")
         XCTAssertEqual(Text.resultNotes(result).map(\.text), [
             "\(size(Self.gb)) moved to Trash", "1 delete did not finish; part of it may be gone",
         ])
@@ -233,7 +235,7 @@ final class CleanTaskTextTests: XCTestCase {
         let nothingWhole = CleanTaskResult(kind: .cleaned(CleanupOutcome(totals: .empty, unfinishedCount: 2)))
 
         XCTAssertEqual(Text.resultHeader(nothing).title, "Nothing was cleaned")
-        XCTAssertEqual(Text.resultHeader(nothing).facts, "NO CHANGES")
+        XCTAssertEqual(Text.resultHeader(nothing).facts, "No changes")
         XCTAssertTrue(footer(nothing).secondary.isEmpty)
         XCTAssertTrue(Text.resultStatus(nothing).hasProblems)
         XCTAssertEqual(Text.resultTitle(nothingWhole), "Nothing was fully removed")

@@ -20,12 +20,21 @@ extension CleanTaskText {
     static func resultHeader(_ result: CleanTaskResult) -> TaskHeaderModel {
         let title = resultTitle(result)
         let facts: String?
-        if case .cleaned(let outcome) = result.kind { facts = outcome.eyebrow } else { facts = nil }
+        if case .cleaned(let outcome) = result.kind { facts = resultFacts(outcome) } else { facts = nil }
         let said = resultNotes(result).map(\.text) + resultKept(result).map(\.text) + resultWarnings(result)
         return TaskHeaderModel(
             backTitle: AppDestination.smartScan.title, title: title, facts: facts,
             announcement: ([title] + said).joined(separator: " ")
         )
+    }
+
+    /// Nil for a complete clean: the headline says it.
+    static func resultFacts(_ outcome: CleanupOutcome) -> String? {
+        switch outcome.completion {
+        case .complete: return nil
+        case .unfinished: return "Cleanup not finished"
+        case .nothing: return "No changes"
+        }
     }
 
     /// The lines under the header: what went where, what did not finish, what the disk gained.

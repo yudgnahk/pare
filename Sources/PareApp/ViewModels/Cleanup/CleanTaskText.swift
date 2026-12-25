@@ -66,7 +66,7 @@ enum CleanTaskText {
     static var symbols: [String] {
         let one = CleanupRouteTotals.Part(count: 1, bytes: 0)
         let routes = [CleanupRouteTotals(permanent: one, trash: .zero), .init(permanent: .zero, trash: one), .empty]
-        return Note.Kind.allCases.compactMap(\.symbol) + [undoSymbol, trashSymbol, onlyCopySymbol] + routes.map(\.icon)
+        return Note.Kind.allCases.compactMap(\.symbol) + [undoSymbol, trashSymbol, onlyCopySymbol, otherItemsSymbol] + routes.map(\.icon)
     }
 
     static func size(_ part: CleanupRouteTotals.Part) -> String {
@@ -159,6 +159,17 @@ enum CleanTaskText {
     static func foldTitle(_ group: CleanReview.Group) -> String? {
         group.folded.isEmpty ? nil : ScanDashboardViewModel.smallRowsTitle(group.folded.count)
     }
+
+    /// Rows of an opened category drawn at once; the rest come in steps of the same size.
+    static let rowStep = 200
+    static let reviewTag = "Review"
+    static let otherItemsSymbol = "square.stack.3d.down.right"
+
+    /// `Show 200 more`, or the smaller rest.
+    static func showMore(left: Int) -> String { "Show \(min(left, rowStep)) more" }
+
+    /// What happens to the row, for its route icon.
+    static func routeHelp(_ row: CleanReview.Row) -> String { row.totals.actionSubtitle }
 
     /// Why the list held the row back; the user ticked it knowing this.
     static func rowNote(_ row: CleanReview.Row) -> String? {
