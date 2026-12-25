@@ -72,10 +72,8 @@ extension CaskLeaveHomebrew {
         guard let running = await runningExecutables.runningExecutablePaths() else {
             return .cannotCheckOpen(Self.names(appPaths))
         }
-        let open = appPaths.filter { app in
-            running.contains { BundleProcessQuitter.isExecutable($0, inside: app.path) }
-        }
-        return open.isEmpty ? nil : .openedMeanwhile(Self.names(open))
+        let inside = running.filter { path in appPaths.contains { BundleProcessQuitter.isExecutable(path, inside: $0.path) } }
+        return inside.isEmpty ? nil : .partsRunning(Set(inside.map { Self.name(URL(fileURLWithPath: $0)) }).sorted())
     }
 
     private static func name(_ app: URL) -> String { app.deletingPathExtension().lastPathComponent }

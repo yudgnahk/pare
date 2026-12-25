@@ -10,8 +10,8 @@ public enum CaskLeaveError: Error, LocalizedError, Equatable {
     case stillOpen([String])
     /// Homebrew would end this app with a signal; it can be another copy.
     case quitFirst(String)
-    /// Something runs from these apps right before `brew uninstall`; they were closed when the copy began.
-    case openedMeanwhile([String])
+    /// These programs run from the apps right before `brew uninstall`: an app opened during the copy, or a helper that stays.
+    case partsRunning([String])
     /// The process list could not be read, so nobody knows whether these apps are open.
     case cannotCheckOpen([String])
     case stageFailed(path: String, message: String)
@@ -29,9 +29,9 @@ public enum CaskLeaveError: Error, LocalizedError, Equatable {
             return "\(names.joined(separator: ", ")) \(names.count == 1 ? "is" : "are") still open. Nothing was changed."
         case .quitFirst(let name):
             return "Quit \(name) first."
-        case .openedMeanwhile(let names):
-            let (verb, them) = names.count == 1 ? ("was", "it") : ("were", "them")
-            return "\(names.joined(separator: ", ")) \(verb) opened while Pare worked. Quit \(them) and try again. Nothing was changed."
+        case .partsRunning(let names):
+            let them = names.count == 1 ? "it" : "them"
+            return "Still running from the app: \(names.joined(separator: ", ")). Quit \(them) and try again. Nothing was changed."
         case .cannotCheckOpen(let names):
             let verb = names.count == 1 ? "is" : "are"
             return "Pare could not check whether \(names.joined(separator: ", ")) \(verb) open. Nothing was changed."

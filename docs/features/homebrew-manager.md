@@ -175,8 +175,8 @@ and a copy that can't be put back stays there. While one is there, each start na
 
 **Second look.** After the copy and right before `brew uninstall`, `refusalBeforeUninstall` asks the process list
 (`RunningExecutablesProviding`, which can say "unknown") whether anything runs from the apps being left: every cask, by path,
-whole components. A hit stops with "X was opened while Pare worked. Quit it and try again. Nothing was changed."; an unreadable
-list with "Pare could not check whether X is open. Nothing was changed." Nothing has moved then, so only the copies go.
+whole components. A hit names the program, which can be a helper: "Still running from the app: X. Quit it and try again. Nothing was
+changed."; an unreadable list says "Pare could not check whether X is open. Nothing was changed." Nothing has moved then, so only the copies go.
 
 ### Leave on the task screen
 

@@ -68,7 +68,7 @@ final class CaskLeaveSecondLookTests: XCTestCase {
             let outcome = try await leave(sendsSignals: sendsSignals) { app in
                 ["/usr/bin/true", app.appendingPathComponent("Contents/MacOS/Paint").path]
             }
-            XCTAssertEqual(outcome.refusal, .openedMeanwhile(["Paint"]), "signals: \(sendsSignals)")
+            XCTAssertEqual(outcome.refusal, .partsRunning(["Paint"]), "signals: \(sendsSignals)")
             assertNothingChanged(outcome, "signals: \(sendsSignals)")
         }
     }
@@ -78,7 +78,7 @@ final class CaskLeaveSecondLookTests: XCTestCase {
         let outcome = try await leave { app in
             [app.appendingPathComponent(Self.helperPath).path]
         }
-        XCTAssertEqual(outcome.refusal, .openedMeanwhile(["Paint"]))
+        XCTAssertEqual(outcome.refusal, .partsRunning(["Paint Helper"]))
         assertNothingChanged(outcome)
     }
 
@@ -101,12 +101,12 @@ final class CaskLeaveSecondLookTests: XCTestCase {
 
     func testTheRefusalsSayThatNothingChanged() {
         XCTAssertEqual(
-            CaskLeaveError.openedMeanwhile(["Paint"]).localizedDescription,
-            "Paint was opened while Pare worked. Quit it and try again. Nothing was changed."
+            CaskLeaveError.partsRunning(["Paint"]).localizedDescription,
+            "Still running from the app: Paint. Quit it and try again. Nothing was changed."
         )
         XCTAssertEqual(
-            CaskLeaveError.openedMeanwhile(["Paint", "Draw"]).localizedDescription,
-            "Paint, Draw were opened while Pare worked. Quit them and try again. Nothing was changed."
+            CaskLeaveError.partsRunning(["Paint", "Draw"]).localizedDescription,
+            "Still running from the app: Paint, Draw. Quit them and try again. Nothing was changed."
         )
         XCTAssertEqual(
             CaskLeaveError.cannotCheckOpen(["Paint"]).localizedDescription,
