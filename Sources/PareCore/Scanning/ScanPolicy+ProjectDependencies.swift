@@ -71,6 +71,19 @@ extension ScanPolicy {
         projectDependencyRestoreCommands[lockfile]
     }
 
+    private static let restoreNoteStart = "restore with `"
+
+    /// How a dependency finding's reason names its restore command.
+    public static func projectDependencyRestoreNote(command: String) -> String { "\(restoreNoteStart)\(command)`" }
+
+    /// The known restore command a finding's reason names, read back so that nobody looks for the lockfile again.
+    public static func projectDependencyRestoreCommand(inReason reason: String) -> String? {
+        guard let start = reason.range(of: restoreNoteStart)?.upperBound,
+              let end = reason[start...].firstIndex(of: "`") else { return nil }
+        let command = String(reason[start..<end])
+        return projectDependencyRestoreCommands.values.contains(command) ? command : nil
+    }
+
     /// Newest mtime among the project's git markers and files, skipping dependency and build folders.
     /// Nil when unknown, unreadable or out of budget, which callers treat as active.
     public static func projectActivityDate(

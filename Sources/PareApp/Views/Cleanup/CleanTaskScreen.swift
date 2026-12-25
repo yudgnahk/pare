@@ -83,7 +83,7 @@ struct CleanNoteList: View {
 
     private static func color(_ kind: CleanTaskText.Note.Kind) -> Color {
         switch kind {
-        case .plain, .trash, .whole: return AppTheme.textSecondary
+        case .plain, .trash, .whole, .reinstall: return AppTheme.textSecondary
         case .review, .recent, .spotlight, .problem: return AppTheme.warning
         }
     }

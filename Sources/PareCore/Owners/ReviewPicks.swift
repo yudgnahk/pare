@@ -30,7 +30,11 @@ public enum ReviewPicks {
     public static func kind(of row: CleanRow) -> String? {
         let record = row.record
         guard row.isSelectable, record.riskLevel == .review, record.category == .projectArtifacts else { return nil }
-        let path = record.folderPath
+        return kind(ofFolder: record.folderPath)
+    }
+
+    /// The path's last component when it is a dependency folder name; never reads the disk, as a file URL may.
+    public static func kind(ofFolder path: String) -> String? {
         let start = path.lastIndex(of: "/").map(path.index(after:)) ?? path.startIndex
         let name = path[start...].lowercased()
         return ScanPolicy.projectDependencyDirectoryNames.contains(name) ? name : nil

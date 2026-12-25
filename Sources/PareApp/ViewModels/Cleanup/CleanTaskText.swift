@@ -52,13 +52,14 @@ enum CleanTaskText {
     /// One line of the content, with the symbol the old sheet gave it.
     struct Note: Identifiable, Equatable {
         enum Kind: String, CaseIterable {
-            case plain, trash, review, recent, spotlight, problem, whole
+            case plain, trash, review, reinstall, recent, spotlight, problem, whole
 
             var symbol: String? {
                 switch self {
                 case .plain: return nil
                 case .trash: return "trash"
                 case .review, .problem: return "exclamationmark.triangle"
+                case .reinstall: return "shippingbox"
                 case .recent: return "arrow.clockwise"
                 case .spotlight: return "magnifyingglass"
                 case .whole: return "folder"
@@ -81,6 +82,7 @@ enum CleanTaskText {
     static let scanAgainForRest = "Scan again to clean the rest."
     static let scanWaitsForReview = "Finish or cancel the clean to scan again."
     static let scanWaitsForClean = "Pare scans again when the clean is done."
+    static let reinstallWithoutCommand = "Reinstall before you work on those projects."
     static let nothingLeft = "Nothing left to clean."
     static let otherItems = "Other items"
     static let failedTitle = "Cleaning failed"
@@ -152,9 +154,18 @@ enum CleanTaskText {
             review.totals.movesToTrashLine.map { Note(kind: .trash, text: $0) },
             isTray && !review.isEmpty ? Note(kind: .whole, text: wholeFindings) : nil,
             reviewNotice.map { Note(kind: .review, text: $0) },
+            review.dependencies.map { Note(kind: .reinstall, text: dependencyLine($0)) },
             ScanDashboardViewModel.hotNotice(count: review.hotCount).map { Note(kind: .recent, text: $0) },
             review.mayTriggerSpotlightWork ? Note(kind: .spotlight, text: CleanupRouteTotals.spotlightNotice) : nil,
         ].compactMap { $0 }
+    }
+
+    /// `42 dependency folders · 5.9 GB. Reinstall with pnpm install, npm ci, uv sync.`
+    static func dependencyLine(_ dependencies: CleanReview.Dependencies) -> String {
+        let count = dependencies.part.count
+        let commands = dependencies.restoreCommands
+        return "\(count) dependency folder\(count == 1 ? "" : "s") · \(size(dependencies.part)). "
+            + (commands.isEmpty ? reinstallWithoutCommand : "Reinstall with \(commands.joined(separator: ", ")).")
     }
 
     /// One line per reason a refresh took rows out, with those rows behind it.

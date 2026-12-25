@@ -241,6 +241,18 @@ final class ProjectDependencyReclaimTests: XCTestCase {
         }
     }
 
+    func testARestoreCommandIsReadBackFromTheReasonThatNamesIt() {
+        for command in ScanPolicy.projectDependencyRestoreCommands.values {
+            let reason = "Inactive 40 days · " + ScanPolicy.projectDependencyRestoreNote(command: command)
+            XCTAssertEqual(ScanPolicy.projectDependencyRestoreCommand(inReason: reason), command)
+            // Later steps add to a reason, never replace it.
+            XCTAssertEqual(ScanPolicy.projectDependencyRestoreCommand(inReason: reason + " — came back"), command)
+        }
+        for reason in ["", "Inactive 40 days", "restore with `", "restore with `rm -rf`", "pnpm install"] {
+            XCTAssertNil(ScanPolicy.projectDependencyRestoreCommand(inReason: reason), reason)
+        }
+    }
+
     // MARK: - Rule
 
     func testRuleOffersInactiveDependencyAsReviewWithReason() async throws {
@@ -253,7 +265,7 @@ final class ProjectDependencyReclaimTests: XCTestCase {
         XCTAssertEqual(finding.category, .projectArtifacts)
         XCTAssertTrue(finding.reason.contains("Inactive 5 days"), finding.reason)
         XCTAssertTrue(finding.reason.contains("3-day"), finding.reason)
-        XCTAssertTrue(finding.reason.contains("pnpm install"), finding.reason)
+        XCTAssertEqual(ScanPolicy.projectDependencyRestoreCommand(inReason: finding.reason), "pnpm install")
 
         let comfortable = await scan(roots: [root], tier: .comfortable)
         XCTAssertTrue(comfortable.isEmpty)

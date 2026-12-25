@@ -51,6 +51,10 @@ because removing one breaks the project until a reinstall, so they return only b
 `pipenv install` (Python); `bundle install` (Ruby). Mapped from the lockfile in
 `ScanPolicy.projectDependencyRestoreCommands`.
 
+The scan writes the command into the finding's reason. The clean Review reads it back from there, never from the disk, for
+one line over every dependency folder in the clean, picked or ticked by hand: "42 dependency folders · 5.9 GB. Reinstall
+with pnpm install, npm ci, uv sync." The command most folders need comes first (`CleanReview.dependencies`).
+
 ## Review picks
 
 Model and selection only (`ReviewPicks`, `ScanSelectionModel.addFolders`, `ScanDashboardViewModel+ReviewPicks`).
