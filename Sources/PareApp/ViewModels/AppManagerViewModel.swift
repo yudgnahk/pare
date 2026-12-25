@@ -44,6 +44,8 @@ final class AppManagerViewModel: ObservableObject {
     @Published var quittableAppIDs: Set<String> = []
     /// By app ID, for removed apps that Homebrew installed.
     @Published var homebrewRecords: [String: HomebrewRecordStep] = [:]
+    /// Opened rows and groups (`UninstallOpenKey`); kept here so a tab switch keeps them, dropped with the task.
+    @Published var uninstallOpenKeys: Set<String> = []
 
     /// Tells the Homebrew tab that its list is out of date.
     var onInstalledAppsChanged: (() -> Void)?
@@ -225,6 +227,8 @@ final class AppManagerViewModel: ObservableObject {
         resetUninstallResults()
         uninstallIcons = [:]
         lastUninstall = nil
+        uninstallOpenKeys = []
+        openTheOnlyApp(of: batch)
         checkLeftovers(of: batch)
     }
 
@@ -299,6 +303,7 @@ final class AppManagerViewModel: ObservableObject {
     func finishUninstall(_ summary: UninstallSummary) {
         lastUninstall = summary
         uninstallState = .finished
+        uninstallBatch.map(openTheOnlyApp)
         findQuittableApps()
         checkHomebrewRecords()
     }
@@ -316,6 +321,7 @@ final class AppManagerViewModel: ObservableObject {
         uninstallState = .confirming
         uninstallBatch = batch
         resetUninstallResults()
+        openTheOnlyApp(of: batch)
         checkLeftovers(of: batch)
     }
 
@@ -329,6 +335,7 @@ final class AppManagerViewModel: ObservableObject {
         uninstallBatch = nil
         resetUninstallResults()
         uninstallIcons = [:]
+        uninstallOpenKeys = []
     }
 
     /// Apps the user moved in Finder while the task was open leave the list too.
@@ -356,8 +363,11 @@ final class AppManagerViewModel: ObservableObject {
         outcomes: [AppUninstallOutcome] = [],
         isRunning: Bool = false,
         quittable: Set<String> = [],
-        homebrew: [String: HomebrewRecordStep] = [:]
+        homebrew: [String: HomebrewRecordStep] = [:],
+        open: Set<String> = []
     ) {
+        uninstallOpenKeys = open
+        batch.map(openTheOnlyApp)
         quittableAppIDs = quittable
         homebrewRecords = homebrew
         apps = fixtures
