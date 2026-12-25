@@ -126,7 +126,7 @@ final class CleanRestTests: XCTestCase {
         let models = try makeModels(["one", "two"])
         _ = try await cleanKeeping([models.files[0]], in: models)
         var changes = 0
-        let watch = models.flow.objectWillChange.sink { changes += 1 }
+        let watch = models.flow.objectWillChange.sink { _ in changes += 1 }
 
         landScan([fx.finding(models.files[0])], in: models)
 
