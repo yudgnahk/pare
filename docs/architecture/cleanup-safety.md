@@ -119,6 +119,8 @@ second Review of exactly those paths (`CleanReview.rest`); every other reason wo
 from a scan that finished after the clean, with its labels: rows from before are never used. It is a bulk action, so a
 path that is now hot, held by a project, a possible only copy or newly `.review` is left out and named, and the page's
 ticks do not change. The engine gets the new Review's list through the same `start()` and checks each item again.
+The tray's clean does not offer it: what it kept stays in the tray, where Review & Clean is the second try with the
+tray's own rules.
 
 ## Exclusions
 
@@ -160,8 +162,9 @@ Undo and History both use `CleanupEngine.restore` (`TrashRestorer`), which marks
   sessions and Firefox profiles are not offered.
 - **A possible only copy needs its own tick** (`ScanFinding.mayBeOnlyCopy`: Xcode archives, folders in DerivedData that
   Xcode did not make, a device's last complete or last encrypted backup). `deepClean` drops these, the app holds them out of every bulk tick (Select → Safe Items, category checkbox), and the clean's Review names each ticked one.
-  In the Disk Analyzer, adding a parent folder leaves them out and says how many; added on their own, the tray and its sheet
-  name each one and say why.
+  In the Disk Analyzer, adding a parent folder leaves them out and says how many; added on their own, the tray and its
+  Review name each one and say why. One that became a possible only copy while the Review was open is left out of the
+  clean, named, and stays in the tray.
 - **A folder holding an excluded path is not offered** by any whole-folder rule: the engine always refuses it, whole.
 - **A browser cache is one item.** One exclusion inside it keeps the whole folder, and Undo cannot put it back once
   the browser has made a new one.
@@ -187,8 +190,12 @@ Undo and History both use `CleanupEngine.restore` (`TrashRestorer`), which marks
   (`GIPPseudonymousID`, `CCTClearcutLogger`, rewritten at about 50 MB/s) are never-clean.
 - **Disk Analyzer stays inside the findings.** "Add to Review" accepts only paths a finding of the latest Smart Scan covers
   (`DiskReviewResolver`); a user-chosen file outside every finding would need its own `ScanPolicy` gate and a security
-  review. The tray goes through `CleanupCoordinator` to the engine and takes the same route as Smart Scan. There is no
-  direct delete.
+  review. The tray's Review & Clean is the same task flow as the Smart Scan clean (`CleanTaskModel` with
+  `CleanSource.tray`): the tray is brought up to the latest scan, frozen, looked at again before the start, and exactly
+  that list goes through `CleanupCoordinator` to the engine, on the same route as Smart Scan. A finding the scan no
+  longer lists, only measures now, or that became `.review` or a possible only copy after the Review opened is left out
+  and named. No Review opens and no clean starts while a Smart Scan runs or its labels are pending. There is no direct
+  delete.
 - **Installed tools are never deleted for good.** npx and `pnpm dlx` run tools in place, and an MCP server can keep the
   user's only copy of its data there, with nothing open while it runs. `ScanPolicy.holdsInstalledTools` makes them
   `.review`, refuses a `.safe` label and leaves them on the Trash route. Xcode DerivedData (programs run from Xcode

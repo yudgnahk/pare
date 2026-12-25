@@ -31,13 +31,13 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
   ends in `TaskCenter.busyLabel(excluding: self)`. Nil means go; a label means do nothing and show
   `TaskBusyText.waiting(for:)`: `Waiting for “Uninstalling 2 of 5”.` A model that is not a flow passes `nil`.
 - The check runs at the moment of confirming, not only when the button is drawn: `confirmUninstall`, `quitAndContinue`,
-  `removeHomebrewRecord`, `undoUninstall`; `UpdateTaskModel.confirm` (through `startUpgrade`); `CleanupCoordinator.request`, `confirm` and `undoLastCleanup`; History restores; `runAction` of
+  `removeHomebrewRecord`, `undoUninstall`; `UpdateTaskModel.confirm` (through `startUpgrade`); `CleanupCoordinator.confirm` and `undoLastCleanup`; History restores; `runAction` of
   Maintenance; `requestQuit`, `confirmQuit` and `confirmForceQuit` of Processes; `confirmPendingOperation`,
   `confirmLeaveHomebrew`, `startOperation` and `confirmCleanup`. Scans, measuring and list refreshes stay free.
 - Pages read `\.runningTaskLabel` from the environment (`TaskCenterReader`) and switch their buttons off with `.waits(for:)`.
   A sheet gets the label as a parameter and shows `TaskWaitingNote`.
 - A start that is refused after Confirm leaves the Review on screen with its waiting line. It never becomes a Result.
-- **Work without a task screen yet** (the Disk Analyzer tray's clean and its Undo, restore, Maintenance)
+- **Work without a task screen yet** (restore, Maintenance)
   does not stop the other pages. An uninstall, from Apps or Homebrew, waits for it: `OutsideWork.label` derives one label from
   what those view models publish, and `TaskCenter.outsideWork` mirrors it. A slice that gives one of them a task screen
   removes it there.
@@ -64,17 +64,21 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
 
 ## A flow on a shared engine: the clean
 
-`CleanTaskModel` is the Smart Scan clean, attached as `AppModelStore.cleanTask` and drawn by `CleanTaskScreen`. The
-action bar's button calls `open()`; Smart Scan has no clean sheet, result card or Undo banner of its own any more.
+`CleanTaskModel` is one flow type with two owners, both drawn by `CleanTaskScreen`: `AppModelStore.cleanTask` is the
+Smart Scan clean (`TaskKind.clean`, over Smart Scan) and `AppModelStore.diskClean` the Disk Analyzer tray's
+(`TaskKind.diskReview`, over the Disk Analyzer). A `CleanSource` says whose it is, how its Review is made, how it is
+looked at again and whether Clean the Rest is offered. The action bar's button and the tray's Review & Clean call
+`open()`; no clean has a sheet, result card or banner any more.
 
 - The Review is a `CleanReview`, frozen by `open()`. `start()` looks again first: if a row left, the Review stays and
   shows it, and nothing starts until the next click. The engine gets `review.findings` and nothing else.
-- `CleanupCoordinator` also serves the Disk Analyzer's tray. Each clean that starts raises `cleanSerial` and sets `owner`,
+- Both flows share one `CleanupCoordinator`. Each clean that starts raises `cleanSerial` and sets `owner`,
   both before `state`. The flow keeps the serial of the clean it started and follows the coordinator only while that
   serial is the current one. Another clean takes the coordinator's Undo, so the flow's Result stays as a value and loses
   its Undo; Done then leaves the coordinator's state alone.
 - `waitingFor` is what keeps the start, or the Undo of a Result, waiting: a scan, labels that have not landed, the
-  other page's clean, or the coordinator's `busyCheck`.
+  other page's clean, or the coordinator's `busyCheck`. A clean of one page never shows on the other, never takes more
+  than the Undo from its Result, and Done or Cancel there closes nothing here.
 - Labels that land (`ScanDashboardViewModel.onActivityLabelsApplied`), a scan that lands (`state` turning `.success`) and
   paths excluded meanwhile (`applyExclusions(of:)`) refresh an open Review, as `didReturn` does. Every exclusion goes
   through `ScanDashboardViewModel.applyExclusions(of:)`, which tells the flow (`onExclusionsApplied`).
@@ -82,8 +86,9 @@ action bar's button calls `open()`; Smart Scan has no clean sheet, result card o
   and takes each remaining row's size from the newest scan, so no total is older than the rows under it. It never adds
   a row.
 - Scans under the flow: the covered page takes no clicks, so only the Disk Analyzer's "Run Smart Scan" can ask for one.
-  `AppModelStore.runSmartScanFromOtherPage` refuses it with a `ShellNotice` while the Review is open or the clean or its
-  Undo runs (`scanRefusal`). The rescan after a tray clean is not refused; it lands under the Review and refreshes it.
+  `AppModelStore.runSmartScanFromOtherPage` refuses it with a `ShellNotice` while either flow's Review is open or its
+  clean or Undo runs (`scanRefusal`). The rescan after the other page's clean is not refused; it lands under the Review
+  and refreshes it.
 - The model does not publish `waitingFor`: it sends `objectWillChange` when the scan or the coordinator may have changed
   it, and the screen reads `\.runningTaskLabel` for the tasks of other flows.
 - Review: notes, then what a refresh left out, then one closed card per category, biggest first. An opened card draws
@@ -97,9 +102,26 @@ action bar's button calls `open()`; Smart Scan has no clean sheet, result card o
   so in the footer; after a cancelled rescan it says to scan again. It opens a Review (`CleanReview.rest`,
   [`cleanup-safety.md`](cleanup-safety.md)) in place of the Result, as Done would: the first clean's Undo stays in
   History. Never after an Undo, an engine error, or once another clean took the coordinator.
-- The coordinator's `owner` says whose clean runs. `OutsideWork` and the Disk Analyzer's sidebar mark and banner count
-  only `.diskReview`; the Smart Scan clean is counted once, as a task.
+- The coordinator's `owner` says whose clean runs. `OutsideWork` and the page activity feeds count no clean: each is
+  counted once, as a task.
 - After Done the page shows the rescan on the start screen (`areResultsOutdated`), never the rows from before the clean.
+
+**The tray's clean** (`CleanSource.tray`) differs only where the tray does:
+
+- `open()` brings the tray up to the latest scan first (`syncTrayWithLatestScan`): a finding the scan no longer lists or
+  only measures now leaves the tray and is named in the Review. It opens nothing while a Smart Scan runs or its labels
+  are pending; the tray says "Wait for Smart Scan to finish before cleaning.", and so does the footer when a scan starts
+  under the open Review. The Smart Scan page is not covered, so a scan can start there.
+- The findings are the user's own picks. A possible only copy, a recently written or a project-held finding that was one
+  when the Review opened stays, with its note on the row, and each only copy is a footer warning by name. One that
+  became so afterwards is left out as in Smart Scan and stays in the tray. A row another clean took out of the tray
+  meanwhile is left out too, whatever an older scan still lists.
+- Review: "Each finding is cleaned whole, unselected parts too.", "Includes N Review items.", then one open card,
+  "From the tray", whose rows show name and path. Progress and Result are the Smart Scan clean's.
+- No Clean the Rest: it is a bulk action and would leave out held findings the user picked by hand. What the clean kept
+  stays in the tray, and the tray's own Review & Clean is the second try.
+- After the clean the tray loses what was removed and the folder list is measured again, under the Result. Cancel
+  returns to the page as it was: it stays mounted under the route.
 
 ## Where state lives
 
@@ -153,15 +175,14 @@ action bar's button calls `open()`; Smart Scan has no clean sheet, result card o
   `PageActivity` to a label and, at most, a coarse fraction.
 - Page activity is work without a task screen. `AppModelStore.makePageActivityFeeds` derives it from what the view models
   publish: Smart Scan while scanning; Maintenance while an action runs; Homebrew while it updates its list; Disk Analyzer
-  while a folder takes over 0.4 s to measure, or while the tray's clean or its Undo runs, because its sheet closes when
-  the clean starts. A slice that gives one of these a task screen removes its feed.
-- Uninstall has no feed: it is a task, from Apps and from Homebrew, as are adopt, Leave Homebrew, `brew cleanup` and
-  every upgrade.
+  while a folder takes over 0.4 s to measure. A slice that gives one of these a task screen removes its feed.
+- Uninstall has no feed: it is a task, from Apps and from Homebrew, as are adopt, Leave Homebrew, `brew cleanup`,
+  every upgrade and both cleans.
 
 ## Quitting during a task
 
 Until the full guard lands, `TaskQuitGuard` answers `applicationShouldTerminate` with cancel while an uninstall, a
-clean (`TaskKind.clean`) or the Undo of either is in Progress, reveals its destination and shows a `ShellNotice`. The
+clean (`TaskKind.clean`, `TaskKind.diskReview`) or the Undo of either is in Progress, reveals its destination and shows a `ShellNotice`. The
 words are the kind's own (`TaskQuitGuard.notice(for:)`), or `TaskStatus.quitNotice` when the task says something else.
 `HomebrewQuitGuard` runs after it, unchanged.
 
