@@ -79,8 +79,8 @@ struct DiskInspectorPane: View {
         VStack(alignment: .leading, spacing: 10) {
             detailRow("Items", entry.isSeparateVolume ? "—" : (entry.isDirectory ? "\(entry.itemCount)" : "1"))
             detailRow("Kind", entry.kind.label)
-            detailRow("Modified", formattedDate(entry.modified))
-            detailRow("Created", formattedDate(entry.creationDate))
+            detailRow("Modified", AppDateFormat.day(entry.modified))
+            detailRow("Created", AppDateFormat.day(entry.creationDate))
             if entry.isSeparateVolume {
                 reasonText("Separate volume. Open it to measure its size.")
             } else if entry.hasPartialSize {
@@ -104,11 +104,6 @@ struct DiskInspectorPane: View {
                 .help(value)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func formattedDate(_ date: Date?) -> String {
-        guard let date else { return "—" }
-        return date.formatted(date: .abbreviated, time: .omitted)
     }
 
     // MARK: - Actions

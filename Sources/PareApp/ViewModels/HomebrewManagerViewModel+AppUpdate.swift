@@ -60,7 +60,7 @@ extension HomebrewManagerViewModel {
     /// Pare does not refresh the list here, so it says how old the list is.
     func noNewerVersionText(for app: InstalledApp) -> String {
         guard let date = updater.lastUpdated() else { return "Homebrew has no newer version of \(app.name) yet." }
-        let day = date.formatted(date: .abbreviated, time: .shortened)
+        let day = AppDateFormat.inlineDayAndTime(date)
         return "Homebrew has no newer version of \(app.name) yet. Its list is from \(day)."
     }
 }

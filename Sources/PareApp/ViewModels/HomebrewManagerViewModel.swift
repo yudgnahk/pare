@@ -351,11 +351,11 @@ final class HomebrewManagerViewModel: ObservableObject {
 
     static func oldListText(date: Date?) -> String {
         guard let date else { return "Showing the old list." }
-        return "Showing the list from \(date.formatted(date: .abbreviated, time: .shortened))."
+        return "Showing the list from \(AppDateFormat.inlineDayAndTime(date))."
     }
 
     var listDateText: String? {
-        listDate.map { "List updated \($0.formatted(date: .abbreviated, time: .shortened))" }
+        listDate.map { "List updated \(AppDateFormat.inlineDayAndTime($0))" }
     }
 
     func load(notice: String? = nil) {

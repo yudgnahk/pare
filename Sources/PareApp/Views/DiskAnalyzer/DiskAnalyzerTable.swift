@@ -99,7 +99,7 @@ struct DiskAnalyzerTable: View {
         }
         .width(min: 52, ideal: 64)
         TableColumn("Modified", sortUsing: DiskColumnComparator(field: .modified)) { entry in
-            Text(Self.modifiedText(entry.modified))
+            Text(AppDateFormat.day(entry.modified))
                 .font(scale.caption)
                 .monospacedDigit()
                 .foregroundStyle(AppTheme.textSecondary)
@@ -236,11 +236,6 @@ struct DiskAnalyzerTable: View {
 
     private func entry(for id: DiskEntryID) -> DiskEntry? {
         entries.first { $0.id == id }
-    }
-
-    private static func modifiedText(_ date: Date?) -> String {
-        guard let date else { return "—" }
-        return date.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted))
     }
 }
 

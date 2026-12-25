@@ -134,10 +134,7 @@ final class HistoryViewModel: ObservableObject {
     }
 
     func formattedDate(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        return formatter.string(from: date)
+        AppDateFormat.dayAndTime(date)
     }
 
     func formattedBytes(_ bytes: Int64) -> String {

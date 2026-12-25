@@ -299,13 +299,6 @@ private struct AppRow: View {
     @Environment(\.pareDisplayScale) private var scale
     @State private var isHovered = false
 
-    private static let dateFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateStyle = .short
-        f.timeStyle = .none
-        return f
-    }()
-
     private var hasUpdate: Bool { app.updateInfo?.hasUpdate == true }
 
     var body: some View {
@@ -363,14 +356,14 @@ private struct AppRow: View {
                 .frame(width: scale.colSize, alignment: .trailing)
 
             if scale.sizeClass != .compact {
-                Text(app.installDate.map { Self.dateFormatter.string(from: $0) } ?? "—")
+                Text(AppDateFormat.shortDay(app.installDate))
                     .font(scale.rowMeta)
                     .foregroundStyle(AppTheme.textSecondary)
                     .frame(width: scale.colDate, alignment: .trailing)
             }
 
             // Always retain Last Used as a table column, even in compact windows.
-            Text(app.lastUsed.map { Self.dateFormatter.string(from: $0) } ?? "—")
+            Text(AppDateFormat.shortDay(app.lastUsed))
                 .font(scale.rowMeta)
                 .foregroundStyle(app.lastUsed == nil ? AppTheme.textTertiary : AppTheme.textSecondary)
                 .frame(width: scale.colDate, alignment: .trailing)

@@ -956,11 +956,7 @@ final class ScanDashboardViewModel: ObservableObject {
     }
 
     func formattedDate(_ date: Date?) -> String {
-        guard let date else { return "Unknown" }
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        return formatter.string(from: date)
+        date.map(AppDateFormat.dayAndTime) ?? "Unknown"
     }
 }
 

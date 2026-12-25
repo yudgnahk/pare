@@ -466,10 +466,6 @@ private struct FormulaRow: View {
     @Environment(\.pareDisplayScale) private var scale
     @State private var isHovered = false
 
-    private static let dateFormatter: DateFormatter = {
-        let f = DateFormatter(); f.dateStyle = .short; f.timeStyle = .none; return f
-    }()
-
     var body: some View {
         HStack(spacing: 0) {
             SelectionControl(isSelected: isSelected, action: onToggleSelection)
@@ -505,7 +501,7 @@ private struct FormulaRow: View {
                 .frame(width: scale.colSize, alignment: .trailing)
 
             if scale.sizeClass != .compact {
-                Text(formula.installDate.map { Self.dateFormatter.string(from: $0) } ?? "—")
+                Text(AppDateFormat.shortDay(formula.installDate))
                     .font(scale.rowMeta)
                     .foregroundStyle(AppTheme.textSecondary)
                     .frame(width: scale.colDate, alignment: .trailing)
@@ -541,10 +537,6 @@ private struct CaskRow: View {
     let onUninstall: () -> Void
     @Environment(\.pareDisplayScale) private var scale
     @State private var isHovered = false
-
-    private static let dateFormatter: DateFormatter = {
-        let f = DateFormatter(); f.dateStyle = .short; f.timeStyle = .none; return f
-    }()
 
     var body: some View {
         HStack(spacing: 0) {
@@ -592,14 +584,14 @@ private struct CaskRow: View {
                     .frame(width: scale.scaled(160), alignment: .leading)
                     .lineLimit(1)
 
-                Text(cask.installDate.map { Self.dateFormatter.string(from: $0) } ?? "—")
+                Text(AppDateFormat.shortDay(cask.installDate))
                     .font(scale.rowMeta)
                     .foregroundStyle(AppTheme.textSecondary)
                     .frame(width: scale.colDate, alignment: .trailing)
             }
 
             // Always retain Last Used as a table column, even in compact windows.
-            Text(cask.isOrphaned ? "—" : (cask.lastUsed.map { Self.dateFormatter.string(from: $0) } ?? "—"))
+            Text(cask.isOrphaned ? "—" : AppDateFormat.shortDay(cask.lastUsed))
                 .font(scale.rowMeta)
                 .foregroundStyle(cask.isOrphaned ? AppTheme.warning : (cask.lastUsed == nil ? AppTheme.textTertiary : AppTheme.textSecondary))
                 .frame(width: scale.colDate, alignment: .trailing)
