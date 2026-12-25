@@ -56,6 +56,8 @@ final class AppModelStore: ObservableObject {
             cleanTask?.applyExclusions(of: $0)
             diskClean?.applyExclusions(of: $0)
         }
+        // A shell notice, because the row can be far below a banner at the top.
+        scan.onExclusionFailed = { [weak tasks] in tasks?.show(.exclusionNotSaved($0)) }
         self.history = history ?? HistoryViewModel()
         self.processes.volumeUsage = { [volume] in volume.usage }
         apps.homebrew = self.homebrew

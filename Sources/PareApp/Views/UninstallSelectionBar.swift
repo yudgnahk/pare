@@ -28,6 +28,7 @@ struct UninstallSelectionBar: View {
             RoundedRectangle(cornerRadius: AppTheme.Radius.lg, style: .continuous)
                 .strokeBorder(AppTheme.Hairline.strong, lineWidth: 1)
         )
+        .bottomBar()
     }
 
     static func title(count: Int, bytes: Int64) -> String {

@@ -24,6 +24,7 @@ struct TaskFooterBar: View {
         .taskColumn()
         .padding(.vertical, scale.space(AppTheme.Spacing.md))
         .background(AppTheme.Fill.subtle)
+        .bottomBar()
     }
 
     @ViewBuilder

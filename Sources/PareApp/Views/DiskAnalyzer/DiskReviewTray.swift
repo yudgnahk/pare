@@ -42,6 +42,7 @@ struct DiskReviewTray: View {
         .overlay(alignment: .top) {
             Rectangle().fill(AppTheme.Hairline.standard).frame(height: 1)
         }
+        .bottomBar()
     }
 
     private static let visibleOnlyCopies = 3

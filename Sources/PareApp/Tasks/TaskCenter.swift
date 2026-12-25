@@ -27,6 +27,9 @@ final class TaskCenter: ObservableObject {
     private var owners: [AppDestination: Int] = [:]
     private var subscriptions: [Int: AnyCancellable] = [:]
     private var nextToken = 0
+    /// Errors that a newer notice covers before the user closed them; the newest comes back first.
+    private var coveredErrors: [ShellNotice] = []
+    private var announcedNotices: Set<UUID> = []
 
     // MARK: - Flows
 
@@ -100,14 +103,25 @@ final class TaskCenter: ObservableObject {
         revealRequests.send(destination)
     }
 
+    /// The newest notice is on top; an error it covers comes back when it goes.
     func show(_ notice: ShellNotice) {
         guard self.notice != notice else { return }
+        let unread = coveredErrors + [self.notice].compactMap { $0 }.filter(\.staysUntilRead)
+        // The same failure again is one notice, not a pile of them.
+        coveredErrors = unread.filter { $0.spokenText != notice.spokenText }
         self.notice = notice
     }
 
     func dismissNotice() {
         guard notice != nil else { return }
-        notice = nil
+        notice = coveredErrors.last
+        coveredErrors = coveredErrors.dropLast()
+    }
+
+    /// Once per notice, however many windows draw it; `post` is false when nothing could speak it yet.
+    func announceOnce(_ notice: ShellNotice, post: (String) -> Bool) {
+        guard !announcedNotices.contains(notice.id), post(notice.spokenText) else { return }
+        announcedNotices = announcedNotices.union([notice.id])
     }
 
     // MARK: - Mirror
@@ -142,6 +156,6 @@ final class TaskCenter: ObservableObject {
         if nextStatuses != statuses { statuses = nextStatuses }
         let nextRunning = claims.first { $0.1.phase == .progress }?.1
         if nextRunning != running { running = nextRunning }
-        if let kind = notice?.whileRunning, running?.kind != kind { notice = nil }
+        if let kind = notice?.whileRunning, running?.kind != kind { dismissNotice() }
     }
 }

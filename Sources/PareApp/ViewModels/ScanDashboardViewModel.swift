@@ -80,9 +80,6 @@ final class ScanDashboardViewModel: ObservableObject {
     /// Empty-scan card presentation when `showEmptyScanCoaching` is true.
     @Published private(set) var emptyScanCoachingStyle: EmptyScanCoachingStyle = .genuinelyEmpty
 
-    /// Why the last "Exclude from Scans" was not saved; nothing left the list then.
-    @Published var exclusionError: String?
-
     /// Shared FDA state machine (also used by Settings).
     let permissions = PermissionCoachingModel()
     /// Cleanup lifecycle (pending sheet + engine calls + undo), shared with the Disk Analyzer.
@@ -91,6 +88,8 @@ final class ScanDashboardViewModel: ObservableObject {
     var onActivityLabelsApplied: () -> Void = {}
     /// Runs after excluded paths left the results, whoever excluded them.
     var onExclusionsApplied: ([String]) -> Void = { _ in }
+    /// Told why "Exclude from Scans" was not saved; nothing left the list then.
+    var onExclusionFailed: (String) -> Void = { _ in }
 
     /// Everything the scan found, held rows included; the hero line shows this.
     private(set) var foundCandidateStats = CandidateStats()

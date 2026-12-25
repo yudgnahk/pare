@@ -17,6 +17,7 @@ struct DetailRouteHost: ViewModifier {
             .allowsHitTesting(!isCovered)
             .accessibilityHidden(isCovered)
             .disabled(isCovered)
+            .transformPreference(BottomBarKey.self) { if isCovered { $0 = [] } }
             // A page wider than the window (large text) must not stretch the route above it.
             .frame(minWidth: isCovered ? 0 : nil, maxWidth: isCovered ? .infinity : nil)
         // A sibling, not a wrapper: the page's layout never depends on this layer.

@@ -11,7 +11,7 @@ struct PareApp: App {
         WindowGroup("Pare") {
             ContentView(models: models)
                 // The store outlives every window, so the quit guard still sees a task after one closes.
-                .onAppear { appDelegate.tasks = models.tasks }
+                .onAppear { appDelegate.connect(models.tasks) }
                 .environmentObject(textZoom)
                 .modifier(TextZoomKeyMonitor(zoom: textZoom))
                 .frame(
@@ -28,14 +28,25 @@ struct PareApp: App {
         .commands {
             SettingsCommand()
             TextZoomCommands(zoom: textZoom)
-            DiagnosticsExportCommands(scanViewModel: models.scan)
+            DiagnosticsExportCommands(scanViewModel: models.scan, tasks: models.tasks)
         }
     }
 }
 
 /// Applies the brand Dock icon once AppKit is ready (Info.plist also references AppIcon).
+@MainActor
 private final class PareAppDelegate: NSObject, NSApplicationDelegate {
-    var tasks: TaskCenter?
+    private var tasks: TaskCenter?
+
+    /// Called by each window that opens; only the first one of a start brings the notice.
+    func connect(_ tasks: TaskCenter) {
+        guard self.tasks == nil else { return }
+        self.tasks = tasks
+        #if DEBUG
+        guard !SnapshotRenderer.isRequested else { return }
+        #endif
+        StrandedAppNotice.showIfNeeded(in: tasks)
+    }
 
     #if DEBUG
     func applicationWillFinishLaunching(_ notification: Notification) {
@@ -46,10 +57,8 @@ private final class PareAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         PareBrandLogo.applyDockIconIfAvailable()
         #if DEBUG
-        if SnapshotRenderer.runIfRequested() { return }
+        _ = SnapshotRenderer.runIfRequested()
         #endif
-        // After launch has ended, so the window is there behind the alert.
-        Task { @MainActor in StrandedAppNotice.showIfNeeded() }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -96,7 +105,7 @@ struct MainShellView: View {
                     .modifier(DetailRouteHost(tasks: models.tasks, destination: selection, screen: routeScreen))
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .overlay(alignment: .bottom) { ShellNoticeHost(tasks: models.tasks) }
+            .overlayPreferenceValue(BottomBarKey.self) { ShellNoticeHost(tasks: models.tasks, bars: $0) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(DestinationShortcuts(selection: $selection))
@@ -162,7 +171,7 @@ struct MainShellView: View {
         case .maintenance:
             MaintenanceView(viewModel: models.maintenance)
         case .history:
-            HistoryView(viewModel: models.history)
+            HistoryView(viewModel: models.history) { [tasks = models.tasks] in tasks.show(.exportFailed($0)) }
         case .settings:
             SettingsView(exclusions: models.exclusions, cleanup: models.cleanup)
         }

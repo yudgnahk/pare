@@ -1,4 +1,3 @@
-import AppKit
 import XCTest
 import PareCore
 @testable import PareApp

@@ -27,6 +27,7 @@ struct ProcessQuitBar: View {
             }
         }
         .floatingBar(tint: model.tone == .review ? AppTheme.review : nil)
+        .bottomBar()
         .background(keys(model))
         .onAppear { focusSafeAnswer(state.questionID) }
         .onChange(of: state.questionID, perform: focusSafeAnswer)

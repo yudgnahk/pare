@@ -26,6 +26,7 @@ struct CleanActionBar: View {
             }
         }
         .floatingBar()
+        .bottomBar()
     }
 
     private var subtitle: String {

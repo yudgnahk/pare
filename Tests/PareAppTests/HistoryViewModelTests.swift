@@ -61,7 +61,8 @@ final class HistoryViewModelTests: XCTestCase {
         let vm = HistoryViewModel(store: store)
         XCTAssertEqual(vm.transactions.count, 1)
 
-        vm.clearAll()
+        vm.requestClear()
+        vm.confirmClear()
 
         XCTAssertTrue(vm.transactions.isEmpty)
         XCTAssertTrue(try store.loadAll().isEmpty)
@@ -76,7 +77,8 @@ final class HistoryViewModelTests: XCTestCase {
         try FileManager.default.removeItem(at: storeDir)
         try Data("not a directory".utf8).write(to: storeDir)
 
-        vm.clearAll()
+        vm.requestClear()
+        vm.confirmClear()
 
         let message = try XCTUnwrap(vm.errorMessage)
         XCTAssertFalse(message.contains(storeDir.path), message)
@@ -87,7 +89,8 @@ final class HistoryViewModelTests: XCTestCase {
         try store.save(makeTransaction(secondsAgo: 60))
         let vm = HistoryViewModel(store: store)
 
-        vm.clearAll()
+        vm.requestClear()
+        vm.confirmClear()
 
         XCTAssertNil(vm.errorMessage)
     }

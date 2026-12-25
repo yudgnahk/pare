@@ -9,6 +9,8 @@ final class HistoryViewModel: ObservableObject {
     /// How each record's last restore went, until the next one.
     @Published private(set) var restoreReports: [UUID: RestoreReport] = [:]
     @Published var errorMessage: String? = nil
+    /// "Clear all cleanup history?" is open.
+    @Published private(set) var isConfirmingClear = false
     /// Records with at least one trashed item still on disk; empty until the first check lands.
     @Published private(set) var transactionIDsWithItemsInTrash: Set<UUID> = []
 
@@ -19,7 +21,7 @@ final class HistoryViewModel: ObservableObject {
     private let engine: CleanupEngine
     private let placeOf: @Sendable (CleanupItem) -> TrashedItemPlace?
     private var trashPresenceTask: Task<Void, Never>?
-    /// Asked before a restore starts; nil means go.
+    /// Asked before a restore or a clear starts; nil means go.
     var busyCheck: BusyCheck = { nil }
 
     init(
@@ -148,8 +150,38 @@ final class HistoryViewModel: ObservableObject {
         return .report(await run(plan))
     }
 
+    // MARK: - Clear
+
+    /// Opens the question; nothing is deleted before `confirmClear()`.
+    func requestClear() {
+        guard !transactions.isEmpty, !refusesClear() else { return }
+        isConfirmingClear = true
+    }
+
+    func cancelClear() {
+        guard isConfirmingClear else { return }
+        isConfirmingClear = false
+    }
+
+    func confirmClear() {
+        guard isConfirmingClear else { return }
+        isConfirmingClear = false
+        guard !refusesClear() else { return }
+        clearAll()
+    }
+
+    /// The records are what a running clean or restore writes and reads.
+    private func refusesClear() -> Bool {
+        guard let running = busyCheck() ?? restoringLabel else { return false }
+        errorMessage = TaskBusyText.waiting(for: running)
+        return true
+    }
+
+    /// Nil when no restore runs.
+    var restoringLabel: String? { restoringRecordID == nil ? nil : OutsideWork.restoring }
+
     /// Deletes every record; on failure keeps the list and shows a message without the store path.
-    func clearAll() {
+    private func clearAll() {
         do {
             try store.deleteAll()
             transactions = []

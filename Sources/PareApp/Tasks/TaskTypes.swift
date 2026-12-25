@@ -176,14 +176,21 @@ struct ShellNoticeAction {
     let run: () -> Void
 }
 
-/// One line pinned to the bottom of the window's content area.
+/// Pinned to the bottom of the window's content area until it is dismissed; never on a timer.
 struct ShellNotice: Identifiable, Equatable {
     let id: UUID
     let text: String
+    /// The reason or what to do, under the text.
+    var detail: String? = nil
     var isError = true
     var action: ShellNoticeAction? = nil
     /// Set when the notice is only true while a task of this kind is in Progress; it leaves with it.
     var whileRunning: TaskKind? = nil
+
+    /// An error is only gone once the user closed it.
+    var staysUntilRead: Bool { isError && whileRunning == nil }
+
+    var spokenText: String { [text, detail].compactMap { $0 }.joined(separator: " ") }
 
     // The action is a closure; a notice is its id.
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }

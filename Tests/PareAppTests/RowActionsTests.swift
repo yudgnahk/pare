@@ -116,10 +116,13 @@ final class RowActionsTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: dir) }
         try Data("not a folder".utf8).write(to: dir)
         let vm = loaded(labels: [:], store: store)
+        var reasons: [String] = []
+        vm.onExclusionFailed = { reasons.append($0) }
 
         vm.exclude(path: solo)
 
-        XCTAssertNotNil(vm.exclusionError)
+        XCTAssertEqual(reasons.count, 1)
+        XCTAssertFalse(reasons.contains(""))
         XCTAssertEqual(Set(vm.latestFindingsSnapshot.map(\.path)), [solo, mixedOne, mixedTwo])
         XCTAssertEqual(vm.totalReclaimableBytes, 130)
     }

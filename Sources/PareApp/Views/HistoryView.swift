@@ -5,10 +5,11 @@ import PareCore
 
 struct HistoryView: View {
     @ObservedObject var viewModel: HistoryViewModel
+    /// Told why an export was not written.
+    let onExportFailed: (String) -> Void
     @Environment(\.pareDisplayScale) private var scale
+    @Environment(\.runningTaskLabel) private var runningTask
     @State private var expandedIDs: Set<UUID> = []
-    @State private var exportError: String?
-    @State private var confirmingClear = false
 
     var body: some View {
         ModuleChrome(
@@ -16,6 +17,7 @@ struct HistoryView: View {
             actions: { headerActions }
         ) {
             VStack(spacing: 0) {
+                clearQuestion
                 if let error = viewModel.errorMessage {
                     ErrorBanner(message: error) {
                         viewModel.errorMessage = nil
@@ -38,18 +40,25 @@ struct HistoryView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear { viewModel.load() }
-        .alert(
-            "Export Failed",
-            isPresented: Binding(
-                get: { exportError != nil },
-                set: { if !$0 { exportError = nil } }
-            )
-        ) {
-            Button("OK", role: .cancel) { exportError = nil }
-        } message: {
-            Text(exportError ?? "")
+        .inlineConfirmPage(isArmed: viewModel.isConfirmingClear, cancel: viewModel.cancelClear)
+    }
+
+    /// Under the header, not in it: the header is laid out in two versions, and the question must exist once.
+    @ViewBuilder
+    private var clearQuestion: some View {
+        if viewModel.isConfirmingClear {
+            InlineConfirm(
+                isArmed: Binding(get: { viewModel.isConfirmingClear }, set: { if !$0 { viewModel.cancelClear() } }),
+                question: "Clear all cleanup history?", details: ["Pare can no longer restore these."],
+                confirmTitle: "Clear History", waitingFor: clearWaitsFor, onConfirm: viewModel.confirmClear
+            ) { EmptyView() }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+            .padding(.bottom, AppTheme.Spacing.md)
         }
     }
+
+    private var clearWaitsFor: String? { runningTask ?? viewModel.restoringLabel }
 
     private var recordList: some View {
         ScrollView {
@@ -111,26 +120,14 @@ struct HistoryView: View {
             .fixedSize()
             .help("Export cleanup history")
 
-            SecondaryActionButton(
-                title: "Clear History",
-                systemImage: "trash",
-                role: .destructive
-            ) {
-                confirmingClear = true
+            // The question takes the button's place.
+            if !viewModel.isConfirmingClear {
+                SecondaryActionButton(
+                    title: "Clear History", systemImage: "trash", role: .destructive, isEnabled: clearWaitsFor == nil,
+                    action: viewModel.requestClear
+                )
+                .waits(for: clearWaitsFor, help: "Delete all history records.")
             }
-            .confirmationDialog(
-                "Clear all cleanup history?",
-                isPresented: $confirmingClear,
-                titleVisibility: .visible
-            ) {
-                Button("Clear History", role: .destructive) { viewModel.clearAll() }
-                // Return cancels: cleared records can't be restored.
-                Button("Cancel", role: .cancel) {}
-                    .keyboardShortcut(.defaultAction)
-            } message: {
-                Text("Pare can no longer restore these.")
-            }
-            .help("Delete all history records.")
         }
     }
 
@@ -146,7 +143,7 @@ struct HistoryView: View {
             let data = try HistoryJSON.data(for: viewModel.transactions)
             try data.write(to: url, options: .atomicWrite)
         } catch {
-            exportError = "Could not export JSON: \(error.localizedDescription)"
+            onExportFailed("Could not export JSON: \(error.localizedDescription)")
         }
     }
 
@@ -159,7 +156,7 @@ struct HistoryView: View {
         do {
             try Data(csv.utf8).write(to: url, options: .atomicWrite)
         } catch {
-            exportError = "Could not export CSV: \(error.localizedDescription)"
+            onExportFailed("Could not export CSV: \(error.localizedDescription)")
         }
     }
 }
