@@ -308,6 +308,15 @@ final class ScanDashboardViewModel: ObservableObject {
         selection.toggleGroup(safeFolderIds: section.smallSafeFolderIds, allFolderIds: section.smallFolderIds)
     }
 
+    /// Pick tick: `+ReviewPicks` chooses the ids; held members stay out and nothing counts as clicked.
+    func setPickFolders(_ folderIds: Set<String>, ticked: Bool) {
+        if ticked {
+            selection.addFolders(folderIds)
+        } else {
+            selection.removeFolders(folderIds)
+        }
+    }
+
     private func refreshAttention() {
         let next = AttentionContent.make(from: latestFindings, isInstalled: isAppInstalled)
         if next != attention { attention = next }
