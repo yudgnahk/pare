@@ -87,8 +87,7 @@ every new button that starts work and can appear by itself or in the place of an
   run would wait for itself. A brew that never ends: the Result says "If it never ends, quit Pare and open it again.", and ⌘Q
   leads to `Quit Anyway`.
 - `OutsideWork` does not read Homebrew: its work is a task or `homebrewWork`. Homebrew's `busyCheck` excuses its own
-  flow and does not read `outsideWork`; only
-  the start of a task run reads it, through `outsideWorkCheck`.
+  flow and does not read `outsideWork`; only the start of a task run reads it, through `outsideWorkCheck`.
 - An update Review can hold only rows the user finishes (App Store, the app's own updater). It has no primary and starts no
   work, but it is still the one update task: Homebrew's requests wait for it like for any Review.
 - **Two flows, one engine.** Every upgrade is `TaskKind.appUpdates`, published by `UpdateTaskModel`, which holds the
