@@ -136,7 +136,7 @@ network rates use `formatBytes` (1000³).
 
 ## Health card (2026-12-26)
 
-One card above the list: the verdict (below), three meters and one quiet line.
+One card above the list: the verdict (below), three meters, suggestions while memory is short, and one quiet line.
 
 - **Meters:** Memory, CPU and Swap, each with its number, a tag in plain coloured text (`Pressure`, `Critical`, `Heavy`) and
   a sparkline of `VitalsHistory`. Scales: physical memory; 100 %; twice `HeavySwap.limitBytes` or the highest reading, with a
@@ -148,7 +148,25 @@ One card above the list: the verdict (below), three meters and one quiet line.
 - **Tint** for warning and critical only (`HealthStyle.wash`). It and the verdict animate when the severity changes; numbers and
   lines never do.
 - **Narrow:** when the page content is under 820 pt times the text scale, the meters move below the verdict.
-- **VoiceOver** reads one element, "Mac health: …", with every number and tag, GPU and network last (`HealthFormat.spokenCard`).
+- **VoiceOver** reads one element, "Mac health: …", with every number and tag, GPU and network last (`HealthFormat.spokenCard`);
+  each suggestion is a button of its own after it.
+
+## Suggestions (2026-12-26)
+
+`Heavy, can quit`: up to three apps the user may want to tick while the verdict is about memory or swap
+(`SystemHealth.isAboutMemory`). Under a heat or CPU verdict there are none.
+
+- **Who** (`QuitSuggestions`): a top-level branch whose published eligibility is `.allowed` (none means no), with its
+  executable in an `.app` and a branch footprint of 500 MB or more. Quiet ones first, longest first, then by memory.
+- **A chip shows facts, never advice:** quiet time (from 2 minutes, as in a row), else CPU, and the memory.
+- **`Select`** ticks the row, like its checkbox, and scrolls to it. It never asks or quits, and nothing is ticked beforehand.
+  A ticked chip reads `Selected` and never unticks. A search or focus that hides the row ends.
+- **One line:** as many chips as fit, 200 pt each times the text scale; the rest are left out. The eyebrow moves above
+  them when only one fits.
+- **Held** while the order is held (the pointer over the chips counts too), and during a quit and its result: none is
+  added or reordered and the card keeps them even if the verdict changes. One that ended or is no longer `.allowed`
+  leaves with the next sample. Picked in `ProcessScreenInputs.taking`, one pass over the roots.
+- **Nothing is announced** by itself. VoiceOver reads a chip as `Xcode, quiet 47 min, 1.28 GB. Select.`
 
 ## Health verdict (2026-12-26)
 
@@ -181,7 +199,7 @@ stays missing.
   "Memory, sorted descending".
 - `ProcessTreeSorter`: siblings at every level by branch memory or CPU, descending; without a CPU reading, by
   memory. Given `keeping` places, rows stay put and new processes go to the end of their level.
-- **The order holds** while the pointer is over the table (not the toolbar), the list has the keyboard, something is ticked or a quit question is open;
+- **The order holds** while the pointer is over the table (not the toolbar) or the suggestions, the list has the keyboard, something is ticked or a quit question is open;
   values keep updating. The next sample after that sorts again. Choosing a sort applies at once.
 - `ProcessSearch`: every word must be found, ignoring case and accents, in one process's name, executable name or
   Paseo project. Matches keep their subtree; ancestors stay, opened, with their true totals. The result is for

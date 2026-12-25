@@ -135,6 +135,10 @@ the ticked rows; Esc cancels, Esc again unticks. Tab and ⇧Tab leave the list. 
 neighbour. With the ring shown the order stays; it sorts again after the focus leaves or another app is in front.
 VoiceOver (⌘F5): a row is read as one element with its numbers and, if locked, the reason; its actions (VO-⌘-Space) hold everything the pointer
 shows. ↑ ↓ in the list read the new row. A question and its result are read once; samples say nothing for a minute.
+Suggestions: with memory under pressure or 4 GB of swap (open large apps until then), *Expected:* `Heavy, can quit` names
+up to three apps of 500 MB or more that have no lock. **Select** ticks that app's row, scrolls to it and reads `Selected`;
+no question opens, and a second click changes nothing. Quit the app from the Dock: its chip goes within a few seconds.
+In the smallest window and with the largest text no chip is cut off.
 
 **10. Maintenance → Vacuum SQLite Databases.** Open Mail and Safari, then run it. Quit Safari only and
 run it again. Quit both and run it once more.
