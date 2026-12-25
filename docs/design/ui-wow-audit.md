@@ -77,7 +77,8 @@ not replay its spring. Budget: at most 1 % CPU on an idle tab.
 - **Results:** `ScanSummaryHero` (selected size, one line for what is left to review), diagnostics, then the category list,
   collapsed at first. Clean actions live only in the floating `CleanActionBar`: one button for the selection, Quick Clean
   and Deep Clean in its menu.
-- **Owner chips** (`OwnerChipsBar`): `All`, then at most 5 big owners, largest first, then `Other`. Big means at least 2 %
+- **Owner chips** (`OwnerChipsBar`): `All`, then at most 5 big owners, largest first, then `Other`. The bar wraps onto a
+  second line (`FlowLayout`) and never scrolls, so all chips, at most 7, stay visible. Big means at least 2 %
   of the `All` total and at least 100 MB (`OwnerChipFolding`, folded once per scan or exclusion from the unfiltered rows).
   `Other` is a normal filter: every owner below the line plus folders with no known owner, so `All` = big chips + `Other`.
   Its tooltip says what it holds. No owner big: no bar and no filter. A filter whose owner folds moves to `Other`, or to

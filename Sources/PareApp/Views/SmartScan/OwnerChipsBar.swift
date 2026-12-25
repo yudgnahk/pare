@@ -8,29 +8,17 @@ struct OwnerChipsBar: View {
 
     var body: some View {
         let active = viewModel.ownerFilter
-        let shown = active ?? Self.allId
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    chipButton(id: nil, title: "All", bytes: viewModel.allChipBytes, icon: nil, isOn: active == nil)
-                        .id(Self.allId)
-                    ForEach(viewModel.chips) { chip in
-                        chipButton(id: chip.id, title: chip.title, bytes: chip.bytes, icon: chip, isOn: active == chip.id)
-                            .id(chip.id)
-                    }
-                    if let other = viewModel.otherChip {
-                        otherButton(other, isOn: active == other.id)
-                            .id(other.id)
-                    }
-                }
+        // Wraps, never scrolls: `Other` can be the second largest chip.
+        return FlowLayout(spacing: 6, lineSpacing: 6, alignment: .leading) {
+            chipButton(id: nil, title: "All", bytes: viewModel.allChipBytes, icon: nil, isOn: active == nil)
+            ForEach(viewModel.chips) { chip in
+                chipButton(id: chip.id, title: chip.title, bytes: chip.bytes, icon: chip, isOn: active == chip.id)
             }
-            // In a narrow window the active chip can sit past the edge.
-            .onAppear { proxy.scrollTo(shown) }
-            .onChange(of: shown) { proxy.scrollTo($0) }
+            if let other = viewModel.otherChip {
+                otherButton(other, isOn: active == other.id)
+            }
         }
     }
-
-    private static let allId = "chips|all"
 
     private func chipButton(id: String?, title: String, bytes: Int64, icon: OwnerChip?, isOn: Bool) -> some View {
         Button { viewModel.setOwnerFilter(id) } label: {
