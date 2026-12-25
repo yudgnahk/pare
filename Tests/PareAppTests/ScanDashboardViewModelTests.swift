@@ -39,19 +39,26 @@ final class ScanDashboardViewModelTests: XCTestCase {
         XCTAssertTrue(store.disk.coordinator === store.cleanup)
     }
 
-    /// A Disk Analyzer request must never be confirmed (or cancelled) through Smart Scan's selection path.
-    func testDashboardCannotConfirmDiskReviewRequest() {
-        let coordinator = makeCoordinator()
-        let vm = ScanDashboardViewModel(cleanup: coordinator)
-        coordinator.request(.diskReview)
+    /// The Disk Analyzer's "Run Smart Scan" must not swap the rows under an open Review.
+    func testAScanAskedForElsewhereIsRefusedUnderAnOpenReview() {
+        let store = AppModelStore()
+        let finding = ScanFinding(
+            category: .userCaches, riskLevel: .safe, reason: "Test", path: "/nonexistent/pare-store/Library/Caches/one",
+            sizeBytes: 4, lastUsed: nil, confidence: 1
+        )
+        store.scan.applySnapshotResults(ScanReport(
+            findings: [finding],
+            summaries: [ScanCategorySummary(category: .userCaches, reclaimableBytes: 4, fileCount: 1)]
+        ))
+        XCTAssertTrue(store.cleanTask.open())
 
-        XCTAssertNil(vm.pendingCleanup)
-        vm.confirmPendingCleanup()
-        vm.cancelPendingCleanup()
-        vm.pendingCleanup = nil
+        store.runSmartScanFromOtherPage()
 
-        XCTAssertEqual(coordinator.pending, .diskReview)
-        XCTAssertEqual(coordinator.state, .confirming)
+        XCTAssertEqual(store.scan.state, .success, "No scan started")
+        XCTAssertEqual(store.tasks.notice?.text, "Finish or cancel the clean to scan again.")
+        XCTAssertEqual(store.tasks.notice?.isError, false)
+        XCTAssertEqual(store.cleanTask.review?.findings.map(\.path), [finding.path])
+        store.cleanTask.leaveTask()
     }
 
     func testFinalizeStateCapsProgressAndRelabelsUntilResultsApply() {
@@ -144,20 +151,46 @@ final class ScanDashboardViewModelTests: XCTestCase {
         XCTAssertFalse(vm.canRequestCleanup)
     }
 
-    /// Escape nils the sheet binding before `onDismiss` runs; the state must still return to idle.
-    func testEscapeDismissResetsSmartScanRequestToIdle() {
-        for kind in [PendingCleanup.quick, .deep, .selected] {
-            let coordinator = makeCoordinator()
-            let vm = ScanDashboardViewModel(cleanup: coordinator)
-            coordinator.request(kind)
-            XCTAssertEqual(vm.pendingCleanup, kind)
+    func testUnreadPlacesWarningNamesThemAndLeavesTheCountOut() {
+        let home = URL(fileURLWithPath: "/Users/tester")
+        let report = ScanReport(
+            findings: [],
+            summaries: [],
+            unreadableLocations: [
+                "/Users/tester/Desktop", "/Users/tester/Library/Application Support/Google/Chrome/Default",
+                "/private/var/folders/zz/abc/T/com.apple.example/TemporaryItems",
+            ]
+        )
+        let places = UnreadablePlaces(paths: report.unreadableLocations, home: home)
 
-            vm.pendingCleanup = nil
-            vm.cancelPendingCleanup()
+        XCTAssertEqual(ScanDashboardViewModel.makeScanWarnings(from: report), [])
+        XCTAssertEqual(
+            ScanDashboardViewModel.unreadPlacesWarning(places, access: .denied, cardShown: false),
+            "Couldn't read Chrome and Desktop without Full Disk Access."
+        )
+        XCTAssertEqual(
+            ScanDashboardViewModel.unreadPlacesWarning(places, access: .unknown, cardShown: false),
+            "Couldn't read Chrome and Desktop without Full Disk Access."
+        )
+        XCTAssertEqual(
+            ScanDashboardViewModel.unreadPlacesWarning(places, access: .granted, cardShown: false),
+            "Couldn't read Chrome and Desktop."
+        )
+    }
 
-            XCTAssertNil(coordinator.pending, "\(kind)")
-            XCTAssertEqual(coordinator.state, .idle, "\(kind)")
-        }
+    func testTheCardNamesUnreadPlacesSoTheWarningStaysOut() {
+        let places = UnreadablePlaces(names: ["Chrome"], systemTemporaryCount: 0)
+
+        XCTAssertNil(ScanDashboardViewModel.unreadPlacesWarning(places, access: .denied, cardShown: true))
+    }
+
+    func testSystemTempFoldersAloneRaiseNoWarning() {
+        let places = UnreadablePlaces(
+            paths: ["/private/var/folders/zz/abc/T/com.apple.example/TemporaryItems"],
+            home: URL(fileURLWithPath: "/Users/tester")
+        )
+
+        XCTAssertNil(ScanDashboardViewModel.unreadPlacesWarning(places, access: .denied, cardShown: false))
     }
 
     func testIncompleteRuleProducesPartialResultsWarning() {

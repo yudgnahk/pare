@@ -64,7 +64,15 @@ final class LargeFileDiagnosticsTests: XCTestCase {
 
         XCTAssertEqual(findings.map(\.path), [movie.path, dump.path])
         XCTAssertTrue(findings.allSatisfy { $0.category == .diagnostics && $0.riskLevel == .advanced })
-        XCTAssertEqual(findings[0].annotations, [.explainOnly(action: LargeFilesRule.fileAction)])
+        XCTAssertEqual(findings[0].annotationsWithoutBrief, [
+            .explainOnly(action: LargeFilesRule.fileAction), .noteAction(.revealInFinder(path: movie.path)),
+        ])
+        let file = assertBrief(findings[0], kind: .largeFiles, namedTitle: true)
+        XCTAssertEqual(file?.title, "take1.mov")
+        XCTAssertEqual(file?.fact, "\(ScanReportPresenter.formatBytes(findings[0].sizeBytes)) · 40 days")
+        XCTAssertNil(file?.tag)
+        XCTAssertEqual(assertBrief(findings[1], kind: .largeFiles, namedTitle: true)?.tag, "Database dump")
+        XCTAssertEqual(findings[1].noteButton, .revealInFinder(path: dump.path))
         XCTAssertEqual(findings[1].reason, "Database dump \"prod.sql.gz\" untouched for 40 days — \(LargeFilesRule.dumpAction)")
         try await refusedByCleanup(findings[0])
     }
@@ -109,6 +117,10 @@ final class LargeFileDiagnosticsTests: XCTestCase {
         XCTAssertEqual(finding.path, root.path)
         XCTAssertEqual(finding.reason, "Google Chrome still holds version 130.0.1 — \(BrowserOldVersionsRule.action(for: "Google Chrome"))")
         XCTAssertGreaterThanOrEqual(finding.sizeBytes, 2 * Int64(Self.megabyte))
+        let brief = assertBrief(finding, kind: .browserOldVersions)
+        XCTAssertEqual(brief?.title, "Reopen Chrome to finish its update")
+        XCTAssertEqual(brief?.fact, ScanReportPresenter.formatBytes(finding.sizeBytes))
+        XCTAssertEqual(finding.noteButton, .openApp(bundleID: "com.google.Chrome", name: "Chrome"))
         try await refusedByCleanup(finding)
     }
 
@@ -138,7 +150,14 @@ final class LargeFileDiagnosticsTests: XCTestCase {
         XCTAssertEqual(findings.map(\.path), [mod.path, home.appending(path: "sdk/go1.20.1").path])
         XCTAssertEqual(findings[0].reason, "2 older Go toolchains in the module cache (go1.21.13, go1.26.4) — \(GoToolchainsRule.moduleCacheAction)")
         XCTAssertGreaterThanOrEqual(findings[0].sizeBytes, 4 * Int64(Self.megabyte))
-        XCTAssertEqual(findings[1].annotations, [.explainOnly(action: GoToolchainsRule.sdkAction(for: "go1.20.1"))])
+        XCTAssertEqual(findings[1].annotationsWithoutBrief, [
+            .explainOnly(action: GoToolchainsRule.sdkAction(for: "go1.20.1")), .noteAction(.revealInFinder(path: findings[1].path)),
+        ])
+        XCTAssertEqual(assertBrief(findings[1], kind: .goToolchains)?.title, "Go SDK go1.20.1")
+        let cache = assertBrief(findings[0], kind: .goToolchains)
+        XCTAssertEqual(cache?.title, "2 older Go toolchains")
+        XCTAssertEqual(cache?.secondLine, "Also removes every cached module.")
+        XCTAssertEqual(findings[0].noteButton, .copyCommand("go clean -modcache"))
         try await refusedByCleanup(findings[1])
     }
 

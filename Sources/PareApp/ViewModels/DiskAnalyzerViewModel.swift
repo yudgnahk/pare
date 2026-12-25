@@ -3,7 +3,7 @@ import AppKit
 import Combine
 import PareCore
 
-/// Drives one Disk Analyzer level; its tray cleans only through `CleanupCoordinator`, never the disk directly.
+/// Drives one Disk Analyzer level; its tray is cleaned by its task flow through `CleanupCoordinator`, never directly.
 @MainActor
 final class DiskAnalyzerViewModel: ObservableObject {
 
@@ -69,55 +69,14 @@ final class DiskAnalyzerViewModel: ObservableObject {
         coordinator.addCompletionHandler { [weak self] in
             self?.handleCleanupCompleted()
         }
-        // Forward so the view's single @ObservedObject re-renders on sheet/state changes.
+        // Forward so the tray switches off while a clean runs.
         coordinator.objectWillChange
             .sink { [weak self] _ in self?.objectWillChange.send() }
             .store(in: &cancellables)
     }
 
-    // MARK: - Cleanup lifecycle (forwarded to `coordinator`)
-
-    var cleanupState: CleanupCoordinator.CleanupState { coordinator.state }
-    var canUndo: Bool { coordinator.canUndo }
-    var undoReport: RestoreReport? { coordinator.undoReport }
+    /// The tray takes no changes while a clean or an Undo moves files.
     var cleanupIsBusy: Bool { coordinator.isCleaning || coordinator.isUndoing }
-    var cleanupSkippedReasons: [String] { coordinator.lastResult?.skipped.map(\.reason) ?? [] }
-    var cleanupSymlinkSkipExplanation: String? { coordinator.symlinkSkipExplanation }
-    /// Reasons for skips the symlink explanation does not cover.
-    var cleanupNonSymlinkSkipReasons: [String] {
-        (coordinator.lastResult?.skipped ?? []).compactMap { item in
-            if case .symbolicLinkBlocked = item.error { return nil }
-            return item.reason
-        }
-    }
-    var cleanupReclaim: ReclaimSummary? { coordinator.lastReclaim }
-    var transactionSaveError: String? { coordinator.transactionSaveError }
-
-    /// Drives the tray's confirmation sheet (`.sheet(item:)`); only ever `.diskReview`.
-    var pendingCleanup: PendingCleanup? {
-        get { coordinator.pending == .diskReview ? .diskReview : nil }
-        set {
-            if newValue == .diskReview {
-                coordinator.pending = newValue
-            } else if newValue == nil, pendingCleanup != nil {
-                // Escape nils the binding before onDismiss, so this path must reset state too.
-                coordinator.cancelPending()
-            }
-        }
-    }
-
-    func cancelPendingCleanup() {
-        guard pendingCleanup != nil else { return }
-        coordinator.cancelPending()
-    }
-
-    func dismissCleanupResult() {
-        coordinator.dismissResult()
-    }
-
-    func undoLastCleanup() {
-        coordinator.undoLastCleanup()
-    }
 
     // MARK: - Derived
 
@@ -230,7 +189,7 @@ final class DiskAnalyzerViewModel: ObservableObject {
                 DiskReviewResolver.onlyCopiesLeftOut(entryPath: entry.url.path, findings: findingsProvider()))
         case .insideFinding(let finding):
             merge([finding])
-        case .holdsOnlyCopies, .notCandidate, .noScan:
+        case .holdsOnlyCopies, .holdsReportOnly, .notCandidate, .noScan:
             break
         }
         return resolution
@@ -246,35 +205,25 @@ final class DiskAnalyzerViewModel: ObservableObject {
 
     /// Why Review & Clean is unavailable right now, or nil when it may run.
     var reviewCleanupBlockedReason: String? {
-        isSmartScanRunning ? "Wait for Smart Scan to finish before cleaning." : nil
+        isSmartScanRunning ? CleanTaskText.trayWaitsForScan : nil
     }
 
-    func requestReviewCleanup() {
-        guard !reviewFindingsByPath.isEmpty, !cleanupIsBusy, !isSmartScanRunning else { return }
-        let latestByPath = Dictionary(findingsProvider().map { ($0.path, $0) }, uniquingKeysWith: { _, latest in latest })
-        reviewFindingsByPath = reviewFindingsByPath.compactMapValues { latestByPath[$0.path] }
-        guard !reviewFindingsByPath.isEmpty else { return }
-        coordinator.request(.diskReview)
+    /// The latest scan's findings, as the tray is compared with them.
+    var latestFindingsByPath: [String: ScanFinding] {
+        FindingPathIndex.make(findingsProvider())
     }
 
-    /// Hands the coordinator exactly the tray's findings, and only for a tray request.
-    func confirmReviewCleanup() {
-        guard coordinator.pending == .diskReview else { return }
-        guard !isSmartScanRunning else {
-            coordinator.cancelPending()
-            return
-        }
-        let latestByPath = Dictionary(findingsProvider().map { ($0.path, $0) }, uniquingKeysWith: { _, latest in latest })
-        let warned = Set(reviewTrayFindings.filter(\.mayBeOnlyCopy).map(\.path))
-        let latest = reviewTrayFindings.compactMap { latestByPath[$0.path] }.filter { $0.riskLevel != .advanced }
-        // One that became a possible only copy since the sheet opened stays in the tray, now with its warning.
-        let current = latest.filter { !$0.mayBeOnlyCopy || warned.contains($0.path) }
-        reviewFindingsByPath = Dictionary(latest.map { ($0.path, $0) }, uniquingKeysWith: { _, latest in latest })
-        guard !current.isEmpty else {
-            coordinator.cancelPending()
-            return
-        }
-        coordinator.confirm(.diskReview, findings: current)
+    /// Brings the tray up to the latest scan and returns what left it: findings the scan dropped or only measures now.
+    @discardableResult
+    func syncTrayWithLatestScan() -> [CleanReview.LeftOut] {
+        let latest = latestFindingsByPath
+        let before = reviewTrayFindings
+        let gone = before.filter { latest[$0.path] == nil }.map { CleanReview.LeftOut(finding: $0, reason: .missing) }
+        let sizeOnly = before.compactMap { latest[$0.path] }.filter { $0.riskLevel == .advanced }
+            .map(CleanReview.LeftOut.measuredOnly)
+        reviewFindingsByPath = reviewFindingsByPath.compactMapValues { latest[$0.path] }
+            .filter { $0.value.riskLevel != .advanced }
+        return gone + sizeOnly
     }
 
     #if DEBUG

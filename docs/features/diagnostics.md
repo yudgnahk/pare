@@ -4,11 +4,76 @@ Findings that say what is wrong and what to do. Pare never cleans them.
 
 - Category `.diagnostics`, risk `.advanced`, annotation `FindingAnnotation.explainOnly(action:)`. `CleanupEngine` blocks
   the category whatever its risk label, and totals leave it out.
-- The app shows one line each in `DiagnosticsBlock` (`DiagnosticLine`, built from `DiagnosticNote`): the reason up to
-  " — ", then the action, full text on hover.
-- A line has at most one button, set by the rule with `.noteAction(DiagnosticAction)`. `DiagnosticActionPerformer` only
-  opens things. Most file and folder diagnostics have advice but no button.
+- `reason` and the `explainOnly` action are the CLI's text and stay as they are.
+- Each rule also sets `.brief(DiagnosticBrief)`: its `DiagnosticKind`, a title of at most six words (a name from the disk
+  may make it longer), one fact, and sometimes a second line or a tag. The kind gives the tier; text is never parsed.
+- A finding has at most one button, set by the rule with `.noteAction(DiagnosticAction)`. `DiagnosticActionPerformer` only
+  opens, reveals or copies.
 - A rule that can't read its source, or meets a format it doesn't know, stays silent.
+- The app draws only the digest (below). `DiagnosticNote` is what the CLI prints.
+
+## Tiers and the digest
+
+`DiagnosticDigest.make(from:maxRows:)` is pure: it reads findings and nothing else.
+
+| Tier | Kinds |
+|---|---|
+| Fix now | deleted open files, swap, memory pressure, launch agent loop, tiny-file queue, iCloud uploads, Docker memory, browser old versions, partial downloads |
+| Yours to remove | VM disks, Android emulators, large files, old archives in Downloads, AI models, dot folders, Go toolchains, npm projects |
+
+- **Results rows (`rows`, at most 4):** findings of one kind fold into one row with a count; every "yours to remove"
+  finding folds into one row, "N large items only you can remove", whose button opens the detail screen. Rows with a size
+  come first, largest first; rows without one follow in the order iCloud, memory, launch agent, Docker. The "yours to
+  remove" row always keeps a slot.
+- **`showAllCount`:** the number of detail items, set when the detail screen holds more than the rows show. The "yours to
+  remove" row alone gets no link.
+- **Detail (`fixNow`, `groups`):** one row per finding, with the second line (the brief's, else the explain-only action).
+  Deleted-files holders stay one row: apps are named, macOS is left to a restart. Groups are sorted by size.
+- A size that stopped early reads "≥"; one such size inside a fold makes the fold's total "≥".
+- A diagnostic without a brief is shown as a fix-now row with the reason up to " — " as its title. It is never dropped.
+
+## Folders around a diagnostic
+
+A cleanable folder goes to the Trash whole, so a note about something the user may want inside it makes the folder size
+only (`DiagnosticKind.marksSomethingToKeep`, `ReportOnlyHolders`). A note at the folder's own path never holds it.
+
+| | Kinds |
+|---|---|
+| Hold the folder | large files, old archives in Downloads, partial downloads, VM disks, Android emulators, AI models, dot folders, Go toolchains, iCloud uploads, launch agent loop, any note without a brief |
+| Do not | swap, memory pressure, Docker memory (state of the Mac); deleted open files (already gone, and the in-use gate covers the folder); tiny-file queue (a cache to rebuild); browser old versions (the app-copy gate decides); npm projects (the note is on `node_modules` itself) |
+
+## Buttons
+
+| Action | Opens | Used by |
+|---|---|---|
+| `showProcesses(pids:)` | Pare's [Processes tab](process-monitor.md#from-smart-scan), titled `Processes`: only those processes, or all by memory for an empty list. Ticks nothing. A process macOS owns gets no button | deleted open files, swap, memory |
+| `openLoginItems`, `revealInFinder` | Login Items; Finder | launch agents, queues, downloads, files, dot folders, `~/sdk`, npm projects, unregistered emulators |
+| `openICloudStorage`, `openDockerDesktop` | System Settings; Docker Desktop (starts its VM) | iCloud, Docker memory |
+| `copyCommand` | Nothing: the command goes to the pasteboard and Pare never runs it | Lima, Colima, minikube, Podman, registered emulators, Hugging Face, Ollama, Go module cache |
+| `openApp(bundleID:name:)` | The app, by a bundle ID the rule holds as a constant; never quits or relaunches | Chromium browsers, Parallels, UTM, VMware Fusion |
+
+- A copied command is complete: never a `<placeholder>`. Ollama copies `ollama list`, because only the user can pick a model.
+- A name from the disk goes into a command only through `DiagnosticCommand.make`: letters, digits, `.`, `_`, `-`, no
+  leading `-`. Any other name means no command.
+- No button on purpose: tool-managed VM disks with an unsafe name and Colima's data disk (Finder would corrupt the tool's
+  state), app model folders (the app's bundle ID is not known), and macOS-only deleted-file holders (only a restart helps).
+
+## On screen
+
+`ScanDashboardViewModel.attention` (`AttentionContent`) is rebuilt whenever the findings change: the digest, plus the bundle
+IDs of `Open <name>` buttons whose app is not installed. The lookup runs once per scan, never in a view; a missing app hides
+the button and keeps the row.
+
+- **Results screen (`DiagnosticsBlock`):** the digest's rows. Each is a glyph, a title, one fact and one button. The tooltip
+  holds the full reason and the advice, so a rule's "(+N more)" stays reachable. `Show all N` appears only with
+  `showAllCount`; the folded row's button is `Show`. Under 620 pt the fact moves under the title. No diagnostics, no block.
+- **Detail screen (`AttentionDetailView`, `SubPage.attention` of Smart Scan):** "N items · Pare changes nothing here", then
+  "Fix now" with each row's second line, then "Yours to remove" in groups with totals. The largest group starts open. A
+  command is printed under its row, so it can be read before `Copy Command` is pressed. A newer scan rebuilds the page; with
+  nothing left it reads "Nothing needs attention." and keeps Back.
+- **`Copy Command`** reads `Copied` for 2 s and VoiceOver hears "Command copied" (`AttentionCopyFeedback`).
+- **VoiceOver:** a row is one element, "title, fact", with the button as its named action.
+- The "yours to remove" glyph is `textTertiary`, never `warm`: that colour is space Pare can reclaim.
 
 ## System health
 

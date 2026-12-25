@@ -23,10 +23,11 @@ Universal build: Apple silicon and Intel.
 - **Old versions are Safe:** older copies of an app and old versioned installs, always through the Trash.
 - **More explained in Diagnostics:** large files, unfinished downloads, old browser versions, AI models,
   idle home folders and Docker memory, each with one line on what to do.
-- **Smart Scan** lists results in familiar categories, starts collapsed, and has one Clean button with
-  Quick Clean and Deep Clean in its menu.
+- **Smart Scan** lists results in familiar categories, starts collapsed, and has one Clean button.
+  It cleans what is ticked and nothing else; Quick Clean and Deep Clean are gone.
+  The clean is reviewed and reported on one screen; "Clean the Rest" tries again what was only in use.
 - **Safer cleanup:** if Pare can't check which files are open, it holds back folders and app data
-  instead of trashing them. Browser Service Worker data needs review and is never in Quick Clean.
+  instead of trashing them. Browser Service Worker data needs review and is never ticked for you.
   iCloud Drive is never cleaned.
 - **VM and emulator disks** (Lima, Colima, minikube, Podman, Android emulators, Parallels, UTM,
   VMware Fusion) and old archives in Downloads show up in Diagnostics with advice. Pare never
@@ -35,8 +36,8 @@ Universal build: Apple silicon and Intel.
   Docker context, and ask first with the context name.
 - The two **Docker Build Cache** actions from rc.4 are gone, because Docker's config can send
   `docker builder prune` to any plugin.
-- **Keyboard:** ⌘1–⌘7 switch tabs, ⌘F searches, ⌘, opens Settings. Return never confirms a destructive dialog.
-- History shows how much went to the Trash. The uninstall sheet no longer freezes on large apps.
+- **Keyboard:** ⌘1–⌘7 switch tabs, ⌘F searches, ⌘, opens Settings. Return never confirms a destructive question.
+- History shows how much went to the Trash. The uninstall screen no longer freezes on large apps.
 - Shorter text everywhere. Full list: [`CHANGELOG.md`](https://github.com/yudgnahk/pare/blob/master/CHANGELOG.md).
 
 ## 1. Install
@@ -65,11 +66,21 @@ You need this once per installed version, whether you installed from the DMG or 
 
 ## 3. Grant Full Disk Access
 
-Without it, Pare can't read protected Library folders and shows a Full Disk Access card.
+Scans work without it, but miss some browser data, backups and other apps' files. Pare shows a card, **Full Disk
+Access is off**, and after a scan names what it could not read.
 
-1. **System Settings → Privacy & Security → Full Disk Access.**
-2. Click **+**, choose `/Applications/Pare.app`, and turn it on.
-3. Quit and reopen Pare.
+**macOS 13 to 27.2.** Click **Open Full Disk Access** on the card, turn on Pare in the list, then reopen it.
+If Pare is not in the list, click **+** and choose `/Applications/Pare.app`.
+
+**macOS 27.3 and later.** Click **Show Steps** on the card and follow them:
+
+1. Open Privacy & Security, then Full Disk Access. **Open Privacy & Security** on the card opens the first.
+2. Click +, then choose Pare in Applications.
+3. Click Bypass System Protections, not Choose Folders. Click OK for each of the three warnings.
+4. Click Turn On Full Disk Access, enter your password, click Modify Settings.
+5. Click Quit Now, then open Pare again.
+
+Choose Folders gives Pare only the folders you pick.
 
 **After every update, grant it again.** An ad-hoc signature changes with each build, so macOS
 treats the new version as a different app. Remove the old Pare entry (select it, click **−**), then

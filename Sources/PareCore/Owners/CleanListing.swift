@@ -21,6 +21,17 @@ public struct CleanRow: Identifiable, Equatable, Sendable {
     }
 }
 
+/// A list of the clean list that opens in steps: a category's rows, or its fold of small rows.
+public struct CleanRowList: Hashable, Sendable {
+    public let group: CleanCategory
+    public let isSmall: Bool
+
+    public init(group: CleanCategory, isSmall: Bool) {
+        self.group = group
+        self.isSmall = isSmall
+    }
+}
+
 /// One clean category: large rows listed, small rows folded, totals over every row.
 public struct CleanSection: Identifiable, Equatable, Sendable {
     public let group: CleanCategory
@@ -54,7 +65,7 @@ public enum CleanListing {
 
     /// Display-only folders for `.advanced` findings (never diagnostics); ids never match a selectable folder.
     public static func sizeOnlyRecords(from findings: [ScanFinding]) -> [FolderRecord] {
-        struct Acc { var bytes: Int64 = 0; var count = 0; var partial = false }
+        struct Acc { var bytes: Int64 = 0; var count = 0; var partial = false; var note: ReportOnlyNote? }
         var byKey: [String: (category: ScanCategory, path: String, acc: Acc)] = [:]
         for finding in findings where finding.riskLevel == .advanced && finding.category != .diagnostics {
             let path = FolderRollup.rollupFolderPath(for: finding.path)
@@ -63,12 +74,14 @@ public enum CleanListing {
             entry.acc.bytes += finding.sizeBytes
             entry.acc.count += 1
             entry.acc.partial = entry.acc.partial || !finding.isSizeComplete
+            entry.acc.note = entry.acc.note ?? finding.reportOnlyInside
             byKey[key] = entry
         }
         return byKey.map { key, entry in
             FolderRecord(
                 id: key, folderPath: entry.path, category: entry.category, bytes: entry.acc.bytes,
-                itemCount: entry.acc.count, riskLevel: .advanced, hasPartialSize: entry.acc.partial
+                itemCount: entry.acc.count, riskLevel: .advanced, hasPartialSize: entry.acc.partial,
+                reportOnlyInside: entry.acc.note
             )
         }
     }
@@ -97,17 +110,31 @@ public enum CleanListing {
         }
     }
 
-    /// Sections in category order; empty categories are left out.
+    /// Largest section first, size only last, empty categories left out; `shownCounts` replaces the cap of the lists it names.
     public static func sections(
         rows: [CleanRow],
-        maxRowsShown: Int = defaultMaxRowsShown
+        maxRowsShown: Int = defaultMaxRowsShown,
+        shownCounts: [CleanRowList: Int] = [:]
     ) -> [CleanSection] {
-        Dictionary(grouping: rows, by: \.group)
-            .map { group, members in makeSection(group, members, cap: max(maxRowsShown, 0)) }
-            .sorted { $0.group < $1.group }
+        let cap = { (list: CleanRowList) in max(shownCounts[list] ?? maxRowsShown, 0) }
+        return Dictionary(grouping: rows, by: \.group)
+            .map { group, members in
+                makeSection(
+                    group, members, cap: cap(CleanRowList(group: group, isSmall: false)),
+                    smallCap: cap(CleanRowList(group: group, isSmall: true))
+                )
+            }
+            .sorted(by: isListedBefore)
     }
 
-    private static func makeSection(_ group: CleanCategory, _ members: [CleanRow], cap: Int) -> CleanSection {
+    private static func isListedBefore(_ lhs: CleanSection, _ rhs: CleanSection) -> Bool {
+        if (lhs.group == .sizeOnly) != (rhs.group == .sizeOnly) { return rhs.group == .sizeOnly }
+        return lhs.totalBytes != rhs.totalBytes ? lhs.totalBytes > rhs.totalBytes : lhs.group < rhs.group
+    }
+
+    private static func makeSection(
+        _ group: CleanCategory, _ members: [CleanRow], cap: Int, smallCap: Int
+    ) -> CleanSection {
         let sorted = members.sorted {
             $0.record.bytes != $1.record.bytes ? $0.record.bytes > $1.record.bytes : $0.id < $1.id
         }
@@ -119,8 +146,8 @@ public enum CleanListing {
             group: group,
             rows: Array(large.prefix(cap)),
             hiddenRowCount: max(large.count - cap, 0),
-            smallRows: Array(small.prefix(cap)),
-            hiddenSmallRowCount: max(small.count - cap, 0),
+            smallRows: Array(small.prefix(smallCap)),
+            hiddenSmallRowCount: max(small.count - smallCap, 0),
             folderIds: Set(selectable.map(\.id)),
             safeFolderIds: safeIds(selectable),
             smallFolderIds: Set(smallSelectable.map(\.id)),

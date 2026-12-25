@@ -29,10 +29,14 @@ struct BrewCaskApps: Equatable {
     /// These delete none of the user's files; every other `uninstall` directive deletes files or runs a script.
     private static let directivesThatKeepFiles: Set<String> = ["quit", "signal", "launchctl", "login_item", "on_upgrade"]
 
+    static func receiptFile(token: String, caskrooms: [String] = HomebrewCaskroom.searchPaths) -> URL? {
+        caskrooms.map { URL(fileURLWithPath: $0).appending(path: "\(token)/.metadata/INSTALL_RECEIPT.json") }
+            .first { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
     /// What `brew uninstall` will really act on; nil when it can't be read or includes scripts it doesn't list.
     static func receiptArtifacts(token: String, caskrooms: [String] = HomebrewCaskroom.searchPaths) -> [[String: Any]]? {
-        let files = caskrooms.map { URL(fileURLWithPath: $0).appending(path: "\(token)/.metadata/INSTALL_RECEIPT.json") }
-        guard let file = files.first(where: { FileManager.default.fileExists(atPath: $0.path) }),
+        guard let file = receiptFile(token: token, caskrooms: caskrooms),
               let data = try? Data(contentsOf: file),
               let receipt = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               receipt["uninstall_flight_blocks"] as? Bool == false else { return nil }

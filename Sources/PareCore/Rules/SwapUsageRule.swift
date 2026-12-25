@@ -34,7 +34,10 @@ public struct SwapUsageRule: ScanRule {
             sizeBytes: used,
             lastUsed: nil,
             confidence: confidence,
-            annotations: [.explainOnly(action: "Quit memory-heavy apps or restart"), .noteAction(.showProcesses(pids: []))]
+            annotations: [
+                .explainOnly(action: "Quit memory-heavy apps or restart"), .noteAction(.showProcesses(pids: [])),
+                .brief(DiagnosticBrief(kind: .swapUsage, title: "Swap is taking disk space", fact: size)),
+            ]
         )]
     }
 }

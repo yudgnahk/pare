@@ -23,9 +23,11 @@ enum FindingDeduplicator {
                 finding: item.finding
             )
         }
-        // Diagnostics explain live system state and are never cleaned, so they must not raise or replace a cleanable finding.
+        // Diagnostics are never cleaned, so they don't replace a cleanable finding; some hold the folder around them.
         let diagnostics = entries.filter { $0.finding.category == .diagnostics }
+        let holders = ReportOnlyHolders(findings: diagnostics.map(\.finding))
         let sorted = mergeSamePath(entries.filter { $0.finding.category != .diagnostics })
+            .map { holding($0, for: holders) }
             .sorted { $0.key.lexicographicallyPrecedes($1.key) }
         return (collapseDescendants(liftingDetectOnlyAncestors(sorted)) + diagnostics)
             .sorted { $0.inputOrder < $1.inputOrder }
@@ -45,6 +47,13 @@ enum FindingDeduplicator {
             }
         }
         return Array(winners.values)
+    }
+
+    private static func holding(_ entry: Entry, for holders: ReportOnlyHolders) -> Entry {
+        guard entry.finding.riskLevel != .advanced, let note = holders.note(inFolder: entry.finding.path) else { return entry }
+        var held = entry
+        held.finding = entry.finding.held(for: note)
+        return held
     }
 
     private static func outranks(_ lhs: Entry, _ rhs: Entry) -> Bool {

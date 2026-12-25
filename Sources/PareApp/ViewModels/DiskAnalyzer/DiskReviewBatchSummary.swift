@@ -18,7 +18,7 @@ struct DiskReviewBatchSummary: Equatable {
             switch resolution {
             case .covered(let covered): findings = covered
             case .insideFinding(let container): findings = [container]
-            case .holdsOnlyCopies, .notCandidate, .noScan: findings = []
+            case .holdsOnlyCopies, .holdsReportOnly, .notCandidate, .noScan: findings = []
             }
             guard !findings.isEmpty else { continue }
             selected += 1

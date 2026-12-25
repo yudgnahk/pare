@@ -4,6 +4,9 @@ import PareCore
 struct MaintenanceView: View {
     @ObservedObject var viewModel: MaintenanceViewModel
     @Environment(\.pareDisplayScale) private var scale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.runningTaskLabel) private var runningTask
+    @Environment(\.shellNoticeRoom) private var noticeRoom
 
     var body: some View {
         VStack(spacing: 0) {
@@ -11,41 +14,61 @@ struct MaintenanceView: View {
                 destination: .maintenance,
                 subtitle: viewModel.visibleActions.contains(where: \.isDocker) ? "Docker prune skips the Trash." : nil
             )
-            ScrollView {
-                actionCards
-                    .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
-                    .padding(.top, AppTheme.Spacing.sm)
-                    .padding(.bottom, AppTheme.Spacing.pageVertical)
-                    .frame(maxWidth: .infinity)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    sections
+                        .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+                        .padding(.top, AppTheme.Spacing.sm)
+                        .padding(.bottom, AppTheme.Spacing.pageVertical)
+                        .frame(maxWidth: .infinity)
+                }
+                // The view ends above a notice, so the scroll to a question stops above it too.
+                .padding(.bottom, noticeRoom)
+                .onChange(of: viewModel.pendingConfirmation?.id) { showQuestion(of: $0, with: proxy) }
+                // Its waiting line pushes the buttons down.
+                .onChange(of: runningTask) { _ in showQuestion(of: viewModel.pendingConfirmation?.id, with: proxy) }
+                // A notice that arrives under the question would cover its buttons.
+                .onChange(of: noticeRoom) { _ in showQuestion(of: viewModel.pendingConfirmation?.id, with: proxy) }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear { viewModel.onAppear() }
-        .confirmationDialog(
-            "\(viewModel.pendingConfirmation?.title ?? "Run")?",
-            isPresented: confirmationPresented,
-            titleVisibility: .visible,
-            presenting: viewModel.pendingConfirmation
-        ) { action in
-            Button(action.confirmation?.button ?? "Run", role: .destructive) { viewModel.confirm(action) }
-            // Return cancels: a prune or a stopped copy cannot be undone, so it must be a deliberate click.
-            Button("Cancel", role: .cancel) { viewModel.cancelPending() }
-                .keyboardShortcut(.defaultAction)
-        } message: { action in
-            Text(LocalizedStringKey(viewModel.confirmationMessage(for: action)))
-        }
+        .inlineConfirmPage(isArmed: viewModel.pendingConfirmation != nil, cancel: viewModel.cancelPending)
     }
 
-    private var confirmationPresented: Binding<Bool> {
-        Binding(
-            get: { viewModel.pendingConfirmation != nil },
-            set: { if !$0 { viewModel.cancelPending() } }
-        )
+    private static let questionLayoutDelay: TimeInterval = 0.05
+
+    /// The question makes its card taller, so near the bottom edge its buttons would be out of sight.
+    /// To the question, not the card: a card with output can be taller than the window.
+    private func showQuestion(of actionID: String?, with proxy: ScrollViewProxy) {
+        guard let actionID else { return }
+        // The card first: the lazy grid knows the question, at its full height, only once the card is drawn.
+        proxy.scrollTo(actionID)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.questionLayoutDelay) {
+            MotionPolicy.perform(AppTheme.Motion.standard, reduceMotion: reduceMotion) {
+                proxy.scrollTo(ActionCard.questionID(actionID))
+            }
+        }
     }
 
     // MARK: - Action cards
 
-    private var actionCards: some View {
+    private var sections: some View {
+        VStack(alignment: .leading, spacing: scale.space(AppTheme.Spacing.xl)) {
+            ForEach(viewModel.visibleSections) { section in
+                VStack(alignment: .leading, spacing: scale.space(AppTheme.Spacing.sm)) {
+                    Text(section.title)
+                        .font(scale.font(13, weight: .semibold))
+                        .foregroundStyle(AppTheme.textPrimary)
+                        .accessibilityAddTraits(.isHeader)
+                    cards(section.actions)
+                }
+            }
+            LeftBehindSection(model: viewModel.leftBehind)
+        }
+    }
+
+    private func cards(_ actions: [MaintenanceAction]) -> some View {
         // Adaptive columns: 1 on compact 13–14", 2 on 15"+, 3 on wide desktops.
         LazyVGrid(
             columns: [
@@ -53,7 +76,7 @@ struct MaintenanceView: View {
             ],
             spacing: AppTheme.Spacing.lg
         ) {
-            ForEach(viewModel.visibleActions) { action in
+            ForEach(actions) { action in
                 ActionCard(action: action, viewModel: viewModel)
             }
         }
@@ -65,6 +88,7 @@ struct MaintenanceView: View {
 private struct ActionCard: View {
     let action: MaintenanceAction
     @ObservedObject var viewModel: MaintenanceViewModel
+    @Environment(\.runningTaskLabel) private var runningTask
     @Environment(\.pareDisplayScale) private var scale
 
     @State private var logExpanded = false
@@ -79,7 +103,14 @@ private struct ActionCard: View {
                 topRow
                 descriptionRow
                 if let reason = state.reason { reasonRow(reason) }
-                metaRow
+                if viewModel.pendingConfirmation == action {
+                    Divider().opacity(0.4).padding(.top, 14)
+                }
+                runRow
+                    .padding(.top, 12)
+                    .padding(.bottom, Self.questionMargin)
+                    .id(Self.questionID(action.id))
+                    .padding(.bottom, -Self.questionMargin)
                 if hasLog {
                     Divider().opacity(0.12).padding(.top, 14)
                     logView
@@ -146,7 +177,6 @@ private struct ActionCard: View {
             runButton
         }
         .foregroundStyle(AppTheme.textTertiary)
-        .padding(.top, 12)
     }
 
     // MARK: Status badge
@@ -161,41 +191,64 @@ private struct ActionCard: View {
                 ProgressView()
                     .scaleEffect(0.6)
                     .frame(width: 12, height: 12)
-                Text("Running…")
+                Text(state.title)
             }
             .font(scale.font(11, weight: .semibold))
             .foregroundStyle(AppTheme.accent)
         case .success:
-            Label("Done", systemImage: "checkmark.circle.fill")
+            Label(state.title, systemImage: "checkmark.circle.fill")
+                .font(scale.font(11, weight: .semibold))
+                .foregroundStyle(AppTheme.success)
+        case .stopped:
+            Label(state.title, systemImage: "checkmark.circle.fill")
                 .font(scale.font(11, weight: .semibold))
                 .foregroundStyle(AppTheme.success)
         case .partlyDone:
-            Label("Partly done", systemImage: "exclamationmark.circle.fill")
+            Label(state.title, systemImage: "exclamationmark.circle.fill")
                 .font(scale.font(11, weight: .semibold))
                 .foregroundStyle(AppTheme.warning)
         case .nothingDone:
-            Label("Nothing done", systemImage: "minus.circle.fill")
+            Label(state.title, systemImage: "minus.circle.fill")
                 .font(scale.font(11, weight: .semibold))
                 .foregroundStyle(AppTheme.textSecondary)
         case .failed:
-            Label("Failed", systemImage: "xmark.circle.fill")
+            Label(state.title, systemImage: "xmark.circle.fill")
                 .font(scale.font(11, weight: .semibold))
                 .foregroundStyle(AppTheme.review)
         }
     }
 
-    // MARK: Run button
+    // MARK: Run button and its question
+
+    static func questionID(_ actionID: String) -> String { "\(actionID)-question" }
+
+    /// Kept between the buttons and the window's edge when the page scrolls to the question.
+    private static let questionMargin = AppTheme.Spacing.card
+
+    /// A prune or a stopped copy cannot be undone, so the second answer is a click of its own.
+    private var runRow: some View {
+        InlineConfirm(
+            isArmed: Binding(
+                get: { viewModel.pendingConfirmation == action },
+                set: { if !$0, viewModel.pendingConfirmation == action { viewModel.cancelPending() } }
+            ),
+            question: "\(action.title)?", details: viewModel.confirmationLines(for: action),
+            confirmTitle: action.confirmation?.button ?? "Run", waitingFor: runningTask,
+            onConfirm: { viewModel.confirm(action) }
+        ) { metaRow }
+    }
 
     private var runButton: some View {
         SecondaryActionButton(
             title: state == .running ? "Running…" : (state == .success ? "Run Again" : "Run"),
             systemImage: state == .success ? "arrow.clockwise" : "play.fill",
             isLoading: state == .running,
-            role: .accent
+            role: .accent,
+            isEnabled: runningTask == nil
         ) {
             viewModel.requestRun(action)
         }
-        .help(action.title)
+        .waits(for: runningTask, help: action.title)
     }
 
     // MARK: Log view
@@ -253,7 +306,7 @@ private struct ActionCard: View {
         switch state {
         case .idle: return AppTheme.accent
         case .running: return AppTheme.accent
-        case .success: return AppTheme.success
+        case .success, .stopped: return AppTheme.success
         case .partlyDone: return AppTheme.warning
         case .nothingDone: return AppTheme.textSecondary
         case .failed: return AppTheme.review

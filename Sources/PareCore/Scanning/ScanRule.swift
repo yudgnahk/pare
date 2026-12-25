@@ -34,10 +34,13 @@ public protocol ScanRule: Sendable {
 public struct ScanRuleResult: Sendable {
     public let findings: [ScanFinding]
     public let incompleteMessage: String?
+    /// Known folders that exist and macOS refused to list; they reach `ScanReport.unreadableLocations`.
+    public let unreadablePaths: Set<String>
 
-    public init(findings: [ScanFinding], incompleteMessage: String? = nil) {
+    public init(findings: [ScanFinding], incompleteMessage: String? = nil, unreadablePaths: Set<String> = []) {
         self.findings = findings
         self.incompleteMessage = incompleteMessage
+        self.unreadablePaths = unreadablePaths
     }
 }
 

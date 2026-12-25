@@ -55,7 +55,12 @@ final class OldDownloadArchivesRuleTests: XCTestCase {
         XCTAssertGreaterThan(finding.sizeBytes, Self.threshold)
         XCTAssertTrue(finding.reason.hasPrefix("\"photos-2019.zip\" in Downloads, unchanged for "), finding.reason)
         XCTAssertTrue(finding.reason.hasSuffix(" days — \(OldDownloadArchivesRule.action)"), finding.reason)
-        XCTAssertEqual(finding.annotations, [.explainOnly(action: OldDownloadArchivesRule.action)])
+        XCTAssertEqual(finding.annotationsWithoutBrief, [
+            .explainOnly(action: OldDownloadArchivesRule.action), .noteAction(.revealInFinder(path: url.path)),
+        ])
+        let brief = assertBrief(finding, kind: .oldDownloadArchives, namedTitle: true)
+        XCTAssertEqual(brief?.title, "photos-2019.zip")
+        XCTAssertTrue(brief?.fact?.hasPrefix(ScanReportPresenter.formatBytes(finding.sizeBytes) + " · ") == true, brief?.fact ?? "nil")
     }
 
     func testCompoundArchiveExtensionsAreReported() async throws {

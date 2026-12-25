@@ -9,6 +9,9 @@ gate that refuses wins. Order matters: an early refusal must never be undone by 
 | `deepClean` | `.safe` and `.review`, needs `confirmed: true`, never a possible only copy |
 | `clean` | exactly the findings given; the only way to a possible only copy |
 
+The app calls only `clean`, with the ticked findings: Quick Clean and Deep Clean are gone from it, and `quickClean` and
+`deepClean` stay in the engine.
+
 The Trash is the default. The app passes `deletesCachesPermanently: true` through `CleanupRouter`, for Smart Scan and the Disk
 Analyzer tray, which deletes the caches of step 9 for good.
 
@@ -33,7 +36,8 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
 5. **Labels and what the folder holds.** `.advanced` risk and the `.diagnostics` category are report-only. A `.safe` label is
    refused where `requiresReview` says otherwise (service worker data, some `Library/Caches` folders, npx and `dlx`
    installs, Xcode archives). A folder is refused when it holds a never-clean location, a Go cache or a report-only
-   finding of the same scan.
+   finding of the same scan. The engine finds those in the list it is handed, and the app filters report-only findings
+   out of that list, so both clean flows also pass the scan's `ReportOnlyHolders` as `clean(reportOnly:)`.
 6. **Exclusive routing.** The first class that matches decides. Each class passes only through its own
    fail-closed predicate, never through the generic allow-lists:
    1. an `.app` directly in `/Applications` or `~/Applications` → `oldAppCopyRefusal`
@@ -100,7 +104,7 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
     listing, right before the move. Dependency folders check the whole project. Without a snapshot, folders,
     dependency folders, version siblings, persona paths, Application Support and permanent deletes are refused; other
     files fail closed only for `*.incomplete`, SQLite files under `Library/Caches` and caches of a running app. The
-    result card then says "couldn't check if in use".
+    Result then says "couldn't check if in use".
 12. **Trash route:** symlink re-check, then Trash. The undo record is saved every 20 items.
 13. **Permanent route** (`PermanentCacheDeletion`): the record names a folder, or a group of up to 20 files, before the first one is deleted; no
     record, no delete. A waiting file is checked for open files again. Then mount points and symlinks are checked, and
@@ -109,7 +113,16 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
 
 The record is a `CleanupTransaction` in `~/Library/Application Support/Pare/transactions/`, written before anything is removed.
 Without it nothing is removed. It also keeps deletes that did not finish and what was skipped, 20 paths per reason
-(`CleanupSkipGroup`), which the result card and History show.
+(`CleanupSkipGroup`), which the clean's Result and History show.
+
+**Clean the Rest.** A Smart Scan Result that kept items because they were in use, or because nobody could check whether they
+are in use (`useUnknown`) or whether their project was edited recently (`activityUnknown`), offers a
+second Review of exactly those paths (`CleanReview.rest`); every other reason would be refused again. It is built only
+from a scan that finished after the clean, with its labels: rows from before are never used. It is a bulk action, so a
+path that is now hot, held by a project, a possible only copy or newly `.review` is left out and named, and the page's
+ticks do not change. The engine gets the new Review's list through the same `start()` and checks each item again.
+The tray's clean does not offer it: what it kept stays in the tray, where Review & Clean is the second try with the
+tray's own rules.
 
 ## Exclusions
 
@@ -149,13 +162,24 @@ Undo and History both use `CleanupEngine.restore` (`TrashRestorer`), which marks
 - **Always refused means not offered.** `~/Library/Caches/JetBrains` (Local History) and `ms-playwright-mcp` (signed-in
   profiles) are size-only rows, and `UserCachesRule` skips names the path gate refuses. Browser history, cookies,
   sessions and Firefox profiles are not offered.
+- **A folder around something Pare only reports is size only.** `FindingDeduplicator` holds a build folder with a
+  `dump.sql` in it (`.advanced`, annotation `.holdsReportOnly`), so nothing ticks or counts it and its row says "Holds a
+  file Pare only reports: dump.sql". Only folders above the finding are held, never one at the same path. Which
+  diagnostics hold is in [diagnostics.md](../features/diagnostics.md#folders-around-a-diagnostic).
+  A Review keeps the `ReportOnlyHolders` of the scan its rows came from. A newer scan can only take rows out, and without
+  a scan's list there are no rows, so nothing is cleaned.
 - **A possible only copy needs its own tick** (`ScanFinding.mayBeOnlyCopy`: Xcode archives, folders in DerivedData that
-  Xcode did not make, a device's last complete or last encrypted backup). `deepClean` drops these, the app holds them out of every bulk action, and the sheet says how many.
-  In the Disk Analyzer, adding a parent folder leaves them out and says how many; added on their own, the tray and its sheet
-  name each one and say why.
+  Xcode did not make, a device's last complete or last encrypted backup). `deepClean` drops these, the app holds them out of every bulk tick (Select → Safe Items, category checkbox), and the clean's Review names each ticked one.
+  In the Disk Analyzer, adding a parent folder leaves them out and says how many; added on their own, the tray and its
+  Review name each one and say why. One that became a possible only copy while the Review was open is left out of the
+  clean, named, and stays in the tray.
 - **A folder holding an excluded path is not offered** by any whole-folder rule: the engine always refuses it, whole.
 - **A browser cache is one item.** One exclusion inside it keeps the whole folder, and Undo cannot put it back once
   the browser has made a new one.
+- **Chromium disk caches in `Library/Caches` are Safe, Safari's and Firefox's are Review**
+  (`ScanPolicy.isSafeChromiumDiskCache`, [browser policy](../features/browser-local-storage-policy.md)). The label
+  pre-ticks a row that was not written to recently and lets bulk cleans take it. Every gate above still runs, a running browser still blocks it, and
+  the route stays the Trash: `Library/Caches` is not in `permanentlyDeletableCachePaths`.
 - **DerivedData is one item per folder.** A project (`<Name>-<hash>`) or one of Xcode's shared caches (`ModuleCache`,
   `SDKStatCaches`, `SymbolCache`, `CompilationCache`) is Safe, on the Trash route. A folder with any other name, `*.noindex`
   included, is Review and a possible only copy: someone may have put it there. One exclusion inside a project keeps the
@@ -174,8 +198,12 @@ Undo and History both use `CleanupEngine.restore` (`TrashRestorer`), which marks
   (`GIPPseudonymousID`, `CCTClearcutLogger`, rewritten at about 50 MB/s) are never-clean.
 - **Disk Analyzer stays inside the findings.** "Add to Review" accepts only paths a finding of the latest Smart Scan covers
   (`DiskReviewResolver`); a user-chosen file outside every finding would need its own `ScanPolicy` gate and a security
-  review. The tray goes through `CleanupCoordinator` to the engine and takes the same route as Smart Scan. There is no
-  direct delete.
+  review. The tray's Review & Clean is the same task flow as the Smart Scan clean (`CleanTaskModel` with
+  `CleanSource.tray`): the tray is brought up to the latest scan, frozen, looked at again before the start, and exactly
+  that list goes through `CleanupCoordinator` to the engine, on the same route as Smart Scan. A finding the scan no
+  longer lists, only measures now, or that became `.review` or a possible only copy after the Review opened is left out
+  and named. No Review opens and no clean starts while a Smart Scan runs or its labels are pending. There is no direct
+  delete.
 - **Installed tools are never deleted for good.** npx and `pnpm dlx` run tools in place, and an MCP server can keep the
   user's only copy of its data there, with nothing open while it runs. `ScanPolicy.holdsInstalledTools` makes them
   `.review`, refuses a `.safe` label and leaves them on the Trash route. Xcode DerivedData (programs run from Xcode

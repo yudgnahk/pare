@@ -52,6 +52,19 @@ public struct MaintenanceAction: Identifiable, Sendable, Equatable {
     public var isDocker: Bool { id.hasPrefix("docker-") }
 }
 
+/// Actions shown together under one heading.
+public struct MaintenanceSection: Identifiable, Sendable, Equatable {
+    public let title: String
+    public let actions: [MaintenanceAction]
+
+    public var id: String { title }
+
+    public init(title: String, actions: [MaintenanceAction]) {
+        self.title = title
+        self.actions = actions
+    }
+}
+
 /// Every maintenance action; `docker-` ones stay hidden unless a local-socket Docker daemon answers.
 // No `docker builder prune`: a `builder` alias in config.json reroutes it to any plugin.
 // No Launch Services rebuild: it drops VPN tunnels and forces a Spotlight reindex.
@@ -64,6 +77,44 @@ public enum MaintenanceCatalog {
         systemImage: "macwindow.badge.plus",
         estimatedSeconds: 3,
         confirmation: MaintenanceConfirmation(message: "Stops any copy in progress.", button: "Restart")
+    )
+
+    public static let restartNotificationCenter = MaintenanceAction(
+        id: "restart-notification-center",
+        title: "Restart Notification Center",
+        description: "For stuck notifications or widgets.",
+        detail: "Runs: \(ProcessRestart.notificationCenter.command.text)",
+        systemImage: "bell.badge",
+        estimatedSeconds: 3
+    )
+
+    public static let restartUniversalClipboard = MaintenanceAction(
+        id: "restart-universal-clipboard",
+        title: "Restart Universal Clipboard",
+        description: "For failed copying between devices or Handoff.",
+        detail: "Runs: \(ProcessRestart.universalClipboard.command.text)",
+        systemImage: "doc.on.clipboard",
+        estimatedSeconds: 5,
+        confirmation: MaintenanceConfirmation(message: "May stop a paste from another device.", button: "Restart")
+    )
+
+    public static let restartInputMenu = MaintenanceAction(
+        id: "restart-input-menu",
+        title: "Restart Input Menu",
+        description: "For a stuck input source menu or switcher.",
+        detail: "Runs: \(ProcessRestart.inputMenu.command.text)",
+        systemImage: "keyboard",
+        estimatedSeconds: 5
+    )
+
+    public static let resetQuickLook = MaintenanceAction(
+        id: "reset-quick-look",
+        title: "Reset Quick Look",
+        description: "For missing or wrong previews and thumbnails.",
+        detail: "Runs: \(MaintenanceCommand.resetQuickLook.text), then \(MaintenanceCommand.clearThumbnails.text). "
+            + "macOS makes the thumbnails again.",
+        systemImage: "eye",
+        estimatedSeconds: 3
     )
 
     public static let vacuumDatabases = MaintenanceAction(
@@ -98,9 +149,16 @@ public enum MaintenanceCatalog {
     }
 
     /// All actions, including Docker ones; callers filter on availability.
-    public static let all: [MaintenanceAction] = [
-        restartFinder,
-        vacuumDatabases,
-        dockerPrune,
+    public static let sections: [MaintenanceSection] = [
+        MaintenanceSection(title: "Fix glitches", actions: [
+            restartFinder,
+            restartNotificationCenter,
+            restartUniversalClipboard,
+            restartInputMenu,
+            resetQuickLook,
+        ]),
+        MaintenanceSection(title: "Free up space", actions: [vacuumDatabases, dockerPrune]),
     ]
+
+    public static let all: [MaintenanceAction] = sections.flatMap(\.actions)
 }

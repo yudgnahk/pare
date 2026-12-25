@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// Floating bottom bar that owns every clean action; each one still opens its confirmation sheet.
+/// Floating bottom bar: what is selected, and the one clean, which opens its Review.
 struct CleanActionBar: View {
     @ObservedObject var viewModel: ScanDashboardViewModel
+    let onClean: () -> Void
 
     @Environment(\.pareDisplayScale) private var scale
 
@@ -25,6 +26,7 @@ struct CleanActionBar: View {
             }
         }
         .floatingBar()
+        .bottomBar()
     }
 
     private var subtitle: String {
@@ -40,6 +42,9 @@ struct CleanActionBar: View {
                     .foregroundStyle(hasSelection ? AppTheme.success : AppTheme.textTertiary)
                 Text(viewModel.selectionTitle)
                     .foregroundStyle(AppTheme.textPrimary)
+                if let note = viewModel.outsideFilterNote {
+                    outsideButton(note)
+                }
             }
             .font(scale.font(14, weight: .semibold))
             .lineLimit(1)
@@ -50,6 +55,19 @@ struct CleanActionBar: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
         }
+    }
+
+    /// Changes no tick: it only shows the hidden ones.
+    @ViewBuilder
+    private func outsideButton(_ note: OutsideFilterNote) -> some View {
+        Text("·")
+            .foregroundStyle(AppTheme.textTertiary)
+            .accessibilityHidden(true)
+        Button(note.title) { viewModel.setOwnerFilter(nil) }
+            .buttonStyle(.plain)
+            .foregroundStyle(AppTheme.accentText)
+            .help("Show all")
+            .accessibilityLabel(note.accessibilityLabel)
     }
 
     private var selectionMenu: some View {
@@ -67,11 +85,11 @@ struct CleanActionBar: View {
 
     @ViewBuilder
     private var selectionItems: some View {
-        Button("Select All Safe Items") {
+        Button("Safe Items") {
             viewModel.collapseBrowserSections()
             viewModel.selectAllSafe()
         }
-        Button("Clear Selection") {
+        Button("Nothing") {
             // Collapse expanded trees first so Clear doesn't re-diff huge views.
             viewModel.collapseBrowserSections()
             viewModel.clearSelection()
@@ -91,56 +109,22 @@ struct CleanActionBar: View {
         .help("Change which items are selected")
     }
 
-    private var hasBulkClean: Bool {
-        viewModel.quickCleanCandidatesCount > 0 || viewModel.reviewRiskCandidatesCount > 0
-    }
-
     /// `PrimaryActionButton` derives "Cleaning…" from the word "Clean".
     private var cleanTitle: String {
         viewModel.isCleaning ? CleanupRouteTotals.empty.actionTitle : viewModel.selectedTotals.actionTitle
     }
 
-    /// The selection's clean, with the Quick and Deep bulk cleans one click away; each opens its sheet.
     private var cleanButton: some View {
-        HStack(spacing: 4) {
-            PrimaryActionButton(
-                title: cleanTitle,
-                systemImage: viewModel.selectedTotals.icon,
-                isLoading: viewModel.isCleaning,
-                style: .compact,
-                tint: .success,
-                isEnabled: hasSelection && actionsEnabled
-            ) {
-                viewModel.requestCleanSelected()
-            }
-            .help("Selected items only")
-            if hasBulkClean {
-                bulkCleanMenu
-            }
-        }
-    }
-
-    private var bulkCleanMenu: some View {
-        Menu {
-            if viewModel.quickCleanCandidatesCount > 0 {
-                Button("Quick Clean: All Safe Items…") { viewModel.requestQuickClean() }
-            }
-            if viewModel.reviewRiskCandidatesCount > 0 {
-                Button("Deep Clean: Safe + Review…", role: .destructive) { viewModel.requestDeepClean() }
-            }
-        } label: {
-            Image(systemName: "chevron.down")
-                .font(scale.font(11, weight: .bold))
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .padding(.horizontal, scale.space(8))
-        .frame(minHeight: scale.space(AppTheme.Control.secondaryHeight))
-        .background(Capsule(style: .continuous).fill(AppTheme.Fill.control))
-        .overlay(Capsule(style: .continuous).strokeBorder(AppTheme.Hairline.strong, lineWidth: 1))
-        .disabled(!actionsEnabled)
-        .help("Quick Clean or Deep Clean, even unticked items")
-        .accessibilityLabel("More clean options")
+        PrimaryActionButton(
+            title: cleanTitle,
+            systemImage: viewModel.selectedTotals.icon,
+            isLoading: viewModel.isCleaning,
+            style: .compact,
+            tint: .success,
+            // Another task need not be idle to look at the Review; its start waits there.
+            isEnabled: hasSelection && actionsEnabled,
+            action: onClean
+        )
+        .help("Selected items only")
     }
 }

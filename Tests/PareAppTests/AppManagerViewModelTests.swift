@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 import PareCore
 @testable import PareApp
@@ -175,8 +176,12 @@ final class AppManagerViewModelTests: XCTestCase {
         let vm = makeUninstallModel(apps: ["Fast", "Slow"], gate: gate)
         vm.apps.forEach { vm.setApp($0, selected: true) }
 
+        var status: TaskStatus?
+        let watch = vm.taskStatus.sink { status = $0 }
+        defer { watch.cancel() }
+
         vm.requestUninstallSelected()
-        XCTAssertTrue(vm.showUninstallSheet)
+        XCTAssertEqual(status?.phase, .review)
         try await waitUntil { vm.uninstallBatch?.items.first?.isChecked == true }
         XCTAssertFalse(vm.canConfirmUninstall)
         vm.confirmUninstall()
@@ -190,7 +195,7 @@ final class AppManagerViewModelTests: XCTestCase {
         )
     }
 
-    func testStaleLeftoversNeverReachTheNextSheet() async throws {
+    func testStaleLeftoversNeverReachTheNextReview() async throws {
         let gate = DispatchSemaphore(value: 0)
         let vm = makeUninstallModel(apps: ["Slow", "Fast"], gate: gate)
 
@@ -209,12 +214,16 @@ final class AppManagerViewModelTests: XCTestCase {
         let vm = makeUninstallModel(apps: ["Slow"], gate: gate)
 
         vm.requestUninstall(for: vm.apps[0])
-        vm.closeUninstallSheet()
+        var status: TaskStatus?
+        let watch = vm.taskStatus.sink { status = $0 }
+        defer { watch.cancel() }
+        XCTAssertEqual(status?.phase, .review)
+        vm.leaveTask()
         gate.signal()
         try await Task.sleep(nanoseconds: 200_000_000)
 
         XCTAssertNil(vm.uninstallBatch)
-        XCTAssertFalse(vm.showUninstallSheet)
+        XCTAssertNil(status)
         XCTAssertEqual(vm.uninstallState, .idle)
     }
 

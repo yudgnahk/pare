@@ -1,7 +1,7 @@
 import Foundation
 import PareCore
 
-// MARK: - What the confirmation sheet asks
+// MARK: - What a Review asks, and what a batch runs
 
 extension HomebrewManagerViewModel {
     enum ConfirmationAction: String, Identifiable {
@@ -32,10 +32,12 @@ extension HomebrewManagerViewModel {
         /// Adopt only: the apps, and what Homebrew says about each by cask; nil until it has answered.
         private(set) var candidates: [MigrationCandidate] = []
         private(set) var verdicts: [String: AdoptVerdict]?
-        /// The casks as the user saw them; a reload while the sheet is open must not change what was agreed to.
+        /// The casks as the user saw them; a reload while the Review is open must not change what was agreed to.
         var casks: [BrewCask] = []
         /// By cask token, an app the user asked to update; Homebrew names no path for some casks.
         private(set) var appPaths: [String: String] = [:]
+        /// Uninstall only: the casks' apps that were open when the Review last looked.
+        private(set) var openApps: [CaskOpenApps] = []
 
         /// Checked right before each command, because the app may be back since the list was read.
         func hasReturned(_ target: BrewTarget) -> Bool {
@@ -57,53 +59,46 @@ extension HomebrewManagerViewModel {
             self.candidates = candidates
         }
 
-        private var isUninstall: Bool { action.batchKind == .uninstall }
-        private var removesRecordsOnly: Bool { !casks.isEmpty && casks.allSatisfy(\.removesOnlyRecord) }
-
-        /// What the title does not say, one line per fact.
+        /// What the title does not say, one line per fact; an uninstall says it on its Review.
         var facts: [String] {
             switch action {
-            case .uninstallFormulae: return []
+            case .uninstallFormulae, .uninstallCasks: return []
             // Homebrew adds outdated formulae that need these or that these need.
             case .upgradePackages: return targets.contains(where: \.isFormula) ? ["Homebrew may also upgrade related packages."] : []
-            case .uninstallCasks: return [uninstallCasksFact]
             case .adoptApps: return ["Homebrew will manage these apps."]
             }
         }
 
-        private var uninstallCasksFact: String {
-            let removesLoginItems = casks.contains(where: \.removesLoginItems)
-            if removesRecordsOnly {
-                return (removesLoginItems ? "Removes Homebrew's record and the app's login item." : "Removes only Homebrew's record.")
-                    + " The app is gone already."
-            }
-            let removesItems = removesLoginItems || casks.contains(where: \.removesLaunchItems)
-            guard !casks.isEmpty, casks.allSatisfy({ $0.isOrphaned && !$0.hasReturned }) else {
-                return removesItems ? "Also removes their apps and background items." : "Also removes their apps."
-            }
-            return "The app is gone already." + (removesItems ? " Also removes its background items." : "")
-        }
-
-        private static let quitWarning = "Homebrew may quit open apps. Save your work first."
-
         var warnings: [String] {
-            if isUninstall {
-                guard !removesRecordsOnly else { return [] }
-                let quitsApps = casks.contains { !$0.closedAppIDs.isEmpty }
-                return ["Skips the Trash. Can't be undone."] + (quitsApps ? [Self.quitWarning] : [])
-            }
             // Homebrew quits a cask's running app before it upgrades it.
             let upgradesCask = action == .upgradePackages && targets.contains { !$0.isFormula }
-            return upgradesCask ? [Self.quitWarning] : []
+            return upgradesCask ? [BrewUninstallReviewText.quitWarning] : []
         }
 
-        var isChecking: Bool { !candidates.isEmpty && verdicts == nil }
+        /// Homebrew is being asked again; its last answer stays on screen.
+        private(set) var isRechecking = false
+
+        var isChecking: Bool { !candidates.isEmpty && (verdicts == nil || isRechecking) }
         var canConfirm: Bool { !isChecking && !steps.isEmpty }
 
         /// Leaves only the apps Homebrew can take over.
         mutating func resolve(_ verdicts: [String: AdoptVerdict]) {
             self.verdicts = verdicts
+            isRechecking = false
             steps = candidates.filter { verdicts[$0.caskToken]?.canAdopt == true }.map(BrewBulkPlanning.adoptStep(for:))
+        }
+
+        func rechecking() -> PendingConfirmation {
+            var next = self
+            next.isRechecking = true
+            return next
+        }
+
+        func looking(at apps: [RunningApp]) -> PendingConfirmation {
+            guard action == .uninstallCasks else { return self }
+            var next = self
+            next.openApps = casks.map { CaskOpenApps(cask: $0, apps: apps) }
+            return next
         }
 
         var targets: [BrewTarget] { steps.flatMap(\.targets) }

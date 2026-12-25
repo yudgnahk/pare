@@ -67,6 +67,24 @@ extension CaskLeaveHomebrew {
         }
     }
 
+    /// Nil when nothing runs from any of these apps; an unreadable process list refuses.
+    func refusalBeforeUninstall(of appPaths: [URL]) async -> CaskLeaveError? {
+        guard let running = await runningExecutables.runningExecutablePaths() else {
+            return .cannotCheckOpen(Self.names(appPaths))
+        }
+        let inside = running.filter { path in appPaths.contains { BundleProcessQuitter.isExecutable(path, inside: $0.path) } }
+        return inside.isEmpty ? nil : .partsRunning(Set(inside.map { Self.name(URL(fileURLWithPath: $0)) }).sorted())
+    }
+
     private static func name(_ app: URL) -> String { app.deletingPathExtension().lastPathComponent }
     private static func names(_ apps: [URL]) -> [String] { apps.map(name) }
+}
+
+/// The bundles of the open apps, standing in for a process list.
+struct OpenAppExecutables: RunningExecutablesProviding {
+    let apps: any RunningAppsProviding
+
+    func runningExecutablePaths() async -> [String]? {
+        apps.runningApps().compactMap { $0.bundleURL?.path }
+    }
 }

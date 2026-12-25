@@ -82,8 +82,8 @@ final class CleanListBrowseTests: XCTestCase {
         }, path)
     }
 
-    private func cleanSets(_ vm: ScanDashboardViewModel) throws -> [Set<String>] {
-        try [PendingCleanup.quick, .deep, .selected].map { Set(try XCTUnwrap(vm.findingsToClean(for: $0)).map(\.path)) }
+    private func cleanSet(_ vm: ScanDashboardViewModel) throws -> Set<String> {
+        Set(try XCTUnwrap(vm.findingsToClean(for: .selected)).map(\.path))
     }
 
     private var reviewPaths: Set<String> { [chromeSite, shopModules, installer] }
@@ -93,7 +93,7 @@ final class CleanListBrowseTests: XCTestCase {
     func testRowsLandInTheirCleanCategory() throws {
         let vm = loaded()
 
-        XCTAssertEqual(vm.cleanSections.map(\.group), [.appCaches, .developerTools, .projects, .siteData, .oldVersions, .system, .sizeOnly])
+        XCTAssertEqual(vm.cleanSections.map(\.group), [.siteData, .projects, .developerTools, .appCaches, .oldVersions, .system, .sizeOnly])
         XCTAssertEqual(try row(chromeCache, in: vm).group, .appCaches)
         XCTAssertEqual(try row(small, in: vm).group, .appCaches)
         XCTAssertEqual(try row(crashLog, in: vm).group, .system)
@@ -269,6 +269,16 @@ final class CleanListBrowseTests: XCTestCase {
         XCTAssertTrue(vm.isSelected(path: chromeCache))
     }
 
+    func testTickingNeverMovesASection() throws {
+        let vm = loaded()
+        let order = vm.cleanSections.map(\.group)
+
+        vm.clearSelection()
+        XCTAssertEqual(vm.cleanSections.map(\.group), order)
+        for path in reviewPaths { vm.toggleFolder(ScanDashboardViewModel.folderRow(try row(path, in: vm))) }
+        XCTAssertEqual(vm.cleanSections.map(\.group), order)
+    }
+
     // MARK: - Owner chips
 
     func testChipFilterShowsOneOwnerAndRecomputesSizes() throws {
@@ -278,7 +288,7 @@ final class CleanListBrowseTests: XCTestCase {
 
         XCTAssertEqual(vm.ownerFilter, "app:chrome")
         XCTAssertTrue(allRows(vm).allSatisfy { $0.owner.key == "app:chrome" })
-        XCTAssertEqual(vm.cleanSections.map(\.group), [.appCaches, .siteData])
+        XCTAssertEqual(vm.cleanSections.map(\.group), [.siteData, .appCaches])
         XCTAssertEqual(try section(.appCaches, in: vm).totalBytes, 200 * Self.mb)
         XCTAssertEqual(try section(.siteData, in: vm).totalBytes, 3_000 * Self.mb)
         XCTAssertEqual(vm.cleanSizeText(try section(.appCaches, in: vm)), ScanReportPresenter.formatBytes(200 * Self.mb))
@@ -290,13 +300,17 @@ final class CleanListBrowseTests: XCTestCase {
 
         vm.setOwnerFilter("app:chrome")
         XCTAssertEqual(vm.hiddenSelectedCount, 5)
-        XCTAssertEqual(vm.selectionTitle, "6 selected · 5 not shown")
+        XCTAssertEqual(vm.selectionTitle, "6 selected")
+        XCTAssertEqual(vm.outsideFilterNote?.title, "5 outside Chrome")
+        XCTAssertEqual(vm.outsideFilterNote?.accessibilityLabel, "Show all, 5 selected items are outside Chrome")
 
         vm.toggleFolder(ScanDashboardViewModel.folderRow(try row(chromeSite, in: vm)))
-        XCTAssertEqual(vm.selectionTitle, "7 selected · 5 not shown", "a visible tick is not a hidden one")
+        XCTAssertEqual(vm.selectionTitle, "7 selected")
+        XCTAssertEqual(vm.outsideFilterNote?.title, "5 outside Chrome", "a visible tick is not a hidden one")
 
         vm.setOwnerFilter(nil)
         XCTAssertEqual(vm.selectionTitle, "7 selected")
+        XCTAssertNil(vm.outsideFilterNote)
         vm.clearSelection()
         XCTAssertEqual(vm.selectionTitle, "Nothing selected")
     }
@@ -306,10 +320,28 @@ final class CleanListBrowseTests: XCTestCase {
         let vm = loaded()
         markHot(smallHot, in: vm)
         vm.setOwnerFilter("app:chrome")
-        XCTAssertEqual(vm.selectionTitle, "5 selected · 4 not shown")
+        XCTAssertEqual(vm.selectionTitle, "5 selected")
+        XCTAssertEqual(vm.outsideFilterNote?.title, "4 outside Chrome")
 
         vm.toggleSelection(path: smallHot)
-        XCTAssertEqual(vm.selectionTitle, "6 selected · 5 not shown")
+        XCTAssertEqual(vm.selectionTitle, "6 selected")
+        XCTAssertEqual(vm.outsideFilterNote?.title, "5 outside Chrome")
+    }
+
+    /// The button's action: back to All with every tick as it was.
+    func testShowingAllFromTheOutsideNoteLeavesTheTicksAlone() throws {
+        let vm = loaded()
+        vm.setOwnerFilter("app:chrome")
+        let selection = vm.selection
+        let cleaned = try cleanSet(vm)
+        XCTAssertNotNil(vm.outsideFilterNote)
+
+        vm.setOwnerFilter(nil)
+
+        XCTAssertNil(vm.outsideFilterNote)
+        XCTAssertEqual(vm.selection.selectedFolderIds, selection.selectedFolderIds)
+        XCTAssertEqual(vm.selection.selectedPaths, selection.selectedPaths)
+        XCTAssertEqual(try cleanSet(vm), cleaned)
     }
 
     func testFilteredGroupTickTicksOnlyVisibleSafeIds() throws {
@@ -333,7 +365,7 @@ final class CleanListBrowseTests: XCTestCase {
         XCTAssertTrue(ids.contains(ScanDashboardViewModel.toolsChipId))
         XCTAssertEqual(ids.count, Set(ids).count)
         let tools = try XCTUnwrap(vm.ownerChips.first { $0.id == ScanDashboardViewModel.toolsChipId })
-        XCTAssertEqual(tools.title, "Other dev tools", "the Developer tools category is larger, so the names must differ")
+        XCTAssertEqual(tools.title, "Dev tools", "the Developer tools category is larger, so the names must differ")
         XCTAssertEqual(tools.bytes, 500 * Self.mb, "size-only Go is not reclaimable")
         XCTAssertEqual(vm.ownerChips.map(\.bytes), vm.ownerChips.map(\.bytes).sorted(by: >))
 
@@ -345,11 +377,13 @@ final class CleanListBrowseTests: XCTestCase {
         XCTAssertEqual(vm.cleanSections.map(\.group), [.developerTools, .sizeOnly])
     }
 
-    func testChipsSplitIntoTopSixAndMore() {
+    func testChipsAreTheBigOwnersPlusOther() throws {
         let vm = loaded()
+        let other = try XCTUnwrap(vm.otherChip)
 
-        XCTAssertEqual(vm.primaryChips.count, min(vm.ownerChips.count, ScanDashboardViewModel.primaryChipCount))
-        XCTAssertEqual(vm.primaryChips + vm.moreChips, vm.ownerChips)
+        XCTAssertEqual(vm.chips.map(\.id), ["app:chrome", ScanDashboardViewModel.projectsChipId, ScanDashboardViewModel.toolsChipId])
+        XCTAssertEqual(vm.chips.reduce(other.bytes) { $0 + $1.bytes }, vm.allChipBytes)
+        XCTAssertEqual(other.bytes, 65 * Self.mb)
     }
 
     func testUnknownChipIsIgnored() {
@@ -382,15 +416,15 @@ final class CleanListBrowseTests: XCTestCase {
         vm.applySnapshotResults(report, owners: inputs)
 
         XCTAssertNil(vm.ownerFilter)
-        XCTAssertEqual(vm.cleanSections.map(\.group), [.appCaches, .developerTools, .projects, .siteData, .oldVersions, .system, .sizeOnly])
+        XCTAssertEqual(vm.cleanSections.map(\.group), [.siteData, .projects, .developerTools, .appCaches, .oldVersions, .system, .sizeOnly])
     }
 
     // MARK: - Clean sets
 
-    func testListChangesNeverChangeWhatCleansWouldTrash() throws {
+    func testListChangesNeverChangeWhatACleanWouldTrash() throws {
         let vm = loaded()
         markHot(smallHot, in: vm)
-        let before = try cleanSets(vm)
+        let before = try cleanSet(vm)
 
         vm.setOwnerFilter(ScanDashboardViewModel.toolsChipId)
         vm.toggleSmallRowsExpanded(.appCaches)
@@ -398,24 +432,47 @@ final class CleanListBrowseTests: XCTestCase {
         vm.setOwnerFilter("app:chrome")
         vm.setOwnerFilter(nil)
 
-        XCTAssertEqual(try cleanSets(vm), before)
-        XCTAssertEqual(before[0], Set(findings.map(\.path)).subtracting([smallHot]))
-        XCTAssertEqual(before[1], before[0])
-        XCTAssertEqual(before[2], [chromeCache, small, crashLog, npm, shopNext])
+        XCTAssertEqual(try cleanSet(vm), before)
+        XCTAssertEqual(before, [chromeCache, small, crashLog, npm, shopNext])
     }
 
     // MARK: - Headers, rows and cards
 
-    func testHeaderShowsSelectedOverTotal() throws {
+    func testHeaderShowsOneNumberUnlessPartOfItIsTicked() throws {
         let vm = loaded()
         let format = ScanReportPresenter.formatBytes
 
-        XCTAssertEqual(vm.cleanSizeText(try section(.appCaches, in: vm)), format(230 * Self.mb))
-        XCTAssertEqual(vm.cleanSizeText(try section(.projects, in: vm)), "\(format(300 * Self.mb)) / \(format(1_100 * Self.mb))")
-        XCTAssertEqual(vm.cleanSizeText(try section(.siteData, in: vm)), "0 / \(format(3_000 * Self.mb))")
+        XCTAssertEqual(vm.cleanSizeText(try section(.appCaches, in: vm)), format(230 * Self.mb), "all ticked")
+        XCTAssertEqual(vm.cleanSizeText(try section(.projects, in: vm)), "\(format(300 * Self.mb)) of \(format(1_100 * Self.mb))")
+        XCTAssertEqual(vm.cleanSizeText(try section(.siteData, in: vm)), format(3_000 * Self.mb), "nothing ticked")
         XCTAssertEqual(vm.cleanSizeText(try section(.sizeOnly, in: vm)), format(4_000 * Self.mb))
         XCTAssertEqual(ScanDashboardViewModel.smallRowsTitle(1), "1 small item")
         XCTAssertEqual(ScanDashboardViewModel.smallRowsTitle(3), "3 small items")
+    }
+
+    func testVoiceOverStillSaysWhatIsSelected() throws {
+        let vm = loaded()
+        let format = ScanReportPresenter.formatBytes
+
+        XCTAssertEqual(vm.cleanSpokenSize(try section(.appCaches, in: vm)), "\(format(230 * Self.mb)), all selected")
+        XCTAssertEqual(
+            vm.cleanSpokenSize(try section(.projects, in: vm)),
+            "\(format(300 * Self.mb)) of \(format(1_100 * Self.mb)) selected")
+        XCTAssertEqual(vm.cleanSpokenSize(try section(.siteData, in: vm)), "\(format(3_000 * Self.mb)), nothing selected")
+        XCTAssertEqual(vm.cleanSpokenSize(try section(.sizeOnly, in: vm)), format(4_000 * Self.mb))
+    }
+
+    func testOnlyTheWarningCategoriesKeepASubtitleAndNoTextIsLost() {
+        let visible = CleanCategory.allCases.compactMap { ScanDashboardViewModel.cleanVisibleSubtitle($0) }
+        XCTAssertEqual(visible, ["May sign you out.", "Check before removing.", "Pare won't clean these."])
+
+        for category in CleanCategory.allCases where ScanDashboardViewModel.cleanVisibleSubtitle(category) == nil {
+            let help = ScanDashboardViewModel.cleanHeaderHelp(category) ?? ""
+            let line = ScanDashboardViewModel.cleanSubtitle(category)
+            XCTAssertTrue(help.contains(line.dropLast()), "\(category): \(help)")
+        }
+        XCTAssertEqual(ScanDashboardViewModel.cleanHeaderHelp(.siteData), "Website data such as Local Storage.")
+        XCTAssertNil(ScanDashboardViewModel.cleanHeaderHelp(.sizeOnly))
     }
 
     func testRowTitlesNameTheOwnerAndKind() throws {
@@ -456,8 +513,10 @@ final class CleanListBrowseTests: XCTestCase {
         XCTAssertTrue(vm.rowSubtitle(try row(archive, in: vm)).hasSuffix(" · May be your only copy of this build and its dSYMs"))
         XCTAssertEqual(ScanDashboardViewModel.rowTitle(try row(cold, in: vm)), "Xcode · build output")
         XCTAssertEqual(
-            vm.cleanTotals(for: .quick), CleanupRouteTotals(permanent: .zero, trash: .init(count: 1, bytes: 200 * Self.mb)),
-            "only the cold project: the hot one is held back and Quick Clean takes no Review item")
+            vm.cleanTotals(for: .selected), CleanupRouteTotals(permanent: .zero, trash: .init(count: 1, bytes: 200 * Self.mb)),
+            "only the cold project: the hot one is held back and the archive starts unticked")
+        vm.selectAllSafe()
+        XCTAssertEqual(try cleanSet(vm), [cold], "Select > Safe Items takes neither")
     }
 
     func testAFolderXcodeDidNotMakeSaysWhyAndIsNotCalledBuildOutput() throws {
@@ -469,8 +528,67 @@ final class CleanListBrowseTests: XCTestCase {
 
         XCTAssertEqual(ScanDashboardViewModel.rowTitle(row), "Xcode · unknown folder")
         XCTAssertTrue(vm.rowSubtitle(row).hasSuffix(" · May be your own folder, not Xcode's"))
-        XCTAssertEqual(try XCTUnwrap(vm.findingsToClean(for: .deep)).map(\.path), [])
-        XCTAssertEqual(vm.heldOutOnlyCopyNotice, "1 possible only copy held back; tick and use Clean Selected.")
+        XCTAssertEqual(vm.holdReason(forFolderId: row.id), ScanDashboardViewModel.onlyCopyReason)
+        vm.selectAllSafe()
+        XCTAssertEqual(try cleanSet(vm), [], "Select > Safe Items does not take it")
+        for section in vm.cleanSections { vm.toggleCleanSection(section) }
+        XCTAssertEqual(try cleanSet(vm), [], "nor does a category checkbox")
+
+        vm.toggleFolder(ScanDashboardViewModel.folderRow(row))
+        XCTAssertEqual(try cleanSet(vm), [notes], "only its own tick")
+    }
+
+    // MARK: - Growth line
+
+    func testGrowthNamesTheOwnerAndFallsBackToTheFolder() throws {
+        let vm = loaded()
+        XCTAssertNil(vm.growthLine)
+
+        vm.applySnapshotGrowth([
+            GrowthChange(path: chromeCache, name: "f1", grewBy: 300 * Self.mb, isNew: false),
+            GrowthChange(path: shopNext, name: ".next", grewBy: 200 * Self.mb, isNew: true),
+            GrowthChange(path: nil, name: "User Caches", grewBy: 100 * Self.mb, isNew: false),
+        ])
+
+        let format = ScanReportPresenter.formatBytes
+        XCTAssertEqual(
+            try XCTUnwrap(vm.growthLine).text,
+            "Grew since last scan: Chrome +\(format(300 * Self.mb)), shop new \(format(200 * Self.mb)), "
+                + "User Caches +\(format(100 * Self.mb))")
+    }
+
+    // MARK: - Project row subtitles
+
+    func testAProjectRowShowsOnlyItsActivityOrHoldReason() throws {
+        let vm = loaded()
+        let build = try row(shopNext, in: vm)
+
+        XCTAssertEqual(vm.rowSubtitle(build), "")
+        XCTAssertTrue(vm.rowSubtitle(try row(npm, in: vm)).hasPrefix(FolderRollup.abbreviatePath(
+            try row(npm, in: vm).record.folderPath)), "other categories keep the path")
+
+        markHot(shopNext, in: vm)
+        XCTAssertEqual(vm.rowSubtitle(build), try XCTUnwrap(vm.holdReason(forFolderId: build.id)))
+    }
+
+    func testProjectRowsWithOneTitleShowTheirPaths() throws {
+        let first = Self.home + "/Code/one/api/dist"
+        let second = Self.home + "/Code/two/api/dist"
+        let alone = Self.home + "/Code/solo/dist"
+        let roots = [first, second, alone].map { URL(fileURLWithPath: $0).deletingLastPathComponent().path }
+        let vm = ScanDashboardViewModel()
+        vm.applySnapshotResults(
+            ScanReport(findings: [first, second, alone].map { finding(.projectArtifacts, .safe, $0, 60 * Self.mb) }, summaries: []),
+            owners: OwnerInputs(
+                homeDirectory: URL(fileURLWithPath: Self.home), installedApps: .empty,
+                registeredRoots: [URL(fileURLWithPath: Self.home + "/Code")],
+                probe: SnapshotFixtures.FixtureProjectProbe(gitRoots: Set(roots), markerRoots: [])
+            ))
+
+        XCTAssertEqual(ScanDashboardViewModel.rowTitle(try row(first, in: vm)), "api · dist")
+        XCTAssertEqual(vm.rowSubtitle(try row(first, in: vm)), FolderRollup.abbreviatePath(first))
+        XCTAssertEqual(vm.rowSubtitle(try row(second, in: vm)), FolderRollup.abbreviatePath(second))
+        XCTAssertEqual(vm.rowSubtitle(try row(alone, in: vm)), "")
     }
 
     // MARK: - Clean sheet copy
@@ -488,7 +606,7 @@ final class CleanListBrowseTests: XCTestCase {
 
         for path in [archive, notes] { vm.toggleFolder(ScanDashboardViewModel.folderRow(try row(path, in: vm))) }
 
-        XCTAssertEqual(CleanConfirmationSheet.InfoLine.onlyCopyLines(for: vm.selectedOnlyCopies).map(\.text), [
+        XCTAssertEqual(vm.selectedOnlyCopies.map { CleanTaskText.onlyCopyLine($0) }, [
             "Shop.xcarchive: may be your only copy of this build and its dSYMs",
             "my notes: may be your own folder, not Xcode's",
         ])
@@ -498,62 +616,61 @@ final class CleanListBrowseTests: XCTestCase {
         XCTAssertEqual(vm.selectedReviewNotice, "1 Review item. Check it first.")
     }
 
-    func testEverySheetListsWhatItTakesPerCategory() throws {
+    func testTheSheetListsWhatItTakesPerCategory() throws {
         let vm = loaded()
         markHot(smallHot, in: vm)
         vm.toggleFolder(ScanDashboardViewModel.folderRow(try row(npm, in: vm)))
-        let expected: [(kind: PendingCleanup, groups: [CleanCategory])] = [
-            (.quick, [.appCaches, .developerTools, .projects, .system]),
-            (.deep, [.appCaches, .developerTools, .projects, .siteData, .oldVersions, .system]),
-            (.selected, [.appCaches, .projects, .system]),
-        ]
-        for (kind, groups) in expected {
-            let lines = vm.categoryTotals(for: kind)
-            let totals = vm.cleanTotals(for: kind)
-            XCTAssertEqual(lines.map(\.group), groups, "\(kind)")
-            XCTAssertEqual(lines.reduce(0) { $0 + $1.part.count }, totals.count, "\(kind)")
-            XCTAssertEqual(lines.reduce(Int64(0)) { $0 + $1.part.bytes }, totals.bytes, "\(kind)")
-        }
+        try assertCategoryLines(of: vm, are: [.appCaches, .projects, .system])
+
+        for path in reviewPaths { vm.toggleFolder(ScanDashboardViewModel.folderRow(try row(path, in: vm))) }
+
+        try assertCategoryLines(of: vm, are: [.appCaches, .projects, .siteData, .oldVersions, .system])
         XCTAssertEqual(
-            vm.categoryTotals(for: .deep).first { $0.group == .projects }?.part, .init(count: 2, bytes: 1_100 * Self.mb)
+            vm.categoryTotals(for: .selected).first { $0.group == .projects }?.part, .init(count: 2, bytes: 1_100 * Self.mb)
         )
     }
 
-    func testOnlySiteDataWarnsAboutSignIn() {
-        let notes = CleanCategory.allCases.map {
-            CleanConfirmationSheet.CategoryLine(CategoryTotal(group: $0, part: .init(count: 1, bytes: 1))).note
-        }
-        XCTAssertEqual(notes.compactMap { $0 }, ["May sign you out."])
-        XCTAssertNotNil(notes[CleanCategory.siteData.rawValue])
+    private func assertCategoryLines(of vm: ScanDashboardViewModel, are groups: [CleanCategory], line: UInt = #line) throws {
+        let lines = vm.categoryTotals(for: .selected)
+        let totals = vm.cleanTotals(for: .selected)
+        XCTAssertEqual(lines.map(\.group), groups, line: line)
+        XCTAssertEqual(lines.reduce(0) { $0 + $1.part.count }, totals.count, line: line)
+        XCTAssertEqual(lines.reduce(Int64(0)) { $0 + $1.part.bytes }, totals.bytes, line: line)
+        XCTAssertEqual(totals.count, try cleanSet(vm).count, line: line)
     }
 
-    func testSheetsSaySelectedAndHideAZeroReviewCount() throws {
+    func testTheReviewSaysSelectedAndHidesAZeroReviewCount() throws {
         let vm = loaded()
-        let view = ScanDashboardView(viewModel: vm, volume: VolumeUsageModel(), exclusions: ExclusionListViewModel())
-        XCTAssertEqual(view.selectedCleanConfig.subtitle, "6 items selected")
-        XCTAssertEqual(view.deepCleanConfig.subtitle, "9 items, 3 Review")
-        XCTAssertEqual(view.deepCleanConfig.infoLines.first?.text, "3 Review items. Check them first.")
+        func facts() throws -> String? { CleanTaskText.reviewHeader(try XCTUnwrap(vm.makeCleanReview())).facts }
+        func notes() throws -> [String] { CleanTaskText.reviewNotes(try XCTUnwrap(vm.makeCleanReview())).map(\.text) }
+        XCTAssertEqual(try facts(), "6 items selected")
+        XCTAssertFalse(try notes().contains { $0.contains("Review") })
+
+        for path in reviewPaths { vm.toggleFolder(ScanDashboardViewModel.folderRow(try row(path, in: vm))) }
+        XCTAssertEqual(try facts(), "9 items selected")
+        XCTAssertTrue(try notes().contains("3 Review items. Check them first."))
 
         vm.applySnapshotResults(
             ScanReport(findings: [finding(.developerPackageCaches, .safe, npm, 5_000)], summaries: []), owners: inputs)
-        XCTAssertEqual(view.deepCleanConfig.subtitle, "1 item")
-        XCTAssertFalse(view.deepCleanConfig.infoLines.contains { $0.text.contains("Review") })
+        XCTAssertEqual(try facts(), "1 item selected")
+        XCTAssertFalse(try notes().contains { $0.contains("Review") })
     }
 
-    func testQuickAndDeepCleanCountTheUntickedItemsTheyTake() throws {
+    func testACleanTakesNoUntickedItem() throws {
         let vm = loaded()
         markHot(smallHot, in: vm)
-        XCTAssertNil(vm.untickedNotice(for: .quick), "a held-back row is not taken, so it is not counted")
-        XCTAssertEqual(vm.untickedNotice(for: .deep), "Includes 3 unticked items.")
+        XCTAssertEqual(try cleanSet(vm), [chromeCache, small, crashLog, npm, shopNext], "no held row and no Review row")
 
         vm.toggleFolder(ScanDashboardViewModel.folderRow(try row(npm, in: vm)))
 
-        XCTAssertEqual(vm.untickedNotice(for: .quick), "Includes 1 unticked item.")
-        XCTAssertEqual(vm.untickedNotice(for: .deep), "Includes 4 unticked items.")
-        XCTAssertNil(vm.untickedNotice(for: .selected))
+        XCTAssertEqual(try cleanSet(vm), [chromeCache, small, crashLog, shopNext])
+        XCTAssertEqual(vm.cleanTotals(for: .selected), vm.selectedTotals)
+
+        vm.clearSelection()
+        XCTAssertEqual(try cleanSet(vm), [])
     }
 
-    func testPossibleOnlyCopiesStayOutOfDeepCleanAndNeedTheirOwnTick() throws {
+    func testPossibleOnlyCopiesNeedTheirOwnTick() throws {
         let archive = Self.home + "/Library/Developer/Xcode/Archives/2026-01-01/Shop.xcarchive"
         let backup = Self.home + "/Library/Application Support/MobileSync/Backup/00008110-000A"
         let vm = ScanDashboardViewModel()
@@ -564,18 +681,20 @@ final class CleanListBrowseTests: XCTestCase {
             finding(.installerFiles, .review, installer, 30 * Self.mb),
         ], summaries: []), owners: inputs)
 
-        XCTAssertEqual(try XCTUnwrap(vm.findingsToClean(for: .deep)).map(\.path), [installer])
-        XCTAssertEqual(vm.cleanTotals(for: .deep), CleanupRouteTotals(permanent: .zero, trash: .init(count: 1, bytes: 30 * Self.mb)))
-        XCTAssertEqual(vm.reviewRiskCandidatesCount, 1)
-        XCTAssertEqual(vm.heldOutOnlyCopyNotice, "2 possible only copies held back; tick and use Clean Selected.")
-        XCTAssertEqual(vm.heldOutHotCount(includeReview: true), 0, "not counted as recent caches")
+        XCTAssertEqual(try cleanSet(vm), [], "every Review row starts unticked")
+        vm.selectAllSafe()
+        XCTAssertEqual(try cleanSet(vm), [], "Select > Safe Items takes no only copy")
+        for section in vm.cleanSections { vm.toggleCleanSection(section) }
+        XCTAssertEqual(try cleanSet(vm), [], "nor does a category checkbox")
+        XCTAssertEqual(vm.holdReason(forFolderId: try row(archive, in: vm).id), "May be your only copy")
         XCTAssertEqual(vm.holdReason(forFolderId: try row(backup, in: vm).id), "May be your only copy")
+        XCTAssertNil(vm.holdReason(forFolderId: try row(installer, in: vm).id))
 
         for path in [archive, backup] { vm.toggleFolder(ScanDashboardViewModel.folderRow(try row(path, in: vm))) }
 
-        XCTAssertEqual(Set(try XCTUnwrap(vm.findingsToClean(for: .selected)).map(\.path)), [archive, backup])
+        XCTAssertEqual(try cleanSet(vm), [archive, backup])
+        XCTAssertEqual(Set(vm.selectedOnlyCopies.map(\.path)), [archive, backup], "the sheet names each one")
         XCTAssertNil(vm.hotSelectionNotice, "an only copy is not a recent cache")
-        XCTAssertEqual(try XCTUnwrap(vm.findingsToClean(for: .deep)).map(\.path), [installer])
     }
 
     func testAppOwnersGetTheirInstalledIconPath() throws {
@@ -637,6 +756,88 @@ final class CleanListBrowseTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    // MARK: - Hero review line
+
+    func testReviewLineOpensTheCategoryWithTheMostLeftToReviewAndTicksNothing() throws {
+        let vm = loaded()
+        let count = vm.selectedCandidatesCount
+        let bytes = vm.selectedCandidatesBytes
+
+        XCTAssertEqual(vm.reviewTargetCategory, .siteData)
+        XCTAssertFalse(vm.isCleanExpanded(.siteData))
+        XCTAssertEqual(vm.openReviewTarget(), .siteData)
+        XCTAssertTrue(vm.isCleanExpanded(.siteData))
+        XCTAssertEqual(vm.openReviewTarget(), .siteData)
+        XCTAssertTrue(vm.isCleanExpanded(.siteData), "a second press must not close it")
+        XCTAssertEqual(vm.selectedCandidatesCount, count)
+        XCTAssertEqual(vm.selectedCandidatesBytes, bytes)
+        XCTAssertFalse(vm.isSelected(path: chromeSite))
+    }
+
+    func testReviewTargetMovesOnWhenItsRowsAreTicked() throws {
+        let vm = loaded()
+
+        vm.toggleFolder(ScanDashboardViewModel.folderRow(try row(chromeSite, in: vm)))
+        XCTAssertEqual(vm.reviewTargetCategory, .projects)
+
+        vm.toggleFolder(ScanDashboardViewModel.folderRow(try row(shopModules, in: vm)))
+        XCTAssertEqual(vm.reviewTargetCategory, .oldVersions)
+        XCTAssertEqual(vm.openReviewTarget(), .oldVersions)
+        XCTAssertTrue(vm.isSmallRowsExpanded(.oldVersions), "its only Review row is under the fold row")
+    }
+
+    func testReviewTargetDropsAChipThatHidesIt() {
+        let vm = loaded()
+        vm.setOwnerFilter(ScanDashboardViewModel.toolsChipId)
+        XCTAssertEqual(vm.ownerFilter, ScanDashboardViewModel.toolsChipId)
+
+        XCTAssertEqual(vm.openReviewTarget(), .siteData)
+        XCTAssertNil(vm.ownerFilter)
+        XCTAssertTrue(vm.cleanSections.contains { $0.group == .siteData })
+    }
+
+    func testReviewTargetKeepsAChipThatShowsIt() {
+        let vm = loaded()
+        vm.setOwnerFilter("app:chrome")
+
+        XCTAssertEqual(vm.openReviewTarget(), .siteData)
+        XCTAssertEqual(vm.ownerFilter, "app:chrome")
+    }
+
+    func testNoReviewRowsMeansNoTarget() {
+        let vm = ScanDashboardViewModel()
+        vm.applySnapshotResults(ScanReport(findings: [finding(.developerPackageCaches, .safe, npm, 5_000)], summaries: []), owners: inputs)
+
+        XCTAssertNil(vm.reviewTargetCategory)
+        XCTAssertNil(vm.openReviewTarget())
+        XCTAssertNil(ScanDashboardViewModel.reviewTarget(rows: [], isTicked: { _ in false }))
+    }
+
+    func testReviewTargetPrefersSizeThenListOrder() {
+        func row(_ group: CleanCategory, _ megabytes: Int64, _ risk: RiskLevel = .review) -> CleanRow {
+            CleanRow(
+                record: FolderRecord(
+                    id: "\(group.rawValue)-\(megabytes)-\(risk)", folderPath: "/nonexistent/pare-target/\(group.rawValue)/\(megabytes)",
+                    category: .userCaches, bytes: megabytes * Self.mb, itemCount: 1, riskLevel: risk, hasPartialSize: false
+                ),
+                owner: .other, group: group
+            )
+        }
+        let rows = [
+            row(.appCaches, 900, .safe), row(.projects, 300), row(.projects, 300), row(.siteData, 500),
+            row(.oldVersions, 600), row(.sizeOnly, 9_000),
+        ]
+
+        XCTAssertEqual(ScanDashboardViewModel.reviewTarget(rows: rows, isTicked: { _ in false }), .projects, "600 MB each: list order")
+        XCTAssertEqual(
+            ScanDashboardViewModel.reviewTarget(rows: rows, isTicked: { $0.group == .projects }), .oldVersions
+        )
+        XCTAssertEqual(
+            ScanDashboardViewModel.reviewTarget(rows: rows, isTicked: { _ in true }), .projects,
+            "all ticked: still the largest Review category"
+        )
+    }
 
     private func finding(_ category: ScanCategory, _ risk: RiskLevel, _ path: String, _ bytes: Int64) -> ScanFinding {
         ScanFinding(

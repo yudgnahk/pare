@@ -2,7 +2,7 @@
 import Foundation
 import PareCore
 
-/// Possible only copies for the review tray and clean sheet scenes.
+/// Possible only copies for the review tray and clean Review scenes.
 extension SnapshotFixtures {
     private static let library = root + "/home/Library"
     private static let archive = library + "/Developer/Xcode/Archives/2026-01-01/Shop 01-01-26, 10.00.xcarchive"

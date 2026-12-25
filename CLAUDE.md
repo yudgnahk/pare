@@ -15,10 +15,10 @@ Sources/
     Scanning/        # ScanRule, ScanRunner, RuleCatalog, ScanPolicy(+*), folder sizing
     Rules/           # One file per ScanRule
     Cleanup/         # CleanupEngine (actor), transactions, restore, exclusions, in-use checks
-    AppManager/ Homebrew/ Maintenance/ Docker/ Processes/ DiskHealth/ Growth/ CacheActivity/
+    AppManager/ AppUpdate/ Homebrew/ Maintenance/ Docker/ Processes/ DiskHealth/ Growth/ CacheActivity/
     Owners/          # Which app, tool or project a path belongs to
     ProjectDiscovery/ ToolTrust/ Execution/   # project roots, git evidence; confirmed tools
-  PareApp/           # Navigation/, ViewModels/ (@MainActor), Views/, Theme/, Debug/ (snapshots)
+  PareApp/           # Navigation/, ViewModels/ (@MainActor), Views/, Tasks/, Theme/, Debug/ (snapshots)
   PareCLI/main.swift
 Tests/PareCoreTests, Tests/PareAppTests
 ```
@@ -68,7 +68,7 @@ Full model: [`docs/architecture/cleanup-safety.md`](docs/architecture/cleanup-sa
 - Restore never overwrites or merges.
 
 **What the user must decide**
-- Possible only copies (`ScanFinding.mayBeOnlyCopy`) need their own tick. No bulk action takes them, and every sheet that takes
+- Possible only copies (`ScanFinding.mayBeOnlyCopy`) need their own tick. No bulk action takes them, and every Review that takes
   one names it.
 - Recently written ("hot") rows start unticked and stay out of bulk actions.
 - Browser history, cookies, sessions and Firefox profiles are never offered. Site data is `.review`.
@@ -108,6 +108,8 @@ Full model: [`docs/architecture/cleanup-safety.md`](docs/architecture/cleanup-sa
   Bundles go in `Contents/Resources/`; `Contents/MacOS/` is not searched.
 - Looping or travelling motion goes through `MotionPolicy` / `motionAwareAnimation`. Colors come from `AppTheme`; `warm` marks
   reclaimable space only.
+- Never open a sheet, alert, dialog or popover: use a task screen, a sub-page, `InlineConfirm`, `InlineQuestionCard` or a
+  `ShellNotice` ([`task-screens.md`](docs/architecture/task-screens.md)). Only system file panels are modal.
 - UI text is short: one sentence per line, details in `.help`, never drop a hold reason or a warning.
 
 ## Where things are documented
@@ -117,6 +119,7 @@ Full model: [`docs/architecture/cleanup-safety.md`](docs/architecture/cleanup-sa
 | Gate order, routes, restore, exclusions, decisions | [`architecture/cleanup-safety.md`](docs/architecture/cleanup-safety.md) |
 | Scan order, sizing, path matching, ages, growth | [`architecture/scanning.md`](docs/architecture/scanning.md) |
 | Confirmed tools, git, brew, timeouts | [`architecture/external-tools.md`](docs/architecture/external-tools.md) |
+| Task screens, sub-pages, one task in Progress, keys | [`architecture/task-screens.md`](docs/architecture/task-screens.md) |
 | Package, Go and uv caches, `Library/Caches`, Xcode, project artifacts and discovery | [`features/phase-6-developer-breadth.md`](docs/features/phase-6-developer-breadth.md) |
 | Dependency folders | [`features/project-dependency-reclaim.md`](docs/features/project-dependency-reclaim.md) |
 | Old versions, upgrade backups, JetBrains, pnpm stores, Codex | [`features/old-versions.md`](docs/features/old-versions.md) |

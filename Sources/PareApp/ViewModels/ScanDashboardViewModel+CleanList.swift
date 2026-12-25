@@ -11,16 +11,78 @@ struct OwnerChip: Identifiable, Equatable, Sendable {
     let bytes: Int64
 }
 
+/// The action bar's count of ticks the owner filter hides.
+struct OutsideFilterNote: Equatable {
+    let title: String
+    let accessibilityLabel: String
+}
+
 // MARK: - Clean list (categories, owner filter, headers, row copy)
 
 extension ScanDashboardViewModel {
-    nonisolated static let primaryChipCount = 6
     nonisolated static let projectsChipId = "projects"
     nonisolated static let toolsChipId = "tools"
+    /// Not an owner key: the unknown owner's `other` is one of the ids this chip covers.
+    nonisolated static let otherChipId = "folded"
 
-    var primaryChips: [OwnerChip] { Array(ownerChips.prefix(Self.primaryChipCount)) }
-    var moreChips: [OwnerChip] { Array(ownerChips.dropFirst(Self.primaryChipCount)) }
+    /// The big owners, largest first; empty hides the bar.
+    var chips: [OwnerChip] {
+        chipFolding.bigIds.compactMap { id in ownerChips.first { $0.id == id } }
+    }
+
+    /// Every owner without a chip of its own, unknown folders included; always last.
+    var otherChip: OwnerChip? {
+        guard showsOwnerChips, !chipFolding.foldedIds.isEmpty else { return nil }
+        return OwnerChip(id: Self.otherChipId, title: "Other", owner: .other, bytes: chipFolding.otherBytes)
+    }
+
+    var showsOwnerChips: Bool { !chipFolding.bigIds.isEmpty }
     var allChipBytes: Int64 { ownerChips.reduce(0) { $0 + $1.bytes } }
+
+    nonisolated static func folding(of chips: [OwnerChip]) -> OwnerChipFolding {
+        OwnerChipFolding.fold(chips.map {
+            OwnerChipTotal(id: $0.id, title: $0.title, bytes: $0.bytes, isUnknownOwner: $0.owner.kind == .other)
+        })
+    }
+
+    /// The filter a chip id stands for now: a folded owner reads as Other, a missing one or a hidden bar as All.
+    func resolvedOwnerFilter(_ id: String?) -> String? {
+        guard let id, showsOwnerChips else { return nil }
+        if chipFolding.bigIds.contains(id) { return id }
+        return id == Self.otherChipId || chipFolding.foldedIds.contains(id) ? otherChip?.id : nil
+    }
+
+    func isRow(_ row: CleanRow, shownUnder filter: String) -> Bool {
+        let id = Self.chipId(for: row.owner)
+        return filter == Self.otherChipId ? chipFolding.foldedIds.contains(id) : id == filter
+    }
+
+    /// Tooltip of `Other`: `24 apps under 440 MB each, and folders with no known owner`.
+    nonisolated static func otherChipHelp(_ folding: OwnerChipFolding) -> String {
+        let known: String?
+        switch folding.foldedKnownCount {
+        case 0: known = nil
+        case 1: known = folding.singleFoldedTitle ?? "1 app"
+        default: known = "\(folding.foldedKnownCount) apps \(foldedSizeBound(folding)) each"
+        }
+        guard let known else { return "Folders with no known owner" }
+        if folding.hasUnknownOwner { return "\(known), and folders with no known owner" }
+        return folding.foldedKnownCount == 1 ? "\(known) only" : known
+    }
+
+    /// The cap of big chips can fold an owner above the line, so "under" would be wrong there.
+    private nonisolated static func foldedSizeBound(_ folding: OwnerChipFolding) -> String {
+        folding.largestFoldedKnownBytes < folding.lineBytes
+            ? "under \(ScanReportPresenter.formatBytes(folding.lineBytes))"
+            : "up to \(ScanReportPresenter.formatBytes(folding.largestFoldedKnownBytes))"
+    }
+
+    /// VoiceOver's last part for `Other`: `24 apps and unknown folders`.
+    nonisolated static func otherChipContents(_ folding: OwnerChipFolding) -> String {
+        let count = folding.foldedKnownCount
+        guard count > 0 else { return "unknown folders" }
+        return (count == 1 ? "1 app" : "\(count) apps") + (folding.hasUnknownOwner ? " and unknown folders" : "")
+    }
 
     nonisolated static func chipId(for owner: FolderOwner) -> String {
         switch owner.kind {
@@ -47,7 +109,7 @@ extension ScanDashboardViewModel {
     private nonisolated static func chipOwner(id: String, _ owner: FolderOwner) -> FolderOwner {
         switch id {
         case projectsChipId: return FolderOwner(kind: .project, key: id, displayName: "Projects")
-        case toolsChipId: return FolderOwner(kind: .tool, key: id, displayName: "Other dev tools")
+        case toolsChipId: return FolderOwner(kind: .tool, key: id, displayName: "Dev tools")
         default: return owner
         }
     }
@@ -72,16 +134,23 @@ extension ScanDashboardViewModel {
         smallRowsSelectionState(section) != .none || !selection.clearsOnToggle(safeFolderIds: section.smallSafeFolderIds)
     }
 
-    /// `selected / total` over the visible rows; one size when all of it is selected or none of it can be.
+    /// The total; `346 MB of 7.6 GB` while only part of the section is ticked.
     func cleanSizeText(_ section: CleanSection) -> String {
         let total = ScanReportPresenter.formatFindingSize(bytes: section.totalBytes, isComplete: !section.hasPartialSize)
-        guard section.group.isSelectable, cleanSelectionState(section) != .all else { return total }
-        return Self.selectedOfTotal(selected: selection.selectedPart(inFolders: section.folderIds).bytes, total: total)
+        guard section.group.isSelectable, cleanSelectionState(section) == .partial else { return total }
+        let selected = selection.selectedPart(inFolders: section.folderIds).bytes
+        return selected > 0 ? "\(ScanReportPresenter.formatBytes(selected)) of \(total)" : total
     }
 
-    /// `2.23 GB / 5.68 GB`; nothing selected reads `0 / 5.68 GB`, not the formatter's "Zero KB".
-    static func selectedOfTotal(selected: Int64, total: String) -> String {
-        "\(selected > 0 ? ScanReportPresenter.formatBytes(selected) : "0") / \(total)"
+    /// The header's size for VoiceOver, which says what is selected even when one number is shown.
+    func cleanSpokenSize(_ section: CleanSection) -> String {
+        let text = cleanSizeText(section)
+        guard section.group.isSelectable else { return text }
+        switch cleanSelectionState(section) {
+        case .all: return "\(text), all selected"
+        case .none: return "\(text), nothing selected"
+        case .partial: return "\(text) selected"
+        }
     }
 
     func cleanSelectHelp(safeFolderIds: Set<String>) -> String {
@@ -129,8 +198,33 @@ extension ScanDashboardViewModel {
         }
     }
 
+    /// Only the categories that warn keep their line on screen.
+    static func cleanVisibleSubtitle(_ category: CleanCategory) -> String? {
+        switch category {
+        case .siteData, .oldVersions, .sizeOnly: return cleanSubtitle(category)
+        case .appCaches, .communication, .developerTools, .projects, .aiTools, .system: return nil
+        }
+    }
+
+    /// The header's tooltip and accessibility hint: every line the header does not show.
+    static func cleanHeaderHelp(_ category: CleanCategory) -> String? {
+        let hidden = cleanVisibleSubtitle(category) == nil ? cleanSubtitle(category) : nil
+        let lines = [hidden, cleanSubtitleHelp(category)].compactMap { $0 }
+        // Some help lines only repeat the short one.
+        let kept = lines.count == 2 && lines[1].hasPrefix(lines[0].dropLast()) ? [lines[1]] : lines
+        return kept.isEmpty ? nil : kept.joined(separator: "\n")
+    }
+
     static func smallRowsTitle(_ count: Int) -> String {
         count == 1 ? "1 small item" : "\(count) small items"
+    }
+
+    /// `Show 100 more`, or the smaller rest.
+    static func showMoreTitle(left: Int) -> String { "Show \(min(left, CleanListing.defaultMaxRowsShown)) more" }
+
+    /// VoiceOver's name of that button, with the list it belongs to and all that is left.
+    static func showMoreLabel(left: Int, of list: CleanRowList) -> String {
+        "\(showMoreTitle(left: left)) of \(left) \(list.isSmall ? "small items" : "rows") left in \(cleanTitle(list.group))"
     }
 
     // MARK: Expansion (every category starts collapsed; the user's choice holds for the session)
@@ -180,10 +274,18 @@ extension ScanDashboardViewModel {
         return ScanPolicy.isInXcodeArchives(URL(fileURLWithPath: path)) ? "app archive" : "unknown folder"
     }
 
+    nonisolated static func sharedProjectTitles(of rows: [CleanRow]) -> Set<String> {
+        let titles = rows.filter { $0.group == .projects }.map(rowTitle)
+        return Set(Dictionary(grouping: titles, by: { $0 }).filter { $0.value.count > 1 }.keys)
+    }
+
     /// `~/path`, then why an Xcode folder may be the only copy or why the row is held, else its project activity when known.
+    /// A project row leaves the path to its tooltip unless another has the same title; a held folder always does, so its reason is never cut.
     func rowSubtitle(_ row: CleanRow) -> String {
+        if let note = row.record.reportOnlyInside { return note.text }
+        let showsPath = row.group != .projects || sharedProjectTitles.contains(Self.rowTitle(row))
         let parts = [
-            FolderRollup.abbreviatePath(row.record.folderPath),
+            showsPath ? FolderRollup.abbreviatePath(row.record.folderPath) : nil,
             ScanPolicy.xcodeOnlyCopyNote(forPath: row.record.folderPath)
                 ?? holdReason(forFolderId: row.id) ?? projectActivityText(for: row.owner),
         ]
@@ -209,9 +311,45 @@ extension ScanDashboardViewModel {
         return "\(size) \(selectedCandidatesCount > 0 ? "more " : "")to review"
     }
 
+    /// The category the review line opens: the one with the most Review bytes still unticked.
+    var reviewTargetCategory: CleanCategory? {
+        Self.reviewTarget(rows: cleanRows) { selection.selectionState(of: [$0.id]) == .all }
+    }
+
+    /// Tooltip of the review line.
+    var heroReviewHelp: String {
+        reviewTargetCategory.map { "Shows \(Self.cleanTitle($0)). Ticks nothing." } ?? "Shows the list. Ticks nothing."
+    }
+
+    /// Largest unticked Review total wins, then category order; ticked rows count only when nothing else is left.
+    nonisolated static func reviewTarget(rows: [CleanRow], isTicked: (CleanRow) -> Bool) -> CleanCategory? {
+        let review = rows.filter { $0.isSelectable && $0.record.riskLevel == .review }
+        let open = review.filter { !isTicked($0) }
+        let totals = Dictionary(grouping: open.isEmpty ? review : open, by: \.group)
+            .mapValues { $0.reduce(Int64(0)) { $0 + $1.record.bytes } }
+        return totals.max { ($0.value, $1.key) < ($1.value, $0.key) }?.key
+    }
+
+    /// Opens the target category, its fold row when its Review rows are all small, and drops a chip that hides them.
+    /// Changes no tick.
+    func openReviewTarget() -> CleanCategory? {
+        guard let group = reviewTargetCategory else { return nil }
+        let isReview: (CleanRow) -> Bool = { $0.group == group && $0.record.riskLevel == .review }
+        if let filter = ownerFilter, !cleanRows.contains(where: { isReview($0) && isRow($0, shownUnder: filter) }) {
+            setOwnerFilter(nil)
+        }
+        if !isCleanExpanded(group) { toggleCleanExpanded(group) }
+        let section = cleanSections.first { $0.group == group }
+        if let section, !section.rows.contains(where: isReview), section.smallRows.contains(where: isReview),
+           !isSmallRowsExpanded(group) {
+            toggleSmallRowsExpanded(group)
+        }
+        return group
+    }
+
     /// Replaces the big number when nothing is ticked.
     var heroEmptyTitle: String {
-        foundCandidateStats.deepCount == 0 ? "Nothing to clean" : "Nothing selected"
+        foundCandidateStats.cleanableCount == 0 ? "Nothing to clean" : "Nothing selected"
     }
 
     /// Ticked items the active owner chip hides; a clean still takes them.
@@ -221,10 +359,23 @@ extension ScanDashboardViewModel {
         return max(0, selectedCandidatesCount - selection.selectedPart(inFolders: visible).count)
     }
 
-    /// `16 selected · 15 not shown`.
     var selectionTitle: String {
-        guard selectedCandidatesCount > 0 else { return "Nothing selected" }
-        let hidden = hiddenSelectedCount
-        return "\(selectedCandidatesCount) selected" + (hidden > 0 ? " · \(hidden) not shown" : "")
+        selectedCandidatesCount > 0 ? "\(selectedCandidatesCount) selected" : "Nothing selected"
+    }
+
+    /// `15 outside Projects`, the action bar's way back to `All`; nil while no tick is hidden.
+    var outsideFilterNote: OutsideFilterNote? {
+        let count = hiddenSelectedCount
+        guard count > 0, let filter = ownerFilterTitle else { return nil }
+        let items = count == 1 ? "item is" : "items are"
+        return OutsideFilterNote(
+            title: "\(count) outside \(filter)",
+            accessibilityLabel: "Show all, \(count) selected \(items) outside \(filter)"
+        )
+    }
+
+    private var ownerFilterTitle: String? {
+        guard let ownerFilter else { return nil }
+        return ownerFilter == Self.otherChipId ? otherChip?.title : chips.first { $0.id == ownerFilter }?.title
     }
 }

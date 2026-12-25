@@ -46,16 +46,14 @@ struct FindingItem: Identifiable, Sendable {
     }
 }
 
-/// Cached clean-candidate totals so confirmation sheets stop re-scanning
-/// the findings array (~8 full passes per sheet render before caching).
+/// Cached totals of what a scan found, so the hero line does not re-scan the findings array.
 struct CandidateStats: Equatable, Sendable {
     var safeCount = 0
     var safeBytes: Int64 = 0
     var reviewCount = 0
     var reviewBytes: Int64 = 0
 
-    var deepCount: Int { safeCount + reviewCount }
-    var deepBytes: Int64 { safeBytes + reviewBytes }
+    var cleanableCount: Int { safeCount + reviewCount }
 
     static func compute(from findings: [ScanFinding]) -> CandidateStats {
         var stats = CandidateStats()

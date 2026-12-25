@@ -76,12 +76,15 @@ final class DockerMemoryRuleTests: XCTestCase {
         XCTAssertNil(finding.lastUsed)
         XCTAssertEqual(finding.path, Self.storePath)
         XCTAssertEqual(finding.reason, "Docker can take up to 8 GB of RAM — no memory limit set")
-        XCTAssertEqual(finding.annotations, [
+        XCTAssertEqual(finding.annotationsWithoutBrief, [
             .explainOnly(
                 action: "Docker Desktop → Settings → Resources: set Memory limit to 4 GB. Opening Docker Desktop starts its VM."
             ),
             .noteAction(.openDockerDesktop),
         ])
+        let brief = assertBrief(finding, kind: .dockerMemory)
+        XCTAssertEqual(brief?.title, "Docker can hold too much memory")
+        XCTAssertEqual(brief?.fact, "up to 8 GB")
     }
 
     func testSwapAtOrBelowTheMinimumOrUnknownIsSilent() async {

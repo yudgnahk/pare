@@ -52,7 +52,7 @@ final class SystemVitalsTests: XCTestCase {
         let first = SystemSample(monotonicNanos: 1_000, cpu: CPUTicks(user: 0, system: 0, idle: 0, nice: 0),
                                  memory: MemoryCounters(internalPages: 10, purgeablePages: 0, wiredPages: 0, compressorPages: 0, pageSize: 1),
                                  memoryTotalBytes: 100, pressureLevel: 2, swapUsedBytes: 5, swapTotalBytes: 10, gpuPercent: 140,
-                                 network: NetworkCounters(interface: "en1", inBytes: 0, outBytes: 0), fanCount: 0, thermal: .fair)
+                                 network: NetworkCounters(interface: "en1", inBytes: 0, outBytes: 0), thermal: .fair)
         var second = first
         second.monotonicNanos = 1_000_001_000
         second.cpu = CPUTicks(user: 25, system: 0, idle: 75, nice: 0)
@@ -64,7 +64,6 @@ final class SystemVitalsTests: XCTestCase {
         XCTAssertEqual(alone.memoryUsedBytes, 10)
         XCTAssertEqual(alone.memoryPressure, .warning)
         XCTAssertEqual(alone.gpuPercent, 100, "out-of-range GPU readings are clamped")
-        XCTAssertEqual(alone.fanCount, 0)
         XCTAssertEqual(alone.thermal, .fair)
 
         let paired = SystemVitals.reading(previous: first, current: second)
@@ -90,36 +89,6 @@ final class SystemVitalsTests: XCTestCase {
         XCTAssertNil(reading.cpuPercent)
         XCTAssertNil(reading.memoryUsedBytes)
         XCTAssertNil(reading.swapUsedBytes)
-        XCTAssertNil(reading.cpuTemperatureCelsius)
-    }
-
-    // MARK: - SMC decoding
-
-    func testFourCC() {
-        XCTAssertEqual(SMCReader.fourCC("FNum"), 0x464E_756D)
-        XCTAssertNil(SMCReader.fourCC("TOO LONG"))
-    }
-
-    func testDecodesByReportedType() throws {
-        let flt = try XCTUnwrap(SMCReader.fourCC("flt "))
-        let bits = Float(54.5).bitPattern
-        let little = [UInt8(bits & 0xFF), UInt8(bits >> 8 & 0xFF), UInt8(bits >> 16 & 0xFF), UInt8(bits >> 24)]
-        XCTAssertEqual(SMCReader.decode(little, type: flt) ?? -1, 54.5, accuracy: 0.001)
-        XCTAssertEqual(SMCReader.decode([0, 0, 0, 0], type: flt), 0, "a stopped fan reads zero")
-        XCTAssertEqual(SMCReader.decode([2], type: try XCTUnwrap(SMCReader.fourCC("ui8 "))), 2)
-        XCTAssertEqual(SMCReader.decode([0x0F, 0xA0], type: try XCTUnwrap(SMCReader.fourCC("fpe2"))), 1_000)
-        XCTAssertEqual(SMCReader.decode([0x36, 0x80], type: try XCTUnwrap(SMCReader.fourCC("sp78"))) ?? -1, 54.5, accuracy: 0.001)
-        XCTAssertNil(SMCReader.decode([1, 2, 3], type: flt))
-        XCTAssertNil(SMCReader.decode([1, 2], type: try XCTUnwrap(SMCReader.fourCC("ch8*"))))
-    }
-
-    func testCPUKeysPerChip() {
-        XCTAssertTrue(SMCReader.cpuTemperatureKeys(brand: "Apple M4").contains("Tp01"))
-        XCTAssertEqual(SMCReader.cpuTemperatureKeys(brand: "Apple M4 Pro"), SMCReader.cpuTemperatureKeys(brand: "Apple M4"))
-        XCTAssertTrue(SMCReader.cpuTemperatureKeys(brand: "Apple M1 Max").contains("Tp09"))
-        XCTAssertTrue(SMCReader.cpuTemperatureKeys(brand: "Apple M9").isEmpty, "an unknown chip falls back to thermal state")
-        XCTAssertEqual(SMCReader.cpuTemperatureKeys(brand: "Intel(R) Core(TM) i7"), SMCReader.intelCPUKeys)
-        XCTAssertTrue(SMCReader.cpuTemperatureKeys(brand: nil).isEmpty)
     }
 }
 
@@ -143,6 +112,4 @@ private final class SteppingSampler: SystemSampling, @unchecked Sendable {
         guard !empty else { return SystemSample(monotonicNanos: now) }
         return SystemSample(monotonicNanos: now, cpu: CPUTicks(user: ticks, system: 0, idle: ticks, nice: 0))
     }
-
-    func close() {}
 }

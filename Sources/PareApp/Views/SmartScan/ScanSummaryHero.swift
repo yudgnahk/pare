@@ -7,6 +7,8 @@ struct ScanSummaryHero: View {
     @ObservedObject var volume: VolumeUsageModel
     let onManageExclusions: () -> Void
     let onManageProjectPaths: () -> Void
+    /// Opens the largest category with Review rows; ticks nothing.
+    var onShowReview: () -> Void = {}
 
     @Environment(\.pareDisplayScale) private var scale
 
@@ -72,10 +74,20 @@ struct ScanSummaryHero: View {
             headline
 
             if let line = viewModel.heroReviewLine {
-                Text(line)
+                Button(action: onShowReview) {
+                    HStack(alignment: .firstTextBaseline, spacing: scale.space(AppTheme.Spacing.xs)) {
+                        Text(line)
+                        Image(systemName: "chevron.right").font(scale.font(10, weight: .semibold))
+                    }
                     .font(scale.body)
-                    .foregroundStyle(AppTheme.textSecondary)
+                    .foregroundStyle(AppTheme.accentText)
                     .lineLimit(1)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(viewModel.heroReviewHelp)
+                .accessibilityLabel(line)
+                .accessibilityHint(viewModel.heroReviewHelp)
             }
         }
         .frame(minWidth: 280, alignment: .leading)
@@ -95,7 +107,7 @@ struct ScanSummaryHero: View {
             .accessibilityElement(children: .combine)
         } else {
             Text(viewModel.heroEmptyTitle)
-                .font(scale.sheetTitle)
+                .font(scale.headlineTitle)
                 .foregroundStyle(AppTheme.textPrimary)
         }
     }

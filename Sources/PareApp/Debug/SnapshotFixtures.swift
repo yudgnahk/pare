@@ -25,6 +25,24 @@ enum SnapshotFixtures {
         } + diagnosticFindings)
     }
 
+    static let homeURL = URL(fileURLWithPath: home)
+
+    /// What a scan without Full Disk Access reports: three places with a name, two more, and system temp folders.
+    static var scanReportWithoutAccess: ScanReport {
+        let full = scanReport
+        return ScanReport(
+            findings: full.findings,
+            summaries: full.summaries,
+            unreadableLocations: [
+                home + "/Library/Application Support/Google/Chrome/Default",
+                home + "/Library/Application Support/Google/Chrome/Profile 1",
+                home + "/Desktop", home + "/Downloads", home + "/.Trash",
+                home + "/Library/Application Support/MobileSync/Backup",
+                "/private/var/folders/zz/fixture/T/com.apple.fixture/TemporaryItems",
+            ]
+        )
+    }
+
     static func report(of findings: [ScanFinding]) -> ScanReport {
         let grouped = Dictionary(grouping: findings, by: \.category)
         let summaries = grouped.map { category, items in
@@ -66,13 +84,21 @@ enum SnapshotFixtures {
             category: .diagnostics, riskLevel: .advanced,
             reason: "4.5 GB of swap in use — close memory-heavy apps or restart to release it",
             path: root + "/private/var/vm", sizeBytes: 4_608 << 20, lastUsed: nil, confidence: 1,
-            annotations: [.explainOnly(action: "Restart Chrome")]
+            annotations: [
+                .explainOnly(action: "Quit memory-heavy apps or restart"), .noteAction(.showProcesses(pids: [])),
+                .brief(DiagnosticBrief(
+                    kind: .swapUsage, title: "Swap is taking disk space", fact: DiagnosticBrief.sizeFact(bytes: 4_608 << 20)
+                )),
+            ]
         ),
         ScanFinding(
             category: .diagnostics, riskLevel: .advanced,
             reason: "1.2 GB held by deleted files — restart node to reclaim it",
             path: root + "/private/var/folders/deleted-open-files/node", sizeBytes: 1 * gb + 200 * mb, lastUsed: nil, confidence: 1,
-            annotations: [.explainOnly(action: "Restart node")]
+            annotations: [
+                .explainOnly(action: "Restart node"),
+                .deletedFilesHolder(DeletedFilesHolder(command: "node", displayName: "node", pids: [412], isSystem: false)),
+            ]
         ),
     ]
 
@@ -89,7 +115,7 @@ enum SnapshotFixtures {
         Row(category: .developerPackageCaches, risk: .safe, path: "/Library/Caches/Homebrew", bytes: 1 * gb + 310 * mb),
         Row(category: .developerBuildArtifacts, risk: .safe, path: "/Library/Developer/Xcode/DerivedData", bytes: 6 * gb + 640 * mb),
         Row(category: .developerSimulatorCaches, risk: .safe, path: "/Library/Developer/CoreSimulator/Caches", bytes: 1 * gb + 900 * mb),
-        Row(category: .browserCaches, risk: .review, path: "/Library/Caches/Google/Chrome/Default/Cache", bytes: 1 * gb + 120 * mb),
+        Row(category: .browserCaches, risk: .safe, path: "/Library/Caches/Google/Chrome/Default/Cache", bytes: 1 * gb + 120 * mb),
         Row(category: .browserCaches, risk: .review, path: "/Library/Application Support/Google/Chrome/Default/Local Storage", bytes: 380 * mb),
         Row(category: .userCaches, risk: .safe, path: "/Library/Caches/com.spotify.client", bytes: 890 * mb),
         Row(category: .userCaches, risk: .safe, path: "/Library/Caches/com.tinyspeck.slackmacgap", bytes: 540 * mb),
@@ -126,6 +152,16 @@ enum SnapshotFixtures {
 
     static let fixtureIconApp = "/System/Applications/VoiceMemos.app"
 
+    /// Four grown paths, so the line shows its cap.
+    static var growthChanges: [GrowthChange] {
+        [
+            ("/Library/Developer/Xcode/DerivedData", 816), ("/Code/blog/target", 757),
+            ("/Library/Caches/com.spotify.client", 647), ("/.npm/_cacache", 210),
+        ].map { path, megabytes in
+            GrowthChange(path: home + path, name: path, grewBy: Int64(megabytes) * mb, isNew: false)
+        }
+    }
+
     /// Answers project-marker probes from fixed lists.
     struct FixtureProjectProbe: ProjectMarkerProbing {
         let gitRoots: Set<String>
@@ -140,13 +176,30 @@ enum SnapshotFixtures {
     @MainActor
     static func makeModelStore() -> AppModelStore {
         let store = CleanupTransactionStore(directory: URL(fileURLWithPath: root + "/transactions"))
-        return AppModelStore(
+        let models = AppModelStore(
             cleanup: CleanupCoordinator(
                 engine: inertEngine(store: store), router: CleanupRouter(homeDirectory: URL(fileURLWithPath: home))
             ),
             history: HistoryViewModel(store: store, engine: inertEngine(store: store)),
+            processes: ProcessMonitorViewModel(makeQuitContext: { processQuitContext }),
             homebrew: makeHomebrewModel()
         )
+        // Never the user's own folder lists.
+        models.exclusions = ExclusionListViewModel(store: ExclusionStore(fileURL: temporaryExclusionsFile()))
+        models.projectPathStore = emptyProjectPathStore()
+        return models
+    }
+
+    static func temporaryExclusionsFile() -> URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("pare-shots-\(UUID().uuidString).json")
+    }
+
+    private static func emptyProjectPathStore() -> ProjectScanPathStore {
+        let suite = "com.yudgnahk.pare.snapshots"
+        // Nil only for the app's own domain.
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        return ProjectScanPathStore(defaults: defaults)
     }
 
     /// Engine with no project roots or exclusions, whose Trash move and permanent delete always refuse.

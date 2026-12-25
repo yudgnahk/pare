@@ -40,8 +40,16 @@ struct DiskUsageRing<Center: View>: View {
                 drawn = true
             }
         }
-        .motionAwareAnimation(AppTheme.Motion.ringFill, value: usedFraction)
-        .motionAwareAnimation(AppTheme.Motion.ringFill, value: reclaimableFraction)
+        .motionAwareAnimation(AppTheme.Motion.ringFill, value: Self.animationStep(of: usedFraction))
+        .motionAwareAnimation(AppTheme.Motion.ringFill, value: Self.animationStep(of: reclaimableFraction))
+    }
+
+    /// Share of the disk a fraction must cross to animate.
+    static var animationGrain: Double { 0.005 }
+
+    // The free-space poll moves the ring by a hair every 30 s; a spring would redraw it for a second each time.
+    static func animationStep(of fraction: Double) -> Int {
+        Int((fraction / animationGrain).rounded())
     }
 
     private func clamp(_ value: Double) -> Double { min(max(value, 0), 1) }

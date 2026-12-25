@@ -6,6 +6,7 @@ public enum MaintenanceError: Error, LocalizedError {
     case toolNotConfirmed(String)
     case dockerContextNotLocal
     case nonZeroExit(Int32, String)
+    case timedOut(String)
 
     public var errorDescription: String? {
         switch self {
@@ -21,6 +22,8 @@ public enum MaintenanceError: Error, LocalizedError {
             return stderr.isEmpty
                 ? "Process exited with code \(code)"
                 : "Process exited with code \(code): \(stderr)"
+        case .timedOut(let command):
+            return "Stopped, because it took too long: \(command)"
         }
     }
 }
@@ -46,6 +49,7 @@ public struct MaintenanceRunner: Sendable {
     private let toolRegistry: ConfirmedToolRegistry
     private let boundedRunner: any BoundedCommandRunning
     private let baseEnvironment: [String: String]
+    private let glitchFixer: GlitchFixer
 
     public init(
         processRunner: any ProcessRunning = SystemProcessRunner(),
@@ -54,7 +58,9 @@ public struct MaintenanceRunner: Sendable {
         runningApps: any RunningAppsProviding = WorkspaceRunningAppsProvider(),
         toolRegistry: ConfirmedToolRegistry = .shared,
         boundedRunner: any BoundedCommandRunning = ToolCommandRunner(),
-        baseEnvironment: [String: String] = ProcessInfo.processInfo.environment
+        baseEnvironment: [String: String] = ProcessInfo.processInfo.environment,
+        processes: any ProcessSnapshotProviding = LibprocProcessSnapshotProvider(),
+        glitchTiming: GlitchFixTiming = GlitchFixTiming()
     ) {
         self.processRunner = processRunner
         self.homeDirectory = homeDirectory
@@ -63,6 +69,7 @@ public struct MaintenanceRunner: Sendable {
         self.toolRegistry = toolRegistry
         self.boundedRunner = boundedRunner
         self.baseEnvironment = baseEnvironment
+        glitchFixer = GlitchFixer(processRunner: processRunner, processes: processes, timing: glitchTiming)
     }
 
     // MARK: - Docker availability
@@ -134,6 +141,14 @@ public struct MaintenanceRunner: Sendable {
         switch action.id {
         case MaintenanceCatalog.restartFinder.id:
             return runRestartFinder()
+        case MaintenanceCatalog.restartNotificationCenter.id:
+            return runGlitchFix { try await $0.restart(.notificationCenter, log: $1) }
+        case MaintenanceCatalog.restartUniversalClipboard.id:
+            return runGlitchFix { try await $0.restart(.universalClipboard, log: $1) }
+        case MaintenanceCatalog.restartInputMenu.id:
+            return runGlitchFix { try await $0.restart(.inputMenu, log: $1) }
+        case MaintenanceCatalog.resetQuickLook.id:
+            return runGlitchFix { try await $0.resetQuickLook(log: $1) }
         case MaintenanceCatalog.vacuumDatabases.id:
             return runVacuumDatabases()
         case MaintenanceCatalog.dockerPrune.id:
@@ -165,7 +180,23 @@ public struct MaintenanceRunner: Sendable {
         }
     }
 
-    /// `killall` prints this and exits 1 when no such process runs.
+    private func runGlitchFix(
+        _ fix: @escaping @Sendable (GlitchFixer, @escaping @Sendable (String) -> Void) async throws -> MaintenanceOutcome
+    ) -> AsyncThrowingStream<MaintenanceEvent, Error> {
+        AsyncThrowingStream { continuation in
+            Task {
+                do {
+                    let outcome = try await fix(glitchFixer) { continuation.yield(.output($0)) }
+                    continuation.yield(.finished(outcome))
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+        }
+    }
+
+    /// `killall` prints this and exits 1 when none of the names runs.
     static let killallNoMatch = "No matching processes"
 
     private func runVacuumDatabases() -> AsyncThrowingStream<MaintenanceEvent, Error> {

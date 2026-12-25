@@ -5,7 +5,7 @@
 
 ## Summary
 
-**Pare never includes browser Local Storage, cookies, history, or autofill in Quick Clean.**
+**Pare never ticks browser Local Storage for you, and never offers cookies, history or autofill.**
 
 History, cookies and sessions are never offered and never cleaned: the engine refuses them on every path. Local Storage,
 autofill and website databases of a Chromium `Default` profile may be shown as **REVIEW** findings, **unchecked by default**.
@@ -24,20 +24,32 @@ Local Storage is **not** macOS Keychain, but it is **credential-adjacent**. The 
 ## What Pare cleans by default (SAFE)
 
 - Chromium shader, GPU and code caches under Application Support, which regenerate automatically
+- Disk caches of Chrome, Brave, Edge and Opera in `~/Library/Caches`: the folders `Cache`, `Code Cache` and `GPUCache`,
+  directly in the browser's cache root or in one profile. They hold only what the browser downloads or
+  compiles again; cleaning signs nobody out and makes the first page loads slower. They go to the Trash.
+
+Safe is the label, not the tick: a cache written to in the last 3 days starts unticked and stays out of
+every bulk tick ([cache-activity.md](cache-activity.md)), so the cache of a browser in daily use is Safe and unticked.
 
 ## What stays REVIEW (default off in selection)
 
-- Disk caches in `~/Library/Caches` (Chrome, Safari, Firefox, Brave, Edge, Opera): one item per profile and cache folder
+- Safari and Firefox disk caches in `~/Library/Caches`
+- Any other known cache folder of a Chromium browser there (`Media Cache`, `image_cache`: their
+  contents are not confirmed for every browser)
 - Service Worker data, any Chromium profile (untouched for 3 days)
 - Local Storage, IndexedDB and WebSQL of the `Default` profile (3 days)
 - Autofill / Web Data of the `Default` profile (30 days)
 
 ## Implementation notes
 
-- Rules: `BrowserCachesRule` (REVIEW), `BrowserExtendedArtifactsRule` (SAFE + REVIEW), `BrowserReviewDataRule` (REVIEW).
+- Rules: `BrowserCachesRule` (SAFE + REVIEW), `BrowserExtendedArtifactsRule` (SAFE + REVIEW), `BrowserReviewDataRule`
+  (REVIEW).
+- `ScanPolicy.isSafeChromiumDiskCache` alone decides which disk cache is SAFE: a name of `safeChromiumDiskCacheNames`, as
+  the folder itself, in a Chromium browser's cache root or profile, and nothing `requiresReview` names. The label changes
+  no engine check and no route.
 - Locations, layouts and bundle IDs: `ScanPolicy.browserStores`. `isRebuildableBrowserCache` lifts the 3-day age gate and
   raises the content-walk limits for disk, shader and code caches only, in the scan and the engine alike.
-- One finding per profile and cache folder, never one per file.
+- One finding per profile and cache folder, never one per file, for every browser.
 - Chromium shader, GPU and code caches count only directly inside a known browser root or profile
   (`isChromiumProfileFolderPath`).
 - While a browser runs, everything Pare offers from its cache and profile folders is refused with "quit Chrome first"

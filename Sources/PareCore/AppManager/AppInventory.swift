@@ -5,8 +5,9 @@ public actor AppInventory {
 
     public init() {}
 
-    /// Returns all installed apps. Safe to call from any async context.
-    public func scan() async -> [InstalledApp] {
+    /// Returns all installed apps. `measuresSizes: false` leaves every size at 0: walking each bundle can keep every core
+    /// busy for a minute on a Mac with several Xcodes.
+    public func scan(measuresSizes: Bool = true) async -> [InstalledApp] {
         let locations: [URL] = Self.standardLocations()
         var apps: [InstalledApp] = []
 
@@ -47,8 +48,14 @@ public actor AppInventory {
             }
         }
 
-        // Fetch sizes concurrently — expensive disk walk, do it in parallel
-        var sized: [InstalledApp] = []
+        let sized = measuresSizes ? await Self.measured(apps) : apps
+        return sized.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    // MARK: - Private
+
+    /// Expensive disk walk, one task per app.
+    private static func measured(_ apps: [InstalledApp]) async -> [InstalledApp] {
         await withTaskGroup(of: InstalledApp.self) { group in
             for app in apps {
                 group.addTask {
@@ -59,15 +66,9 @@ public actor AppInventory {
                     return mutable
                 }
             }
-            for await app in group {
-                sized.append(app)
-            }
+            return await group.reduce(into: []) { $0.append($1) }
         }
-
-        return sized.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
-
-    // MARK: - Private
 
     private static func standardLocations() -> [URL] {
         let home = FileManager.default.homeDirectoryForCurrentUser

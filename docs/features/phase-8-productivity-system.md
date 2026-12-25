@@ -26,13 +26,33 @@ longer exists. Category `.launchAgents`, `.advanced` (report-only), confidence 0
 
 ## Maintenance tab
 
-One-shot repair actions (`MaintenanceCatalog`), streamed into a per-card log. No sudo.
+One-shot actions (`MaintenanceCatalog.sections`), one card and one button each, streamed into a per-card log. No sudo and
+no "run all".
+
+**Fix glitches**
 
 | Action | Command |
 |---|---|
 | Restart Finder | `killall Finder`; asks first, because it stops any copy in progress |
+| Restart Notification Center | `/usr/bin/killall NotificationCenter` |
+| Restart Universal Clipboard | `/usr/bin/killall useractivityd`; asks first, because it may stop a paste from another device |
+| Restart Input Menu | `/usr/bin/killall TextInputMenuAgent TextInputSwitcher` |
+| Reset Quick Look | `/usr/bin/qlmanage -r`, then `/usr/bin/qlmanage -r cache` |
+
+**Free up space**
+
+| Action | Command |
+|---|---|
 | Vacuum SQLite databases | Mail `Envelope Index` (every `V*`) and Safari `History.db` |
 | Docker system prune | `docker system prune -f`, never `--volumes`; shown only while Docker runs on a local `unix://` context |
+
+**Left behind** ([below](#left-behind)): two lists, shown only while they have rows.
+
+An action that asks first opens its question inside its card ([`InlineConfirm`](../architecture/task-screens.md#inlineconfirm)):
+what it stops or deletes, the command, `Cancel` on Return and Esc. It never runs without that second click.
+
+Actions on different cards may run at the same time; the same one cannot run twice at once. None starts while a task is in
+Progress, and an uninstall or a Homebrew run waits for every running one (`OutsideWork`).
 
 **Removed: Rebuild Launch Services.** `lsregister -kill -r …` dropped active VPN tunnels and forced a
 Spotlight reindex.
@@ -45,15 +65,59 @@ send `docker builder prune` to any CLI plugin (#141).
 
 ### Result
 
-Each run ends with a `MaintenanceOutcome`; a stream that ends without one is "Failed".
+Each run ends with a `MaintenanceOutcome`; a stream that ends without one is "Failed". VoiceOver hears the end once, with its
+reason: "Restart Finder: Failed. …".
 
 | Badge | When |
 |---|---|
 | Done | Everything the title says was done |
-| Partly done | Some databases were compacted; the card names the skipped ones and why |
-| Nothing done | No databases found, all of them skipped (app open, no Full Disk Access, …), Docker removed nothing, or Finder was not running |
+| Stopped | The process quit, and macOS starts it again only when something needs it |
+| Partly done | Some databases were compacted; the card names the skipped ones and why. A restart Pare cannot confirm, or a thumbnail cache that was not cleared |
+| Nothing done | No databases found, all of them skipped (app open, no Full Disk Access, …), Docker removed nothing, or what the card restarts was not running |
 
 A Mail or Safari folder that cannot be listed counts as "no Full Disk Access", not as "none found".
+
+### Left behind
+
+Read when the page opens, off the main thread, never on a timer. The heading shows only with a list, a list only with rows. A list
+that cannot be read shows nothing and is logged.
+
+**Disk images still open** (`DiskImageEjector`), one `Eject` per image.
+
+- Source: `/usr/bin/hdiutil info -plist`, 10 s. Listed: a `.dmg` or `.iso` of this user, every mounted volume directly under
+  `/Volumes` and visible in Finder, exactly one whole disk `/dev/disk<N>` (an APFS container does not count).
+- Left out: images under `/System`, `/Library`, `~/Library`, the temporary folders, an app bundle or a hidden folder (except the
+  Trash); sparse and encrypted images. When unsure, the image is left out.
+- Idle means no open file and no program running from the volume. Without the open-file listing or the process list nothing is
+  idle. A row that is not idle has no button and says why ("In use by Preview.").
+- Eject checks again that nothing is open, then reads the list again: path, volumes and device must be the same. Then
+  `/usr/bin/hdiutil detach /dev/disk<N>`, 60 s, once, never `-force`. "Ejected" is said only when the list no longer has the image.
+- Pare never touches the image file. A writable image says "Writable".
+- An eject is outside work like the actions: an uninstall waits for it, and it does not start while a task is in Progress.
+
+**Commands left by removed apps** (`LeftoverCommandFinder`), show only: the one button is `Show in Finder`.
+
+- Symbolic links in `ScanEnvironment`'s command folders whose chain ends inside an `.app` that does not exist.
+- Left out: links that pass through `Cellar` or `Caskroom`, an app that is in an application folder under the same name, and a
+  target under `/Volumes` or whose nearest existing folder is not on the startup disk (it may only be unplugged).
+- `PathWalk` follows links with `lstat` and stops at a cloud-only folder.
+
+### Fix glitches safety
+
+`GlitchFixCommands.swift` holds the constant names and arguments; `GlitchFixer` runs them.
+
+- SIGTERM to exact process names only: never `-9`, `-m` or any other option. Never `pboard` (it holds the clipboard),
+  `sharingd` (it would stop an AirDrop transfer), `imklaunchagent` or an input method.
+- After a restart, Pare reads the process list (never arguments) for up to about 5 seconds. "Done" needs a new instance of every process
+  that ran before. The old instance still there is "It has not quit yet."; none is "macOS has not started it again yet."; an
+  unreadable list is "Pare can't tell if it started again." All three are "Partly done".
+- `useractivityd` and `TextInputSwitcher` have no `KeepAlive` in their launchd job, so macOS starts them only when something
+  asks. Staying away is "Stopped" for them, not a failure.
+- launchd waits up to 10 seconds before it starts a process again that quit soon after its last start, so a second run right
+  away can end as "Partly done".
+- Quick Look: a failed reset is "Failed" and leaves the thumbnail cache alone; a failed cache reset is "Partly done".
+- A command that takes over 20 seconds is stopped and reported as "Failed".
+- Restart Finder does not check that Finder came back.
 
 ### Vacuum safety
 

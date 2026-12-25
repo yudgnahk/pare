@@ -12,10 +12,12 @@ final class MaintenanceCatalogSafetyTests: XCTestCase {
         }
     }
 
-    /// Every catalog action runs through a stub, so nothing real executes; none may reach `lsregister`.
-    func testNoCatalogActionInvokesLsregister() async {
+    /// Every catalog action runs through a stub, so nothing real executes; none may reach a banned tool or process.
+    func testNoCatalogActionInvokesABannedCommand() async {
         let stub = StubProcessRunner(lines: [.stdout("ok")])
-        let runner = MaintenanceRunner(processRunner: stub)
+        let runner = MaintenanceRunner(
+            processRunner: stub, processes: SequencedProcesses([[]]), glitchTiming: GlitchFixTiming(checks: 1, interval: .zero)
+        )
 
         for action in MaintenanceCatalog.all {
             do {
@@ -26,8 +28,17 @@ final class MaintenanceCatalogSafetyTests: XCTestCase {
         }
 
         XCTAssertFalse(stub.invocations.isEmpty, "precondition: actions reached the stub")
+        let bannedTools = ["lsregister", "purge", "diskutil", "tccutil", "sudo", "osascript"]
+        // The clipboard, AirDrop, input methods and the two processes behind every window.
+        let bannedNames = ["pboard", "sharingd", "imklaunchagent", "Dock", "WindowServer"]
         for invocation in stub.invocations {
-            XCTAssertFalse(invocation.executablePath.hasSuffix("/lsregister"), invocation.executablePath)
+            let tool = URL(fileURLWithPath: invocation.executablePath).lastPathComponent
+            XCTAssertFalse(bannedTools.contains(tool), invocation.executablePath)
+            XCTAssertTrue(Set(invocation.arguments).isDisjoint(with: bannedNames), "\(invocation.arguments)")
+            XCTAssertFalse(invocation.arguments.contains { $0.contains("chat.db") }, "\(invocation.arguments)")
+            if tool == "killall" {
+                XCTAssertFalse(invocation.arguments.contains { $0.hasPrefix("-") }, "SIGTERM to exact names only")
+            }
         }
     }
 
@@ -52,11 +63,31 @@ final class MaintenanceCatalogSafetyTests: XCTestCase {
         XCTAssertTrue(stub.invocations.isEmpty)
     }
 
-    /// Vacuum is the only action that cannot interrupt or delete anything.
-    func testEveryActionButVacuumAsksFirst() {
-        XCTAssertEqual(MaintenanceCatalog.all.map(\.id), ["restart-finder", "vacuum-databases", "docker-prune"])
-        XCTAssertEqual(MaintenanceCatalog.all.filter { $0.confirmation == nil }.map(\.id), ["vacuum-databases"])
+    /// Only what can interrupt the user's work or delete something asks.
+    func testActionsThatCanLoseSomethingAskFirst() {
+        XCTAssertEqual(MaintenanceCatalog.all.map(\.id), [
+            "restart-finder", "restart-notification-center", "restart-universal-clipboard", "restart-input-menu",
+            "reset-quick-look", "vacuum-databases", "docker-prune",
+        ])
+        XCTAssertEqual(MaintenanceCatalog.all.filter { $0.confirmation != nil }.map(\.id), [
+            "restart-finder", "restart-universal-clipboard", "docker-prune",
+        ])
+        XCTAssertEqual(
+            MaintenanceCatalog.restartUniversalClipboard.confirmation?.message, "May stop a paste from another device."
+        )
+        XCTAssertFalse(MaintenanceCatalog.all.contains(where: \.requiresSudo))
         XCTAssertEqual(MaintenanceCatalog.all.filter { $0.confirmation?.command != nil }.map(\.id), ["docker-prune"])
+    }
+
+    func testActionsAreGroupedByPurpose() {
+        XCTAssertEqual(MaintenanceCatalog.sections.map(\.title), ["Fix glitches", "Free up space"])
+        XCTAssertEqual(MaintenanceCatalog.sections.map { $0.actions.map(\.id) }, [
+            [
+                "restart-finder", "restart-notification-center", "restart-universal-clipboard", "restart-input-menu",
+                "reset-quick-look",
+            ],
+            ["vacuum-databases", "docker-prune"],
+        ])
     }
 
     func testDockerTextNamesEverythingItDeletes() throws {

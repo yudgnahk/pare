@@ -60,6 +60,32 @@ final class ReportOnlyContainmentTests: XCTestCase {
         }
     }
 
+    // MARK: - Report-only findings the caller filtered out
+
+    func testAFolderAroundAReportOnlyFileOfTheScanStays() async throws {
+        let scan = [finding(cache, risk: .review), largeFile(cache.appending(path: "inner/blob.bin"))]
+
+        let result = try await engine().clean(
+            findings: [scan[0]], reportOnly: ReportOnlyHolders(findings: scan), profileName: "test", dryRun: true
+        )
+
+        XCTAssertTrue(result.succeeded.isEmpty)
+        guard case .holdsReportOnly(_, let note) = result.skipped.first?.error else {
+            return XCTFail("expected .holdsReportOnly, got \(String(describing: result.skipped.first?.error))")
+        }
+        XCTAssertEqual(note, ReportOnlyNote(name: "blob.bin", isFile: true))
+    }
+
+    func testAReportOnlyFindingAtTheSamePathDoesNotBlock() async throws {
+        let holders = ReportOnlyHolders(findings: [largeFile(cache)])
+
+        let result = try await engine().clean(
+            findings: [finding(cache, risk: .review)], reportOnly: holders, profileName: "test", dryRun: true
+        )
+
+        XCTAssertEqual(result.succeeded.map(\.originalPath), [cache.path], "\(result.skipped.map(\.reason))")
+    }
+
     // MARK: - ScanPolicy.holdsNeverCleanLocation
 
     func testHoldsNeverCleanLocationTable() {
@@ -94,6 +120,13 @@ final class ReportOnlyContainmentTests: XCTestCase {
             projectRootsProvider: { [] },
             now: { Date().addingTimeInterval(30 * 86400) },
             goCacheLocations: goCacheLocations
+        )
+    }
+
+    private func largeFile(_ url: URL) -> ScanFinding {
+        ScanFinding(
+            category: .diagnostics, riskLevel: .advanced, reason: "test", path: url.path, sizeBytes: 2048, lastUsed: nil,
+            confidence: 1.0, annotations: [.brief(DiagnosticBrief(kind: .largeFiles, title: url.lastPathComponent))]
         )
     }
 

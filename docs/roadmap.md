@@ -10,7 +10,7 @@ The free MIT app, ad-hoc signed, no Apple Developer account. Pro (open core) is 
 for 1.0 is built; rc.3 and rc.4 are tagged. Left:
 
 - [ ] Manual test script [`manual-test-1.0.md`](manual-test-1.0.md), run on the candidate installed from the DMG, not
-      `make run-app`. It includes the Gatekeeper pass on a fresh user account and the Quick Clean smoke test.
+      `make run-app`. It includes the Gatekeeper pass on a fresh user account and the clean smoke test.
 - [ ] Release date in `CHANGELOG.md`.
 - [ ] Merge #146 into `release/2026-10`, then #79 into `master`, with CI green on both.
 - [ ] Tag `v1.0.0` and replace the generated release text with [`release-notes-1.0.0.md`](release-notes-1.0.0.md).
@@ -24,7 +24,7 @@ for 1.0 is built; rc.3 and rc.4 are tagged. Left:
       created, installed and tested on macOS 13 and 27: [`distribution-selfsigned.md`](distribution-selfsigned.md).
 - [ ] Developer ID signing, notarization and stapling through `scripts/release.sh`, if there is ever an Apple account.
 - [ ] Try the Maintenance actions on macOS 13, 14 and 15.
-- [ ] Check vibrancy, hover and press states, sheets and Reduce Motion on real hardware.
+- [ ] Check vibrancy, hover and press states, task screens and Reduce Motion on real hardware.
 
 The Mac App Store is not an option: its sandbox cannot scan the full disk.
 
@@ -64,7 +64,8 @@ Reasons and rules: [`project-dependency-reclaim.md`](features/project-dependency
 
 ### Product
 
-- [ ] Browser disk caches as Safe while the browser is closed (Review today)
+- [x] Chromium disk caches are Safe; recently written ones start unticked, a running browser is still refused
+- [ ] Safari and Firefox disk caches as Safe (Review today)
 - [ ] "Safe Care", scan and clean in three clicks: [`plans/safe-care.md`](plans/safe-care.md)
 - [ ] App Manager: bulk update
 - [ ] uv reclaim: a native `uv cache prune` / `uv cache clean` Maintenance action, never `--force`, no Undo. Later: pip, Poetry

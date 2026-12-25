@@ -1,7 +1,7 @@
 import SwiftUI
 import PareCore
 
-/// One clean category: header with a checkbox that ticks safe rows only and `selected / total`, its rows, then the fold row.
+/// One clean category: header with a checkbox that ticks safe rows only and its total, its rows, then the fold row.
 struct CleanSectionView: View {
     @ObservedObject var viewModel: ScanDashboardViewModel
     let section: CleanSection
@@ -14,9 +14,10 @@ struct CleanSectionView: View {
             DisclosureSelectRow(
                 style: .category,
                 title: ScanDashboardViewModel.cleanTitle(group),
-                subtitle: ScanDashboardViewModel.cleanSubtitle(group),
-                subtitleHelp: ScanDashboardViewModel.cleanSubtitleHelp(group),
+                subtitle: ScanDashboardViewModel.cleanVisibleSubtitle(group),
+                help: ScanDashboardViewModel.cleanHeaderHelp(group),
                 sizeText: viewModel.cleanSizeText(section),
+                spokenSize: viewModel.cleanSpokenSize(section),
                 isExpanded: isExpanded,
                 selection: TriSelectionState(viewModel.cleanSelectionState(section)),
                 isSelectable: viewModel.canToggleCleanSection(section),
@@ -39,8 +40,11 @@ struct CleanSectionView: View {
 
     private var rows: some View {
         VStack(spacing: 5) {
+            if let picks = viewModel.reviewPicksBar(for: section) {
+                ReviewPicksBar(viewModel: viewModel, content: picks)
+            }
             ForEach(section.rows) { rowView($0) }
-            if section.hiddenRowCount > 0 { moreText(section.hiddenRowCount) }
+            if section.hiddenRowCount > 0 { moreButton(section.hiddenRowCount, isSmall: false) }
             if section.smallRowCount > 0 { smallRows }
         }
         .padding(.leading, 8)
@@ -72,7 +76,7 @@ struct CleanSectionView: View {
         if isExpanded {
             VStack(spacing: 5) {
                 ForEach(section.smallRows) { rowView($0) }
-                if section.hiddenSmallRowCount > 0 { moreText(section.hiddenSmallRowCount) }
+                if section.hiddenSmallRowCount > 0 { moreButton(section.hiddenSmallRowCount, isSmall: true) }
             }
             .padding(.leading, 12)
         }
@@ -96,13 +100,16 @@ struct CleanSectionView: View {
         )
     }
 
-    private func moreText(_ count: Int) -> some View {
-        Text("+\(count) more")
-            .font(scale.micro)
-            .foregroundStyle(AppTheme.textTertiary)
+    private func moreButton(_ left: Int, isSmall: Bool) -> some View {
+        let list = CleanRowList(group: section.group, isSmall: isSmall)
+        return Button(ScanDashboardViewModel.showMoreTitle(left: left)) { viewModel.showMoreRows(of: list) }
+            .buttonStyle(.borderless)
+            .font(scale.caption)
+            .foregroundStyle(AppTheme.accentText)
+            .accessibilityLabel(ScanDashboardViewModel.showMoreLabel(left: left, of: list))
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.leading, 30)
-            .padding(.top, 2)
+            .padding(.vertical, 4)
     }
 
     static func iconStyle(_ group: CleanCategory) -> (symbol: String, tint: Color) {

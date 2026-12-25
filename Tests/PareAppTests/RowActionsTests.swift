@@ -55,16 +55,17 @@ final class RowActionsTests: XCTestCase {
 
         vm.selectAllSafe()
         XCTAssertFalse(vm.isSelected(path: mixedOne), "bulk select must skip hot members")
-        XCTAssertFalse(vm.findingsToClean(for: .quick)?.contains { $0.path == mixedOne } ?? true)
+        XCTAssertFalse(vm.findingsToClean(for: .selected)?.contains { $0.path == mixedOne } ?? true)
 
         vm.toggleHeldMembers(forFolderId: mixed)
         XCTAssertTrue(vm.isSelected(path: mixedOne))
         XCTAssertTrue(vm.areHeldMembersSelected(forFolderId: mixed))
         XCTAssertEqual(vm.selectedHotCount, 1)
-        XCTAssertFalse(vm.findingsToClean(for: .quick)?.contains { $0.path == mixedOne } ?? true)
+        XCTAssertTrue(vm.findingsToClean(for: .selected)?.contains { $0.path == mixedOne } ?? false, "ticked from its own row")
 
         vm.toggleHeldMembers(forFolderId: mixed)
         XCTAssertFalse(vm.isSelected(path: mixedOne))
+        XCTAssertFalse(vm.findingsToClean(for: .selected)?.contains { $0.path == mixedOne } ?? true)
     }
 
     func testFullyHotRowHasNoHeldMenuItsCheckboxDoesIt() throws {
@@ -115,10 +116,13 @@ final class RowActionsTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: dir) }
         try Data("not a folder".utf8).write(to: dir)
         let vm = loaded(labels: [:], store: store)
+        var reasons: [String] = []
+        vm.onExclusionFailed = { reasons.append($0) }
 
         vm.exclude(path: solo)
 
-        XCTAssertNotNil(vm.exclusionError)
+        XCTAssertEqual(reasons.count, 1)
+        XCTAssertFalse(reasons.contains(""))
         XCTAssertEqual(Set(vm.latestFindingsSnapshot.map(\.path)), [solo, mixedOne, mixedTwo])
         XCTAssertEqual(vm.totalReclaimableBytes, 130)
     }

@@ -4,6 +4,7 @@ import SwiftUI
 /// One past clean or uninstall: a header row and, when expanded, its items and why others stayed.
 struct TransactionCard: View {
     @Environment(\.pareDisplayScale) private var scale
+    @Environment(\.runningTaskLabel) private var runningTask
     let transaction: CleanupTransaction
     let summary: HistoryRecordSummary
     let isExpanded: Bool
@@ -121,6 +122,7 @@ struct TransactionCard: View {
                         .font(scale.font(12, weight: .semibold))
                         .foregroundStyle(AppTheme.accent)
                         .disabled(!canRestore)
+                        .waits(for: runningTask)
                 }
             }
             .padding(.horizontal, 10)
@@ -132,6 +134,7 @@ struct TransactionCard: View {
 
 private struct CleanupItemRow: View {
     @Environment(\.pareDisplayScale) private var scale
+    @Environment(\.runningTaskLabel) private var runningTask
     let item: CleanupItem
     let status: HistoryItemStatus
     /// Why the last restore left this item in the Trash.
@@ -169,6 +172,7 @@ private struct CleanupItemRow: View {
                     .font(scale.font(12, weight: .semibold))
                     .foregroundStyle(AppTheme.accent)
                     .disabled(!canRestore)
+                    .waits(for: runningTask)
             }
         }
         .padding(.horizontal, 10)

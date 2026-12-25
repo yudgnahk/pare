@@ -4,8 +4,6 @@ All notable changes to Pare are documented here.
 
 ---
 
-## [Unreleased]
-
 ## [1.0.0] — TODO(Kelvin): YYYY-MM-DD, fill in at tag time
 
 Changes since `v1.0.0-rc.2`: #99–#146, except #123. Ad-hoc signed, not notarized (`docs/distribution-adhoc.md`).
@@ -17,31 +15,45 @@ Changes since `v1.0.0-rc.2`: #99–#146, except #123. Ad-hoc signed, not notariz
 - **Several apps can be uninstalled together**, each with Keep data (the default) or Remove found data, and one control for all. The result lists every leftover that was kept, and known data folders of common apps are shown. Shared or uncertain leftovers always need their own tick, one refused app doesn't stop the rest, and everything goes to the Trash (#145).
 - Diagnostics also explain large files and database dumps, unfinished downloads, old browser versions, extra Go toolchains, AI models, idle home folders, large npm dependency folders and Docker's memory, each with one line on what to do. Pare never deletes them (#144).
 - Disk Analyzer shows volumes it can't measure and unaccounted space at the disk root (#144).
-- **Processes tab.** Your processes as a tree with Memory, Resident and CPU. Cards for CPU, GPU, Memory, Swap, Free space, Network and Thermals, plus a one-line status. "Many copies" chips total repeated processes. Paseo agents show their project, idle time and "Open in Paseo". Tick a process and choose Quit…; anything still running after 5 s gets a Force Quit sheet. System processes and Pare itself can't be quit, and Paseo agents close in Paseo (#106–#109).
+- **Processes tab.** One card says whether the Mac is short of memory, swapping heavily, hot or busy, and which app is behind it, with short trends for memory, CPU and swap and one line for GPU and network. Below it your processes as a tree with Memory and CPU bars: sort by either, search by name or Paseo project, and see programs that run many times under "Many copies". While memory is short the card names up to three heavy apps you may quit; **Select** only ticks one. Paseo agents show their project, idle time and "Open in Paseo". Tick a process and choose Quit…: the bar at the bottom asks, and asks a second time before a Force Quit of anything still running after 5 s. System processes and Pare itself can't be quit, and Paseo agents close in Paseo (#106–#109).
 - Smart Scan lists results in familiar categories (App caches, Communication, Developer tools, Projects, AI tools, Site data, Old versions, System) with owner chips under a one-line hero. Diagnostics sit under the hero (#100).
 - Diagnostic: warns when iCloud uploads have been stuck on a full quota for 3+ days (#105).
 - Install docs: the `brew trust yudgnahk/tap` step Homebrew 7 needs (#99).
 - **VM and emulator disks in Diagnostics.** Lima, Colima, minikube and Podman machine disks, Android emulator devices, and Parallels, UTM and VMware Fusion VM bundles show their size and the owning tool's own delete command (or a Finder action for unregistered emulators). Pare never trashes them (#129).
 - Diagnostics lists the five largest archives over 200 MB unchanged for 90+ days at the top of Downloads, with advice only (#129).
 - History shows space moved to Trash this month and in total (#129).
-- Keyboard: ⌘1–⌘7 switch sidebar tabs; ⌘F focuses search in Apps, Homebrew and Disk (#129). ⌘, opens Settings, and Esc closes the Excluded Paths and Project Scan Paths sheets.
+- Keyboard: ⌘1–⌘7 switch sidebar tabs; ⌘F focuses search in Apps, Homebrew and Disk (#129). ⌘, opens Settings, and Esc closes the Excluded Paths and Project Scan Paths pages.
 - Releases can be signed with a stable self-signed certificate, so Full Disk Access survives updates (`docs/distribution-selfsigned.md`). Off until a certificate is installed (#129).
+- The sidebar shows which page is working: a spinner while Smart Scan scans, a clean runs, Maintenance runs an action, Homebrew updates its list or Disk Analyzer measures a large folder.
 
 ### Changed
+- **A Homebrew uninstall is reviewed on a page.** For each cask it names what Homebrew removes for good: the app, its background items when the cask has steps for them, and the leftovers of an unfinished upgrade. "Its data in your Library stays" is said only when the install receipt shows that apps are all the cask deletes; otherwise the page says that Pare can't list the rest. Removing only Homebrew's record has its own title and no "can't be undone". The warnings and the exact command stay in view, and the button has no Return shortcut. A request made while a Review waits is refused with a notice that leads back to it.
+- **A Homebrew uninstall runs and reports on the same page.** After Confirm the page lists every cask or formula with its state, with Stop below and the log one click away; the log opens by itself when something fails. A command that ended is not called done until Pare has read Homebrew again. The Result says for each package whether it is uninstalled and, if not, why: its app is open, its app is installed again, or the run was stopped. A command that needs your password stays in view with Copy Command. You can go to another page meanwhile; the sidebar marks Homebrew, other work waits for the run, and the run waits for a clean, a restore or a Maintenance action. Until you close the Result, Homebrew starts nothing else and says why.
+- **Adopting apps into Homebrew is reviewed and run on a page too.** The Review lists the apps Homebrew takes over and the ones that stay as they are, each with what Homebrew said; a line that says Homebrew may replace or refuse an app is a warning on its own row. The button stays off while Pare checks with Homebrew and when nothing can be adopted, and only the commands that will really run are shown. Coming back to the page or to Pare asks Homebrew again, and an app that changed after you confirmed is left alone and says so.
+- **Leave Homebrew is reviewed and run on a page too.** The page says what is kept, what Homebrew does on the way, and has the tick "Quit the app if it is running". When the app does not quit, the question to force quit it is a card on that page: Cancel has Return and Esc, Force Quit needs a click, and the sidebar marks Homebrew while it waits. If Pare still holds a copy of the app afterwards, the Result says so above its buttons, with Show in Finder.
+- **Old Versions & Downloads (`brew cleanup`) is a page too.** It lists what Homebrew would remove, with full paths and the total. Clean Up with Homebrew asks once more in the footer: "Deletes 6 items (~X). Not via the Trash." Return and Esc cancel, and Clean Up needs a click. Coming back to the page asks Homebrew for the list again. The run shows its log with Stop, and the Result says what was freed, or that it was stopped or failed. While the page is open, Homebrew starts nothing else and says why.
+- **Updates in Apps have one screen.** "Update" on a row and the new "Update All" open the same Review. Apps from Homebrew are upgraded by Homebrew, with ticks and the exact commands; a cask that updates itself starts unticked in Update All. The others are listed under "You finish these" with the reason and one button: "Open App Store", or "Open <App>", which launches the app and says "Choose Check for Updates in its menu." A pinned app gets its sentence and no button. Pare no longer opens a download page, and it installs no update itself. When you come back to Pare, a row whose app now has the new version is marked "Updated"; the rest stay under "Still to do" in the result. An uninstall and an update never cover Apps at the same time: the second one says which to finish first.
+- **The Smart Scan clean is reviewed and run on a page too.** The Review lists what is cleaned by category, the Result says what stayed and why, and "Clean the Rest" reviews again what was only in use, once the rescan is done.
+- **A Homebrew upgrade is reviewed and run on a page too.** Upgrade, Upgrade All, Upgrade These, Upgrade Selected and Update in Apps open one Review: every package with a tick, its installed and new version, and "Open" beside a cask whose app is running. Upgrade All also lists the casks that update themselves, unticked. The commands are one click away and change with the ticks; they are the commands that run. The run shows which package Homebrew works on, and a package is called upgraded only after Pare has read Homebrew again. "Try Again" opens a new Review for the failures that can change; a cask that needs a repair or your password gets its command instead. A package that left Homebrew's list, or was pinned, leaves the Review, and nothing outside the list is ever upgraded.
+- **Leave Homebrew looks at the app once more right before Homebrew uninstalls it.** An app opened while Pare copied it, or a process list Pare can't read, stops the leave with nothing changed.
+- **The Leave Homebrew button shows its icon.** It used one that macOS does not have, so the button in the cask list was blank.
+- A Homebrew run that did everything says so in its title ("Uninstalled vlc", "Adopted 3") instead of "Operation Completed".
+- **Uninstall is a page.** It replaces the Apps page with a Review, the run and a Result that is always shown, also after one clean uninstall. The Review groups an app's files by what happens to them (goes to the Trash, your choice, stays on this Mac) with one tick per group and the paths one click away; the Result lists what was kept in the same groups. You can go to another page meanwhile; the sidebar marks Apps. While files move, other cleans, restores, Maintenance actions, Homebrew operations and process quits wait and say what they wait for, and Pare refuses to quit. The run lists every app with its state and can be stopped between two apps; an app that has started always finishes. The Result has Undo, which puts back everything this uninstall moved, says what could not come back and why, and never overwrites a new copy. Launch daemons and privileged helpers, which Pare never moves, get a guide: the Review offers the app's own uninstaller when one is found, and the Result shows which files are certainly the app's, selects only those in Finder, says which one is running and turns each row to "Gone" once you moved it.
 - **Smart Scan is about six times faster on a large developer Mac** (81 s to 13 s measured). Folders are sized with bulk file-system calls and helper threads, and rules run side by side. Large caches that used to show "at least" a size now get the full one more often.
 - **Rebuildable caches are deleted for good**, so the space comes back at once. Only a fixed list of package, toolchain, AI tool and browser component caches; everything else still goes to the Trash. The confirmation, the result card and History say which is which, and Undo covers what is in the Trash (#143, #145).
 - **Browser caches are one item per profile and cache folder**, not one per file, so scans and cleans are faster and recent files are no longer refused. While a browser runs, its data stays and the result says which browser to quit.
 - **Xcode DerivedData is one item per project and shared cache**, with its full size, so a clean never leaves half a project. Nothing there is cleaned while Xcode or an Xcode build runs, and the result says so. Projects built in the last 3 days start unticked. A folder there that Xcode did not make is Review, says so, and needs its own tick.
 - Each Xcode archive is its own Review item, and its row says it may be your only copy of that build. Projects and archives with names like `LoginDemo` are listed too.
-- **Deep Clean never takes a possible only copy**: Xcode archives and a device's last (or last encrypted) backup need their own tick and Clean Selected.
+- **Quick Clean and Deep Clean are gone from the app.** A clean takes what is ticked and nothing else, so the bottom bar, the Review and the result agree. Quick Clean was Select → Safe Items plus the Clean button; Deep Clean took every Review item, ticked or not. The Select menu now reads Safe Items and Nothing.
+- **A possible only copy needs its own tick**: Xcode archives and a device's last (or last encrypted) backup are never ticked by the Select menu or a category checkbox.
 - **The Disk Analyzer names every possible only copy before a clean**, with the reason. Adding a parent folder leaves them out. Clean Selected repeats the reason too.
-- Browser disk caches are listed under App caches & logs, still Review. "May sign you out" is only said of site data, where it is true.
-- **Smart Scan is shorter.** The "Where space goes" chart is gone, because it repeated the owner chips. The chip for small tools is now "Other dev tools", so it no longer looks like the larger Developer tools category.
+- Browser disk caches are listed under App caches & logs. "May sign you out" is only said of site data, where it is true.
+- **Chrome, Brave, Edge and Opera disk caches are Safe.** They hold only what the browser downloads again, so the first page loads are slower and nobody is signed out. A cache written to in the last 3 days still starts unticked, a running browser still keeps its cache, and they go to the Trash. Safari and Firefox caches stay Review.
+- **Smart Scan is shorter.** The "Where space goes" chart is gone, because it repeated the owner chips. Only owners with at least 2 % of the total and 100 MB get a chip, five at most; the rest share one "Other" chip, which replaces the "More…" menu. The bar is hidden when no owner is that big. The chip for developer tools reads "Dev tools".
 - **The Smart Scan total says what it is**: "24,58 GB selected", with one line for what is left to review. With an owner chip active, the bottom bar counts the ticked items you do not see.
 - A category mark is a full tick only when everything in it is selected, one size replaces "3,32 GB / 3,32 GB", and a category you can only tick row by row has no empty circle.
-- **The clean sheets show one line per category with its size**, and say "selected". Deep Clean no longer says "0 Review".
-- **After a clean, only the result card shows until the new results are ready**, with "Updating results…". Cancel keeps the card and its Undo. Cancelling any other rescan keeps the previous results instead of going back to the start screen.
-- The Quick Clean and Deep Clean sheets say how many unticked items they take.
+- **The clean's Review shows one card per category with its size**, and says "selected".
+- **After a clean, the old rows are not shown again**: its Result stays until Done, and the page below scans again. Cancelling that scan keeps the Result and its Undo. Cancelling any other rescan keeps the previous results instead of going back to the start screen.
 - A folder holding a path you excluded is no longer offered, because Pare always refused to clean it.
 - Caches of Arc, Vivaldi, Chromium and Opera GX are kept while that browser runs, and a browser started by automation is recognised by its open profile.
 - Browser history, cookies, sessions and Firefox profiles are no longer listed: Pare always refused to clean them.
@@ -54,10 +66,10 @@ Changes since `v1.0.0-rc.2`: #99–#146, except #123. Ad-hoc signed, not notariz
 - Cleanup fails closed when the open-file check (`lsof`) is unavailable: folders, App Support and risky cache items are held back instead of trashed. A folder holding sign-in or app-state files is skipped whole (#101).
 - Chromium `Service Worker` data (Chrome, Edge, Brave, Arc, Opera) is Review with a 3-day age gate; no clean path trashes it while it is labelled Safe, and the skip says why (#104, #118).
 - iCloud Drive (`~/Library/Mobile Documents`, `CloudDocs`) is never cleaned and no longer searched for installers (#105).
-- Smart Scan: categories start collapsed; the Largest items card is gone (activity labels, Exclude from Scans and reveal feedback moved to the rows); one "Move X to Trash" button, with Quick Clean and Deep Clean in its menu (#120).
+- Smart Scan: categories start collapsed; the Largest items card is gone (activity labels, Exclude from Scans and reveal feedback moved to the rows); one clean button, for the selection (#120).
 - Settings folders of older JetBrains versions are Review, not Safe: they can hold scratch files (#145).
 - Shorter text on every screen (#110–#115, #119).
-- Playwright, Cypress and Selenium browser downloads in `~/Library/Caches` are Review, not Safe; Quick Clean skips them (#122).
+- Playwright, Cypress and Selenium browser downloads in `~/Library/Caches` are Review, not Safe, so they start unticked (#122).
 - Restart Finder asks first, because it stops any copy in progress.
 - Flush DNS is gone from Maintenance: clearing the system's DNS cache needs admin rights, so it could not do what it said.
 - **A Maintenance action that did nothing says "Nothing done" and why**, for example when Mail and Safari are open or Pare lacks Full Disk Access. "Partly done" names what was skipped.
@@ -70,26 +82,28 @@ Changes since `v1.0.0-rc.2`: #99–#146, except #123. Ad-hoc signed, not notariz
 - The Disk Analyzer sorts by size, largest first (#129).
 - **The Disk Analyzer starts with one click**: Home Folder, your startup disk by its name, or Choose Folder…. Measuring can be cancelled, which goes back to the last folder. The Kind column hides while the details pane, which names the kind, is open.
 - **Excluded Paths has Add Folder…**, so a folder can be excluded without finding it in a scan first. It leaves the results on screen at once, and a folder that can't be saved says so.
-- Small grey text (bundle IDs, descriptions, paths, dates) in Apps, Homebrew, History and the Homebrew sheets is easier to read in both appearances.
-- The uninstall sheet asks "Clean leftovers of …?" whenever no app will move, also with several apps selected.
-- The Full Disk Access card says what to do: "Open System Settings", then "Turn on Pare, then reopen it." It no longer offers Rescan before the first scan.
+- Small grey text (bundle IDs, descriptions, paths, dates) in Apps, Homebrew, History and the Homebrew pages is easier to read in both appearances.
+- Uninstall asks "Clean leftovers of …?" whenever no app will move, also with several apps selected.
+- The Full Disk Access card says what to do: "Open Full Disk Access", then "Turn on Pare in the list, then reopen it." On macOS 27.3 and later it lists the five steps macOS now needs, with "Open Privacy & Security". It no longer offers Rescan before the first scan.
+- The Full Disk Access card says what is true: "Scans work without it, but miss some browser data, backups and other apps' files." After a scan Pare names what it could not read, for example "Couldn't read Chrome, Desktop and Downloads.", in place of a count of locations. A browser profile or backup folder that macOS refuses is no longer skipped without a word.
 - An item no scan rule covers now says "Pare only cleans what Smart Scan checked. Show in Finder to remove it yourself." The second sentence is left out for macOS files and for data Pare protects, such as VM disks.
-- The uninstall sheet opens at once and shows "Checking leftovers…"; Move to Trash waits until the check ends (#131).
+- Uninstall opens at once and shows "Checking leftovers…"; Move to Trash waits until the check ends (#131).
 
 ### Fixed
 - Dependency folders on an external disk follow that disk's own free space. macOS reports 0 there, which Pare took for a full
   disk, so its last check before cleaning accepted projects idle for 3 days instead of up to 14.
-- **Homebrew's Upgrade All counts and upgrades the same packages.** Casks that update themselves have their own section and button, pinned casks are left alone, and the result says what was really upgraded, uninstalled or adopted. The sheet says that Homebrew may also upgrade related packages.
+- **Homebrew's Upgrade All counts and upgrades the same packages.** Casks that update themselves have their own section and button, pinned casks are left alone, and the result says what was really upgraded, uninstalled or adopted. The Review says that Homebrew may also upgrade related packages.
 - **The Disk Analyzer no longer counts the whole disk twice** when it measures the startup disk: macOS has a hidden folder there that leads back to the disk itself.
 - Sizing a folder no longer waits for cloud folders whose contents are not on this Mac.
-- **Every Homebrew operation has a Stop button.** Stop ends the current command the way Ctrl-C does, says what was done and reloads the list. Quitting while Homebrew works asks first and waits for it to stop.
+- **Quitting never cuts a clean, an uninstall or an Undo short.** ⌘Q or a logout shows the running task and asks: Keep Working, or Quit When Done. If something was kept or failed, Pare stays open so you can read it. A restore from History asks you to quit again when it is done.
+- **Every Homebrew operation has a Stop button.** Stop ends the current command the way Ctrl-C does, says what was done and reloads the list. Quitting while Homebrew works asks on that page, and Stop and Quit waits for it to stop. Pare never quits while it still has to put an app back.
 - **An upgrade that loses an app is never called a success.** Stopping Homebrew, or a failed rollback, can leave a cask's app missing or its upgrade unfinished. Pare checks the disk, says which and gives the command that repairs it. For an app that was gone before the upgrade it points to Clean up instead.
-- **Update in Apps no longer says "Updated" when nothing changed.** For an app from Homebrew it now asks Homebrew first, says when Homebrew has no newer version yet, and otherwise opens the same sheet as the Homebrew screen, which warns that open apps may be closed. An upgrade counts only when the app on disk was really replaced.
+- **Update in Apps no longer says "Updated" when nothing changed.** For an app from Homebrew it now asks Homebrew first, says when Homebrew has no newer version yet, and otherwise opens the same Review as the Homebrew screen, which warns that open apps may be closed. An upgrade counts only when the app on disk was really replaced.
 - **Quit and Continue ends only the app.** A program from inside the app that something else started, such as a `python3` job in Terminal that runs from Xcode, is left running, and Pare names it.
 - Leftovers of an app that is gone stay when Pare can't read the list of installed apps, because the app may only have been moved.
 - Check Updates no longer compares an App Store app with its iPhone version, or offers one that needs a newer macOS.
 - Leave Homebrew says when Homebrew also quits open apps or removes the app's background items, and stops with "Quit X first." when Homebrew would end a running copy without asking.
-- **Adopt offers only the cask that installs that app.** It used to match Chrome to another product, and Slack and Firefox to their beta and ESR casks. App Store apps and unclear matches are left out. The sheet names the cask and says when Homebrew may replace the app, or when only the name matched.
+- **Adopt offers only the cask that installs that app.** It used to match Chrome to another product, and Slack and Firefox to their beta and ESR casks. App Store apps and unclear matches are left out. The Review names the cask and says when Homebrew may replace the app, or when only the name matched.
 - **Adopt needs Homebrew 7.0.13 or newer.** Older versions could delete the app for good when adopting it failed; Pare then says "Update Homebrew first."
 - **Refresh on the Homebrew screen runs `brew update` first**, with a 3-minute limit and Stop. The screen shows when the list was last updated, and says so when it could not be. Opening the screen never runs it.
 - Uninstalling from the Homebrew screen says that it skips the Trash and can't be undone, and when it may quit open apps or remove background items.
@@ -111,7 +125,7 @@ Changes since `v1.0.0-rc.2`: #99–#146, except #123. Ad-hoc signed, not notariz
 - History drops the "empty the Trash" hint once nothing from that cleanup is left in the Trash (#129).
 - Icon-only buttons have VoiceOver labels; Maintenance cards have equal height (#129).
 - A Podman disk is no longer matched by name to a machine whose config records a different disk, so its advice never names a live machine (#141).
-- **The result card says why items were skipped**, one line per reason, with the items behind it. History shows the same for that clean.
+- **The Result says why items were skipped**, one line per reason, with the items behind it. History shows the same for that clean.
 - **History marks restored items and has Restore All**, for app uninstalls too. What stayed says why and can be tried again.
 - Undo and Restore never overwrite or merge: if a new copy is already there, the old one stays in the Trash.
 - Restore only takes the item Pare put in the Trash, not a later one with the same name. It waits until a running clean is done, and says when a disk isn't connected.
@@ -122,6 +136,7 @@ Changes since `v1.0.0-rc.2`: #99–#146, except #123. Ad-hoc signed, not notariz
 - When an exclusion cannot be saved, the row stays and the app says so.
 
 ### Safety
+- Check Updates stops reading an app's update feed after 5 MB and counts that app as not checked.
 - **Leave Homebrew no longer force quits an app that is asking about unsaved changes.** It asks the app to quit, waits up to 10 s, and force quits only after you confirm a second time.
 - Leave Homebrew could delete the app it promised to keep when Homebrew had renamed it, and Clean up could delete a live app shown as orphaned. Pare now follows Homebrew's install receipt, refuses unless every app is found and nothing else would be deleted, and keeps the staged copy when it can't be put back (#145). Pare does not quit before the app is back, and says at start when it still holds one.
 - npx and `pnpm dlx` folders are Review and never deleted for good: a tool can keep your only copy of its data there (#143).
@@ -133,7 +148,7 @@ Changes since `v1.0.0-rc.2`: #99–#146, except #123. Ad-hoc signed, not notariz
 - Docker System Prune shows only when the current Docker context is a local `unix://` socket; the confirmation names the context, and the prune is refused if the context changed since (#141).
 - Uninstall lists leftovers that hold virtual machines (UTM, Docker, nested `.utm`/`.pvm`/`.vmwarevm`) as report-only, and so are containers too large or unreadable to check; cleanup refuses a folder that holds a VM bundle (#129).
 - VM homes (Lima, Colima, minikube, Podman, Android AVDs) and anything inside a VM bundle are never cleaned (#129).
-- Return cancels the Docker prune, Clear History and Homebrew Clean Up dialogs; the uninstall sheet and Leave Homebrew have no Return shortcut (#129).
+- Return cancels the Docker prune, Clear History and Homebrew Clean Up questions; uninstall and Leave Homebrew have no Return shortcut (#129).
 
 ---
 

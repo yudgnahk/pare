@@ -4,7 +4,7 @@ import PareCore
 
 /// Canned apps and leftovers for the uninstall scenes; no path exists on disk.
 extension SnapshotFixtures {
-    private static let megabyte: Int64 = 1_048_576
+    static let megabyte: Int64 = 1_048_576
 
     static let uninstallApps: [InstalledApp] = [
         uninstallApp("Whisper", bundleID: "com.acme.whisper", megabytes: 420),
@@ -61,6 +61,23 @@ extension SnapshotFixtures {
         }
     }
 
+    /// One small app, for the Result of an ordinary uninstall that left nothing behind.
+    static var singleUninstallBatch: UninstallBatch {
+        let empty = UninstallBatch(apps: Array(uninstallApps.suffix(1)))
+        return empty.items.reduce(empty) { batch, item in
+            batch.receiving(uninstallLeftovers(for: item.app), forApp: item.id, batchID: empty.id)
+        }
+    }
+
+    static var cleanOutcomes: [AppUninstallOutcome] {
+        uninstallApps.suffix(1).map { app in
+            AppUninstallOutcome(app: app, status: .finished(AppUninstallResult(
+                trashed: [app.path, uninstallPath("Caches/\(app.bundleID ?? "")")], skipped: [], failed: [],
+                transactionID: nil, undoSaveError: nil
+            )))
+        }
+    }
+
     private static func systemHelper(of app: InstalledApp) -> AppLeftover {
         AppLeftover(
             path: root + "/Library/PrivilegedHelperTools/\(app.bundleID ?? "").helper", sizeBytes: megabyte,
@@ -82,9 +99,51 @@ extension SnapshotFixtures {
         }
     }
 
-    private static func uninstallPath(_ relative: String) -> String { root + "/home/Library/" + relative }
+    /// Apps with an update, one per route: Homebrew, a cask that updates itself, the store, its own updater, pinned, no newer version.
+    static var updateApps: [InstalledApp] {
+        func app(_ name: String, _ id: String, to version: String, channel: UpdateChannel = .sparkle, brew: Bool = false) -> InstalledApp {
+            var app = uninstallApp(name, bundleID: id, megabytes: 120)
+            app.isHomebrewManaged = brew
+            app.updateInfo = UpdateInfo(
+                bundleID: id, installedVersion: channel == .mas ? "2.1" : "210", availableVersion: channel == .mas ? version : "230",
+                displayVersion: version, channel: channel,
+                updateURL: channel == .mas ? URL(string: "macappstore://apps.apple.com/app/id1000000001") : nil
+            )
+            return app
+        }
+        return [
+            app("Brasswork", "com.example.brasswork", to: "2.3"),
+            app("Fennel", "com.example.fennel", to: "2.2", brew: true),
+            app("Harbor Mail", "com.example.harbormail", to: "2.4", channel: .mas),
+            app("Lumen Notes", "com.example.lumen", to: "2.2", brew: true),
+            app("Quillfeather", "com.example.quillfeather", to: "2.5", brew: true),
+            app("Tidepool", "com.example.tidepool", to: "2.2", brew: true),
+        ]
+    }
 
-    private static func uninstallApp(_ name: String, bundleID: String, megabytes: Int64) -> InstalledApp {
+    /// Homebrew's answer for `updateApps`: Lumen Notes has nothing newer there, Fennel is pinned, Quillfeather updates itself.
+    static var updateBrewState: BrewState {
+        let casks = ["fennel": "Fennel", "lumen-notes": "Lumen Notes", "quillfeather": "Quillfeather", "tidepool": "Tidepool"]
+        func outdated(_ name: String, pinned: Bool = false, auto: Bool = false) -> BrewOutdatedPackage {
+            BrewOutdatedPackage(
+                name: name, installedVersions: ["2.1"], currentVersion: "2.2", pinned: pinned, isAutoUpdate: auto, isFormula: false
+            )
+        }
+        return BrewState(
+            formulae: [],
+            casks: casks.sorted { $0.key < $1.key }.map { token, name in
+                BrewCask(
+                    token: token, version: "2.1", autoUpdates: token == "quillfeather", installedAppNames: ["\(name).app"],
+                    installDate: nil, installedAppPaths: [root + "/Applications/\(name).app"]
+                )
+            },
+            outdated: [outdated("fennel", pinned: true), outdated("quillfeather", auto: true), outdated("tidepool")]
+        )
+    }
+
+    static func uninstallPath(_ relative: String) -> String { root + "/home/Library/" + relative }
+
+    static func uninstallApp(_ name: String, bundleID: String, megabytes: Int64) -> InstalledApp {
         InstalledApp(
             name: name, bundleID: bundleID, version: "2.1", buildVersion: "210",
             path: root + "/Applications/\(name).app", sizeBytes: megabytes * megabyte,
@@ -92,7 +151,7 @@ extension SnapshotFixtures {
         )
     }
 
-    private static func uninstallLeftovers(for app: InstalledApp) -> [AppLeftover] {
+    static func uninstallLeftovers(for app: InstalledApp) -> [AppLeftover] {
         guard let id = app.bundleID else { return [] }
         return [
             AppLeftover(path: uninstallPath("Application Support/\(id)"), sizeBytes: 640 * megabyte, category: .support),

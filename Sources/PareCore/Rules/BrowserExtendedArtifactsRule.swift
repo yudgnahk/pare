@@ -10,10 +10,22 @@ public struct BrowserExtendedArtifactsRule: ScanRule {
     public let riskLevel: RiskLevel = .review  // most conservative; individual findings vary
     public let confidence: Double = 0.85
 
-    public init() {}
+    private let list: KnownFolderAccess.Lister
+
+    /// `list` is injected so tests can deny a folder without touching permissions.
+    public init(list: @escaping KnownFolderAccess.Lister = KnownFolderAccess.fileSystemLister) {
+        self.list = list
+    }
 
     public func targetDirectories(environment: ScanEnvironment) -> [URL] { [] }
     public func include(fileURL: URL, resourceValues: URLResourceValues) -> Bool { false }
+
+    public func customScanResult(environment: ScanEnvironment) async throws -> ScanRuleResult? {
+        ScanRuleResult(
+            findings: await customScan(environment: environment) ?? [],
+            unreadablePaths: KnownFolderAccess.deniedChromiumPaths(home: environment.homeDirectory, list: list)
+        )
+    }
 
     public func customScan(environment: ScanEnvironment) async -> [ScanFinding]? {
         let home = environment.homeDirectory

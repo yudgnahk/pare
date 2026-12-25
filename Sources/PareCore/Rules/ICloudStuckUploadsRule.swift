@@ -62,7 +62,13 @@ public struct ICloudStuckUploadsRule: ScanRule {
             sizeBytes: 0,
             lastUsed: nil,
             confidence: confidence,
-            annotations: [.explainOnly(action: Self.action), .noteAction(.openICloudStorage)]
+            annotations: [
+                .explainOnly(action: Self.action), .noteAction(.openICloudStorage),
+                .brief(DiagnosticBrief(
+                    kind: .iCloudStuckUploads, title: "iCloud is full, uploads stopped", fact: "\(days)+ days",
+                    secondLine: "\(Self.joined(folders)): \(size) (\(items)) waiting. Or turn off Desktop & Documents in iCloud Drive."
+                )),
+            ]
         )
     }
 

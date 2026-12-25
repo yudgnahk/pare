@@ -15,8 +15,6 @@ final class ScanDashboardViewModel: ObservableObject {
     enum Screen: Equatable {
         case start
         case results
-        /// The last clean's result without the rows it was made from, until a scan has replaced them.
-        case afterClean
     }
 
     // MARK: - Published scan state
@@ -28,8 +26,10 @@ final class ScanDashboardViewModel: ObservableObject {
     /// The total is "at least" this much: some folder sizes stopped at their deadline.
     @Published private(set) var isTotalSizePartial = false
     /// "Grew since last scan: …" for the results summary; nil on the first scan or when nothing grew.
-    @Published private(set) var growthSinceLastScan: String?
+    @Published private(set) var growthChanges: [GrowthChange] = []
     @Published private(set) var scanWarnings: [String] = []
+    /// What the last scan could not read, named for the warning or the Full Disk Access card.
+    @Published private(set) var unreadablePlaces = UnreadablePlaces.none
     /// Cache activity by finding path, filled after results appear; hot rows the user has not clicked get unticked.
     @Published private(set) var cacheActivity: [String: CacheActivityLabel] = [:]
     /// Newest cache label per folder row, so rows can say when their cache was last written.
@@ -40,12 +40,16 @@ final class ScanDashboardViewModel: ObservableObject {
     @Published private(set) var projectActivity: [String: ProjectActivityLabel] = [:]
     /// Finding paths held out because their project was edited recently or its activity is unknown.
     private(set) var heldProjectPaths: Set<String> = []
+    /// The part of `heldProjectPaths` whose last edit nobody could find out.
+    private(set) var uncheckedProjectPaths: Set<String> = []
     /// Paths of possible only copies (`ScanFinding.mayBeOnlyCopy`), held out from the moment results appear.
     private(set) var heldOnlyCopyPaths: Set<String> = []
     @Published private(set) var summaries: [SummaryItem] = []
     @Published private(set) var topFindings: [FindingItem] = []
     @Published private(set) var lastScanDate: Date?
     @Published private(set) var lastScanDuration: TimeInterval?
+    /// When the scan behind the shown findings began.
+    var lastScanStart: Date? { lastScanDate.map { $0.addingTimeInterval(-(lastScanDuration ?? 0)) } }
     @Published private(set) var revealFeedback: String?
     /// Selection domain: folder/path selection, cached totals, expansion state.
     @Published private(set) var selection = ScanSelectionModel()
@@ -57,7 +61,11 @@ final class ScanDashboardViewModel: ObservableObject {
     @Published private(set) var ownerSections: [OwnerSection] = []
     /// The Smart Scan list: rows grouped by what cleaning costs, narrowed by `ownerFilter`.
     @Published private(set) var cleanSections: [CleanSection] = []
+    /// Project row titles two rows share; only those show their path.
+    private(set) var sharedProjectTitles: Set<String> = []
     @Published private(set) var ownerChips: [OwnerChip] = []
+    /// Which chips stand alone and which join `Other`; from the unfiltered rows, once per scan or exclusion.
+    @Published private(set) var chipFolding = OwnerChipFolding.empty
     /// Chip id of the active owner filter; nil shows every owner. UI state only, reset per scan.
     @Published private(set) var ownerFilter: String?
     /// Scan progress for 3-step hero (1...3) and status line.
@@ -72,21 +80,34 @@ final class ScanDashboardViewModel: ObservableObject {
     /// Empty-scan card presentation when `showEmptyScanCoaching` is true.
     @Published private(set) var emptyScanCoachingStyle: EmptyScanCoachingStyle = .genuinelyEmpty
 
-    /// Why the last "Exclude from Scans" was not saved; nothing left the list then.
-    @Published var exclusionError: String?
-
     /// Shared FDA state machine (also used by Settings).
     let permissions = PermissionCoachingModel()
-    /// Cleanup lifecycle (pending sheet + engine calls + undo), shared with the Disk Analyzer.
+    /// Cleanup lifecycle (engine calls and undo), shared with the Disk Analyzer.
     let cleanup: CleanupCoordinator
+    /// Runs after cache or project labels changed what the list holds back; an open clean Review looks again.
+    var onActivityLabelsApplied: () -> Void = {}
+    /// Runs after excluded paths left the results, whoever excluded them.
+    var onExclusionsApplied: ([String]) -> Void = { _ in }
+    /// Told why "Exclude from Scans" was not saved; nothing left the list then.
+    var onExclusionFailed: (String) -> Void = { _ in }
 
-    /// Cached clean-candidate totals (recomputed per scan / exclusion — not per sheet render).
-    private(set) var candidateStats = CandidateStats()
     /// Everything the scan found, held rows included; the hero line shows this.
     private(set) var foundCandidateStats = CandidateStats()
 
+    /// "Needs your attention" of the shown results; rebuilt with every change of the findings.
+    @Published private(set) var attention = AttentionContent.empty
+    /// Asked once per scan for each `Open <name>` button.
+    var isAppInstalled: (String) -> Bool = { DiagnosticActionPerformer.isInstalled(bundleID: $0) }
+
     /// Raw findings kept after scan so cleanup can reference them.
-    private var latestFindings: [ScanFinding] = []
+    private var latestFindings: [ScanFinding] = [] {
+        didSet {
+            reportOnlyHolders = ReportOnlyHolders(findings: latestFindings)
+            refreshAttention()
+        }
+    }
+    /// Folders the shown findings hold back; always of the same scan as they are, so a Review takes both at once.
+    private(set) var reportOnlyHolders = ReportOnlyHolders.none
     /// Read-only view of the latest scan's findings, for other view models (e.g. Disk Analyzer).
     var latestFindingsSnapshot: [ScanFinding] { latestFindings }
     /// O(1) path → finding lookup (not published).
@@ -113,6 +134,8 @@ final class ScanDashboardViewModel: ObservableObject {
     private let projectActivityLabeler: @Sendable ([String]) async -> [String: ProjectActivityLabel]
     /// Bumped per scan so growth lines or labels computed for an older scan cannot land after a newer one started.
     private var scanGeneration = 0
+    /// Goes up with every scan whose results are shown, so a screen can tell results newer than a clean.
+    private(set) var resultsSerial = 0
     /// The shown results have no activity labels yet; a cancelled rescan must fetch them before a clean.
     private var needsActivityLabels = false
     private var cancellables: Set<AnyCancellable> = []
@@ -153,7 +176,8 @@ final class ScanDashboardViewModel: ObservableObject {
     }
 
     var screen: Screen {
-        if areResultsOutdated { return cleanup.hasResultToShow ? .afterClean : .start }
+        // Rows from before a clean are never shown again: the start screen draws the rescan.
+        if areResultsOutdated { return .start }
         switch state {
         case .idle: return .start
         case .scanning: return summaries.isEmpty ? .start : .results
@@ -262,25 +286,34 @@ final class ScanDashboardViewModel: ObservableObject {
 
     // MARK: - Clean list (state changes; copy and readers live in +CleanList)
 
-    /// Swaps in a scan's rows and rebuilds chips; a filter whose owner is gone falls back to All.
+    /// Swaps in a scan's rows and folds the chips again; a filter whose owner folded moves to Other, a gone one to All.
     func applyCleanRows(_ rows: [CleanRow]) {
         cleanRows = rows
         ownerChips = Self.makeChips(from: rows)
-        if let filter = ownerFilter, !ownerChips.contains(where: { $0.id == filter }) { ownerFilter = nil }
+        chipFolding = Self.folding(of: ownerChips)
+        ownerFilter = resolvedOwnerFilter(ownerFilter)
         rebuildCleanSections()
     }
 
     /// Narrows the list to one chip's rows; selection is untouched.
     func setOwnerFilter(_ chipId: String?) {
-        let valid = chipId.flatMap { id in ownerChips.contains { $0.id == id } ? id : nil }
+        let valid = resolvedOwnerFilter(chipId)
         guard valid != ownerFilter else { return }
         ownerFilter = valid
         rebuildCleanSections()
     }
 
+    /// Draws the next rows of one list; no tick changes.
+    func showMoreRows(of list: CleanRowList) {
+        let step = CleanListing.defaultMaxRowsShown
+        selection.shownRowCounts[list] = (selection.shownRowCounts[list] ?? step) + step
+        rebuildCleanSections()
+    }
+
     private func rebuildCleanSections() {
-        let visible = ownerFilter.map { id in cleanRows.filter { Self.chipId(for: $0.owner) == id } }
-        cleanSections = CleanListing.sections(rows: visible ?? cleanRows)
+        let visible = ownerFilter.map { id in cleanRows.filter { isRow($0, shownUnder: id) } }
+        sharedProjectTitles = Self.sharedProjectTitles(of: cleanRows)
+        cleanSections = CleanListing.sections(rows: visible ?? cleanRows, shownCounts: selection.shownRowCounts)
     }
 
     /// Bulk tick: the visible section's safe ids only; hot rows stay with their own checkbox.
@@ -291,6 +324,20 @@ final class ScanDashboardViewModel: ObservableObject {
     /// Fold-row tick: same rule, limited to the folded rows.
     func toggleSmallRows(_ section: CleanSection) {
         selection.toggleGroup(safeFolderIds: section.smallSafeFolderIds, allFolderIds: section.smallFolderIds)
+    }
+
+    /// Pick tick: `+ReviewPicks` chooses the ids; held members stay out and nothing counts as clicked.
+    func setPickFolders(_ folderIds: Set<String>, ticked: Bool) {
+        if ticked {
+            selection.addFolders(folderIds)
+        } else {
+            selection.removeFolders(folderIds)
+        }
+    }
+
+    private func refreshAttention() {
+        let next = AttentionContent.make(from: latestFindings, isInstalled: isAppInstalled)
+        if next != attention { attention = next }
     }
 
     func toggleCleanExpanded(_ group: CleanCategory) {
@@ -311,11 +358,6 @@ final class ScanDashboardViewModel: ObservableObject {
         selection.selectedFindingPaths(pathsByFolderId: pathsByFolderId)
             .compactMap { findingsByPath[$0] }
             .filter { $0.riskLevel != .advanced }
-    }
-
-    /// Quick and Deep Clean ignore the selection but still leave hot rows to their own checkbox.
-    var bulkCleanFindings: [ScanFinding] {
-        latestFindings.filter { !selection.hotPaths.contains($0.path) }
     }
 
     // MARK: - Scan lifecycle
@@ -358,10 +400,6 @@ final class ScanDashboardViewModel: ObservableObject {
         permissions.dismissBanner()
         // Empty-scan coaching may still apply once the primary banner is dismissed.
         updateEmptyScanCoaching()
-    }
-
-    func openFullDiskAccessSettings() {
-        permissions.openSystemSettings()
     }
 
     /// Derive empty-scan coaching from live FDA status vs. the status at last scan finish.
@@ -461,7 +499,7 @@ final class ScanDashboardViewModel: ObservableObject {
         let growthJob = Task.detached(priority: .utility) { Self.recordGrowth(report: report, store: store) }
         await publishActivityLabels(generation: generation)
         let growth = await growthJob.value
-        if generation == scanGeneration, !Task.isCancelled { growthSinceLastScan = growth }
+        if generation == scanGeneration, !Task.isCancelled { growthChanges = growth }
     }
 
     private func publishActivityLabels(generation: Int) async {
@@ -490,7 +528,7 @@ final class ScanDashboardViewModel: ObservableObject {
         cacheActivity = labels
         rebuildFolderActivity()
         selection.applyHotPaths(Set(labels.filter { $0.value.activity == .hot }.keys))
-        candidateStats = CandidateStats.compute(from: bulkCleanFindings)
+        onActivityLabelsApplied()
     }
 
     /// Not a label that arrives later: nothing may clean such a row before the user ticks it.
@@ -498,7 +536,6 @@ final class ScanDashboardViewModel: ObservableObject {
         heldOnlyCopyPaths = Set(latestFindings.filter { $0.riskLevel != .advanced && $0.mayBeOnlyCopy }.map(\.path))
         guard !heldOnlyCopyPaths.isEmpty else { return }
         selection.applyHotPaths(heldOnlyCopyPaths)
-        candidateStats = CandidateStats.compute(from: bulkCleanFindings)
     }
 
     /// Unticks artifact rows of projects edited recently; a project with no label counts as active.
@@ -506,16 +543,20 @@ final class ScanDashboardViewModel: ObservableObject {
         guard generation == scanGeneration else { return }
         projectActivity = labels
         var held: Set<String> = []
+        var unchecked: Set<String> = []
         for group in ownerSections.flatMap(\.groups) where group.owner.kind == .project {
-            let isActive = group.owner.projectRoot.flatMap { labels[$0] }?.isActive(now: now) ?? true
-            guard isActive else { continue }
+            let label = group.owner.projectRoot.flatMap { labels[$0] }
+            guard label?.isActive(now: now) ?? true else { continue }
             for id in group.folderIds {
-                held.formUnion((pathsByFolderId[id] ?? []).filter { selection.isSelectable(path: $0) })
+                let paths = (pathsByFolderId[id] ?? []).filter { selection.isSelectable(path: $0) }
+                held.formUnion(paths)
+                if label?.newestEditDate == nil { unchecked.formUnion(paths) }
             }
         }
         heldProjectPaths = held
+        uncheckedProjectPaths = unchecked
         selection.applyHotPaths(held)
-        candidateStats = CandidateStats.compute(from: bulkCleanFindings)
+        onActivityLabelsApplied()
     }
 
     var currentScanGeneration: Int { scanGeneration }
@@ -558,10 +599,11 @@ final class ScanDashboardViewModel: ObservableObject {
         finishedAt: Date
     ) {
         scanTask = nil
+        resultsSerial += 1
         areResultsOutdated = false
         isLabelingCacheActivity = false
         needsActivityLabels = false
-        growthSinceLastScan = nil
+        growthChanges = []
         latestFindings = prepared.findings
         findingsByPath = prepared.findingsByPath
         permanentPaths = prepared.permanentPaths
@@ -573,16 +615,18 @@ final class ScanDashboardViewModel: ObservableObject {
         ownerByFolderPath = prepared.ownerByFolderPath
         appIconPathByOwnerKey = prepared.appIconPathByOwnerKey
         ownerFilter = nil
+        selection.shownRowCounts = [:]
         applyCleanRows(prepared.cleanRows)
         projectActivity = [:]
         heldProjectPaths = []
+        uncheckedProjectPaths = []
         activityByFolderId = [:]
         totalReclaimableBytes = prepared.totalReclaimableBytes
         isTotalSizePartial = prepared.isTotalSizePartial
         scanWarnings = prepared.scanWarnings
+        unreadablePlaces = prepared.unreadablePlaces
         summaries = prepared.summaries
         topFindings = prepared.sortedTopFindings
-        candidateStats = prepared.candidateStats
         foundCandidateStats = prepared.candidateStats
         // Default: all SAFE *folders* (dozens of ids) — never 25k file paths.
         selection.updateContext(
@@ -628,6 +672,7 @@ final class ScanDashboardViewModel: ObservableObject {
     func applyExclusions(of paths: [String]) {
         if isScanning { excludedDuringScan += paths }
         dropRows(excluded: paths)
+        onExclusionsApplied(paths)
     }
 
     private func dropRows(excluded paths: [String]) {
@@ -667,7 +712,6 @@ final class ScanDashboardViewModel: ObservableObject {
             resetToSafeSelection: false
         )
         rebuildFolderActivity()
-        candidateStats = CandidateStats.compute(from: bulkCleanFindings)
         foundCandidateStats = CandidateStats.compute(from: latestFindings)
     }
 }
@@ -682,15 +726,21 @@ extension ScanDashboardViewModel {
         cacheActivity: [String: CacheActivityLabel] = [:],
         projectActivity: [String: ProjectActivityLabel] = [:],
         duration: TimeInterval = 14.2,
-        owners: OwnerInputs = OwnerInputs()
+        owners: OwnerInputs = OwnerInputs(),
+        home: URL = FileManager.default.homeDirectoryForCurrentUser
     ) {
         let prepared = Self.prepareScanResults(
-            from: report, owners: SmartScanFeatures.ownerView ? owners : nil, router: cleanup.router
+            from: report, owners: SmartScanFeatures.ownerView ? owners : nil, router: cleanup.router, home: home
         )
         let finishedAt = Date()
         applyPreparedScanResults(prepared, startedAt: finishedAt.addingTimeInterval(-duration), finishedAt: finishedAt)
         if !projectActivity.isEmpty { applyProjectActivity(projectActivity, generation: scanGeneration) }
         if !cacheActivity.isEmpty { applyCacheActivity(cacheActivity, generation: scanGeneration) }
+    }
+
+    /// What the last scan would have said grew; nothing is read or saved.
+    func applySnapshotGrowth(_ changes: [GrowthChange]) {
+        growthChanges = changes
     }
 
     /// Holds results in the window between the scan finishing and its labels landing.

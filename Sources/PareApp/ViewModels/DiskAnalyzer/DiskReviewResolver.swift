@@ -9,6 +9,8 @@ enum DiskReviewResolution {
     case insideFinding(ScanFinding)
     /// Everything inside the entry may be the user's only copy; those are added one by one, never through a parent.
     case holdsOnlyCopies
+    /// The scan holds this folder back for something inside it.
+    case holdsReportOnly(ReportOnlyNote)
     /// A scan ran, but nothing at this path is a review candidate.
     case notCandidate
     /// No Smart Scan findings are available yet.
@@ -45,7 +47,18 @@ enum DiskReviewResolver {
             return .insideFinding(container)
         }
 
-        return .notCandidate
+        return heldNote(entryPath: entryPath, findings: findings, caseSensitive: caseSensitive)
+            .map(DiskReviewResolution.holdsReportOnly) ?? .notCandidate
+    }
+
+    /// Why the entry itself is held back; nil for a folder above or inside a held one.
+    private static func heldNote(entryPath: String, findings: [ScanFinding], caseSensitive: Bool) -> ReportOnlyNote? {
+        findings.lazy.compactMap { finding -> ReportOnlyNote? in
+            guard let note = finding.reportOnlyInside,
+                  contains(finding.path, root: entryPath, caseSensitive: caseSensitive),
+                  contains(entryPath, root: finding.path, caseSensitive: caseSensitive) else { return nil }
+            return note
+        }.first
     }
 
     /// Paths of the possible only copies that adding `entryPath` leaves out.

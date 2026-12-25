@@ -6,6 +6,8 @@ import UniformTypeIdentifiers
 /// File menu: Export Diagnostics… — support JSON without full paths.
 struct DiagnosticsExportCommands: Commands {
     @ObservedObject var scanViewModel: ScanDashboardViewModel
+    /// Shows a failure; not observed, the menu draws nothing of it.
+    let tasks: TaskCenter
 
     var body: some Commands {
         CommandGroup(after: .importExport) {
@@ -23,10 +25,7 @@ struct DiagnosticsExportCommands: Commands {
         do {
             data = try DiagnosticsExporter.jsonData(from: bundle)
         } catch {
-            presentAlert(
-                title: "Could not build diagnostics",
-                message: error.localizedDescription
-            )
+            tasks.show(.diagnosticsNotBuilt(error.localizedDescription))
             return
         }
 
@@ -43,10 +42,7 @@ struct DiagnosticsExportCommands: Commands {
         do {
             try data.write(to: url, options: .atomic)
         } catch {
-            presentAlert(
-                title: "Could not save diagnostics",
-                message: error.localizedDescription
-            )
+            tasks.show(.diagnosticsNotSaved(error.localizedDescription))
         }
     }
 
@@ -55,15 +51,6 @@ struct DiagnosticsExportCommands: Commands {
         formatter.dateFormat = "yyyy-MM-dd-HHmmss"
         formatter.locale = Locale(identifier: "en_US_POSIX")
         return "pare-diagnostics-\(formatter.string(from: Date())).json"
-    }
-
-    private func presentAlert(title: String, message: String) {
-        let alert = NSAlert()
-        alert.messageText = title
-        alert.informativeText = message
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: "OK")
-        alert.runModal()
     }
 }
 

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// The Smart Scan call to action: a luminous seafoam orb with a slow breathing halo.
@@ -8,18 +9,16 @@ struct ScanOrbButton: View {
     let action: () -> Void
 
     @State private var hovering = false
-    @State private var breathing = false
+    @State private var windowVisible = false
+    @State private var appActive = NSApplication.shared.isActive
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isSnapshotRendering) private var isSnapshotRendering
     @Environment(\.pareDisplayScale) private var scale
 
     var body: some View {
         Button(action: action) {
             ZStack {
-                Circle()
-                    .fill(AppTheme.accentBright.opacity(hovering ? 0.30 : 0.20))
-                    .frame(width: diameter * 1.12, height: diameter * 1.12)
-                    .scaleEffect(breathing ? 1.04 : 0.97)
-                    .blur(radius: diameter * 0.08)
+                halo
 
                 Circle()
                     .fill(AppTheme.ctaGradient)
@@ -36,6 +35,7 @@ struct ScanOrbButton: View {
                     )
                     .overlay(Circle().strokeBorder(AppTheme.sheen.opacity(0.22), lineWidth: 1))
                     .shadow(color: AppTheme.accentDeep.opacity(0.45), radius: 22, y: 12)
+                    .frame(width: discSide, height: discSide)
 
                 label
             }
@@ -46,13 +46,44 @@ struct ScanOrbButton: View {
         }
         .buttonStyle(PressableButtonStyle(pressedScale: 0.96))
         .onHover { hovering = $0 }
-        .onAppear {
-            guard !reduceMotion else { return }
-            withAnimation(AppTheme.Motion.breathe) { breathing = true }
+        .background(WindowOcclusionReader { visible in
+            windowVisible = visible
+            appActive = NSApplication.shared.isActive
+        })
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            appActive = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            appActive = false
         }
         .keyboardShortcut(.defaultAction)
         .accessibilityLabel(title)
         .help("Scan this Mac for reclaimable space")
+    }
+
+    // The orb is drawn at the halo disc's size; without its own frame the wider halo layer would stretch it.
+    private var discSide: CGFloat { diameter * 2 * HaloProfile.discRadius }
+
+    @ViewBuilder
+    private var halo: some View {
+        if isSnapshotRendering {
+            // Snapshot scenes keep the circle they were rendered with.
+            Circle()
+                .fill(AppTheme.accentBright.opacity(HaloProfile.restOpacity))
+                .frame(width: discSide, height: discSide)
+                .scaleEffect(HaloProfile.restScale)
+                .blur(radius: diameter * HaloProfile.softness)
+        } else {
+            BreathingHalo(
+                isLooping: MotionPolicy.shouldLoop(
+                    windowVisible: windowVisible, appActive: appActive, reduceMotion: reduceMotion
+                ),
+                isBrightened: hovering
+            )
+            .frame(width: diameter * HaloProfile.extent, height: diameter * HaloProfile.extent)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
     }
 
     private var label: some View {

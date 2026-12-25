@@ -6,10 +6,16 @@ import PareCore
 struct ScanDashboardView: View {
     @ObservedObject var viewModel: ScanDashboardViewModel
     @ObservedObject var volume: VolumeUsageModel
-    @ObservedObject var exclusions: ExclusionListViewModel
+    /// Opens the clean's Review on its task screen.
+    let onClean: () -> Void
+    /// Opens the "Needs your attention" sub-page.
+    let onShowAttention: () -> Void
+    /// Opens the Processes tab on these pids.
+    let onShowProcesses: ([Int32]) -> Void
+    /// Open the two folder-list sub-pages over this page.
+    let onShowExclusions: () -> Void
+    let onShowProjectPaths: () -> Void
     @Environment(\.pareDisplayScale) private var scale
-    @State private var showSettings = false
-    @State private var showProjectPaths = false
     @State private var resultsAppeared = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -19,7 +25,7 @@ struct ScanDashboardView: View {
             Color.clear
 
             if viewModel.screen == .start {
-                HeroScanView(viewModel: viewModel, volume: volume, onOpenSettings: openExclusions)
+                HeroScanView(viewModel: viewModel, volume: volume, onOpenSettings: onShowExclusions)
                 .transition(.opacity.combined(with: .scale(scale: 0.98)))
             } else {
                 resultsScroll
@@ -28,36 +34,6 @@ struct ScanDashboardView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // No global animations on the results tree — they re-run during scroll and lag hard.
-        .sheet(item: $viewModel.pendingCleanup, onDismiss: {
-            viewModel.cancelPendingCleanup()
-        }) { pending in
-            let config: CleanConfirmationSheet.Config = {
-                switch pending {
-                case .quick: return quickCleanConfig
-                case .deep: return deepCleanConfig
-                case .selected, .diskReview: return selectedCleanConfig
-                }
-            }()
-            CleanConfirmationSheet(
-                config: config,
-                onCancel: { viewModel.cancelPendingCleanup() },
-                onConfirm: { viewModel.confirmPendingCleanup() }
-            )
-        }
-        .sheet(isPresented: $showSettings) {
-            ExclusionListView(viewModel: exclusions)
-        }
-        // An alert, because the row can be far below a banner at the top.
-        .alert("Exclusion not saved", isPresented: Binding(
-            get: { viewModel.exclusionError != nil }, set: { if !$0 { viewModel.exclusionError = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(viewModel.exclusionError ?? "")
-        }
-        .sheet(isPresented: $showProjectPaths) {
-            ProjectScanPathsView()
-        }
         // Stay mounted for both hero and results so FDA re-probes after System Settings.
         .onAppear {
             viewModel.refreshPermissionCoaching()
@@ -68,27 +44,24 @@ struct ScanDashboardView: View {
     }
 
     private var resultsScroll: some View {
-        ScrollView {
-            // Single lazy stack — nested LazyVStacks inside a VStack defeat laziness
-            // and measure every expanded folder row up front (main-thread scroll lag).
-            LazyVStack(spacing: AppTheme.Spacing.xl, pinnedViews: []) {
-                // Kept in one stack with the rows, so the card stays put when the new results arrive.
-                cleanupStatusBanner
-                if viewModel.screen == .afterClean {
-                    updatingResultsRow
-                } else {
-                    resultCards
+        ScrollViewReader { proxy in
+            ScrollView {
+                // Single lazy stack — nested LazyVStacks inside a VStack defeat laziness
+                // and measure every expanded folder row up front (main-thread scroll lag).
+                LazyVStack(spacing: AppTheme.Spacing.xl, pinnedViews: []) {
+                    resultCards(showReview: { showReview(with: proxy) })
                 }
+                .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+                .padding(.top, AppTheme.Spacing.pageVertical)
+                // Room for the floating action bar so the last card never hides under it.
+                .padding(.bottom, scale.space(112))
+                .roomForShellNotice()
+                .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
-            .padding(.top, AppTheme.Spacing.pageVertical)
-            // Room for the floating action bar so the last card never hides under it.
-            .padding(.bottom, scale.space(112))
-            .frame(maxWidth: .infinity)
         }
         .overlay(alignment: .bottom) {
             if viewModel.screen == .results {
-                CleanActionBar(viewModel: viewModel)
+                CleanActionBar(viewModel: viewModel, onClean: onClean)
                     .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
                     .padding(.bottom, AppTheme.Spacing.lg)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -102,52 +75,49 @@ struct ScanDashboardView: View {
     }
 
     @ViewBuilder
-    private var resultCards: some View {
+    private func resultCards(showReview: @escaping () -> Void) -> some View {
         ScanSummaryHero(
             viewModel: viewModel,
             volume: volume,
-            onManageExclusions: openExclusions,
-            onManageProjectPaths: { showProjectPaths = true }
+            onManageExclusions: onShowExclusions,
+            onManageProjectPaths: onShowProjectPaths,
+            onShowReview: showReview
         )
         .modifier(RevealOnAppear(appeared: resultsAppeared, index: 0))
-        DiagnosticsBlock(lines: DiagnosticLine.lines(from: viewModel.latestFindingsSnapshot)) { action in
-            DiagnosticActionPerformer(reveal: { viewModel.revealInFinder(path: $0) }).perform(action)
-        }
+        DiagnosticsBlock(
+            content: viewModel.attention,
+            onAction: {
+                DiagnosticActionPerformer(reveal: { viewModel.revealInFinder(path: $0) }, showProcesses: onShowProcesses).perform($0)
+            },
+            onShowAll: onShowAttention
+        )
         permissionCoachingSection
         scanWarningsSection
         deviceBackupsSection
         categoryBrowser
             .modifier(RevealOnAppear(appeared: resultsAppeared, index: 1))
+            .id(Self.categoryBrowserID)
     }
 
-    /// Under the result card while the rows are gone: the rescan, or a way to start it again.
-    private var updatingResultsRow: some View {
-        HStack(spacing: 10) {
-            if viewModel.isScanning {
-                ProgressView().controlSize(.small)
-                Text("Updating results…")
-                SecondaryActionButton(title: "Cancel", systemImage: "xmark") { viewModel.cancelScan() }
-            } else {
-                Text("Scan again to see what is left.")
-                SecondaryActionButton(title: "Scan", systemImage: "sparkles") { viewModel.runScan() }
-            }
+    static let categoryBrowserID = "category-browser"
+
+    /// Opens the category the hero's review line names and brings it into view. Ticks nothing.
+    private func showReview(with proxy: ScrollViewProxy) {
+        let target = viewModel.openReviewTarget()
+        proxy.scrollTo(Self.categoryBrowserID, anchor: .top)
+        guard let target else { return }
+        // The card is lazy: its sections exist only after the first scroll landed.
+        DispatchQueue.main.async {
+            proxy.scrollTo(CleanListView.sectionID(target), anchor: .top)
         }
-        .font(scale.body)
-        .foregroundStyle(AppTheme.textSecondary)
-        .frame(maxWidth: .infinity)
-    }
-
-    private func openExclusions() {
-        exclusions.load()
-        showSettings = true
     }
 
     @ViewBuilder
     private var scanWarningsSection: some View {
-        if !viewModel.scanWarnings.isEmpty {
+        if !viewModel.shownScanWarnings.isEmpty {
             GlassCard {
                 VStack(alignment: .leading, spacing: 6) {
-                    ForEach(Array(viewModel.scanWarnings.enumerated()), id: \.offset) { _, warning in
+                    ForEach(Array(viewModel.shownScanWarnings.enumerated()), id: \.offset) { _, warning in
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .font(scale.font(12, weight: .semibold))
@@ -169,14 +139,15 @@ struct ScanDashboardView: View {
         if viewModel.showFullDiskAccessBanner {
             FullDiskAccessCard(
                 style: .fullDiskAccess,
-                onOpenSettings: { viewModel.openFullDiskAccessSettings() },
+                permissions: viewModel.permissions,
+                unreadPlaces: viewModel.unreadablePlaces.sentence,
                 onDismiss: { viewModel.dismissFullDiskAccessBanner() },
                 onRescan: { viewModel.runScan(forceRescan: true) }
             )
         } else if viewModel.showEmptyScanCoaching {
             FullDiskAccessCard(
                 style: emptyScanCardStyle,
-                onOpenSettings: { viewModel.openFullDiskAccessSettings() },
+                permissions: viewModel.permissions,
                 onRescan: { viewModel.runScan(forceRescan: true) }
             )
         }
@@ -197,48 +168,6 @@ struct ScanDashboardView: View {
     private var deviceBackupsSection: some View {
         if !viewModel.deviceBackupFindings.isEmpty {
             DeviceBackupsCard(viewModel: viewModel)
-        }
-    }
-
-    @ViewBuilder
-    private var cleanupStatusBanner: some View {
-        switch viewModel.cleanupState {
-        case .idle, .confirming:
-            EmptyView()
-
-        case .cleaning:
-            StatusBanner(kind: .progress, title: CleanupProgressText.cleaning)
-
-        case .done:
-            CleanResultCard(
-                outcome: viewModel.cleanup.lastOutcome ?? .empty,
-                canUndo: viewModel.canUndo,
-                onUndo: { viewModel.undoLastCleanup() },
-                onOpenTrash: { TrashOpener().openTrash() },
-                historySaveFailed: viewModel.cleanup.transactionSaveError != nil,
-                reclaim: viewModel.cleanup.lastReclaim,
-                onDismiss: { viewModel.dismissCleanupResult() }
-            )
-            .transition(.scale(scale: 0.96).combined(with: .opacity))
-
-        case .undoing:
-            StatusBanner(kind: .progress, title: CleanupProgressText.undoing)
-
-        case .undone(let restoredCount, let failedCount):
-            UndoneBanner(
-                title: CleanupProgressText.undone(restored: restoredCount, failed: failedCount),
-                detail: viewModel.cleanup.undoReport?.detail,
-                hasFailures: failedCount > 0,
-                onRetry: viewModel.canUndo ? { viewModel.undoLastCleanup() } : nil,
-                onDismiss: { viewModel.dismissCleanupResult() }
-            )
-
-        case .error(let message):
-            StatusBanner(
-                kind: .error,
-                title: message,
-                onDismiss: { viewModel.dismissCleanupResult() }
-            )
         }
     }
 
@@ -269,11 +198,13 @@ struct ScanDashboardView: View {
                     CategoryBrowserList(viewModel: viewModel)
                 }
 
-                if let growth = viewModel.growthSinceLastScan {
-                    Text(growth)
+                if let growth = viewModel.growthLine {
+                    Text(growth.text)
                         .font(scale.caption)
                         .foregroundStyle(AppTheme.textTertiary)
                         .lineLimit(2)
+                        .help(growth.details)
+                        .accessibilityHint(growth.details)
                 }
             }
         }

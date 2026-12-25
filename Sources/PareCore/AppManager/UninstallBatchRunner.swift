@@ -18,7 +18,7 @@ extension AppUninstaller: AppUninstalling {}
 
 public struct AppUninstallRequest: Sendable {
     public let app: InstalledApp
-    /// The sheet showed the app as gone, so only its leftovers are cleaned.
+    /// The Review showed the app as gone, so only its leftovers are cleaned.
     public let isBundleGone: Bool
     public let leftovers: [AppLeftover]
     /// Listed leftovers that stay, for the result only.
@@ -37,12 +37,16 @@ public struct AppUninstallOutcome: Identifiable, Sendable {
     public let status: Status
     /// Why the app was refused, for offering the way out.
     public let refusal: AppUninstallError?
+    /// The run was stopped before this app, so none of its checks ran.
+    public let wasStopped: Bool
     private let unticked: [AppLeftover]
 
     public init(
-        app: InstalledApp, status: Status, refusal: AppUninstallError? = nil, unticked: [AppLeftover] = []
+        app: InstalledApp, status: Status, refusal: AppUninstallError? = nil, unticked: [AppLeftover] = [],
+        wasStopped: Bool = false
     ) {
         self.refusal = refusal
+        self.wasStopped = wasStopped
         self.app = app
         self.status = status
         self.unticked = unticked
@@ -114,7 +118,7 @@ public struct UninstallSummary: Sendable, Equatable {
     /// A single uninstall that left nothing behind needs no result list.
     public var needsReport: Bool { appCount > 1 || problems > 0 || keptItems > 0 || !undoSaved }
 
-    /// Line under the title of the finished sheet.
+    /// Line under the title of the Result.
     public var undoLine: String {
         guard trashedItems > 0 else { return "Nothing was removed" }
         return undoSaved ? "Undo in History" : "Undo could not be fully saved"
@@ -129,17 +133,27 @@ public struct UninstallBatchRunner: Sendable {
         self.uninstaller = uninstaller
     }
 
+    public static let stoppedReason = "Stopped before this app. Nothing was removed."
+
+    /// `shouldContinue` is asked before each app only: an app that has started always finishes.
     public func run(
         _ requests: [AppUninstallRequest],
-        onOutcome: @Sendable (AppUninstallOutcome) async -> Void = { _ in }
+        onOutcome: @Sendable (AppUninstallOutcome) async -> Void = { _ in },
+        shouldContinue: @Sendable () -> Bool = { true }
     ) async -> [AppUninstallOutcome] {
         var outcomes: [AppUninstallOutcome] = []
         for request in requests {
-            let outcome = await outcome(of: request)
+            let outcome = shouldContinue() ? await outcome(of: request) : Self.stopped(request)
             outcomes.append(outcome)
             await onOutcome(outcome)
         }
         return outcomes
+    }
+
+    private static func stopped(_ request: AppUninstallRequest) -> AppUninstallOutcome {
+        AppUninstallOutcome(
+            app: request.app, status: .refused(stoppedReason), unticked: request.unticked, wasStopped: true
+        )
     }
 
     private func outcome(of request: AppUninstallRequest) async -> AppUninstallOutcome {
