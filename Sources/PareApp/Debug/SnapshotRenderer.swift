@@ -305,18 +305,26 @@ extension SnapshotRenderer {
                 store.diskClean.applySnapshotStage(.cleaning)
             },
             Scene(name: "07-maintenance", destination: .maintenance) { $0.maintenance.applySnapshot() },
+            Scene(name: "07a-maintenance-smallest", destination: .maintenance, width: AppTheme.Window.minWidth, height: AppTheme.Window.minHeight) { store in
+                store.maintenance.applySnapshot()
+            },
             Scene(name: "07b-maintenance-results", destination: .maintenance) { store in
                 store.maintenance.applySnapshot(
                     states: [
                         MaintenanceCatalog.restartFinder.id: .success,
+                        MaintenanceCatalog.restartNotificationCenter.id: .partlyDone("macOS has not started it again yet."),
+                        MaintenanceCatalog.restartUniversalClipboard.id: .stopped("macOS starts Universal Clipboard when it is next needed."),
+                        MaintenanceCatalog.restartInputMenu.id: .running,
+                        MaintenanceCatalog.resetQuickLook.id: .success,
                         MaintenanceCatalog.vacuumDatabases.id: .partlyDone("Skipped Safari: still open."),
                         MaintenanceCatalog.dockerPrune.id: .nothingDone("Docker had nothing to remove."),
                     ],
                     docker: LocalDockerEndpoint(context: "desktop-linux", host: "unix:///var/run/docker.sock")
                 )
             },
-            Scene(name: "07c-maintenance-nothing-done", destination: .maintenance, width: AppTheme.Window.minWidth, height: AppTheme.Window.minHeight) { store in
+            Scene(name: "07c-maintenance-nothing-done", destination: .maintenance, width: AppTheme.Window.minWidth, height: 1100) { store in
                 store.maintenance.applySnapshot(states: [
+                    MaintenanceCatalog.restartInputMenu.id: .nothingDone("The input menu is not running."),
                     MaintenanceCatalog.vacuumDatabases.id: .nothingDone("Skipped Mail and Safari: no Full Disk Access."),
                 ])
             },
