@@ -60,6 +60,11 @@ struct AttentionContent: Equatable {
         return nil
     }
 
+    /// The command as its own line; nil when the second line already spells it out.
+    static func commandLine(of row: DiagnosticDigest.Row) -> String? {
+        command(of: row).flatMap { row.secondLine?.contains("`\($0)`") == true ? nil : $0 }
+    }
+
     /// "Restart 4 apps to free space, 1.1 GB".
     static func spokenLabel(for row: DiagnosticDigest.Row) -> String {
         [row.title, row.tag, row.fact].compactMap { $0 }.joined(separator: ", ")

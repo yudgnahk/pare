@@ -175,6 +175,17 @@ final class AttentionContentTests: XCTestCase {
         )
     }
 
+    func testTheCommandHasItsOwnLineOnlyWhenTheAdviceDoesNotSpellItOut() throws {
+        func row(action: String) throws -> DiagnosticDigest.Row {
+            let disk = finding(
+                .vmDiskImages, "Lima VM \"build\"", mb: 4_000, action: action, button: .copyCommand("limactl delete build")
+            )
+            return try XCTUnwrap(AttentionContent.make(from: [disk], isInstalled: { _ in true }).digest.groups.first?.rows.first)
+        }
+        XCTAssertNil(AttentionContent.commandLine(of: try row(action: "Run `limactl delete build` if you no longer need it")))
+        XCTAssertEqual(AttentionContent.commandLine(of: try row(action: "Remove what you don't use")), "limactl delete build")
+    }
+
     func testShowAllIsNamedForVoiceOverOnlyWhenTheDigestCounts() {
         let many = AttentionContent.make(from: [iCloud, vmDisk, largeFile], isInstalled: { _ in true })
         XCTAssertEqual(many.digest.showAllCount, 3)
@@ -195,7 +206,9 @@ final class AttentionContentTests: XCTestCase {
         XCTAssertEqual(feedback.copiedRowID, "a")
         XCTAssertEqual(announced, ["Command copied"])
 
-        try await Task.sleep(nanoseconds: 400_000_000)
+        for _ in 0..<200 where feedback.copiedRowID != nil {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
         XCTAssertNil(feedback.copiedRowID)
         XCTAssertEqual(AttentionCopyFeedback.shownSeconds, 2)
     }

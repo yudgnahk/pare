@@ -172,11 +172,11 @@ private struct AttentionDetailLines: View {
     @Environment(\.pareDisplayScale) private var scale
 
     static func has(_ row: DiagnosticDigest.Row) -> Bool {
-        row.secondLine != nil || AttentionContent.command(of: row) != nil
+        row.secondLine != nil || AttentionContent.commandLine(of: row) != nil
     }
 
     static func spoken(_ row: DiagnosticDigest.Row) -> String {
-        [row.secondLine, AttentionContent.command(of: row)].compactMap { $0 }.joined(separator: " ")
+        [row.secondLine, AttentionContent.commandLine(of: row)].compactMap { $0 }.joined(separator: " ")
     }
 
     var body: some View {
@@ -185,9 +185,10 @@ private struct AttentionDetailLines: View {
                 Text(second)
                     .font(scale.rowMeta)
                     .foregroundStyle(AppTheme.textSecondary)
+                    .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if let command = AttentionContent.command(of: row) {
+            if let command = AttentionContent.commandLine(of: row) {
                 Text(command)
                     .font(scale.logMono)
                     .foregroundStyle(AppTheme.textSecondary)
