@@ -8,7 +8,7 @@ enum VMDiskRoots {
     }
 
     static func resolve(environment: [String: String], home: URL) -> (lima: [LimaRoot], minikube: [URL]) {
-        func declared(_ key: String) -> URL? { declaredPath(environment[key], home: home) }
+        func declared(_ key: String) -> URL? { ScanPolicy.declaredPath(environment[key], home: home) }
         // Colima roots first, so a LIMA_HOME pointing into Colima's home keeps Colima's copy.
         let lima: [LimaRoot?] = [
             LimaRoot(url: home.appending(path: ".colima/_lima"), isColima: true),
@@ -25,15 +25,6 @@ enum VMDiskRoots {
             declared("MINIKUBE_HOME").map { $0.lastPathComponent == ".minikube" ? $0 : $0.appending(path: ".minikube") },
         ]
         return (unique(lima.compactMap { $0 }, by: \.url), unique(minikube.compactMap { $0 }, by: { $0 }))
-    }
-
-    /// An absolute, non-root, non-home path from an environment value; anything else is ignored.
-    static func declaredPath(_ value: String?, home: URL) -> URL? {
-        guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines),
-              trimmed.hasPrefix("/") else { return nil }
-        let url = URL(fileURLWithPath: trimmed).standardizedFileURL
-        guard url.pathComponents.count > 2, url.path != home.standardizedFileURL.path else { return nil }
-        return url
     }
 
     /// Keeps the first spelling of each physical folder; the key resolves symlinks so a linked root is not scanned twice.

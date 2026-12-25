@@ -80,13 +80,12 @@ public struct CacheRootResolver: Sendable {
     /// `XDG_CACHE_HOME`, or `<home>/.cache` when it is unset, relative (as the spec requires) or dangerous.
     public func xdgCacheRoot(homeDirectory: URL) -> URL {
         let fallback = homeDirectory.appending(path: ".cache")
-        guard let override = environmentVariables["XDG_CACHE_HOME"]?
-            .trimmingCharacters(in: .whitespacesAndNewlines),
-            !override.isEmpty,
-            override.hasPrefix("/")
-        else { return fallback }
+        // `isDangerousRoot` judges the resolved folder, so a short path that links elsewhere stays usable.
+        guard let declared = ScanPolicy.declaredPath(
+            environmentVariables["XDG_CACHE_HOME"], home: homeDirectory, acceptsAnyFolder: true
+        ) else { return fallback }
 
-        let url = Self.canonicalURL(URL(fileURLWithPath: override))
+        let url = Self.canonicalURL(declared)
         guard !Self.isDangerousRoot(url, homeDirectory: homeDirectory) else { return fallback }
         return url
     }

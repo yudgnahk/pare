@@ -75,23 +75,22 @@ public struct AIModelWeightsRule: ScanRule {
     /// `HF_HUB_CACHE`, `HF_HOME/hub`, `XDG_CACHE_HOME/huggingface/hub` and the default, absolute values only.
     func huggingFaceHubs(home: URL) -> [URL] {
         [
-            absolute("HF_HUB_CACHE"),
-            absolute("HF_HOME")?.appending(path: "hub"),
-            absolute("XDG_CACHE_HOME")?.appending(path: "huggingface/hub"),
+            declared("HF_HUB_CACHE", home: home),
+            declared("HF_HOME", home: home)?.appending(path: "hub"),
+            declared("XDG_CACHE_HOME", home: home)?.appending(path: "huggingface/hub"),
             home.appending(path: ".cache/huggingface/hub"),
         ].compactMap { $0 }
     }
 
     func ollamaStores(home: URL) -> [URL] {
-        [absolute("OLLAMA_MODELS"), home.appending(path: ".ollama/models")]
+        [declared("OLLAMA_MODELS", home: home), home.appending(path: ".ollama/models")]
             .compactMap { $0 }
             .filter { FileManager.default.fileExists(atPath: $0.path) }
     }
 
-    private func absolute(_ key: String) -> URL? {
-        guard let value = environment[key]?.trimmingCharacters(in: .whitespacesAndNewlines),
-              value.hasPrefix("/"), value.count > 1 else { return nil }
-        return URL(fileURLWithPath: value)
+    /// Hugging Face and Ollama accept any folder, `/models` and home included, and nothing here can be deleted.
+    private func declared(_ key: String, home: URL) -> URL? {
+        ScanPolicy.declaredPath(environment[key], home: home, acceptsAnyFolder: true)
     }
 
     /// `models--org--name` → `org/name`.

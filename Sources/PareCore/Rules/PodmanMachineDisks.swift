@@ -6,7 +6,7 @@ enum PodmanMachineRoots {
 
     static func resolve(environment: [String: String], home: URL) -> (data: [URL], config: [URL]) {
         func roots(_ key: String, default fallback: String) -> [URL] {
-            let declared = VMDiskRoots.declaredPath(environment[key], home: home)
+            let declared = ScanPolicy.declaredPath(environment[key], home: home)
             let candidates = [declared, home.appending(path: fallback)].compactMap { $0 }
             return VMDiskRoots.unique(candidates.map { $0.appending(path: machineSubpath) }, by: { $0 })
         }

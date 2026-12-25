@@ -19,6 +19,18 @@ extension ScanPolicy {
         return URL(fileURLWithPath: path)
     }
 
+    /// The absolute path in an environment value, standardized; nil for `/`, one-level paths and home, which hold far
+    /// more than one tool's data. `acceptsAnyFolder` takes everything but `/` and keeps the path as written.
+    static func declaredPath(_ value: String?, home: URL, acceptsAnyFolder: Bool = false) -> URL? {
+        guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+              trimmed.hasPrefix("/"), trimmed.count > 1 else { return nil }
+        let url = URL(fileURLWithPath: trimmed)
+        guard !acceptsAnyFolder else { return url }
+        let standardized = url.standardizedFileURL
+        guard standardized.pathComponents.count > 2, standardized.path != home.standardizedFileURL.path else { return nil }
+        return standardized
+    }
+
     /// One lookup key for every spelling of a path: canonical (`/var` → `/private/var`) and lowercased.
     public static func canonicalPathKey(_ path: String) -> String {
         canonicalPathURL(URL(fileURLWithPath: path)).path.lowercased()
