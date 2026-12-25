@@ -181,12 +181,43 @@ stays missing.
   "Memory, sorted descending".
 - `ProcessTreeSorter`: siblings at every level by branch memory or CPU, descending; without a CPU reading, by
   memory. Given `keeping` places, rows stay put and new processes go to the end of their level.
-- **The order holds** while the pointer is over the table (not the toolbar) or the keyboard focus in it, something is ticked or a quit question is open;
+- **The order holds** while the pointer is over the table (not the toolbar), the list has the keyboard, something is ticked or a quit question is open;
   values keep updating. The next sample after that sorts again. Choosing a sort applies at once.
 - `ProcessSearch`: every word must be found, ignoring case and accents, in one process's name, executable name or
   Paseo project. Matches keep their subtree; ancestors stay, opened, with their true totals. The result is for
   display only: quit eligibility always reads the whole tree, and ticks hidden by a search stay. Arguments are not
   kept, so they cannot be searched. A match starts closed; rows opened during a search do not change the tree behind it.
+
+## Keyboard and VoiceOver (2026-12-26)
+
+| Key | In the list |
+|---|---|
+| ↑ ↓ | Move the ring over the rows on screen |
+| → ← | Open or close a branch; ← on a leaf or a closed branch goes to its parent |
+| Space | Tick or untick a row that may be quit; nothing on any other |
+| ⌘⌫ | Ask about the ticked rows, or about the row with the ring when nothing is ticked |
+| Return | `Cancel` in a question; on an agent, Open in Paseo |
+| Esc | `Cancel` in a question, else clear the search, else the ticks |
+
+⌘F goes to the search field. Tab goes from there to the list, which is one stop. The column headers and the bar's buttons are
+stops only with Keyboard Navigation on (System Settings → Keyboard), like every button on a Mac.
+
+- **The list is an AppKit view** (`ProcessListKeyReader`), because on macOS 13 `.focusable()` works only with Keyboard
+  Navigation on. It gets keys only as first responder, so typing in the search field never reaches a row.
+  It must handle Tab itself: SwiftUI does not, and the focus would never leave the list.
+- **The ring belongs to a process** (`ProcessRowFocus`), one per window. When that process ends or a filter hides it, the ring
+  moves in the same publish: to the closed branch that hides it, else to the next row below, else above. Keys act only on the row
+  with the ring (`ProcessListCommand`), through the same functions as the mouse, and none confirms a quit.
+- **A row with the ring** shows what the pointer would. A locked one also says why, beside its name or, without room, on a line of
+  its own.
+- **A question takes the focus from the list and gives it back** when it is answered. `Cancel` gets the focus only with Keyboard
+  Navigation on. Without it the window keeps the focus, because SwiftUI would hand it to the search field; Return and Esc still
+  answer `Cancel`.
+- **The list lets go** when the focus or the window's key state leaves, or the tab closes: no ring, and the order is free. Coming back
+  finds the same process. Only a key or arriving by Tab scrolls to the ring and moves the VoiceOver cursor there; a sample does neither.
+- **A move of the ring** publishes once and formats nothing again (`ProcessScreenModel.ringing`); only the two rows are drawn.
+- **VoiceOver:** a row is one element with its numbers, state, level and lock reason as value, and every control as an action.
+  Announced once each: a new severity of the verdict, a question, a result.
 
 ## From Smart Scan
 
@@ -238,7 +269,7 @@ picks the state: a running quit, then the open question, the last result, the ti
 | result | `Quit Xcode · about 1.3 GB freed`, `Nothing was quit` | first problem and `2 more.` | `Done` |
 
 - **At most five names**, then `and 2 more`; the tooltip has them all. The warning wraps and is never cut.
-- **Nothing destructive has a key.** Return and Esc answer `Cancel`, which has the focus. ⌘⌫ only asks, and still deletes text in a
+- **Nothing destructive has a key.** Return and Esc answer `Cancel`, wherever the focus is. ⌘⌫ only asks, and still deletes text in a
   text field. The second click of a double click never confirms, because `Quit 2` appears where `Quit…` was.
 - **Cancel** is also a click elsewhere, another tab and a closed window. The click that cancels does nothing else on the
   page: `OutsideClickReader` swallows it, and `toggleSelection` and `toggle` only cancel while a question is open. No timer answers.

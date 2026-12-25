@@ -127,6 +127,14 @@ tooltip). After 5 s the bar turns red with `bash didn't quit`. **Cancel** leaves
 While something is ticked, Pare itself and system processes (for example anything under `/usr/libexec`) show a lock whose tooltip gives
 the reason ("Can't quit: Part of macOS.", "Can't quit: This is Pare."). With Paseo running, agents
 show their project, and "Open in Paseo" under the pointer; they get a lock too ("Close it in Paseo.").
+Keyboard, with Keyboard Navigation off and then on (System Settings → Keyboard): ⌘F, type `qtest`, Tab. *Expected:* a ring on a row, with its
+checkbox and **Quit**. ⌘⌫ asks about it; letters and Space then change nothing, also not the search text; Return cancels and the ring
+is back. ⌘F: Space and ⌘⌫ edit the text; Esc clears it. Tab again: ↑ ↓ move the ring and scroll it into view, above the bar at the bottom
+too; → opens a branch, ← closes it and goes up to its parent; Space ticks; on `Finder` it does nothing and the row reads "Part of macOS.". ⌘⌫ asks about
+the ticked rows; Esc cancels, Esc again unticks. Tab and ⇧Tab leave the list. Kill the process under the ring from Terminal: the ring goes to a
+neighbour. With the ring shown the order stays; it sorts again after the focus leaves or another app is in front.
+VoiceOver (⌘F5): a row is read as one element with its numbers and, if locked, the reason; its actions (VO-⌘-Space) hold everything the pointer
+shows. ↑ ↓ in the list read the new row. A question and its result are read once; samples say nothing for a minute.
 
 **10. Maintenance → Vacuum SQLite Databases.** Open Mail and Safari, then run it. Quit Safari only and
 run it again. Quit both and run it once more.
