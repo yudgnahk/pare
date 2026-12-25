@@ -18,7 +18,7 @@ extension AppUninstaller: AppUninstalling {}
 
 public struct AppUninstallRequest: Sendable {
     public let app: InstalledApp
-    /// The sheet showed the app as gone, so only its leftovers are cleaned.
+    /// The Review showed the app as gone, so only its leftovers are cleaned.
     public let isBundleGone: Bool
     public let leftovers: [AppLeftover]
     /// Listed leftovers that stay, for the result only.
@@ -114,7 +114,7 @@ public struct UninstallSummary: Sendable, Equatable {
     /// A single uninstall that left nothing behind needs no result list.
     public var needsReport: Bool { appCount > 1 || problems > 0 || keptItems > 0 || !undoSaved }
 
-    /// Line under the title of the finished sheet.
+    /// Line under the title of the Result.
     public var undoLine: String {
         guard trashedItems > 0 else { return "Nothing was removed" }
         return undoSaved ? "Undo in History" : "Undo could not be fully saved"

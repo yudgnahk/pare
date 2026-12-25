@@ -67,7 +67,9 @@ All of the above is checked again right before the move.
 
 ## Uninstall choices
 
-One sheet handles one or several apps (`UninstallBatch`, `UninstallBatchRunner`, `AppUninstallSheet`).
+One task screen handles one or several apps (`UninstallBatch`, `UninstallBatchRunner`, `UninstallTaskScreen`; frame:
+[`task-screens.md`](../architecture/task-screens.md)). It replaces the Apps page: Review, Progress, Result. The user can go
+to another page at any time; the task waits or runs on, and the sidebar marks Apps.
 
 - **Keep data** (default) ticks caches, logs and saved state.
 - **Remove found data** also ticks Application Support, Containers, Preferences, WebKit, HTTP storage, Cookies
@@ -78,8 +80,17 @@ One sheet handles one or several apps (`UninstallBatch`, `UninstallBatchRunner`,
 - Apps are uninstalled one after another, each with its own checks and History record. A refused app
   never stops the rest.
 - Two copies of one app in a batch: both bundles go, their shared data stays.
-- The result says "N items kept" and lists every leftover that stayed, ticked or not, with its reason. The sheet then
-  stays open. "Try Again" checks leftovers again and keeps the ticks.
+- The Result is always shown, also after one clean uninstall. It says "N items kept" and lists every leftover that stayed,
+  ticked or not, with its reason. "Try Again" checks leftovers again and keeps the ticks.
+- Coming back to a Review from another page reads every bundle and its leftovers again (`refreshReview`); ticks made by hand
+  stay, and Uninstall waits for the new check. Nothing is re-read while a run is on.
+- `AppManagerViewModel` has no state of its own for the task: `UninstallTaskText.status` derives the `TaskStatus` from
+  `uninstallBatch`, `uninstallState` and `uninstallOutcomes`. Quit and Continue and a leftover pass are Progress too.
+- **One at a time.** Uninstall, Quit and Continue and Remove From Homebrew wait while a clean, an Undo, a History restore, a
+  Maintenance action or a Homebrew operation runs: the button is off and the footer reads `Waiting for “Cleaning”.` While an
+  uninstall runs, those wait in the same way. Checked again at the moment of confirming (`busyCheck`).
+- **Quit.** ⌘Q or a logout during the run is cancelled; the window goes to Apps and says "Pare is still uninstalling. Quit
+  again when it is done." (`TaskQuitGuard`). Closing the window does not stop the run; a new window shows it.
 
 ### Ways out of a refusal
 
@@ -89,7 +100,7 @@ One sheet handles one or several apps (`UninstallBatch`, `UninstallBatchRunner`,
   When the list of installed apps can't be read (Spotlight off or still indexing), nothing moves.
 - **Quit and Continue** (`BundleProcessQuitter`): asks only the app's own processes in that bundle, the app first, then what it left.
   `BundleProcessOwner` climbs the parents of each one up to launchd; a program that something else started, for example a `python3` job
-  in Terminal that runs from Xcode.app, gets no signal, the app is not asked to quit either, and the sheet names it.
+  in Terminal that runs from Xcode.app, gets no signal, the app is not asked to quit either, and the app's row names it.
   Each one is re-checked right before the signal, never forced, and the whole uninstall is checked again after it.
 - **Suite folders**: only the app moves. A folder left empty stays, because Undo puts the app back there; the result names it.
 

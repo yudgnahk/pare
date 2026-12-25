@@ -27,6 +27,7 @@ Changes since `v1.0.0-rc.2`: #99–#146, except #123. Ad-hoc signed, not notariz
 - The sidebar shows which page is working: a spinner while Smart Scan scans, a clean runs, Maintenance runs an action, Homebrew updates its list or Disk Analyzer measures a large folder.
 
 ### Changed
+- **Uninstall is a page, not a sheet.** It replaces the Apps page with a Review, the run and a Result that is always shown, also after one clean uninstall. You can go to another page meanwhile; the sidebar marks Apps. While files move, other cleans, restores, Maintenance actions, Homebrew operations and process quits wait and say what they wait for, and Pare refuses to quit.
 - **Smart Scan is about six times faster on a large developer Mac** (81 s to 13 s measured). Folders are sized with bulk file-system calls and helper threads, and rules run side by side. Large caches that used to show "at least" a size now get the full one more often.
 - **Rebuildable caches are deleted for good**, so the space comes back at once. Only a fixed list of package, toolchain, AI tool and browser component caches; everything else still goes to the Trash. The confirmation, the result card and History say which is which, and Undo covers what is in the Trash (#143, #145).
 - **Browser caches are one item per profile and cache folder**, not one per file, so scans and cleans are faster and recent files are no longer refused. While a browser runs, its data stays and the result says which browser to quit.
@@ -71,11 +72,11 @@ Changes since `v1.0.0-rc.2`: #99–#146, except #123. Ad-hoc signed, not notariz
 - **The Disk Analyzer starts with one click**: Home Folder, your startup disk by its name, or Choose Folder…. Measuring can be cancelled, which goes back to the last folder. The Kind column hides while the details pane, which names the kind, is open.
 - **Excluded Paths has Add Folder…**, so a folder can be excluded without finding it in a scan first. It leaves the results on screen at once, and a folder that can't be saved says so.
 - Small grey text (bundle IDs, descriptions, paths, dates) in Apps, Homebrew, History and the Homebrew sheets is easier to read in both appearances.
-- The uninstall sheet asks "Clean leftovers of …?" whenever no app will move, also with several apps selected.
+- Uninstall asks "Clean leftovers of …?" whenever no app will move, also with several apps selected.
 - The Full Disk Access card says what to do: "Open Full Disk Access", then "Turn on Pare in the list, then reopen it." On macOS 27.3 and later it lists the five steps macOS now needs, with "Open Privacy & Security". It no longer offers Rescan before the first scan.
 - The Full Disk Access card says what is true: "Scans work without it, but miss some browser data, backups and other apps' files." After a scan Pare names what it could not read, for example "Couldn't read Chrome, Desktop and Downloads.", in place of a count of locations. A browser profile or backup folder that macOS refuses is no longer skipped without a word.
 - An item no scan rule covers now says "Pare only cleans what Smart Scan checked. Show in Finder to remove it yourself." The second sentence is left out for macOS files and for data Pare protects, such as VM disks.
-- The uninstall sheet opens at once and shows "Checking leftovers…"; Move to Trash waits until the check ends (#131).
+- Uninstall opens at once and shows "Checking leftovers…"; Move to Trash waits until the check ends (#131).
 
 ### Fixed
 - Dependency folders on an external disk follow that disk's own free space. macOS reports 0 there, which Pare took for a full
@@ -134,7 +135,7 @@ Changes since `v1.0.0-rc.2`: #99–#146, except #123. Ad-hoc signed, not notariz
 - Docker System Prune shows only when the current Docker context is a local `unix://` socket; the confirmation names the context, and the prune is refused if the context changed since (#141).
 - Uninstall lists leftovers that hold virtual machines (UTM, Docker, nested `.utm`/`.pvm`/`.vmwarevm`) as report-only, and so are containers too large or unreadable to check; cleanup refuses a folder that holds a VM bundle (#129).
 - VM homes (Lima, Colima, minikube, Podman, Android AVDs) and anything inside a VM bundle are never cleaned (#129).
-- Return cancels the Docker prune, Clear History and Homebrew Clean Up dialogs; the uninstall sheet and Leave Homebrew have no Return shortcut (#129).
+- Return cancels the Docker prune, Clear History and Homebrew Clean Up dialogs; uninstall and Leave Homebrew have no Return shortcut (#129).
 
 ---
 

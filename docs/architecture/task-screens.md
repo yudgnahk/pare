@@ -20,8 +20,18 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
 ## One task in Progress
 
 - Any number of tasks may wait in Review or Result. One may be in Progress, app-wide.
-- Before starting work, a view model asks `TaskCenter.busyLabel(excluding: self)`. Nil means go; a label means refuse and
-  show it. Pass `nil` when the asker is not a flow (History, Maintenance, Processes).
+- Before starting work, a view model asks its `busyCheck` (`BusyCheck`, injected in `AppModelStore.connectBusyChecks`), which
+  ends in `TaskCenter.busyLabel(excluding: self)`. Nil means go; a label means do nothing and show
+  `TaskBusyText.waiting(for:)`: `Waiting for “Uninstalling 2 of 5”.` A model that is not a flow passes `nil`.
+- The check runs at the moment of confirming, not only when the button is drawn: `confirmUninstall`, `quitAndContinue`,
+  `removeHomebrewRecord`; `CleanupCoordinator.request`, `confirm` and `undoLastCleanup`; History restores; `runAction` of
+  Maintenance; `requestQuit`, `confirmQuit` and `confirmForceQuit` of Processes; `confirmPendingOperation`,
+  `confirmLeaveHomebrew`, `startOperation` and `brew cleanup`. Scans, measuring and list refreshes stay free.
+- Pages read `\.runningTaskLabel` from the environment (`TaskCenterReader`) and switch their buttons off with `.waits(for:)`.
+  A sheet gets the label as a parameter and shows `TaskWaitingNote`.
+- **Work without a task screen yet** (clean, Undo, restore, Maintenance, Homebrew operation, `brew cleanup`) does not stop
+  the other pages. An uninstall waits for it: `OutsideWork.label` derives one label from what those view models publish, and
+  `TaskCenter.outsideWork` mirrors it. A slice that gives one of them a task screen removes it there.
 - The excuse is by flow, not by destination: two flows can share a destination, and excusing the destination would let both
   run. A weak `TaskCenter` that is gone must count as busy.
 - `TaskCenter.running` is the task in Progress, also when it holds no slot.
@@ -36,7 +46,11 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
 - One slot per destination. The first flow to claim it keeps it until its status goes to nil; a second claim waits and is
   not shown. View models should refuse the second request and say why.
 - A task covers a sub-page of the same destination. The page returns when the task ends.
-- `TaskCenter` never changes the sidebar selection. A task that ends elsewhere only changes its status.
+- `TaskCenter` never changes the sidebar selection. A task that ends elsewhere only changes its status. `reveal(_:)` asks
+  the windows to show a destination; only the quit guard uses it.
+- A status must change only when something real did. `@Published` sends in willSet, so a flow derives its status from the
+  sent values (`combineLatest` and `removeDuplicates`) and sets the state first when one step changes several properties.
+- The store outlives the window: a closed window does not lose a task, and a new window shows it in its slot.
 - Assignments of an equal value do not publish.
 
 ## The shell
@@ -69,12 +83,19 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
   publish: Smart Scan while scanning; Maintenance while an action runs; Homebrew while it updates its list; Disk Analyzer
   while a folder takes over 0.4 s to measure; and a clean or an Undo on the page that asked for it, because its sheet
   closes when the clean starts. A slice that gives one of these a task screen removes its feed.
-- Uninstall and Homebrew operations have no feed: their sheets stay open and block the sidebar until they end.
+- Uninstall has no feed: it is a task. Homebrew operations have none either: their sheets stay open and block the sidebar
+  until they end.
+
+## Quitting during a task
+
+Until the full guard lands, `TaskQuitGuard` answers `applicationShouldTerminate` with cancel while an uninstall is in
+Progress, reveals its destination and shows a `ShellNotice`. `HomebrewQuitGuard` runs after it, unchanged.
 
 ## Adding a flow
 
 1. Conform the view model to `TaskFlow`: `taskStatus`, `leaveTask()` (ignored in Progress), `refreshReview()`.
-2. Attach it in `AppModelStore.init`: `tasks.attach(model)`. Give it a busy check that passes itself as the asker.
+2. Attach it in `AppModelStore.init`: `tasks.attach(model)`. In `connectBusyChecks`, give it a busy check that passes
+   itself as the asker, and take its work out of `OutsideWork`.
 3. Build the screen with `TaskScreen(phase:header:footer:question:onLeave:content:)`. Use `TaskGroupCard` in Review and
    `TaskItemList` in Progress and Result. The content column is 760 pt wide at most.
 4. Return the screen from `MainShellView.routeScreen` for its `DetailRoute`.
