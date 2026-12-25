@@ -11,6 +11,12 @@ struct OwnerChip: Identifiable, Equatable, Sendable {
     let bytes: Int64
 }
 
+/// The action bar's count of ticks the owner filter hides.
+struct OutsideFilterNote: Equatable {
+    let title: String
+    let accessibilityLabel: String
+}
+
 // MARK: - Clean list (categories, owner filter, headers, row copy)
 
 extension ScanDashboardViewModel {
@@ -321,10 +327,23 @@ extension ScanDashboardViewModel {
         return max(0, selectedCandidatesCount - selection.selectedPart(inFolders: visible).count)
     }
 
-    /// `16 selected · 15 not shown`.
     var selectionTitle: String {
-        guard selectedCandidatesCount > 0 else { return "Nothing selected" }
-        let hidden = hiddenSelectedCount
-        return "\(selectedCandidatesCount) selected" + (hidden > 0 ? " · \(hidden) not shown" : "")
+        selectedCandidatesCount > 0 ? "\(selectedCandidatesCount) selected" : "Nothing selected"
+    }
+
+    /// `15 outside Projects`, the action bar's way back to `All`; nil while no tick is hidden.
+    var outsideFilterNote: OutsideFilterNote? {
+        let count = hiddenSelectedCount
+        guard count > 0, let filter = ownerFilterTitle else { return nil }
+        let items = count == 1 ? "item is" : "items are"
+        return OutsideFilterNote(
+            title: "\(count) outside \(filter)",
+            accessibilityLabel: "Show all, \(count) selected \(items) outside \(filter)"
+        )
+    }
+
+    private var ownerFilterTitle: String? {
+        guard let ownerFilter else { return nil }
+        return ownerFilter == Self.otherChipId ? otherChip?.title : chips.first { $0.id == ownerFilter }?.title
     }
 }

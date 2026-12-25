@@ -83,7 +83,8 @@ not replay its spring. Budget: at most 1 % CPU on an idle tab.
   of the `All` total and at least 100 MB (`OwnerChipFolding`, folded once per scan or exclusion from the unfiltered rows).
   `Other` is a normal filter: every owner below the line plus folders with no known owner, so `All` = big chips + `Other`.
   Its tooltip says what it holds. No owner big: no bar and no filter. A filter whose owner folds moves to `Other`, or to
-  `All` when its rows are gone. A filter never changes ticks or what a clean takes; the action bar counts what it hides.
+  `All` when its rows are gone. A filter never changes ticks or what a clean takes. While it hides ticked items the
+  action bar says `N selected · M outside {filter}`; the second part is a button back to `All`.
 - **The clean opens its Review on the task screen** (`CleanTaskScreen`, [`task-screens.md`](../architecture/task-screens.md)):
   one closed card per category, biggest first, with what goes to the Trash above them and what is deleted for good pinned
   above the buttons. No default key on the destructive button. The Disk Analyzer tray's Review & Clean opens the same screen over its own page,

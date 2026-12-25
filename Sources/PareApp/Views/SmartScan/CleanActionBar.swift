@@ -41,6 +41,9 @@ struct CleanActionBar: View {
                     .foregroundStyle(hasSelection ? AppTheme.success : AppTheme.textTertiary)
                 Text(viewModel.selectionTitle)
                     .foregroundStyle(AppTheme.textPrimary)
+                if let note = viewModel.outsideFilterNote {
+                    outsideButton(note)
+                }
             }
             .font(scale.font(14, weight: .semibold))
             .lineLimit(1)
@@ -51,6 +54,19 @@ struct CleanActionBar: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
         }
+    }
+
+    /// Changes no tick: it only shows the hidden ones.
+    @ViewBuilder
+    private func outsideButton(_ note: OutsideFilterNote) -> some View {
+        Text("·")
+            .foregroundStyle(AppTheme.textTertiary)
+            .accessibilityHidden(true)
+        Button(note.title) { viewModel.setOwnerFilter(nil) }
+            .buttonStyle(.plain)
+            .foregroundStyle(AppTheme.accentText)
+            .help("Show all")
+            .accessibilityLabel(note.accessibilityLabel)
     }
 
     private var selectionMenu: some View {

@@ -289,7 +289,8 @@ final class OwnerBrowseTests: XCTestCase {
         XCTAssertEqual(vm.selectedCandidatesCount, total)
         XCTAssertGreaterThan(shownTicked, 0)
         XCTAssertEqual(vm.hiddenSelectedCount, total - shownTicked)
-        XCTAssertEqual(vm.selectionTitle, "\(total) selected · \(total - shownTicked) not shown")
+        XCTAssertEqual(vm.selectionTitle, "\(total) selected")
+        XCTAssertEqual(vm.outsideFilterNote?.title, "\(total - shownTicked) outside Other")
     }
 
     func testAnActiveFilterThatFoldsMovesToOther() {

@@ -290,13 +290,17 @@ final class CleanListBrowseTests: XCTestCase {
 
         vm.setOwnerFilter("app:chrome")
         XCTAssertEqual(vm.hiddenSelectedCount, 5)
-        XCTAssertEqual(vm.selectionTitle, "6 selected · 5 not shown")
+        XCTAssertEqual(vm.selectionTitle, "6 selected")
+        XCTAssertEqual(vm.outsideFilterNote?.title, "5 outside Chrome")
+        XCTAssertEqual(vm.outsideFilterNote?.accessibilityLabel, "Show all, 5 selected items are outside Chrome")
 
         vm.toggleFolder(ScanDashboardViewModel.folderRow(try row(chromeSite, in: vm)))
-        XCTAssertEqual(vm.selectionTitle, "7 selected · 5 not shown", "a visible tick is not a hidden one")
+        XCTAssertEqual(vm.selectionTitle, "7 selected")
+        XCTAssertEqual(vm.outsideFilterNote?.title, "5 outside Chrome", "a visible tick is not a hidden one")
 
         vm.setOwnerFilter(nil)
         XCTAssertEqual(vm.selectionTitle, "7 selected")
+        XCTAssertNil(vm.outsideFilterNote)
         vm.clearSelection()
         XCTAssertEqual(vm.selectionTitle, "Nothing selected")
     }
@@ -306,10 +310,28 @@ final class CleanListBrowseTests: XCTestCase {
         let vm = loaded()
         markHot(smallHot, in: vm)
         vm.setOwnerFilter("app:chrome")
-        XCTAssertEqual(vm.selectionTitle, "5 selected · 4 not shown")
+        XCTAssertEqual(vm.selectionTitle, "5 selected")
+        XCTAssertEqual(vm.outsideFilterNote?.title, "4 outside Chrome")
 
         vm.toggleSelection(path: smallHot)
-        XCTAssertEqual(vm.selectionTitle, "6 selected · 5 not shown")
+        XCTAssertEqual(vm.selectionTitle, "6 selected")
+        XCTAssertEqual(vm.outsideFilterNote?.title, "5 outside Chrome")
+    }
+
+    /// The button's action: back to All with every tick as it was.
+    func testShowingAllFromTheOutsideNoteLeavesTheTicksAlone() throws {
+        let vm = loaded()
+        vm.setOwnerFilter("app:chrome")
+        let selection = vm.selection
+        let cleaned = try cleanSet(vm)
+        XCTAssertNotNil(vm.outsideFilterNote)
+
+        vm.setOwnerFilter(nil)
+
+        XCTAssertNil(vm.outsideFilterNote)
+        XCTAssertEqual(vm.selection.selectedFolderIds, selection.selectedFolderIds)
+        XCTAssertEqual(vm.selection.selectedPaths, selection.selectedPaths)
+        XCTAssertEqual(try cleanSet(vm), cleaned)
     }
 
     func testFilteredGroupTickTicksOnlyVisibleSafeIds() throws {
