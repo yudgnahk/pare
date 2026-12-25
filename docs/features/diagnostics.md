@@ -36,7 +36,7 @@ Findings that say what is wrong and what to do. Pare never cleans them.
 
 | Action | Opens | Used by |
 |---|---|---|
-| `showProcesses(pids:)` | Activity Monitor, and is titled so, until the Processes tab takes a filter | deleted open files, swap, memory |
+| `showProcesses(pids:)` | Pare's [Processes tab](process-monitor.md#from-smart-scan), titled `Processes`: only those processes, or all by memory for an empty list. Ticks nothing. A process macOS owns gets no button | deleted open files, swap, memory |
 | `openLoginItems`, `revealInFinder` | Login Items; Finder | launch agents, queues, downloads, files, dot folders, `~/sdk`, npm projects, unregistered emulators |
 | `openICloudStorage`, `openDockerDesktop` | System Settings; Docker Desktop (starts its VM) | iCloud, Docker memory |
 | `copyCommand` | Nothing: the command goes to the pasteboard and Pare never runs it | Lima, Colima, minikube, Podman, registered emulators, Hugging Face, Ollama, Go module cache |

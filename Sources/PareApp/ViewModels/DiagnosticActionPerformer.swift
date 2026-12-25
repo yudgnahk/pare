@@ -8,8 +8,8 @@ struct DiagnosticActionPerformer {
 
     var openFirst: ([URL]) -> Void = Self.openFirstAvailable
     var reveal: (String) -> Void
-    /// Activity Monitor until the Processes tab can take a filter.
-    var showProcesses: ([Int32]) -> Void = { _ in Self.openActivityMonitor() }
+    /// Pare's own Processes tab; an empty list means every process.
+    var showProcesses: ([Int32]) -> Void
     /// Puts the command on the pasteboard; Pare never runs it.
     var copy: (String) -> Void = { Self.write($0, to: .general) }
     /// Takes a bundle ID; only opens, never quits or relaunches.
@@ -29,7 +29,7 @@ struct DiagnosticActionPerformer {
 
     nonisolated static func title(for action: DiagnosticAction) -> String {
         switch action {
-        case .showProcesses: return "Activity Monitor"
+        case .showProcesses: return AppDestination.processes.title
         case .openLoginItems: return "Login Items"
         case .revealInFinder: return "Show in Finder"
         case .openICloudStorage: return "iCloud Storage"

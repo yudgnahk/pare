@@ -115,7 +115,7 @@ extension AppManagerViewModel {
     }
 
     func openLoginItemsSettings() {
-        DiagnosticActionPerformer(reveal: { _ in }).perform(.openLoginItems)
+        DiagnosticActionPerformer(reveal: { _ in }, showProcesses: { _ in }).perform(.openLoginItems)
     }
 
     /// Read from the task as it is now, not from the row that drew the button.

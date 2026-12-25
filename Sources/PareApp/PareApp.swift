@@ -120,11 +120,16 @@ struct MainShellView: View {
         case .task(.appUpdates):
             return AnyView(UpdateTaskScreen(model: models.updates, homebrew: models.homebrew, tasks: models.tasks))
         case .page(.attention):
-            return AnyView(AttentionDetailView(viewModel: models.scan) { [tasks = models.tasks] in
+            return AnyView(AttentionDetailView(viewModel: models.scan, onShowProcesses: showProcesses) { [tasks = models.tasks] in
                 tasks.closePage(in: .smartScan)
             })
         default: return nil
         }
+    }
+
+    @MainActor
+    private func showProcesses(_ pids: [Int32]) {
+        models.showProcesses(pids) { selection = $0 }
     }
 
     // Explicit: older toolchains do not infer main-actor isolation outside `body` and fail to compile.
@@ -136,7 +141,8 @@ struct MainShellView: View {
             ScanDashboardView(
                 viewModel: models.scan, volume: models.volume, exclusions: models.exclusions,
                 onClean: { [cleanTask = models.cleanTask] in cleanTask.open() },
-                onShowAttention: { [tasks = models.tasks] in tasks.open(.attention, in: .smartScan) }
+                onShowAttention: { [tasks = models.tasks] in tasks.open(.attention, in: .smartScan) },
+                onShowProcesses: showProcesses
             )
         case .apps:
             AppManagerView(viewModel: models.apps, homebrew: models.homebrew)

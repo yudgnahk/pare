@@ -11,6 +11,8 @@ struct ScanDashboardView: View {
     let onClean: () -> Void
     /// Opens the "Needs your attention" sub-page.
     let onShowAttention: () -> Void
+    /// Opens the Processes tab on these pids.
+    let onShowProcesses: ([Int32]) -> Void
     @Environment(\.pareDisplayScale) private var scale
     @State private var showSettings = false
     @State private var showProjectPaths = false
@@ -97,7 +99,9 @@ struct ScanDashboardView: View {
         .modifier(RevealOnAppear(appeared: resultsAppeared, index: 0))
         DiagnosticsBlock(
             content: viewModel.attention,
-            onAction: { DiagnosticActionPerformer(reveal: { viewModel.revealInFinder(path: $0) }).perform($0) },
+            onAction: {
+                DiagnosticActionPerformer(reveal: { viewModel.revealInFinder(path: $0) }, showProcesses: onShowProcesses).perform($0)
+            },
             onShowAll: onShowAttention
         )
         permissionCoachingSection

@@ -48,6 +48,8 @@ final class ScanDashboardViewModel: ObservableObject {
     @Published private(set) var topFindings: [FindingItem] = []
     @Published private(set) var lastScanDate: Date?
     @Published private(set) var lastScanDuration: TimeInterval?
+    /// When the scan behind the shown findings began.
+    var lastScanStart: Date? { lastScanDate.map { $0.addingTimeInterval(-(lastScanDuration ?? 0)) } }
     @Published private(set) var revealFeedback: String?
     /// Selection domain: folder/path selection, cached totals, expansion state.
     @Published private(set) var selection = ScanSelectionModel()

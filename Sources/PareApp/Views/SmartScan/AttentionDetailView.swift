@@ -4,11 +4,12 @@ import PareCore
 /// The sub-page behind `Show all`: every diagnostic of the shown scan. A newer scan rebuilds it.
 struct AttentionDetailView: View {
     @ObservedObject var viewModel: ScanDashboardViewModel
+    let onShowProcesses: ([Int32]) -> Void
     let onBack: () -> Void
 
     var body: some View {
         AttentionDetailScreen(content: viewModel.attention, onBack: onBack) { action in
-            DiagnosticActionPerformer(reveal: { viewModel.revealInFinder(path: $0) }).perform(action)
+            DiagnosticActionPerformer(reveal: { viewModel.revealInFinder(path: $0) }, showProcesses: onShowProcesses).perform(action)
         }
     }
 }

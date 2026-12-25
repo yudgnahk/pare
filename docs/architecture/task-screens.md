@@ -150,6 +150,8 @@ looked at again and whether Clean the Rest is offered. The action bar's button a
   `.disabled`, which also switches off its `.keyboardShortcut` buttons and Tab stops. Page shortcuts must stay on
   SwiftUI buttons; an `NSEvent` monitor would not be switched off.
 - A route with no screen in `MainShellView.routeScreen` leaves the page as it is.
+- The `Processes` button of an attention row goes through `AppModelStore.showProcesses(_:select:)`: it filters the Processes tab
+  and changes the selection of its own window only. The attention sub-page stays open behind it.
 - `TaskCenter.didReturn(to:)` runs `refreshReview()` when the user comes back to a destination with a Review. A refresh
   that starts work (adopt and `brew cleanup` ask Homebrew again) cancels the one before it and keeps the primary off until
   it has answered; an armed footer confirm closes.

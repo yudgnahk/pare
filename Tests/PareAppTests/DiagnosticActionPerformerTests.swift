@@ -58,11 +58,34 @@ final class DiagnosticActionPerformerTests: XCTestCase {
         pasteboard.clearContents()
         pasteboard.setString("left over", forType: .string)
 
-        DiagnosticActionPerformer(reveal: { _ in }, copy: { DiagnosticActionPerformer.write($0, to: pasteboard) })
+        DiagnosticActionPerformer(reveal: { _ in }, showProcesses: { _ in }, copy: { DiagnosticActionPerformer.write($0, to: pasteboard) })
             .perform(.copyCommand("avdmanager delete avd -n Pixel_8"))
 
         XCTAssertEqual(pasteboard.string(forType: .string), "avdmanager delete avd -n Pixel_8")
         XCTAssertEqual(pasteboard.pasteboardItems?.count, 1)
+    }
+
+    func testProcessesButtonOpensParesTabOnTheScansProcesses() {
+        let store = SnapshotFixtures.makeModelStore()
+        store.scan.applySnapshotResults(ScanReport(findings: [], summaries: []))
+        var opened: [AppDestination] = []
+
+        store.showProcesses([SnapshotFixtures.xcodeProcess.pid], select: { opened.append($0) })
+        store.processes.applySnapshotTree(SnapshotFixtures.processTree, expanded: [])
+
+        XCTAssertEqual(opened, [.processes])
+        XCTAssertEqual(store.processes.screen.rows.map(\.id), [SnapshotFixtures.xcodeProcess])
+        XCTAssertTrue(store.processes.selection.isEmpty)
+        XCTAssertNil(store.processes.quitRequest)
+    }
+
+    func testWithoutAScanDateNoProcessIsNamed() {
+        let store = SnapshotFixtures.makeModelStore()
+
+        store.showProcesses([SnapshotFixtures.xcodeProcess.pid], select: { _ in })
+        store.processes.applySnapshotTree(SnapshotFixtures.processTree, expanded: [])
+
+        XCTAssertTrue(store.processes.screen.rows.isEmpty)
     }
 
     func testNoButtonChangesAnythingItself() {
@@ -94,7 +117,7 @@ final class DiagnosticActionPerformerTests: XCTestCase {
     func testButtonTitles() {
         XCTAssertEqual(DiagnosticActionPerformer.title(for: .copyCommand("ollama list")), "Copy Command")
         XCTAssertEqual(DiagnosticActionPerformer.title(for: .openApp(bundleID: "com.example.vm", name: "Example")), "Open Example")
-        XCTAssertEqual(DiagnosticActionPerformer.title(for: .showProcesses(pids: [])), "Activity Monitor")
+        XCTAssertEqual(DiagnosticActionPerformer.title(for: .showProcesses(pids: [])), "Processes")
         XCTAssertEqual(DiagnosticActionPerformer.title(for: .openLoginItems), "Login Items")
         XCTAssertEqual(DiagnosticActionPerformer.title(for: .revealInFinder(path: "/x")), "Show in Finder")
         XCTAssertEqual(DiagnosticActionPerformer.title(for: .openICloudStorage), "iCloud Storage")
