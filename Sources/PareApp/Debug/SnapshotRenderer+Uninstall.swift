@@ -31,6 +31,28 @@ extension SnapshotRenderer {
                     open: SnapshotFixtures.groupedKeptKeys
                 )
             },
+        ] + uninstallPathTickScenes
+    }
+
+    /// Groups that are ticked path by path: few paths open by themselves, many wait for "Choose…".
+    private static var uninstallPathTickScenes: [Scene] {
+        let (minWidth, minHeight) = (AppTheme.Window.minWidth, AppTheme.Window.minHeight)
+        let open = SnapshotFixtures.uncertainOpenKey
+        return [
+            Scene(name: "06z1-uninstall-few-ticked", destination: .apps, height: 900) { store in
+                showGrouped(store, batch: SnapshotFixtures.fewTickedBatch)
+            },
+            Scene(name: "06z2-uninstall-many-closed", destination: .apps, width: minWidth, height: minHeight) { store in
+                showGrouped(store, batch: SnapshotFixtures.manyPathsBatch(isTicked: true))
+            },
+            Scene(name: "06z3-uninstall-many-ticked", destination: .apps, height: 1_160) { store in
+                showGrouped(store, batch: SnapshotFixtures.manyPathsBatch(isTicked: true), open: open)
+            },
+            Scene(
+                name: "06z4-uninstall-many-largest-text", destination: .apps, width: minWidth, height: 1_400, root: largestTextShell
+            ) { store in
+                showGrouped(store, batch: SnapshotFixtures.manyPathsBatch(), open: open)
+            },
         ]
     }
 

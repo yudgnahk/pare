@@ -174,7 +174,10 @@ On a spare Mac, upgrade a large cask and press Stop right after the log says "Re
 Uninstall shows an app's files in groups: "Goes to the Trash", "Your choice", "Stays on this Mac". "Show paths" opens a
 group and lets you untick each leftover; unticking one makes the group's box a dash and the choice "Custom", and a click on
 the dash ticks the whole group again. Ticking a group never ticks a path of another group. "Background helper", "Shared
-with related apps" and "Might belong to another app" (`<bundle-id>.*` items) start unticked under both choices; system
+with related apps" and "Might belong to another app" (`<bundle-id>.*` items) start unticked under both choices. The last two
+have no box of their own: with up to 5 paths they are open, with more they say "Choose…", each path has its own box and its
+reason, and the line counts "1 of 3 ticked". "Remove found data" and "All apps" tick none of them, and VoiceOver reads the
+reason with each path. System
 LaunchAgents/LaunchDaemons are under "System files" with no tick; a running app is refused; a leftover held open by
 `tail -f` is skipped with "In use by tail"; History lists the uninstall and Undo restores it.
 Uninstall replaces the Apps page: Esc and Back cancel the Review, go to another tab and back during the run and it is still there, and the Result stays until Done, also after one clean uninstall. Open a group, go to another tab and back: it is still open. The Result lists what was kept in the same groups, each with its reason and Show in Finder. While it runs, ⌘Q asks "Pare is still moving files" on that page (see 12b), and Clean, Undo, Restore, Run and Quit… on the other tabs are off with "Waiting for …".

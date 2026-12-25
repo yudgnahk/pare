@@ -7,6 +7,9 @@ struct UninstallGroupActions {
     let onToggleOpen: (UninstallGroup) -> Void
     let onTickGroup: (UninstallGroup, Bool) -> Void
     let onTickPath: (AppLeftover, Bool) -> Void
+    /// How many paths of a group that is ticked path by path are drawn.
+    let pathLimit: (UninstallGroup) -> Int
+    let onShowMore: (UninstallGroup) -> Void
 }
 
 /// An app's files by what happens to them: to the Trash, the user's choice, stays.
@@ -81,6 +84,19 @@ enum UninstallGroupText {
 
     static func count(_ count: Int) -> String { count == 1 ? "1 item" : "\(count) items" }
 
+    static func ticked(_ ticked: Int, of total: Int) -> String { "\(ticked) of \(total) ticked" }
+
+    /// The ticked part of a group that is ticked path by path; one size when that is none or all of it.
+    static func size(ticked: Int64, of total: Int64) -> String {
+        let whole = ScanReportPresenter.formatExactBytes(total)
+        return ticked > 0 && ticked < total ? "\(ScanReportPresenter.formatExactBytes(ticked)) of \(whole)" : whole
+    }
+
+    /// The reason too: a tick read alone must say why the path is a question.
+    static func spokenPath(_ leftover: AppLeftover) -> String {
+        [leftover.category.rawValue, leftover.path, leftover.note].compactMap { $0 }.joined(separator: ", ")
+    }
+
     static func spokenTick(_ tick: UninstallGroupTick) -> String {
         switch tick {
         case .on: return "ticked"
@@ -98,6 +114,8 @@ struct UninstallGroupRow: View {
     let actions: UninstallGroupActions
 
     @Environment(\.pareDisplayScale) private var scale
+
+    private var tickedMembers: [AppLeftover] { group.members.filter(item.isTicked) }
 
     private var isOpen: Bool { !group.members.isEmpty && actions.isOpen(group) }
 
@@ -121,9 +139,27 @@ struct UninstallGroupRow: View {
                 }
             }
             if isOpen {
-                ForEach(group.members) { pathLine($0) }
+                paths
                     .padding(.leading, scale.space(26))
             }
+        }
+    }
+
+    @ViewBuilder
+    private var paths: some View {
+        if group.kind.needsPathTicks {
+            let shown = UninstallPathLists.shown(group.members, limit: actions.pathLimit(group), isTicked: item.isTicked)
+            let left = group.members.count - shown.count
+            ForEach(shown) { pathLine($0) }
+            if left > 0 {
+                Button("Show \(min(left, UninstallPathLists.step)) more") { actions.onShowMore(group) }
+                    .buttonStyle(.plain)
+                    .font(scale.rowMeta)
+                    .foregroundStyle(AppTheme.accentText)
+                    .accessibilityLabel("Show more paths of \(group.kind.title)")
+            }
+        } else {
+            ForEach(group.members) { pathLine($0) }
         }
     }
 
@@ -143,13 +179,23 @@ struct UninstallGroupRow: View {
     @ViewBuilder
     private var facts: some View {
         if group.sizeBytes > 0 {
-            Text(ScanReportPresenter.formatExactBytes(group.sizeBytes))
+            Text(sizeText)
                 .font(scale.rowMeta)
                 .foregroundStyle(AppTheme.textSecondary)
                 .lineLimit(1)
                 .fixedSize()
         }
         if !group.members.isEmpty { pathsButton }
+    }
+
+    private var sizeText: String {
+        guard group.kind.needsPathTicks else { return ScanReportPresenter.formatExactBytes(group.sizeBytes) }
+        return UninstallGroupText.size(ticked: tickedMembers.reduce(0) { $0 + $1.sizeBytes }, of: group.sizeBytes)
+    }
+
+    private var countText: String {
+        guard group.kind.needsPathTicks else { return UninstallGroupText.count(group.members.count) }
+        return UninstallGroupText.ticked(tickedMembers.count, of: group.members.count)
     }
 
     private var titleLine: some View {
@@ -159,7 +205,7 @@ struct UninstallGroupRow: View {
                 .foregroundStyle(AppTheme.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
             if !group.members.isEmpty {
-                Text(UninstallGroupText.count(group.members.count))
+                Text(countText)
                     .font(scale.rowMeta)
                     .foregroundStyle(AppTheme.textSecondary)
                     .lineLimit(1)
@@ -170,7 +216,10 @@ struct UninstallGroupRow: View {
 
     @ViewBuilder
     private var mark: some View {
-        if let tick = group.tick {
+        if group.kind.needsPathTicks {
+            // The ticks are on the paths; the space keeps the titles in one line.
+            Color.clear.frame(width: scale.scaled(16), height: 1)
+        } else if let tick = group.tick {
             GroupCheckbox(tick: tick) { actions.onTickGroup(group, $0) }
                 // The bundle always moves; only leftovers are a choice.
                 .disabled(!isEditable || !group.kind.isTickable)
@@ -186,7 +235,9 @@ struct UninstallGroupRow: View {
     }
 
     private var pathsButton: some View {
-        UninstallPathsButton(isOpen: isOpen, subject: group.kind.title) { actions.onToggleOpen(group) }
+        UninstallPathsButton(
+            isOpen: isOpen, subject: group.kind.title, isChoice: group.kind.needsPathTicks && isEditable
+        ) { actions.onToggleOpen(group) }
     }
 
     private func pathLine(_ leftover: AppLeftover) -> some View {
@@ -196,11 +247,12 @@ struct UninstallGroupRow: View {
                     .toggleStyle(.checkbox)
                     .labelsHidden()
                     .disabled(!isEditable)
-                    .accessibilityLabel("\(leftover.category.rawValue), \(leftover.path)")
+                    .accessibilityLabel(UninstallGroupText.spokenPath(leftover))
             }
             UninstallPathLine(
                 title: leftover.category.rawValue, path: leftover.path,
-                note: leftover.note, sizeBytes: leftover.sizeBytes, showsFinder: leftover.isReportOnly
+                note: leftover.note, sizeBytes: leftover.sizeBytes, showsFinder: leftover.isReportOnly,
+                wrapsPath: group.kind.needsPathTicks
             )
         }
     }

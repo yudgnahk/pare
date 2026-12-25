@@ -74,17 +74,18 @@ extension UninstallKeptList {
     }
 }
 
-/// "Show paths" and "Hide paths" of one group.
+/// "Show paths" and "Hide paths" of one group; "Choose…" when its paths are ticked one by one.
 struct UninstallPathsButton: View {
     let isOpen: Bool
     let subject: String
+    var isChoice = false
     let action: () -> Void
 
     @Environment(\.pareDisplayScale) private var scale
 
     var body: some View {
         Button(action: action) {
-            Label(isOpen ? "Hide paths" : "Show paths", systemImage: isOpen ? "chevron.down" : "chevron.right")
+            Label(isOpen ? "Hide paths" : (isChoice ? "Choose…" : "Show paths"), systemImage: isOpen ? "chevron.down" : "chevron.right")
                 .labelStyle(.titleAndIcon)
                 .font(scale.rowMeta)
                 .foregroundStyle(AppTheme.accentText)
@@ -92,6 +93,6 @@ struct UninstallPathsButton: View {
         }
         .buttonStyle(.plain)
         .fixedSize()
-        .accessibilityLabel("\(isOpen ? "Hide" : "Show") paths of \(subject)")
+        .accessibilityLabel("\(isOpen ? "Hide" : (isChoice ? "Choose" : "Show")) paths of \(subject)")
     }
 }

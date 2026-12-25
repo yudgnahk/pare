@@ -52,6 +52,7 @@ final class AppManagerViewModel: ObservableObject {
     @Published var isRemovingRecord = false
     /// Opened rows and groups (`UninstallOpenKey`); kept here so a tab switch keeps them, dropped with the task.
     @Published var uninstallOpenKeys: Set<String> = []
+    @Published var uninstallPathLists = UninstallPathLists()
     /// Undo records of this task, oldest first; Try Again and Quit and Continue add theirs.
     @Published var uninstallRecords: [UninstallRecord] = []
     /// Records the running Undo still has to do; the first is being put back.
@@ -261,7 +262,7 @@ final class AppManagerViewModel: ObservableObject {
         resetSystemFiles()
         uninstallIcons = [:]
         lastUninstall = nil
-        uninstallOpenKeys = []
+        resetOpenRows()
         openTheOnlyApp(of: batch)
         checkLeftovers(of: batch)
     }
@@ -279,7 +280,9 @@ final class AppManagerViewModel: ObservableObject {
                 }.value
                 guard !Task.isCancelled, let current = uninstallBatch, current.id == batch.id else { return }
                 uninstallBatch = current.receiving(found, forApp: item.id, batchID: batch.id)
-                uninstallBatch?.items.first { $0.id == item.id }.map(checkSystemFiles)
+                guard let checked = uninstallBatch?.items.first(where: { $0.id == item.id }) else { return }
+                openShortPathGroups(of: checked)
+                checkSystemFiles(of: checked)
             }
         }
     }
@@ -303,6 +306,7 @@ final class AppManagerViewModel: ObservableObject {
     }
 
     func setGroup(_ kind: UninstallGroupKind, ticked: Bool, for item: AppUninstallItem) {
+        guard !kind.needsPathTicks else { return }
         updateBatch { $0.settingGroup(kind, ticked: ticked, forApp: item.id) }
     }
 
@@ -382,7 +386,7 @@ final class AppManagerViewModel: ObservableObject {
         resetUninstallUndo()
         resetSystemFiles()
         uninstallIcons = [:]
-        uninstallOpenKeys = []
+        resetOpenRows()
     }
 
     /// Apps the user moved in Finder while the task was open leave the list too.
@@ -415,6 +419,7 @@ final class AppManagerViewModel: ObservableObject {
     ) {
         uninstallOpenKeys = open
         batch.map(openTheOnlyApp)
+        batch?.items.forEach(openShortPathGroups)
         quittableAppIDs = quittable
         homebrewRecords = homebrew
         apps = fixtures

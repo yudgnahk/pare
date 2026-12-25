@@ -17,7 +17,8 @@ enum UninstallGroupFixture {
         (.stays(reason: "In your exclusion list"), .caches, ["Excluded"]),
     ]
 
-    static let tickableKinds: [UninstallGroupKind] = [.disposable, .userData, .backgroundHelper, .shared, .uncertain]
+    static let groupTickKinds: [UninstallGroupKind] = [.disposable, .userData, .backgroundHelper]
+    static let pathTickKinds: [UninstallGroupKind] = [.shared, .uncertain]
 
     static func path(_ name: String, of app: InstalledApp) -> String { "/tmp/pare-test/\(app.name)/\(name)" }
 
@@ -162,7 +163,7 @@ final class UninstallGroupTickTests: XCTestCase {
 
     func testAGroupTickSendsWhatTickingEachPathSends() async throws {
         for start in starts {
-            for kind in Fixture.tickableKinds {
+            for kind in Fixture.groupTickKinds {
                 for ticked in [true, false] {
                     let byGroup = try await sent {
                         start.prepare($0)
@@ -182,7 +183,7 @@ final class UninstallGroupTickTests: XCTestCase {
     func testAGroupTickSendsNoPathOfAnotherGroup() async throws {
         for start in starts {
             let before = try await sent { start.prepare($0) }
-            for kind in Fixture.tickableKinds {
+            for kind in Fixture.groupTickKinds {
                 for ticked in [true, false] {
                     let after = try await sent {
                         start.prepare($0)
@@ -200,6 +201,45 @@ final class UninstallGroupTickTests: XCTestCase {
                 }
             }
         }
+    }
+
+    // MARK: - Paths that may belong to another app
+
+    func testAGroupTickNeverTakesPathsThatMayBelongToAnotherApp() async throws {
+        for start in starts {
+            let before = try await sent { start.prepare($0) }
+            for kind in Fixture.pathTickKinds {
+                for ticked in [true, false] {
+                    let after = try await sent {
+                        start.prepare($0)
+                        self.tickGroup(kind, ticked, in: $0)
+                    }
+                    XCTAssertEqual(after, before, "\(start.name), \(kind), \(ticked)")
+                }
+            }
+        }
+    }
+
+    func testOneOfThosePathsIsSentAloneAfterItsOwnTick() async throws {
+        let lumen = Kit.app("Lumen")
+        for name in ["Group-2", "Derived-1"] {
+            let path = Fixture.path(name, of: lumen)
+            let after = try await sent { model in
+                guard let item = self.items(model).last, let leftover = item.leftovers?.first(where: { $0.path == path }) else { return }
+                model.setLeftover(leftover, ticked: true, for: item)
+            }
+            XCTAssertEqual(after.calls.map(\.leftovers), [
+                Fixture.paths([.disposable], of: "Tidepool"), Fixture.paths([.disposable], of: "Lumen") + [path],
+            ], name)
+        }
+    }
+
+    func testAChoiceForAllAppsTakesTheirTicksBack() async throws {
+        let after = try await sent { model in
+            Fixture.pathTickKinds.forEach { self.tickPaths($0, true, in: model) }
+            model.applyToAll(.removeFoundData)
+        }
+        XCTAssertEqual(after.calls, expectedCalls([.disposable, .userData]))
     }
 
     func testTickingAGroupThatStaysSendsNothingMore() async throws {

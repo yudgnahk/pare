@@ -86,13 +86,17 @@ to another page at any time; the task waits or runs on, and the sidebar marks Ap
   | | Caches, logs, window state | what Keep data ticks | by choice |
   | | Settings and data | what only Remove found data ticks | by choice |
   | Your choice | Background helper | user launch agents | own tick |
-  | | Shared with related apps | Group Containers | own tick |
-  | | Might belong to another app | derived names, name matches | own tick |
+  | | Shared with related apps | Group Containers | each path its own tick |
+  | | Might belong to another app | derived names, name matches | each path its own tick |
   | Stays on this Mac | System files | launch daemons, system launch agents, privileged helpers ([guide](#system-files)) | none |
   | | one group per other reason | exclusion list, VM disks, another copy, known data folders, … | none |
 
   - A group tick is on, off or "some". It calls `settingLeftover` for each member (`settingGroup`), so the ticked paths
     and the "Custom" rule are those of path ticks. Report-only paths are never in a group that can be ticked.
+  - **Shared with related apps** and **Might belong to another app** have no group tick (`needsPathTicks`): a path is ticked
+    only where it is shown, with its reason and never cut. `setGroup` ignores these two kinds. The group's line reads
+    "2 of 14 ticked" and "3 MB of 16 MB". Up to 5 paths open by themselves, once per task; more wait behind "Choose…".
+    A long list draws 100 paths and "Show N more"; a ticked path further down is always drawn (`UninstallPathLists`).
   - A group row says what its members warn about without being opened: "Can hold sign-ins.", "May run a helper you still
     use", "Matched by app name only", and why a path stays. "Show paths" opens the path lines in place.
   - Another installed copy: a line names it, and every leftover is under Stays.

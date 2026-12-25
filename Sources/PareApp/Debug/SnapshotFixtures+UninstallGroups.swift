@@ -69,6 +69,37 @@ extension SnapshotFixtures {
         groupedBatch.settingLeftover(uninstallPath("Preferences/com.acme.tidepool.plist"), ticked: true, forApp: tidepool.id)
     }
 
+    /// Fourteen paths matched by an uncertain name; two of them ticked when asked, one far down the list.
+    static func manyPathsBatch(isTicked: Bool = false) -> UninstallBatch {
+        let id = tidepool.bundleID ?? ""
+        let names = ["agent", "beta", "helper", "importer", "nightly", "preview", "relay", "share", "sync", "tips", "tools", "widget"]
+        let derived = names.enumerated().map { index, name in
+            AppLeftover(
+                path: uninstallPath("Preferences/\(id).\(name).plist"), sizeBytes: Int64(index + 1) * megabyte / 8,
+                category: .preferences, isSelectedByDefault: false
+            )
+        }
+        let named = ["Application Support", "Caches"].map { folder in
+            AppLeftover(
+                path: uninstallPath("\(folder)/Tidepool"), sizeBytes: 3 * megabyte, category: folder == "Caches" ? .caches : .support,
+                isSelectedByDefault: false, matchReason: "Matched by app name only"
+            )
+        }
+        let empty = UninstallBatch(apps: [tidepool])
+        let batch = empty.receiving(Array(groupedLeftovers.prefix(5)) + derived + named, forApp: tidepool.id, batchID: empty.id)
+        guard isTicked else { return batch }
+        return [derived[1], named[1]].reduce(batch) { $0.settingLeftover($1.path, ticked: true, forApp: tidepool.id) }
+    }
+
+    /// Two of the three paths that need their own tick are ticked.
+    static var fewTickedBatch: UninstallBatch {
+        ["Group Containers/TEAM123456.com.acme.tidepool", "Application Support/Tidepool"].reduce(groupedBatch) {
+            $0.settingLeftover(uninstallPath($1), ticked: true, forApp: tidepool.id)
+        }
+    }
+
+    static var uncertainOpenKey: Set<String> { [UninstallOpenKey.group("Might belong to another app", app: tidepool.id)] }
+
     static var groupedOpenKeys: Set<String> {
         ["Settings and data", "System files"].map { UninstallOpenKey.group($0, app: tidepool.id) }.reduce(into: []) { $0.insert($1) }
     }

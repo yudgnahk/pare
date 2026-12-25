@@ -17,6 +17,24 @@ extension AppManagerViewModel {
         uninstallOpenKeys = uninstallOpenKeys.symmetricDifference([key])
     }
 
+    /// Few paths that need their own tick are shown at once; a long list waits for the user.
+    func openShortPathGroups(of item: AppUninstallItem) {
+        let groups = UninstallGroups.groups(for: item).filter(\.kind.needsPathTicks)
+        let fresh = groups.map { (key: UninstallOpenKey.group($0.id, app: item.id), count: $0.members.count) }
+            .filter { !uninstallPathLists.offered.contains($0.key) }
+        uninstallOpenKeys = uninstallOpenKeys.union(fresh.filter { $0.count <= UninstallPathLists.opensUpTo }.map(\.key))
+        uninstallPathLists = uninstallPathLists.offering(Set(fresh.map(\.key)))
+    }
+
+    func showMorePaths(of key: String) {
+        uninstallPathLists = uninstallPathLists.showingMore(of: key)
+    }
+
+    func resetOpenRows() {
+        uninstallOpenKeys = []
+        uninstallPathLists = UninstallPathLists()
+    }
+
     /// One app is the whole task, so its row starts opened; several start closed.
     func openTheOnlyApp(of batch: UninstallBatch) {
         guard batch.items.count == 1, let only = batch.items.first else { return }

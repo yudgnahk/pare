@@ -10,6 +10,8 @@ struct UninstallPathLine: View {
     var noteColor: Color = AppTheme.warning
     var sizeBytes: Int64 = 0
     var showsFinder = false
+    /// True where the path is what the user decides on; it is then never cut.
+    var wrapsPath = false
 
     @Environment(\.pareDisplayScale) private var scale
 
@@ -33,8 +35,9 @@ struct UninstallPathLine: View {
                 Text(path)
                     .font(scale.logMono)
                     .foregroundStyle(AppTheme.textTertiary)
-                    .lineLimit(1)
+                    .lineLimit(wrapsPath ? nil : 1)
                     .truncationMode(.middle)
+                    .fixedSize(horizontal: false, vertical: wrapsPath)
                     .help(path)
             }
             Spacer(minLength: 8)

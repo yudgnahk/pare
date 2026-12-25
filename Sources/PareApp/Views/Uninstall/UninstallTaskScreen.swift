@@ -146,7 +146,9 @@ struct UninstallTaskScreen: View {
                 isOpen: { viewModel.isOpen(UninstallOpenKey.group($0.id, app: item.id)) },
                 onToggleOpen: { viewModel.toggleOpen(UninstallOpenKey.group($0.id, app: item.id)) },
                 onTickGroup: { viewModel.setGroup($0.kind, ticked: $1, for: item) },
-                onTickPath: { viewModel.setLeftover($0, ticked: $1, for: item) }
+                onTickPath: { viewModel.setLeftover($0, ticked: $1, for: item) },
+                pathLimit: { viewModel.uninstallPathLists.limit(of: UninstallOpenKey.group($0.id, app: item.id)) },
+                onShowMore: { viewModel.showMorePaths(of: UninstallOpenKey.group($0.id, app: item.id)) }
             ))
         }
     }
