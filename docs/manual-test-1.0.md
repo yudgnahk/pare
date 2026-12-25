@@ -35,8 +35,9 @@ Repeat steps 1–2 here, then return to the main account for the rest.
 
 **1. Full Disk Access.** Before granting it, open Pare, look at the card, then run Smart Scan.
 *Expected:* the card "Full Disk Access is off" appears with **Not Now**, and has no Rescan before the first scan.
-Settings shows the same card without Not Now. While a clean or an undo runs, the **Open …** button is off and its
-tooltip says "Wait for the clean to finish. macOS quits Pare at the last step."
+Settings shows the same card without Not Now. While a clean, an uninstall, an Undo, a restore, a
+Maintenance action or anything of Homebrew runs, the **Open …** button is off and its tooltip says, for example,
+"Waiting for “Cleaning”. macOS quits Pare at the last step."
 
 - *macOS 13 to 27.2:* the card says "Scans work without it, but miss some browser data, backups and other apps'
   files. Turn on Pare in the list, then reopen it." and has **Open Full Disk Access**, which opens that list. Remove any old Pare entry (**−**), add

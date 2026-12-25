@@ -86,6 +86,18 @@ extension EnvironmentValues {
     }
 }
 
+private struct WorkCutByQuittingKey: EnvironmentKey {
+    static let defaultValue: String? = nil
+}
+
+extension EnvironmentValues {
+    /// Label of any work that ends half way when macOS quits Pare.
+    var workCutByQuitting: String? {
+        get { self[WorkCutByQuittingKey.self] }
+        set { self[WorkCutByQuittingKey.self] = newValue }
+    }
+}
+
 /// Gives the pages `runningTaskLabel`, and lets a request to show a destination change this window's selection.
 struct TaskCenterReader: ViewModifier {
     @ObservedObject var tasks: TaskCenter
@@ -94,6 +106,7 @@ struct TaskCenterReader: ViewModifier {
     func body(content: Content) -> some View {
         content
             .environment(\.runningTaskLabel, tasks.running?.label)
+            .environment(\.workCutByQuitting, tasks.workCutByQuitting)
             .onReceive(tasks.revealRequests) { selection = $0 }
             // A window opened for a quit question was not there when it was revealed.
             .onAppear { if let host = tasks.quitQuestion?.host { selection = host.destination } }

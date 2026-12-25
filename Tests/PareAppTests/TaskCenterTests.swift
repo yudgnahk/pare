@@ -357,6 +357,34 @@ final class TaskCenterTests: XCTestCase {
         XCTAssertTrue(center.statuses.isEmpty)
     }
 
+    func testEveryKindOfRunningWorkIsCutByAQuit() {
+        let center = TaskCenter()
+        let flow = FakeFlow(status(.apps, .uninstall, .review))
+        center.attach(flow)
+        XCTAssertNil(center.workCutByQuitting, "a Review waits; nothing runs")
+
+        flow.subject.send(status(.apps, .uninstall, .progress, label: "Uninstalling 2 of 5"))
+        XCTAssertEqual(center.workCutByQuitting, "Uninstalling 2 of 5")
+        flow.subject.send(status(.apps, .uninstall, .result))
+        XCTAssertNil(center.workCutByQuitting)
+
+        center.setOutsideWork(OutsideWork.restoring)
+        XCTAssertEqual(center.workCutByQuitting, OutsideWork.restoring)
+        center.setOutsideWork(nil)
+
+        center.setActivity(.updatingHomebrewList, for: .homebrew)
+        XCTAssertEqual(center.workCutByQuitting, PageActivity.updatingHomebrewList.label)
+        center.setActivity(nil, for: .homebrew)
+        center.setActivity(.scanning, for: .smartScan)
+        XCTAssertNil(center.workCutByQuitting, "a scan just ends")
+    }
+
+    func testTheFullDiskAccessButtonSaysWhatItWaitsFor() {
+        XCTAssertEqual(
+            FullDiskAccessOpenButton.waitingText("Cleaning"), "Waiting for “Cleaning”. macOS quits Pare at the last step."
+        )
+    }
+
     func testWaitingTextNamesTheTask() {
         XCTAssertEqual(TaskBusyText.waiting(for: "Uninstalling 2 of 5"), "Waiting for “Uninstalling 2 of 5”.")
     }

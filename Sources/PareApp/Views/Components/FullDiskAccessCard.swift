@@ -18,13 +18,13 @@ struct FullDiskAccessCard: View {
 
     let style: Style
     @ObservedObject var permissions: PermissionCoachingModel
-    /// A clean or an undo runs: macOS would quit Pare in the middle of it.
-    var isCleanRunning = false
     /// "Couldn't read Chrome and Desktop." after a scan; replaces the general reason on the main card.
     var unreadPlaces: String?
     var onDismiss: (() -> Void)?
     var onRescan: (() -> Void)?
 
+    /// macOS would quit Pare in the middle of it.
+    @Environment(\.workCutByQuitting) private var runningWork
     @Environment(\.pareDisplayScale) private var scale
 
     var body: some View {
@@ -69,7 +69,7 @@ struct FullDiskAccessCard: View {
         FullDiskAccessSteps(
             steps: FullDiskAccessGuide.steps(appFolder: permissions.appLocation),
             openTitle: FullDiskAccessGuide.openButtonTitle(for: permissions.flow),
-            canOpen: !isCleanRunning,
+            waitingFor: runningWork,
             onOpen: { permissions.openSystemSettings() },
             onShowInFinder: showsFinderButton ? { permissions.showAppInFinder() } : nil
         )
@@ -103,7 +103,7 @@ struct FullDiskAccessCard: View {
         } else if showsOpenSettings {
             FullDiskAccessOpenButton(
                 title: FullDiskAccessGuide.openButtonTitle(for: permissions.flow),
-                isEnabled: !isCleanRunning,
+                waitingFor: runningWork,
                 action: { permissions.openSystemSettings() }
             )
         }

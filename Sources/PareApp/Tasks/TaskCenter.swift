@@ -65,6 +65,11 @@ final class TaskCenter: ObservableObject {
         attachments.first { $0.status?.phase == .progress && (asker == nil || $0.flow !== asker) }?.status?.label
     }
 
+    /// Everything that a quit from outside would cut: tasks, work without a screen, and Homebrew updating its list.
+    var workCutByQuitting: String? {
+        running?.label ?? outsideWork ?? activities[.homebrew]?.label
+    }
+
     /// Back and Esc of a task screen; a task in Progress can't be left.
     func leaveTask(in destination: AppDestination) {
         guard let status = statuses[destination], status.phase != .progress else { return }

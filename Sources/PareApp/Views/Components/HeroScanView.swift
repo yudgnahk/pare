@@ -143,7 +143,6 @@ struct HeroScanView: View {
                     FullDiskAccessCard(
                         style: .fullDiskAccess,
                         permissions: viewModel.permissions,
-                        isCleanRunning: viewModel.isCleaning || viewModel.isUndoing,
                         onDismiss: { viewModel.dismissFullDiskAccessBanner() }
                     )
                     .frame(maxWidth: viewModel.permissions.showsSteps ? Self.openStepsWidth : Self.cardWidth)

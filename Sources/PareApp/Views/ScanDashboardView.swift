@@ -140,7 +140,6 @@ struct ScanDashboardView: View {
             FullDiskAccessCard(
                 style: .fullDiskAccess,
                 permissions: viewModel.permissions,
-                isCleanRunning: viewModel.isCleaning || viewModel.isUndoing,
                 unreadPlaces: viewModel.unreadablePlaces.sentence,
                 onDismiss: { viewModel.dismissFullDiskAccessBanner() },
                 onRescan: { viewModel.runScan(forceRescan: true) }
@@ -149,7 +148,6 @@ struct ScanDashboardView: View {
             FullDiskAccessCard(
                 style: emptyScanCardStyle,
                 permissions: viewModel.permissions,
-                isCleanRunning: viewModel.isCleaning || viewModel.isUndoing,
                 onRescan: { viewModel.runScan(forceRescan: true) }
             )
         }

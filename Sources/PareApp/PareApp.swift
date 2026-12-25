@@ -226,7 +226,6 @@ struct MainShellView: View {
             HistoryView(viewModel: models.history) { [tasks = models.tasks] in tasks.show(.exportFailed($0)) }
         case .settings:
             SettingsView(
-                cleanup: models.cleanup,
                 onShowExclusions: { [tasks = models.tasks] in tasks.open(.exclusions, in: .settings) },
                 onShowProjectPaths: { [tasks = models.tasks] in tasks.open(.projectPaths, in: .settings) }
             )

@@ -270,6 +270,9 @@ window goes to the task's destination and `TaskCenter.quitQuestion` (`QuitQuesti
 - **Logout and shutdown** are cancelled at once and macOS says that Pare interrupted them; the user logs out again. Never
   `.terminateLater`: AppKit then waits in a modal loop in which the card can't be clicked, and macOS gives up after a while anyway.
   Pare quitting by itself later does not resume the logout.
+- **Full Disk Access:** macOS may offer "Quit & Reopen" at the end of its flow and end Pare without asking the guard. So the card's
+  button that opens System Settings is off while `TaskCenter.workCutByQuitting` names any task in Progress, any outside work or
+  Homebrew's list update.
 - **Maintenance actions and an eject** do not hold a quit. Each command is a program of its own and finishes without Pare;
   SQLite's VACUUM is safe to cut. The steps after the current command do not run. Scans, measuring and list reads just end.
 

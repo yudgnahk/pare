@@ -4,7 +4,6 @@ import SwiftUI
 
 struct SettingsView: View {
     /// The Full Disk Access button waits for a running clean or undo.
-    @ObservedObject var cleanup: CleanupCoordinator
     /// Open the two folder-list sub-pages over this page.
     let onShowExclusions: () -> Void
     let onShowProjectPaths: () -> Void
@@ -57,8 +56,7 @@ struct SettingsView: View {
     private var fullDiskAccessCard: some View {
         FullDiskAccessCard(
             style: fullDiskAccessStyle,
-            permissions: permissions,
-            isCleanRunning: cleanup.isCleaning || cleanup.isUndoing
+            permissions: permissions
         )
     }
 

@@ -5,7 +5,7 @@ import SwiftUI
 struct FullDiskAccessSteps: View {
     let steps: [String]
     let openTitle: String
-    let canOpen: Bool
+    let waitingFor: String?
     let onOpen: () -> Void
     /// Nil when Pare runs from Applications, where the file dialog already starts.
     var onShowInFinder: (() -> Void)?
@@ -71,7 +71,7 @@ struct FullDiskAccessSteps: View {
     @ViewBuilder
     private func button(_ index: Int) -> some View {
         if index == Self.openStep {
-            FullDiskAccessOpenButton(title: openTitle, isEnabled: canOpen, action: onOpen)
+            FullDiskAccessOpenButton(title: openTitle, waitingFor: waitingFor, action: onOpen)
         } else if let onShowInFinder {
             SecondaryActionButton(title: FullDiskAccessGuide.showInFinderTitle, systemImage: "folder", action: onShowInFinder)
                 .help("Drag Pare from Finder onto the open dialog to jump to it.")
@@ -79,15 +79,21 @@ struct FullDiskAccessSteps: View {
     }
 }
 
-/// Opens System Settings; off while a clean or an undo runs, because macOS quits Pare at the end of the flow.
+/// Opens System Settings; off while anything runs that a quit would cut, because macOS quits Pare at the end of the flow.
 struct FullDiskAccessOpenButton: View {
     let title: String
-    let isEnabled: Bool
+    /// Label of the running work, or nil.
+    let waitingFor: String?
     let action: () -> Void
 
     var body: some View {
-        SecondaryActionButton(title: title, systemImage: "lock.shield", role: .accent, isEnabled: isEnabled, action: action)
-            .help(isEnabled ? "Opens System Settings." : FullDiskAccessGuide.busyHelp)
-            .accessibilityHint(isEnabled ? "" : FullDiskAccessGuide.busyHelp)
+        let waiting = waitingFor.map(Self.waitingText)
+        SecondaryActionButton(title: title, systemImage: "lock.shield", role: .accent, isEnabled: waiting == nil, action: action)
+            .help(waiting ?? "Opens System Settings.")
+            .accessibilityHint(waiting ?? "")
+    }
+
+    static func waitingText(_ label: String) -> String {
+        TaskBusyText.waiting(for: label) + " macOS quits Pare at the last step."
     }
 }

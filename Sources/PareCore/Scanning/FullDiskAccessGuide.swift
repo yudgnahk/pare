@@ -24,7 +24,6 @@ public enum FullDiskAccessGuide {
     public static let title = "Full Disk Access is off"
     public static let reason = "Scans work without it, but miss some browser data, backups and other apps' files."
     public static let chooseFoldersNote = "Choose Folders gives Pare only the folders you pick."
-    public static let busyHelp = "Wait for the clean to finish. macOS quits Pare at the last step."
     public static let showStepsTitle = "Show Steps"
     public static let hideStepsTitle = "Hide Steps"
     public static let notNowTitle = "Not Now"
