@@ -49,13 +49,37 @@ When the update fails, the old list stays and a banner gives its date (`BrewCata
 - **Update in the Apps tab** goes the same way for an app Homebrew installed. It finds the cask by the app's path and asks
   `brew outdated` first, because an app's own feed can be ahead of Homebrew. With nothing newer it runs nothing, says so with the date
   of Homebrew's list, and the row keeps its update. Otherwise it opens the same confirmation and report as this tab.
-- Uninstall never passes `--zap`. The sheet says it skips the Trash and can't be undone, and warns when it may quit open apps.
+- Uninstall never passes `--zap`. Its Review says it skips the Trash and can't be undone, and warns when it may quit open apps.
 
 ## Review before mutations
 
-Every mutating action, single row or bulk, here or from Apps, opens a review sheet first: operation, packages, command,
-and a warning that Homebrew may quit open apps. When a cask needs a password, the sheet offers the command
+Every mutating action, single row or bulk, here or from Apps, is reviewed first: operation, packages, command,
+and a warning that Homebrew may quit open apps. An upgrade and an adopt ask in a sheet; an uninstall asks on the task
+screen (below). When a cask needs a password, the operation sheet offers the command
 for Terminal, naming only what is left to do. Selection survives filtering and clears only when the inventory refreshes.
+
+## Uninstall Review
+
+Uninstalling casks or formulae, and removing a record only, replace the Homebrew page with a Review
+([`task-screens.md`](../architecture/task-screens.md)); the run still opens the operation sheet. Words: `BrewUninstallReviewText`,
+pure. Views: `BrewTaskScreen`, `BrewUninstallReview`.
+
+- One cask shows its groups; several are rows that open; formulae are a plain list. The exact commands are always visible
+  (`BrewCommandBlock`), and they are the commands that run.
+- **Removed for good by Homebrew** names only what Pare knows: the app with its path; "Its background items" only when the cask's
+  steps name a login item or launch items; the leftovers of an unfinished upgrade; "Homebrew's record" for an app that is gone.
+- **Stays on this Mac** ("Its data in your Library") is shown only for `BrewCask.deletesOnlyApps`: the receipt showed that apps
+  are all the cask deletes. Otherwise the removed group ends with "Anything else its uninstall steps name. Pare can't list that.",
+  and a cask without an app says only "What the cask installed".
+- Record only (`removesOnlyRecord` for every cask): title "Remove X from Homebrew", one group "Homebrew's record" (with "and the
+  app's login item"), button "Remove Record", no warning. In a mixed batch each row says its own truth.
+- Warnings sit above the footer buttons and stay in view: "Skips the Trash. Can't be undone.", and "Homebrew may quit open
+  apps. Save your work first." when a cask closes apps. The button is destructive and has no Return.
+- Coming back to the tab, or to Pare, asks each cask again whether its app is on disk (`refreshReview`): a record removal
+  whose app returned becomes an uninstall with its warning. The targets stay as agreed, and a stale list is read again
+  only after the Review, because a reload clears the ticks.
+- While a Review waits, another uninstall, an upgrade, an adopt, Leave Homebrew and Update in Apps do nothing and the shell
+  says "Finish “…” first." with `Show`. Upgrades, adopt and Leave Homebrew never publish a `TaskStatus` here.
 
 ## Last Used
 

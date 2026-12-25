@@ -12,6 +12,7 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
 | Result | done | extras (`Undo`, `Try Again`), `Done` | done | done |
 
 - The frame adds `Cancel` and `Done` itself; both call `onLeave`. A flow supplies `primary` (Review only) and `secondary`.
+- `TaskFooterModel.warnings` are drawn above the buttons, wrap and never scroll away: what can't be taken back.
 - A destructive primary never has Return. No visible button carries a shortcut: `TaskKeyPlan` decides, `TaskKeyCatcher` listens.
 - An open `InlineQuestionCard` takes Esc and Return in every phase, with its safe answer. An armed `InlineConfirm` takes
   both with Cancel. The question wins over the confirm.
@@ -32,6 +33,8 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
 - **Work without a task screen yet** (clean, Undo, restore, Maintenance, Homebrew operation, `brew cleanup`) does not stop
   the other pages. An uninstall waits for it: `OutsideWork.label` derives one label from what those view models publish, and
   `TaskCenter.outsideWork` mirrors it. A slice that gives one of them a task screen removes it there.
+- Homebrew is a flow with a Review only: its run still shows in the operation sheet and stays outside work. Its busy check
+  excuses itself and does not read `outsideWork`, which would name its own run.
 - The excuse is by flow, not by destination: two flows can share a destination, and excusing the destination would let both
   run. A weak `TaskCenter` that is gone must count as busy.
 - `TaskCenter.running` is the task in Progress, also when it holds no slot.
@@ -48,10 +51,11 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
 - `TaskCenter` (in `AppModelStore.tasks`) holds flows weakly. The publisher must not complete: a completed or released
   flow loses its slot at the next event.
 - One slot per destination. The first flow to claim it keeps it until its status goes to nil; a second claim waits and is
-  not shown. View models should refuse the second request and say why.
+  not shown. View models should refuse the second request and say why. Homebrew does: `refusesWhileReviewWaits` leaves the
+  Review as it is and shows "Finish “…” first." with `Show`, which reveals the destination.
 - A task covers a sub-page of the same destination. The page returns when the task ends.
 - `TaskCenter` never changes the sidebar selection. A task that ends elsewhere only changes its status. `reveal(_:)` asks
-  the windows to show a destination; only the quit guard uses it.
+  the windows to show a destination; the quit guard and the `Show` of a refused request use it.
 - A status must change only when something real did. `@Published` sends in willSet, so a flow derives its status from the
   sent values (`combineLatest` and `removeDuplicates`) and sets the state first when one step changes several properties.
 - The store outlives the window: a closed window does not lose a task, and a new window shows it in its slot.
@@ -89,7 +93,7 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
   while a folder takes over 0.4 s to measure; and a clean or an Undo on the page that asked for it, because its sheet
   closes when the clean starts. A slice that gives one of these a task screen removes its feed.
 - Uninstall has no feed: it is a task. Homebrew operations have none either: their sheets stay open and block the sidebar
-  until they end.
+  until they end. A Homebrew uninstall waiting in Review is a task and has no mark.
 
 ## Quitting during a task
 
