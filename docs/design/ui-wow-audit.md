@@ -53,10 +53,17 @@ Each color is an adaptive `ThemeSwatch`. `ThemeContrastTests` holds text tokens 
 | `reveal` | spring 0.6 / 0.9 + 0.05 s stagger | Results cards |
 | `countUp` | easeOut 1.1 s | Byte totals |
 | `ringFill` | spring 1.1 / 0.9 | Disk/progress rings |
-| `breathe` | easeInOut 2.4 s, repeat | CTA halo while idle |
+| `breathePeriod` | easeInOut 2.4 s each way, repeat | CTA halo while idle (`BreathingHalo`) |
 
 Looping or travelling motion must go through `MotionPolicy` or `motionAwareAnimation`, which skip the animation when
 **Reduce Motion** is on.
+
+A loop on an idle screen is a Core Animation layer animation, never a SwiftUI `repeatForever`: SwiftUI redraws on the
+main thread every frame, and the old blurred halo cost about 17 % CPU that way, even with the window covered.
+`BreathingHalo` is one radial `CAGradientLayer` (no live blur) that the render server scales. It loops only while
+`MotionPolicy.shouldLoop` allows it: window visible, app active, Reduce Motion off. Hover brightens it with one short
+fade. The disk ring animates only when its share moves by half a percent of the disk, so the 30 s free-space poll does
+not replay its spring. Budget: at most 1 % CPU on an idle tab.
 
 ## Shared parts
 

@@ -261,7 +261,8 @@ enum AppTheme {
         static let reveal = Animation.spring(response: 0.6, dampingFraction: 0.9)
         static let countUp = Animation.easeOut(duration: 1.1)
         static let ringFill = Animation.spring(response: 1.1, dampingFraction: 0.9)
-        static let breathe = Animation.easeInOut(duration: 2.4).repeatForever(autoreverses: true)
+        /// One way of the halo's breath, in seconds; `BreathingHalo` runs it as a layer animation.
+        static let breathePeriod: Double = 2.4
         static let orbit = Animation.linear(duration: 2.2).repeatForever(autoreverses: false)
         static let staggerStep: Double = 0.05
 
