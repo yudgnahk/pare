@@ -182,6 +182,7 @@ counts in `isClean`.
   - Beside the app, only when nothing was found inside: the app's own folder when that is a folder inside an applications
     folder, and `Utilities` of each applications folder. The candidate's bundle ID must share the first two components
     with the app's; both need three or more, and a generic pair (`com.apple`, `com.github`, `com.example`, …) never matches.
+    Its name must share a word with the app's name, so an uninstaller for another product or a whole suite is not offered.
   - Two candidates, or a search cut off at the cap, give no button. Never a `.pkg`, a script or a link.
   - Pare opens it only on the click, after reading it again: a candidate that changed since it was shown is not opened.
 - **Review**: the row says "Has system files Pare can't move." and, when an uninstaller was found, names it and offers

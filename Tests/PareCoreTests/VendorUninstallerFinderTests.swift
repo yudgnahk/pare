@@ -114,10 +114,19 @@ final class VendorUninstallerFinderTests: XCTestCase {
 
     func testFindsTheVendorsUninstallerInTheSuiteFolder() throws {
         let app = try fixture.makeApp("Harbor VPN", bundleID: bundleID, folder: "Northwind")
-        let uninstaller = fixture.applications.appendingPathComponent("Northwind/Uninstall Northwind.app")
+        let uninstaller = fixture.applications.appendingPathComponent("Northwind/Uninstall Harbor.app")
         try makeBundle(uninstaller, bundleID: "com.northwind.uninstaller")
 
         XCTAssertEqual(finder.find(for: app)?.url.path, uninstaller.path)
+    }
+
+    func testTheVendorsUninstallerForAnotherProductOrTheWholeSuiteIsNotOffered() throws {
+        let app = try fixture.makeApp("Harbor VPN", bundleID: bundleID, folder: "Northwind")
+        try makeBundle(fixture.applications.appendingPathComponent("Northwind/Uninstall Northwind.app"), bundleID: "com.northwind.uninstaller")
+        XCTAssertNil(finder.find(for: app))
+
+        try makeBundle(fixture.applications.appendingPathComponent("Utilities/Beacon Uninstaller.app"), bundleID: "com.northwind.beacon")
+        XCTAssertNil(finder.find(for: app))
     }
 
     func testFindsTheVendorsUninstallerInUtilities() throws {

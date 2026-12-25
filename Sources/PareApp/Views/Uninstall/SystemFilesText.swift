@@ -76,7 +76,7 @@ enum SystemFilesText {
     static func steps(of guide: SystemFilesGuide) -> [Step] {
         let isAnythingLeft = guide.items.contains { !guide.gone.contains($0.path) }
         let uninstall = isAnythingLeft ? guide.uninstaller.map {
-            Step(text: "Run \($0.name). It removes these itself.", action: .openUninstaller)
+            Step(text: "Run \($0.name). It should remove these.", action: .openUninstaller)
         } : nil
         let finder = guide.finderSelections.isEmpty ? nil : Step(text: finderStep, action: .showInFinder)
         let restart = guide.needsRestart ? Step(text: restartStep) : nil

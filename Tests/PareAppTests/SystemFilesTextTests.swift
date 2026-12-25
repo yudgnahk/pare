@@ -25,7 +25,7 @@ final class SystemFilesTextTests: XCTestCase {
         let nothingOwned = SystemFilesGuide(items: [shared, unsure], running: [shared.path])
 
         XCTAssertEqual(SystemFilesText.steps(of: all).map(\.action), [.openUninstaller, .showInFinder, nil])
-        XCTAssertEqual(SystemFilesText.steps(of: all).first?.text, "Run Harbor Uninstaller. It removes these itself.")
+        XCTAssertEqual(SystemFilesText.steps(of: all).first?.text, "Run Harbor Uninstaller. It should remove these.")
         XCTAssertEqual(SystemFilesText.steps(of: noUninstaller), [
             SystemFilesText.Step(text: SystemFilesText.finderStep, action: .showInFinder),
         ])

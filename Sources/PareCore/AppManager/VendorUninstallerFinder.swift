@@ -85,7 +85,8 @@ public struct VendorUninstallerFinder: Sendable {
         }
         return folders.flatMap { folder -> [String] in
             guard reader.kind(folder) == .folder, let names = reader.children(folder), names.count <= Self.maxEntries else { return [] }
-            return names.sorted().filter(Self.isCandidateName).map { (folder as NSString).appendingPathComponent($0) }.filter { path in
+            let named = names.sorted().filter { Self.isCandidateName($0) && Self.sharesAWord($0, with: app.name) }
+            return named.map { (folder as NSString).appendingPathComponent($0) }.filter { path in
                 guard path != app.path, reader.kind(path) == .folder, isAppBundle(path) else { return false }
                 let id = reader.infoPlist(ofBundleAt: path)?["CFBundleIdentifier"] as? String
                 return id.flatMap(Self.vendorPrefix) == prefix
@@ -112,8 +113,16 @@ public struct VendorUninstallerFinder: Sendable {
     /// An `.app` whose name has `Uninstall` or `Uninstaller` as a whole word.
     static func isCandidateName(_ name: String) -> Bool {
         guard name.lowercased().hasSuffix(".app") else { return false }
-        let words = name.dropLast(".app".count).lowercased().split { !$0.isLetter && !$0.isNumber }
-        return words.contains { nameWords.contains(String($0)) }
+        return !words(of: String(name.dropLast(".app".count))).isDisjoint(with: nameWords)
+    }
+
+    /// A vendor's uninstaller for another product, or for its whole suite, must not be offered for this app.
+    static func sharesAWord(_ candidate: String, with appName: String) -> Bool {
+        !words(of: String(candidate.dropLast(".app".count))).isDisjoint(with: words(of: appName).subtracting(nameWords))
+    }
+
+    private static func words(of name: String) -> Set<String> {
+        Set(name.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init))
     }
 
     /// The first two components of an ID with at least three; nil for a generic pair.
