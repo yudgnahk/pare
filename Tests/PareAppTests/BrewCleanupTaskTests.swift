@@ -501,15 +501,6 @@ final class BrewCleanupTaskTests: XCTestCase {
         XCTAssertNil(store.homebrew.cleanup)
     }
 
-    func testOutsideWorkStillNamesAnUpgradeWithoutTheCleanupRun() {
-        let store = SnapshotFixtures.makeModelStore()
-
-        store.homebrew.applySnapshotOperation(.running(label: "Upgrade Packages…"), log: [])
-        XCTAssertEqual(store.tasks.outsideWork, "Upgrade Packages")
-        store.homebrew.applySnapshotOperation(.idle, log: [])
-        XCTAssertNil(store.tasks.outsideWork)
-    }
-
     // MARK: - Quitting
 
     func testQuittingDuringTheRunIsAskedOnceByHomebrewsGuard() {

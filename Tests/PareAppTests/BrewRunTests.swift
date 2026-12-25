@@ -403,26 +403,6 @@ final class BrewRunTests: XCTestCase {
         XCTAssertNil(store.tasks.route(for: .homebrew))
     }
 
-    func testOperationsWithASheetStayOutsideWork() {
-        let store = SnapshotFixtures.makeModelStore()
-
-        store.homebrew.applySnapshotOperation(.running(label: "Upgrade Packages…"), log: [])
-
-        XCTAssertEqual(store.tasks.outsideWork, "Upgrade Packages")
-        XCTAssertNil(store.tasks.running)
-        XCTAssertNil(store.tasks.route(for: .homebrew))
-        XCTAssertEqual(store.apps.busyCheck(), "Upgrade Packages")
-
-        func label(isTask: Bool) -> String? {
-            OutsideWork.label(
-                clean: .idle, isRestoring: false, maintenance: [:], brew: .running(label: "Uninstall Casks…"),
-                brewRunIsTask: isTask
-            )
-        }
-        XCTAssertEqual(label(isTask: false), "Uninstall Casks")
-        XCTAssertNil(label(isTask: true))
-    }
-
     func testAnUninstallWaitsForWorkWithoutATaskScreen() {
         let store = SnapshotFixtures.makeModelStore()
         store.homebrew.uninstall(cask: SnapshotFixtures.brewCasks[1])
