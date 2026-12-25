@@ -45,7 +45,13 @@ final class PartialDownloadsRuleTests: XCTestCase {
         XCTAssertEqual(finding.category, .diagnostics)
         XCTAssertEqual(finding.riskLevel, .advanced)
         XCTAssertEqual(finding.reason, "\"ubuntu.iso.crdownload\" stopped 10 days ago — \(PartialDownloadsRule.browserAction)")
-        XCTAssertEqual(finding.annotations, [.explainOnly(action: PartialDownloadsRule.browserAction)])
+        XCTAssertEqual(finding.annotationsWithoutBrief, [
+            .explainOnly(action: PartialDownloadsRule.browserAction), .noteAction(.revealInFinder(path: url.path)),
+        ])
+        let brief = assertBrief(finding, kind: .partialDownloads)
+        XCTAssertEqual(brief?.title, "Unfinished download")
+        XCTAssertEqual(brief?.tag, "ubuntu.iso.crdownload")
+        XCTAssertEqual(brief?.fact, "\(ScanReportPresenter.formatBytes(finding.sizeBytes)) · 10 days")
     }
 
     func testSafariBundleTmpCopyAndDockerUpdateAreReported() async throws {
@@ -60,7 +66,12 @@ final class PartialDownloadsRuleTests: XCTestCase {
             home.appending(path: "Downloads/movie.mp4.download").path,
             home.appending(path: "Downloads/backup.zip.tmp-8f2a").path,
         ])
-        XCTAssertEqual(findings.first?.annotations, [.explainOnly(action: PartialDownloadsRule.dockerAction)])
+        let docker = try XCTUnwrap(findings.first)
+        XCTAssertEqual(docker.annotationsWithoutBrief, [
+            .explainOnly(action: PartialDownloadsRule.dockerAction), .noteAction(.revealInFinder(path: docker.path)),
+        ])
+        XCTAssertEqual(assertBrief(docker, kind: .partialDownloads)?.title, "Docker update is stuck")
+        XCTAssertNil(docker.brief?.tag)
     }
 
     func testActiveSmallAndFinishedDownloadsAreNotReported() async throws {

@@ -101,10 +101,13 @@ final class LaunchdRestartLoopRuleTests: XCTestCase {
             daemon.reason,
             "dev.example.daemon restarted 38,971 times; last exit code 1 — check or remove the agent in \(Self.agentPath)"
         )
-        XCTAssertEqual(daemon.annotations, [
+        XCTAssertEqual(daemon.annotationsWithoutBrief, [
             .explainOnly(action: "Check or remove dev.example.daemon.plist in ~/Library/LaunchAgents"),
             .noteAction(.revealInFinder(path: Self.agentPath)),
         ])
+        let brief = assertBrief(daemon, kind: .launchdRestartLoop)
+        XCTAssertEqual(brief?.title, "Launch agent keeps restarting")
+        XCTAssertEqual(brief?.fact, "dev.example.daemon · 38,971 times")
 
         let menu = try XCTUnwrap(findings.first { $0.reason.hasPrefix("com.example.Menu") })
         XCTAssertEqual(menu.path, "/Applications/Example.app/Contents/MacOS/Menu", "no plist: the program path names it")
@@ -122,7 +125,7 @@ final class LaunchdRestartLoopRuleTests: XCTestCase {
         let findings = await LaunchdRestartLoopRule(uid: 501, print: printer.print).customScan(environment: .current()) ?? []
 
         let daemon = try XCTUnwrap(findings.first { $0.path.hasSuffix("dev.example.daemon.plist") })
-        XCTAssertEqual(daemon.annotations, [
+        XCTAssertEqual(daemon.annotationsWithoutBrief, [
             .explainOnly(action: "Check or remove dev.example.daemon.plist in /Library/LaunchAgents"),
             .noteAction(.revealInFinder(path: "/Library/LaunchAgents/dev.example.daemon.plist")),
         ])

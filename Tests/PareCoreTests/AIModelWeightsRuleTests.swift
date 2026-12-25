@@ -51,7 +51,12 @@ final class AIModelWeightsRuleTests: XCTestCase {
         XCTAssertEqual(finding.category, .diagnostics)
         XCTAssertEqual(finding.riskLevel, .advanced)
         XCTAssertEqual(finding.reason, "Hugging Face model \"acme/tiny-llm\" — \(AIModelWeightsRule.huggingFaceAction)")
-        XCTAssertEqual(finding.annotations, [.explainOnly(action: AIModelWeightsRule.huggingFaceAction)])
+        XCTAssertEqual(finding.annotationsWithoutBrief, [
+            .explainOnly(action: AIModelWeightsRule.huggingFaceAction), .noteAction(.copyCommand("huggingface-cli delete-cache")),
+        ])
+        let brief = assertBrief(finding, kind: .aiModelWeights, namedTitle: true)
+        XCTAssertEqual(brief?.title, "acme/tiny-llm")
+        XCTAssertEqual(brief?.fact, ScanReportPresenter.formatBytes(finding.sizeBytes))
     }
 
     func testHubFromHFHomeAndOllamaStoreAreReported() async throws {
@@ -65,7 +70,13 @@ final class AIModelWeightsRuleTests: XCTestCase {
             home.appending(path: ".ollama/models").path,
             custom.appending(path: "hub/models--x--y").path,
         ])
-        XCTAssertEqual(findings.first?.annotations, [.explainOnly(action: AIModelWeightsRule.ollamaAction)])
+        let ollama = try XCTUnwrap(findings.first)
+        XCTAssertEqual(ollama.annotationsWithoutBrief, [
+            .explainOnly(action: AIModelWeightsRule.ollamaAction), .noteAction(.copyCommand("ollama list")),
+        ])
+        let brief = assertBrief(ollama, kind: .aiModelWeights)
+        XCTAssertEqual(brief?.title, "Ollama models")
+        XCTAssertEqual(brief?.secondLine, "Then `ollama rm` the ones you don't use.")
     }
 
     func testDatasetsAndSmallModelsAreNotReported() async throws {
