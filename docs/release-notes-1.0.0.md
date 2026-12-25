@@ -25,6 +25,7 @@ Universal build: Apple silicon and Intel.
   idle home folders and Docker memory, each with one line on what to do.
 - **Smart Scan** lists results in familiar categories, starts collapsed, and has one Clean button.
   It cleans what is ticked and nothing else; Quick Clean and Deep Clean are gone.
+  The clean is reviewed and reported on one screen; "Clean the Rest" tries again what was only in use.
 - **Safer cleanup:** if Pare can't check which files are open, it holds back folders and app data
   instead of trashing them. Browser Service Worker data needs review and is never ticked for you.
   iCloud Drive is never cleaned.

@@ -88,19 +88,23 @@ Review, never pre-ticked, and a project whose only recent git activity is a `git
 **6. Clean smoke test (#101).** Step 3 made the test folder look recently written, so age it again with
 `touch -t 202610010000 ~/Library/Caches/com.example.pare-test/blob.bin ~/Library/Caches/com.example.pare-test` and Rescan.
 Then make sure `com.example.pare-test` is listed as Safe, then choose **Select** → **Safe Items**,
-press **Clean …**, read the sheet and confirm. The sheet says how many items are selected, shows what frees
-space now and what moves to the Trash, then one line per category with its size; a line with nothing in it is left out.
-*Expected:* the test folder goes to the Trash (it is not on the permanent list); the result card shows
-the space freed and **Undo**, with "Updating results…" below it and no old rows. Cancel there keeps the
-card and its Undo. The card does **not** say "couldn't check if in use".
+press **Clean …**: the Review replaces the page. Read it and confirm. It says how many items are selected, what moves
+to the Trash, and what is deleted for good above the buttons, then one closed card per category with its size.
+*Expected:* the test folder goes to the Trash (it is not on the permanent list); the Result shows
+the space freed and **Undo**. Done shows the rescan and no old rows; cancelling that rescan keeps them away.
+The Result does **not** say "couldn't check if in use".
 `log show --last 15m --predicate 'subsystem == "Pare" AND category == "cleanup"' | grep -c 'snapshot unavailable'`
 prints `0`. **Undo** puts the folder back.
 
 **7. Refused items show a reason.** Run `tail -f ~/Library/Caches/com.example.pare-test/blob.bin`
 in Terminal and leave it running. Rescan, then **Select** → **Safe Items** and **Clean …** again.
-*Expected:* the folder is still listed as Safe (not "came back"), and it stays. The card says
+*Expected:* the folder is still listed as Safe (not "came back"), and it stays. The Result says
 "1 item skipped: in use."; click the line to see the folder and `tail`. Other reasons have their own
-line. If something else was cleaned, History shows the same lines on that record. Stop `tail` afterwards.
+line. If something else was cleaned, History shows the same lines on that record. **Clean the Rest** is in the footer:
+off with "Clean the Rest waits for “Scanning”." until the rescan and its labels are done. Stop `tail`, click it: a
+Review titled "Clean the Rest" lists only the test folder, the ticks on the page are as before, and confirming moves
+it to the Trash. Repeat, and `touch` the folder before clicking: the Review says "1 item left out: written to
+recently." and has only Done. Repeat once more and cancel the rescan: the footer says "Scan again to clean the rest."
 
 **8. Never ticked for you (#104, #105, #118).** With Chrome (or Edge/Brave/Arc) used for a
 while, expand Site data. Browser disk caches are under App caches & logs: Safe for Chrome, Brave, Edge and Opera

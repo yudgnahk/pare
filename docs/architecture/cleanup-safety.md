@@ -103,7 +103,7 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
     listing, right before the move. Dependency folders check the whole project. Without a snapshot, folders,
     dependency folders, version siblings, persona paths, Application Support and permanent deletes are refused; other
     files fail closed only for `*.incomplete`, SQLite files under `Library/Caches` and caches of a running app. The
-    result card then says "couldn't check if in use".
+    Result then says "couldn't check if in use".
 12. **Trash route:** symlink re-check, then Trash. The undo record is saved every 20 items.
 13. **Permanent route** (`PermanentCacheDeletion`): the record names a folder, or a group of up to 20 files, before the first one is deleted; no
     record, no delete. A waiting file is checked for open files again. Then mount points and symlinks are checked, and
@@ -112,7 +112,13 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
 
 The record is a `CleanupTransaction` in `~/Library/Application Support/Pare/transactions/`, written before anything is removed.
 Without it nothing is removed. It also keeps deletes that did not finish and what was skipped, 20 paths per reason
-(`CleanupSkipGroup`), which the result card and History show.
+(`CleanupSkipGroup`), which the clean's Result and History show.
+
+**Clean the Rest.** A Smart Scan Result that kept items only because they were in use or could not be checked offers a
+second Review of exactly those paths (`CleanReview.rest`); every other reason would be refused again. It is built only
+from a scan that finished after the clean, with its labels: rows from before are never used. It is a bulk action, so a
+path that is now hot, held by a project, a possible only copy or newly `.review` is left out and named, and the page's
+ticks do not change. The engine gets the new Review's list through the same `start()` and checks each item again.
 
 ## Exclusions
 
@@ -153,7 +159,7 @@ Undo and History both use `CleanupEngine.restore` (`TrashRestorer`), which marks
   profiles) are size-only rows, and `UserCachesRule` skips names the path gate refuses. Browser history, cookies,
   sessions and Firefox profiles are not offered.
 - **A possible only copy needs its own tick** (`ScanFinding.mayBeOnlyCopy`: Xcode archives, folders in DerivedData that
-  Xcode did not make, a device's last complete or last encrypted backup). `deepClean` drops these, the app holds them out of every bulk tick (Select → Safe Items, category checkbox), and the clean sheet names each ticked one.
+  Xcode did not make, a device's last complete or last encrypted backup). `deepClean` drops these, the app holds them out of every bulk tick (Select → Safe Items, category checkbox), and the clean's Review names each ticked one.
   In the Disk Analyzer, adding a parent folder leaves them out and says how many; added on their own, the tray and its sheet
   name each one and say why.
 - **A folder holding an excluded path is not offered** by any whole-folder rule: the engine always refuses it, whole.

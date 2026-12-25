@@ -75,16 +75,28 @@ action bar's button calls `open()`; Smart Scan has no clean sheet, result card o
   its Undo; Done then leaves the coordinator's state alone.
 - `waitingFor` is what keeps the start, or the Undo of a Result, waiting: a scan, labels that have not landed, the
   other page's clean, or the coordinator's `busyCheck`.
-- Labels that land (`ScanDashboardViewModel.onActivityLabelsApplied`) and paths excluded meanwhile
-  (`applyExclusions(of:)`) refresh an open Review, as `didReturn` does. Every exclusion goes through
-  `ScanDashboardViewModel.applyExclusions(of:)`, which tells the flow (`onExclusionsApplied`).
+- Labels that land (`ScanDashboardViewModel.onActivityLabelsApplied`), a scan that lands (`state` turning `.success`) and
+  paths excluded meanwhile (`applyExclusions(of:)`) refresh an open Review, as `didReturn` does. Every exclusion goes
+  through `ScanDashboardViewModel.applyExclusions(of:)`, which tells the flow (`onExclusionsApplied`).
+- A refresh takes out a row that is excluded, gone, size only, now `.review` when it was frozen as safe, or newly held,
+  and takes each remaining row's size from the newest scan, so no total is older than the rows under it. It never adds
+  a row.
+- Scans under the flow: the covered page takes no clicks, so only the Disk Analyzer's "Run Smart Scan" can ask for one.
+  `AppModelStore.runSmartScanFromOtherPage` refuses it with a `ShellNotice` while the Review is open or the clean or its
+  Undo runs (`scanRefusal`). The rescan after a tray clean is not refused; it lands under the Review and refreshes it.
 - The model does not publish `waitingFor`: it sends `objectWillChange` when the scan or the coordinator may have changed
   it, and the screen reads `\.runningTaskLabel` for the tasks of other flows.
 - Review: notes, then what a refresh left out, then one closed card per category, biggest first. An opened card draws
   `CleanTaskText.rowStep` rows and adds as many per click, so a category of thousands never lays out at once. Only
   copies and "Deleted for good" are footer warnings. Progress has no Stop: the engine has none.
-- Result: the headline is the title; "Cleanup not finished" or "No changes" under it, nothing when the clean is complete.
+- Result: the headline is the title; "Cleanup not finished" under it when a delete stopped part-way, nothing otherwise.
   Kept items are one line per reason, each opening to its items. A history failure is a footer warning.
+- Clean the Rest (`restOffer`, `openRest()`): offered on this flow's own cleaned Result when `CleanTaskResult.kept` is
+  not empty: every path skipped as `inUse` or `useUnknown`, read from the coordinator's `lastResult` when the Result is
+  made, not the 20 the screen lists. It waits for a scan newer than the clean (`resultsSerial`) and its labels, and says
+  so in the footer; after a cancelled rescan it says to scan again. It opens a Review (`CleanReview.rest`,
+  [`cleanup-safety.md`](cleanup-safety.md)) in place of the Result, as Done would: the first clean's Undo stays in
+  History. Never after an Undo, an engine error, or once another clean took the coordinator.
 - The coordinator's `owner` says whose clean runs. `OutsideWork` and the Disk Analyzer's sidebar mark and banner count
   only `.diskReview`; the Smart Scan clean is counted once, as a task.
 - After Done the page shows the rescan on the start screen (`areResultsOutdated`), never the rows from before the clean.

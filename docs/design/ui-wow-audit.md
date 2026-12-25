@@ -86,6 +86,8 @@ not replay its spring. Budget: at most 1 % CPU on an idle tab.
 - **The clean opens its Review on the task screen** (`CleanTaskScreen`, [`task-screens.md`](../architecture/task-screens.md)):
   one closed card per category, biggest first, with what goes to the Trash above them and what is deleted for good pinned
   above the buttons. No default key on the destructive button. The Disk Analyzer tray still opens `CleanConfirmationSheet`.
+- **Its Result is the same screen:** the headline as title, kept items one line per reason, and Undo, Open Trash and
+  Clean the Rest in the footer. Clean the Rest opens a second Review and is off, with its reason, until the rescan is done.
 - **A category mark** covers every row in it, Review included, and has no checkbox when a click would do nothing.
 - **After a clean or undo** the old rows are outdated (`areResultsOutdated`): `ScanDashboardViewModel.screen` is
   `.start`, which draws the rescan, until a scan finishes. The Result stays on the task screen above it. Cancelling that
@@ -95,8 +97,8 @@ not replay its spring. Budget: at most 1 % CPU on an idle tab.
 ## Text
 
 Page subtitles have at most 6 words, or are left out. One sentence per info line. Say "Trash + Undo" once per screen.
-Details go into `.help` tooltips. Always keep: Review tags, hold reasons and counts, every confirmation sheet, the
-Review and only-copy lines of the clean Review, and the Full Disk Access and scan-warning cards.
+Details go into `.help` tooltips. Always keep: Review tags, hold reasons and counts, every Review and confirmation sheet,
+the Review, only-copy and left-out lines of the clean Review, and the Full Disk Access and scan-warning cards.
 
 ## Screenshots
 
