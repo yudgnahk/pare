@@ -133,7 +133,7 @@ final class ReviewPicksBarTests: XCTestCase {
         vm.applyProjectActivity([:], generation: vm.currentScanGeneration)
 
         XCTAssertEqual(
-            try bar(vm), ReviewPicksBarContent(chips: [], note: "All 5 are recent or unchecked. Tick them one by one.")
+            try bar(vm), ReviewPicksBarContent(chips: [], note: "All 5 dependency folders are recent or unchecked. Tick them one by one.")
         )
     }
 

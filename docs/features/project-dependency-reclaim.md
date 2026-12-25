@@ -89,7 +89,7 @@ At most 7 picks. One free folder gives none: its own checkbox is the fast way.
   user ticked by hand before. A partly ticked pick only adds. Held members ticked on their own row stay.
 - **On screen.** After "Add dependencies" an open pick reads `node_modules +36 · 5 GB`, a ticked one `✓ node_modules 36`.
   `≥` marks a size that was cut short. Below: "3 left out: edited recently or not checked".
-- **No chips, one line instead:** "Checking recent activity…" until the labels land, "All 7 are recent or unchecked. Tick
+- **No chips, one line instead:** "Checking recent activity…" until the labels land, "All 7 dependency folders are recent or unchecked. Tick
   them one by one." when every folder is held. A rescan shows neither.
 - **Every row a pick ticks can be seen.** `Show 100 more` opens a long list to its end.
 - **VoiceOver** names the click ("Add 36 node_modules folders, 5 GB, to the selection") and says what it did: "36 added.

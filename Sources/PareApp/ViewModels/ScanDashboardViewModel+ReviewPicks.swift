@@ -48,8 +48,8 @@ extension ScanDashboardViewModel {
 
     static func allLeftOutText(count: Int) -> String {
         count == 1
-            ? "1 is recent or unchecked. Tick it by hand."
-            : "All \(count) are recent or unchecked. Tick them one by one."
+            ? "1 dependency folder is recent or unchecked. Tick it by hand."
+            : "All \(count) dependency folders are recent or unchecked. Tick them one by one."
     }
 
     // MARK: One pass over the rows

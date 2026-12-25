@@ -211,7 +211,7 @@ final class ReviewPickSelectionTests: XCTestCase {
 
         XCTAssertFalse(vm.arePicksWaitingForLabels)
         XCTAssertEqual(try picks(vm), [])
-        XCTAssertEqual(vm.leftOutText(for: try section(vm)), "All 6 are recent or unchecked. Tick them one by one.")
+        XCTAssertEqual(vm.leftOutText(for: try section(vm)), "All 6 dependency folders are recent or unchecked. Tick them one by one.")
     }
 
     func testARecentlyWrittenRowLeavesEveryPick() throws {
@@ -270,7 +270,7 @@ final class ReviewPickSelectionTests: XCTestCase {
 
         markHot([atlasModules, harborModules, pierVenv, lagoonModules], in: vm)
         XCTAssertEqual(try picks(vm), [])
-        XCTAssertEqual(vm.leftOutText(for: try section(vm)), "All 6 are recent or unchecked. Tick them one by one.")
+        XCTAssertEqual(vm.leftOutText(for: try section(vm)), "All 6 dependency folders are recent or unchecked. Tick them one by one.")
     }
 
     // MARK: - Labels still pending
