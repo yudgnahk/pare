@@ -44,7 +44,7 @@ final class ListedCaskRecords: CaskRecordCleaning, @unchecked Sendable {
         lock.withLock { paths.append(path) }
         while lock.withLock({ isHeld }) { try await Task.sleep(nanoseconds: 5_000_000) }
         lock.withLock { answers += 1 }
-        return .listed
+        return .listed(token: URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent.lowercased())
     }
 
     func removeRecord(token: String, forRemovedApp path: String) async throws {}
