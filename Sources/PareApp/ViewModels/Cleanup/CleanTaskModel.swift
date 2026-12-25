@@ -222,6 +222,13 @@ final class CleanTaskModel: ObservableObject, TaskFlow {
         CleanTaskResult.kind(of: cleanup.state, outcome: cleanup.lastOutcome, undoReport: cleanup.undoReport)
     }
 
+    #if DEBUG
+    /// Lets snapshots and wiring tests show a stage without an engine run.
+    func applySnapshotStage(_ stage: Stage) {
+        self.stage = stage
+    }
+    #endif
+
     private func waitingMayHaveChanged() {
         switch stage {
         case .idle, .cleaning, .undoing: return
