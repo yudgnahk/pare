@@ -10,7 +10,7 @@ Findings that say what is wrong and what to do. Pare never cleans them.
 - A finding has at most one button, set by the rule with `.noteAction(DiagnosticAction)`. `DiagnosticActionPerformer` only
   opens, reveals or copies.
 - A rule that can't read its source, or meets a format it doesn't know, stays silent.
-- Until the Smart Scan screen draws the digest, `DiagnosticsBlock` still shows `DiagnosticLine` (from `DiagnosticNote`).
+- The app draws only the digest (below). `DiagnosticNote` is what the CLI prints.
 
 ## Tiers and the digest
 
@@ -47,6 +47,23 @@ Findings that say what is wrong and what to do. Pare never cleans them.
   leading `-`. Any other name means no command.
 - No button on purpose: tool-managed VM disks with an unsafe name and Colima's data disk (Finder would corrupt the tool's
   state), app model folders (the app's bundle ID is not known), and macOS-only deleted-file holders (only a restart helps).
+
+## On screen
+
+`ScanDashboardViewModel.attention` (`AttentionContent`) is rebuilt whenever the findings change: the digest, plus the bundle
+IDs of `Open <name>` buttons whose app is not installed. The lookup runs once per scan, never in a view; a missing app hides
+the button and keeps the row.
+
+- **Results screen (`DiagnosticsBlock`):** the digest's rows. Each is a glyph, a title, one fact and one button. The tooltip
+  holds the full reason and the advice, so a rule's "(+N more)" stays reachable. `Show all N` appears only with
+  `showAllCount`; the folded row's button is `Show`. Under 620 pt the fact moves under the title. No diagnostics, no block.
+- **Detail screen (`AttentionDetailView`, `SubPage.attention` of Smart Scan):** "N items · Pare changes nothing here", then
+  "Fix now" with each row's second line, then "Yours to remove" in groups with totals. The largest group starts open. A
+  command is printed under its row, so it can be read before `Copy Command` is pressed. A newer scan rebuilds the page; with
+  nothing left it reads "Nothing needs attention." and keeps Back.
+- **`Copy Command`** reads `Copied` for 2 s and VoiceOver hears "Command copied" (`AttentionCopyFeedback`).
+- **VoiceOver:** a row is one element, "title, fact", with the button as its named action.
+- The "yours to remove" glyph is `textTertiary`, never `warm`: that colour is space Pare can reclaim.
 
 ## System health
 

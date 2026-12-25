@@ -209,6 +209,8 @@ the question before it resumes the work, and Stop or quitting answers with the s
 6. Add a snapshot scene at 980 × 640, and one at the largest text zoom when the layout is new.
 
 A sub-page uses `SubPageScreen` and `TaskCenter.open(_:in:)` / `closePage(in:)`. It has Back and Esc, no phases, no footer.
+`SubPage.attention` (Smart Scan's "Needs your attention", [diagnostics.md](../features/diagnostics.md)) is the first one;
+Excluded Paths and Project Scan Paths are still sheets.
 
 ## VoiceOver and motion
 

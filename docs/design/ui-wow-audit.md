@@ -74,7 +74,8 @@ not replay its spring. Budget: at most 1 % CPU on an idle tab.
 ## Smart Scan screen
 
 - **Start:** `DiskUsageRing` around the Scan button; the same ring counts finished checks while scanning.
-- **Results:** `ScanSummaryHero` (selected size, one line for what is left to review), diagnostics, then the category list,
+- **Results:** `ScanSummaryHero` (selected size, and a button for what is left to review: it opens the category with the most
+  unticked Review bytes and scrolls to it, drops an owner chip that hides it, and ticks nothing), diagnostics, then the category list,
   collapsed at first. The floating `CleanActionBar` has the one clean, for the selection, and the
   `Select` menu (`Safe Items`, `Nothing`). Nothing cleans an unticked row.
 - **Owner chips** (`OwnerChipsBar`): `All`, then at most 5 big owners, largest first, then `Other`. The bar wraps onto a
