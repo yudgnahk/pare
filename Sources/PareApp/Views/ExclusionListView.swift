@@ -2,88 +2,27 @@ import SwiftUI
 import PareCore
 
 struct ExclusionListView: View {
-    @Environment(\.pareDisplayScale) private var scale
     @ObservedObject var viewModel: ExclusionListViewModel
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        ZStack {
-            AppBackgroundView()
-
-            VStack(spacing: 0) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Excluded Paths")
-                            .font(scale.font(20, weight: .bold, design: .rounded))
-                            .foregroundStyle(AppTheme.textPrimary)
-                        Text("Scans and cleanup skip these.")
-                            .font(scale.font(12, weight: .medium))
-                            .foregroundStyle(AppTheme.textSecondary)
-                    }
-                    Spacer()
-                    Button("Done") { dismiss() }
-                        .keyboardShortcut(.cancelAction)
-                        .buttonStyle(.borderless)
-                        .font(scale.font(14, weight: .semibold))
-                        .foregroundStyle(AppTheme.accent)
-                }
-                .padding(.horizontal, 24)
-                .padding(.top, 24)
-                .padding(.bottom, 16)
-
-                HStack {
-                    Button(action: viewModel.addFolder) {
-                        Label("Add Folder…", systemImage: "folder.badge.plus")
-                            .font(scale.font(13, weight: .semibold))
-                    }
-                    .buttonStyle(.bordered)
-                    Spacer()
-                }
-                .padding(.horizontal, 24)
-                .padding(.bottom, 12)
-
-                Divider().opacity(0.15)
-
-                if let errorMessage = viewModel.errorMessage {
-                    HStack(spacing: 8) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .font(scale.font(12, weight: .semibold))
-                            .foregroundStyle(AppTheme.warning)
-                        Text(errorMessage)
-                            .font(scale.font(12, weight: .medium))
-                            .foregroundStyle(AppTheme.textPrimary)
-                            .lineLimit(2)
-                        Spacer()
-                    }
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 8)
-                    .background(AppTheme.warning.opacity(0.12))
-                }
-
-                if viewModel.entries.isEmpty, viewModel.errorMessage != nil {
-                    Spacer()
-                } else if viewModel.entries.isEmpty {
-                    EmptyStateView(
-                        icon: "eye.slash",
-                        title: "No exclusions yet",
-                        message: "Add a folder, or right-click a finding → Exclude from Scans."
-                    )
-                } else {
-                    ScrollView {
-                        LazyVStack(spacing: 8) {
-                            ForEach(viewModel.entries) { entry in
-                                ExclusionEntryRow(entry: entry) {
-                                    viewModel.remove(id: entry.id)
-                                }
-                            }
-                        }
-                        .padding(.horizontal, 24)
-                        .padding(.vertical, 16)
-                    }
+        PathListSheet(
+            title: "Excluded Paths",
+            subtitle: "Scans and cleanup skip these.",
+            errorMessage: viewModel.errorMessage,
+            isEmpty: viewModel.entries.isEmpty,
+            emptyState: EmptyStateView(
+                icon: "eye.slash",
+                title: "No exclusions yet",
+                message: "Add a folder, or right-click a finding → Exclude from Scans."
+            ),
+            onAdd: viewModel.addFolder
+        ) {
+            ForEach(viewModel.entries) { entry in
+                ExclusionEntryRow(entry: entry) {
+                    viewModel.remove(id: entry.id)
                 }
             }
         }
-        .frame(width: AppTheme.Sheet.standardWidth, height: AppTheme.Sheet.standardHeight)
     }
 }
 
