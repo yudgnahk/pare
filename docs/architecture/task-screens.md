@@ -37,7 +37,7 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
 - Pages read `\.runningTaskLabel` from the environment (`TaskCenterReader`) and switch their buttons off with `.waits(for:)`.
   A sheet gets the label as a parameter and shows `TaskWaitingNote`.
 - A start that is refused after Confirm leaves the Review on screen with its waiting line. It never becomes a Result.
-- **Work without a task screen yet** (clean, Undo, restore, Maintenance)
+- **Work without a task screen yet** (the Disk Analyzer tray's clean and its Undo, restore, Maintenance)
   does not stop the other pages. An uninstall, from Apps or Homebrew, waits for it: `OutsideWork.label` derives one label from
   what those view models publish, and `TaskCenter.outsideWork` mirrors it. A slice that gives one of them a task screen
   removes it there.
@@ -64,7 +64,8 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
 
 ## A flow on a shared engine: the clean
 
-`CleanTaskModel` is the Smart Scan clean. It is not attached yet; the page still opens its sheet.
+`CleanTaskModel` is the Smart Scan clean, attached as `AppModelStore.cleanTask` and drawn by `CleanTaskScreen`. The
+action bar's button calls `open()`; Smart Scan has no clean sheet, result card or Undo banner of its own any more.
 
 - The Review is a `CleanReview`, frozen by `open()`. `start()` looks again first: if a row left, the Review stays and
   shows it, and nothing starts until the next click. The engine gets `review.findings` and nothing else.
@@ -75,7 +76,18 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
 - `waitingFor` is what keeps the start, or the Undo of a Result, waiting: a scan, labels that have not landed, the
   other page's clean, or the coordinator's `busyCheck`.
 - Labels that land (`ScanDashboardViewModel.onActivityLabelsApplied`) and paths excluded meanwhile
-  (`applyExclusions(of:)`) refresh an open Review, as `didReturn` does.
+  (`applyExclusions(of:)`) refresh an open Review, as `didReturn` does. Every exclusion goes through
+  `ScanDashboardViewModel.applyExclusions(of:)`, which tells the flow (`onExclusionsApplied`).
+- The model does not publish `waitingFor`: it sends `objectWillChange` when the scan or the coordinator may have changed
+  it, and the screen reads `\.runningTaskLabel` for the tasks of other flows.
+- Review: notes, then what a refresh left out, then one closed card per category, biggest first. An opened card draws
+  `CleanTaskText.rowStep` rows and adds as many per click, so a category of thousands never lays out at once. Only
+  copies and "Deleted for good" are footer warnings. Progress has no Stop: the engine has none.
+- Result: the headline is the title; "Cleanup not finished" or "No changes" under it, nothing when the clean is complete.
+  Kept items are one line per reason, each opening to its items. A history failure is a footer warning.
+- The coordinator's `owner` says whose clean runs. `OutsideWork` and the Disk Analyzer's sidebar mark and banner count
+  only `.diskReview`; the Smart Scan clean is counted once, as a task.
+- After Done the page shows the rescan on the start screen (`areResultsOutdated`), never the rows from before the clean.
 
 ## Where state lives
 
@@ -129,8 +141,8 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
   `PageActivity` to a label and, at most, a coarse fraction.
 - Page activity is work without a task screen. `AppModelStore.makePageActivityFeeds` derives it from what the view models
   publish: Smart Scan while scanning; Maintenance while an action runs; Homebrew while it updates its list; Disk Analyzer
-  while a folder takes over 0.4 s to measure; and a clean or an Undo on the page that asked for it, because its sheet
-  closes when the clean starts. A slice that gives one of these a task screen removes its feed.
+  while a folder takes over 0.4 s to measure, or while the tray's clean or its Undo runs, because its sheet closes when
+  the clean starts. A slice that gives one of these a task screen removes its feed.
 - Uninstall has no feed: it is a task, from Apps and from Homebrew, as are adopt, Leave Homebrew, `brew cleanup` and
   every upgrade.
 

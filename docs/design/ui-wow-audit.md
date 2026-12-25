@@ -83,18 +83,20 @@ not replay its spring. Budget: at most 1 % CPU on an idle tab.
   `Other` is a normal filter: every owner below the line plus folders with no known owner, so `All` = big chips + `Other`.
   Its tooltip says what it holds. No owner big: no bar and no filter. A filter whose owner folds moves to `Other`, or to
   `All` when its rows are gone. A filter never changes ticks or what a clean takes; the action bar counts what it hides.
-- **The clean opens `CleanConfirmationSheet`**, with one line per category (`categoryTotals(for:)`), what is deleted for
-  good and what goes to the Trash. No default key on the destructive button.
+- **The clean opens its Review on the task screen** (`CleanTaskScreen`, [`task-screens.md`](../architecture/task-screens.md)):
+  one closed card per category, biggest first, with what goes to the Trash above them and what is deleted for good pinned
+  above the buttons. No default key on the destructive button. The Disk Analyzer tray still opens `CleanConfirmationSheet`.
 - **A category mark** covers every row in it, Review included, and has no checkbox when a click would do nothing.
 - **After a clean or undo** the old rows are outdated (`areResultsOutdated`): `ScanDashboardViewModel.screen` is
-  `.afterClean`, only the result card, until a scan finishes. Cancelling that scan never brings the rows back. Cancelling
-  any other rescan keeps the previous results and fetches the activity labels it dropped.
+  `.start`, which draws the rescan, until a scan finishes. The Result stays on the task screen above it. Cancelling that
+  scan never brings the rows back. Cancelling any other rescan keeps the previous results and fetches the activity labels
+  it dropped.
 
 ## Text
 
 Page subtitles have at most 6 words, or are left out. One sentence per info line. Say "Trash + Undo" once per screen.
 Details go into `.help` tooltips. Always keep: Review tags, hold reasons and counts, every confirmation sheet, the
-Review and only-copy lines of the clean sheet, and the Full Disk Access and scan-warning cards.
+Review and only-copy lines of the clean Review, and the Full Disk Access and scan-warning cards.
 
 ## Screenshots
 
