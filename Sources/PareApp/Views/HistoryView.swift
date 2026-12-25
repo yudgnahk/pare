@@ -32,33 +32,7 @@ struct HistoryView: View {
                     )
                 } else {
                     ledgerLines
-                    ScrollView {
-                        LazyVStack(spacing: 12) {
-                            ForEach(viewModel.transactions) { transaction in
-                                TransactionCard(
-                                    transaction: transaction,
-                                    summary: HistoryRecordSummary(
-                                        transaction: transaction, places: viewModel.itemPlaces
-                                    ),
-                                    isExpanded: expandedIDs.contains(transaction.id),
-                                    showsTrashHint: viewModel.showsTrashHint(for: transaction),
-                                    isRestoring: viewModel.restoringRecordID == transaction.id,
-                                    canRestore: viewModel.restoringRecordID == nil,
-                                    report: viewModel.restoreReports[transaction.id],
-                                    formatBytes: viewModel.formattedBytes,
-                                    formatDate: viewModel.formattedDate,
-                                    onToggle: { expandedIDs = expandedIDs.symmetricDifference([transaction.id]) },
-                                    onRestoreItem: { item in
-                                        Task { await viewModel.restoreItem(item, in: transaction) }
-                                    },
-                                    onRestoreAll: { Task { await viewModel.restoreAll(in: transaction) } }
-                                )
-                            }
-                        }
-                        .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
-                        .padding(.top, AppTheme.Spacing.sm)
-                        .padding(.bottom, AppTheme.Spacing.pageVertical)
-                    }
+                    recordList
                 }
             }
         }
@@ -74,6 +48,36 @@ struct HistoryView: View {
             Button("OK", role: .cancel) { exportError = nil }
         } message: {
             Text(exportError ?? "")
+        }
+    }
+
+    private var recordList: some View {
+        ScrollView {
+            LazyVStack(spacing: 12) {
+                ForEach(viewModel.transactions) { transaction in
+                    TransactionCard(
+                        transaction: transaction,
+                        summary: HistoryRecordSummary(
+                            transaction: transaction, places: viewModel.itemPlaces
+                        ),
+                        isExpanded: expandedIDs.contains(transaction.id),
+                        showsTrashHint: viewModel.showsTrashHint(for: transaction),
+                        isRestoring: viewModel.restoringRecordID == transaction.id,
+                        canRestore: viewModel.restoringRecordID == nil,
+                        report: viewModel.restoreReports[transaction.id],
+                        formatBytes: viewModel.formattedBytes,
+                        formatDate: viewModel.formattedDate,
+                        onToggle: { expandedIDs = expandedIDs.symmetricDifference([transaction.id]) },
+                        onRestoreItem: { item in
+                            Task { await viewModel.restoreItem(item, in: transaction) }
+                        },
+                        onRestoreAll: { Task { await viewModel.restoreAll(in: transaction) } }
+                    )
+                }
+            }
+            .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+            .padding(.top, AppTheme.Spacing.sm)
+            .padding(.bottom, AppTheme.Spacing.pageVertical)
         }
     }
 

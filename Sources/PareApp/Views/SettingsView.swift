@@ -39,54 +39,9 @@ struct SettingsView: View {
 
                     DeveloperToolsCard(model: developerTools)
 
-                    GlassCard {
-                        VStack(alignment: .leading, spacing: 14) {
-                            Label("Text size", systemImage: "textformat.size")
-                                .font(scale.font(14, weight: .semibold))
-                                .foregroundStyle(AppTheme.textPrimary)
-                                .help("⌘+ / ⌘− / ⌘0")
+                    textSizeCard
 
-                            HStack(spacing: 12) {
-                                SecondaryActionButton(
-                                    title: "Smaller",
-                                    systemImage: "minus",
-                                    isEnabled: textZoom.canZoomOut
-                                ) {
-                                    textZoom.zoomOut()
-                                }
-
-                                Text(textZoom.percentLabel)
-                                    .font(scale.font(15, weight: .bold, design: .rounded))
-                                    .foregroundStyle(AppTheme.accent)
-                                    .frame(minWidth: 56)
-
-                                SecondaryActionButton(
-                                    title: "Larger",
-                                    systemImage: "plus",
-                                    isEnabled: textZoom.canZoomIn
-                                ) {
-                                    textZoom.zoomIn()
-                                }
-
-                                SecondaryActionButton(title: "Reset") {
-                                    textZoom.reset()
-                                }
-                            }
-                        }
-                    }
-
-                    GlassCard {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("About Pare")
-                                .font(scale.font(14, weight: .semibold))
-                                .foregroundStyle(AppTheme.textPrimary)
-                            if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
-                                Text("Version \(version)")
-                                    .font(scale.caption)
-                                    .foregroundStyle(AppTheme.textSecondary)
-                            }
-                        }
-                    }
+                    aboutCard
                 }
                 .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
                 .padding(.top, AppTheme.Spacing.sm)
@@ -151,6 +106,59 @@ struct SettingsView: View {
             return "Not detected. \(FullDiskAccessCard.steps)"
         case .unknown:
             return "Unclear. If scans look empty, turn on Pare and reopen it."
+        }
+    }
+
+    private var textSizeCard: some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 14) {
+                Label("Text size", systemImage: "textformat.size")
+                    .font(scale.font(14, weight: .semibold))
+                    .foregroundStyle(AppTheme.textPrimary)
+                    .help("⌘+ / ⌘− / ⌘0")
+
+                HStack(spacing: 12) {
+                    SecondaryActionButton(
+                        title: "Smaller",
+                        systemImage: "minus",
+                        isEnabled: textZoom.canZoomOut
+                    ) {
+                        textZoom.zoomOut()
+                    }
+
+                    Text(textZoom.percentLabel)
+                        .font(scale.font(15, weight: .bold, design: .rounded))
+                        .foregroundStyle(AppTheme.accent)
+                        .frame(minWidth: 56)
+
+                    SecondaryActionButton(
+                        title: "Larger",
+                        systemImage: "plus",
+                        isEnabled: textZoom.canZoomIn
+                    ) {
+                        textZoom.zoomIn()
+                    }
+
+                    SecondaryActionButton(title: "Reset") {
+                        textZoom.reset()
+                    }
+                }
+            }
+        }
+    }
+
+    private var aboutCard: some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("About Pare")
+                    .font(scale.font(14, weight: .semibold))
+                    .foregroundStyle(AppTheme.textPrimary)
+                if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+                    Text("Version \(version)")
+                        .font(scale.caption)
+                        .foregroundStyle(AppTheme.textSecondary)
+                }
+            }
         }
     }
 
