@@ -113,8 +113,7 @@ Sizes come from field scans between 2026-09-28 and 2026-12-10.
       direct `NSWorkspace` reads in `CodexStagingRule` and `CaskLeaveHomebrew`
 - [ ] One free-space seam: `FreeSpaceProviding` (statfs) and `VolumeFreeSpaceProviding`, plus private readers in
       `DiskHeaderProvider`, `MemoryPressureRule` and `VolumeUsageModel`
-- [ ] One swap parser: `SwapUsageParser` and `SwapUsageRule.usedBytes`. Also two `lsof` field parsers (`OpenFileSnapshot`,
-      `DeletedOpenFilesRule`)
+- [ ] One `lsof` field parser: `OpenFileSnapshot` and `DeletedOpenFilesRule` each have their own
 - [ ] `CrashLoopRule` keeps its facts only in `reason`; move them to `FindingAnnotation`
 - [ ] Never explained: on 2026-11-28 a clean left a `.safe` 509 MB Homebrew cache behind. Unticked by hand, or dropped as
       recently written?

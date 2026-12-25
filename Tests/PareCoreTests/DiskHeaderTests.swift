@@ -4,25 +4,6 @@ import XCTest
 /// The disk header's secondary line: purgeable space, swap and APFS local snapshots next to free space.
 final class DiskHeaderTests: XCTestCase {
 
-    private let mib: Int64 = 1024 * 1024
-
-    func testSwapUsageParser() {
-        let cases: [(name: String, output: String, used: Int64?)] = [
-            ("sysctl -n format", "total = 2048.00M  used = 1031.25M  free = 1016.75M  (encrypted)", Int64(1031.25 * 1024 * 1024)),
-            ("with key prefix", "vm.swapusage: total = 8192.00M  used = 6656.00M  free = 1536.00M  (encrypted)", 6656 * mib),
-            ("gigabytes", "total = 10.00G  used = 6.50G  free = 3.50G  (encrypted)", Int64(6.5 * 1024 * 1024 * 1024)),
-            ("kilobytes", "total = 1024.00K  used = 512.00K  free = 512.00K", 512 * 1024),
-            ("no swap in use", "total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)", 0),
-            ("comma decimal locale", "total = 8192,00M  used = 4908,88M  free = 3283,12M  (encrypted)", Int64((4908.88 * 1024 * 1024).rounded())),
-            ("garbage", "sysctl: unknown oid 'vm.swapusage'", nil),
-            ("empty", "", nil),
-            ("unknown unit", "total = 1.00X  used = 1.00X  free = 0.00X", nil),
-        ]
-        for testCase in cases {
-            XCTAssertEqual(SwapUsageParser.usedBytes(fromSysctlOutput: testCase.output), testCase.used, testCase.name)
-        }
-    }
-
     func testLocalSnapshotCountParser() {
         let listing = """
         Snapshots for disk /:
@@ -103,7 +84,7 @@ final class DiskHeaderTests: XCTestCase {
 
     func testProviderFailsSoftPerPart() async {
         let provider = SystemDiskHeaderProvider(
-            sysctl: { nil },
+            swapUsedBytes: { nil },
             tmutil: { _ in "Snapshots for disk /:\ncom.apple.TimeMachine.2026-10-07-101112.local" },
             capacity: { _ in (importantUsage: 100, available: 40) }
         )

@@ -35,7 +35,7 @@ public struct MemoryPressureRule: ScanRule {
         inspectedBytesBudget: Int64 = MemoryPressureRule.maxBytesInspected
     ) {
         self.reportDirectories = reportDirectories
-        self.swapUsedBytes = swapUsedBytes ?? { await SwapUsageRule.currentUsedBytes() }
+        self.swapUsedBytes = swapUsedBytes ?? { SwapUsage.currentUsedBytes() }
         self.freeDiskBytes = freeDiskBytes ?? Self.homeVolumeFreeBytes
         self.now = now
         self.inspectedBytesBudget = inspectedBytesBudget

@@ -36,25 +36,6 @@ public struct DiskHeaderSnapshot: Sendable, Equatable {
     }
 }
 
-/// Parses `sysctl vm.swapusage` (`total = 2048.00M  used = 1031.25M  free = 1016.75M  (encrypted)`).
-public enum SwapUsageParser {
-    private static let unitMultipliers: [Character: Double] = ["K": 1024, "M": 1024 * 1024, "G": 1024 * 1024 * 1024, "T": 1024 * 1024 * 1024 * 1024]
-
-    public static func usedBytes(fromSysctlOutput output: String) -> Int64? {
-        guard let range = output.range(of: #"used\s*=\s*[0-9]+([.,][0-9]+)?[A-Za-z]"#, options: .regularExpression) else {
-            return nil
-        }
-        let field = output[range]
-        guard let equals = field.firstIndex(of: "="), let unit = field.last,
-              let multiplier = unitMultipliers[Character(unit.uppercased())] else { return nil }
-        let number = field[field.index(after: equals)..<field.index(before: field.endIndex)]
-            .trimmingCharacters(in: .whitespaces)
-            .replacingOccurrences(of: ",", with: ".")  // comma-decimal locales print `4908,88M`
-        guard let value = Double(number) else { return nil }
-        return Int64((value * multiplier).rounded())
-    }
-}
-
 /// Counts snapshot names in `tmutil listlocalsnapshots <volume>` output; nil when the output is not a listing.
 public enum LocalSnapshotParser {
     public static func count(fromTmutilOutput output: String) -> Int? {

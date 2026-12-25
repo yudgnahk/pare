@@ -22,10 +22,9 @@ public final class LiveSystemSampler: SystemSampling, @unchecked Sendable {
         sample.memory = memoryCounters()
         sample.memoryTotalBytes = memoryTotal
         sample.pressureLevel = Self.sysctlValue("kern.memorystatus_vm_pressure_level", as: Int32.self)
-        if let swap = Self.sysctlValue("vm.swapusage", as: xsw_usage.self) {
-            sample.swapUsedBytes = swap.xsu_used
-            sample.swapTotalBytes = swap.xsu_total
-        }
+        let swap = SwapUsage.current()
+        sample.swapUsedBytes = swap?.usedBytes
+        sample.swapTotalBytes = swap?.totalBytes
         sample.gpuPercent = Self.gpuUtilization()
         sample.network = Self.primaryNetworkCounters()
         sample.thermal = ThermalLevel(ProcessInfo.processInfo.thermalState)

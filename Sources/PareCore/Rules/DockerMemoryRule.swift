@@ -39,7 +39,7 @@ public struct DockerMemoryRule: ScanRule {
         self.readFile = readFile ?? { try? Data(contentsOf: $0) }
         self.isDockerInstalled = isDockerInstalled ?? { Self.appBundleExists(home: $0) }
         self.hostMemoryBytes = hostMemoryBytes ?? { ProcessInfo.processInfo.physicalMemory }
-        self.swapUsedBytes = swapUsedBytes ?? { await SwapUsageRule.currentUsedBytes() }
+        self.swapUsedBytes = swapUsedBytes ?? { SwapUsage.currentUsedBytes() }
     }
 
     public func targetDirectories(environment: ScanEnvironment) -> [URL] { [] }
