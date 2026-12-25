@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 import PareCore
 @testable import PareApp
@@ -49,6 +50,45 @@ final class DiagnosticActionPerformerTests: XCTestCase {
         XCTAssertTrue(opened.isEmpty)
         XCTAssertTrue(revealed.isEmpty)
         XCTAssertTrue(shown.isEmpty)
+    }
+
+    func testCopyPutsExactlyTheCommandOnThePasteboard() {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        pasteboard.setString("left over", forType: .string)
+
+        DiagnosticActionPerformer(reveal: { _ in }, copy: { DiagnosticActionPerformer.write($0, to: pasteboard) })
+            .perform(.copyCommand("avdmanager delete avd -n Pixel_8"))
+
+        XCTAssertEqual(pasteboard.string(forType: .string), "avdmanager delete avd -n Pixel_8")
+        XCTAssertEqual(pasteboard.pasteboardItems?.count, 1)
+    }
+
+    func testNoButtonChangesAnythingItself() {
+        var touched: [String] = []
+        let performer = DiagnosticActionPerformer(
+            openFirst: { _ in touched.append("open") },
+            reveal: { _ in touched.append("reveal") },
+            showProcesses: { _ in touched.append("processes") },
+            copy: { _ in touched.append("copy") },
+            openApp: { _ in touched.append("app") }
+        )
+        let actions: [DiagnosticAction] = [
+            .showProcesses(pids: [7]), .openLoginItems, .revealInFinder(path: "/x"), .openICloudStorage,
+            .openDockerDesktop, .copyCommand("ollama list"), .openApp(bundleID: "com.example.vm", name: "Example"),
+        ]
+
+        for action in actions { performer.perform(action) }
+
+        XCTAssertEqual(touched, ["processes", "open", "reveal", "open", "open", "copy", "app"], "one place each")
+    }
+
+    func testHelpSaysWhatATitleCannot() {
+        XCTAssertEqual(DiagnosticActionPerformer.help(for: .openDockerDesktop), "Starts Docker's VM.")
+        XCTAssertEqual(DiagnosticActionPerformer.help(for: .copyCommand("ollama list")), "Copies the command. Pare never runs it.")
+        XCTAssertNil(DiagnosticActionPerformer.help(for: .showProcesses(pids: [])))
+        XCTAssertNil(DiagnosticActionPerformer.help(for: .openApp(bundleID: "com.example.vm", name: "Example")))
     }
 
     func testButtonTitles() {

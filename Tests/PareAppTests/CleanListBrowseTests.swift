@@ -647,6 +647,88 @@ final class CleanListBrowseTests: XCTestCase {
 
     // MARK: - Helpers
 
+    // MARK: - Hero review line
+
+    func testReviewLineOpensTheCategoryWithTheMostLeftToReviewAndTicksNothing() throws {
+        let vm = loaded()
+        let count = vm.selectedCandidatesCount
+        let bytes = vm.selectedCandidatesBytes
+
+        XCTAssertEqual(vm.reviewTargetCategory, .siteData)
+        XCTAssertFalse(vm.isCleanExpanded(.siteData))
+        XCTAssertEqual(vm.openReviewTarget(), .siteData)
+        XCTAssertTrue(vm.isCleanExpanded(.siteData))
+        XCTAssertEqual(vm.openReviewTarget(), .siteData)
+        XCTAssertTrue(vm.isCleanExpanded(.siteData), "a second press must not close it")
+        XCTAssertEqual(vm.selectedCandidatesCount, count)
+        XCTAssertEqual(vm.selectedCandidatesBytes, bytes)
+        XCTAssertFalse(vm.isSelected(path: chromeSite))
+    }
+
+    func testReviewTargetMovesOnWhenItsRowsAreTicked() throws {
+        let vm = loaded()
+
+        vm.toggleFolder(ScanDashboardViewModel.folderRow(try row(chromeSite, in: vm)))
+        XCTAssertEqual(vm.reviewTargetCategory, .projects)
+
+        vm.toggleFolder(ScanDashboardViewModel.folderRow(try row(shopModules, in: vm)))
+        XCTAssertEqual(vm.reviewTargetCategory, .oldVersions)
+        XCTAssertEqual(vm.openReviewTarget(), .oldVersions)
+        XCTAssertTrue(vm.isSmallRowsExpanded(.oldVersions), "its only Review row is under the fold row")
+    }
+
+    func testReviewTargetDropsAChipThatHidesIt() {
+        let vm = loaded()
+        vm.setOwnerFilter(ScanDashboardViewModel.toolsChipId)
+        XCTAssertEqual(vm.ownerFilter, ScanDashboardViewModel.toolsChipId)
+
+        XCTAssertEqual(vm.openReviewTarget(), .siteData)
+        XCTAssertNil(vm.ownerFilter)
+        XCTAssertTrue(vm.cleanSections.contains { $0.group == .siteData })
+    }
+
+    func testReviewTargetKeepsAChipThatShowsIt() {
+        let vm = loaded()
+        vm.setOwnerFilter("app:chrome")
+
+        XCTAssertEqual(vm.openReviewTarget(), .siteData)
+        XCTAssertEqual(vm.ownerFilter, "app:chrome")
+    }
+
+    func testNoReviewRowsMeansNoTarget() {
+        let vm = ScanDashboardViewModel()
+        vm.applySnapshotResults(ScanReport(findings: [finding(.developerPackageCaches, .safe, npm, 5_000)], summaries: []), owners: inputs)
+
+        XCTAssertNil(vm.reviewTargetCategory)
+        XCTAssertNil(vm.openReviewTarget())
+        XCTAssertNil(ScanDashboardViewModel.reviewTarget(rows: [], isTicked: { _ in false }))
+    }
+
+    func testReviewTargetPrefersSizeThenListOrder() {
+        func row(_ group: CleanCategory, _ megabytes: Int64, _ risk: RiskLevel = .review) -> CleanRow {
+            CleanRow(
+                record: FolderRecord(
+                    id: "\(group.rawValue)-\(megabytes)-\(risk)", folderPath: "/nonexistent/pare-target/\(group.rawValue)/\(megabytes)",
+                    category: .userCaches, bytes: megabytes * Self.mb, itemCount: 1, riskLevel: risk, hasPartialSize: false
+                ),
+                owner: .other, group: group
+            )
+        }
+        let rows = [
+            row(.appCaches, 900, .safe), row(.projects, 300), row(.projects, 300), row(.siteData, 500),
+            row(.oldVersions, 600), row(.sizeOnly, 9_000),
+        ]
+
+        XCTAssertEqual(ScanDashboardViewModel.reviewTarget(rows: rows, isTicked: { _ in false }), .projects, "600 MB each: list order")
+        XCTAssertEqual(
+            ScanDashboardViewModel.reviewTarget(rows: rows, isTicked: { $0.group == .projects }), .oldVersions
+        )
+        XCTAssertEqual(
+            ScanDashboardViewModel.reviewTarget(rows: rows, isTicked: { _ in true }), .projects,
+            "all ticked: still the largest Review category"
+        )
+    }
+
     private func finding(_ category: ScanCategory, _ risk: RiskLevel, _ path: String, _ bytes: Int64) -> ScanFinding {
         ScanFinding(
             category: category, riskLevel: risk, reason: "test", path: path, sizeBytes: bytes,
