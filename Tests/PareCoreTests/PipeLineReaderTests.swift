@@ -42,6 +42,16 @@ final class PipeLineReaderTests: XCTestCase {
         XCTAssertEqual(errors, 5000)
     }
 
+    /// One bad byte must not throw away the rest of a command's output.
+    func testInvalidUTF8KeepsTheRestOfTheOutput() async throws {
+        let result = try await SystemProcessRunner().run(
+            executablePath: "/bin/sh", arguments: ["-c", "printf 'a\\377b'; printf 'c\\377d' >&2"], environment: nil
+        )
+
+        XCTAssertEqual(result.standardOutput, "a\u{FFFD}b")
+        XCTAssertEqual(result.standardError, "c\u{FFFD}d")
+    }
+
     func testLineSplitter() {
         let cases: [(name: String, chunks: [[UInt8]], expected: [String])] = [
             ("line feeds", [Array("a\nb\n".utf8)], ["a", "b"]),

@@ -24,6 +24,27 @@ public struct SystemProcessRunner: ProcessRunning {
         self.activity = activity
     }
 
+    /// A child ready to launch, with null stdin and a pipe on each output.
+    private static func makeProcess(
+        executablePath: String,
+        arguments: [String],
+        environment: [String: String]?
+    ) -> (process: Process, stdout: Pipe, stderr: Pipe) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: executablePath)
+        process.arguments = arguments
+        if let environment {
+            process.environment = environment
+        }
+        process.standardInput = FileHandle.nullDevice
+
+        let stdout = Pipe()
+        let stderr = Pipe()
+        process.standardOutput = stdout
+        process.standardError = stderr
+        return (process, stdout, stderr)
+    }
+
     // MARK: - Run to completion
 
     public func run(
@@ -47,18 +68,9 @@ public struct SystemProcessRunner: ProcessRunning {
         handle: CancellableProcess
     ) async throws -> ProcessResult {
         try await withCheckedThrowingContinuation { continuation in
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: executablePath)
-            process.arguments = arguments
-            if let environment {
-                process.environment = environment
-            }
-            process.standardInput = FileHandle.nullDevice
-
-            let stdoutPipe = Pipe()
-            let stderrPipe = Pipe()
-            process.standardOutput = stdoutPipe
-            process.standardError = stderrPipe
+            let (process, stdoutPipe, stderrPipe) = Self.makeProcess(
+                executablePath: executablePath, arguments: arguments, environment: environment
+            )
 
             // The handler exists before launch, so a child that exits at once is not missed; the group makes it wait
             // for the pipe readers.
@@ -72,8 +84,8 @@ public struct SystemProcessRunner: ProcessRunning {
                 activityID.map { activity?.end($0) }
                 drainGroup.wait()
                 continuation.resume(returning: ProcessResult(
-                    standardOutput: String(data: stdoutBuffer.data, encoding: .utf8) ?? "",
-                    standardError: String(data: stderrBuffer.data, encoding: .utf8) ?? "",
+                    standardOutput: String(decoding: stdoutBuffer.data, as: UTF8.self),
+                    standardError: String(decoding: stderrBuffer.data, as: UTF8.self),
                     exitCode: proc.terminationStatus
                 ))
             }
@@ -131,18 +143,9 @@ public struct SystemProcessRunner: ProcessRunning {
                     return
                 }
 
-                let process = Process()
-                process.executableURL = URL(fileURLWithPath: executablePath)
-                process.arguments = arguments
-                if let environment {
-                    process.environment = environment
-                }
-                process.standardInput = FileHandle.nullDevice
-
-                let stdoutPipe = Pipe()
-                let stderrPipe = Pipe()
-                process.standardOutput = stdoutPipe
-                process.standardError = stderrPipe
+                let (process, stdoutPipe, stderrPipe) = Self.makeProcess(
+                    executablePath: executablePath, arguments: arguments, environment: environment
+                )
 
                 process.terminationHandler = { _ in ended() }
                 do { try process.run() } catch {
