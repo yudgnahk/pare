@@ -84,13 +84,21 @@ enum SnapshotFixtures {
             category: .diagnostics, riskLevel: .advanced,
             reason: "4.5 GB of swap in use — close memory-heavy apps or restart to release it",
             path: root + "/private/var/vm", sizeBytes: 4_608 << 20, lastUsed: nil, confidence: 1,
-            annotations: [.explainOnly(action: "Restart Chrome")]
+            annotations: [
+                .explainOnly(action: "Quit memory-heavy apps or restart"), .noteAction(.showProcesses(pids: [])),
+                .brief(DiagnosticBrief(
+                    kind: .swapUsage, title: "Swap is taking disk space", fact: DiagnosticBrief.sizeFact(bytes: 4_608 << 20)
+                )),
+            ]
         ),
         ScanFinding(
             category: .diagnostics, riskLevel: .advanced,
             reason: "1.2 GB held by deleted files — restart node to reclaim it",
             path: root + "/private/var/folders/deleted-open-files/node", sizeBytes: 1 * gb + 200 * mb, lastUsed: nil, confidence: 1,
-            annotations: [.explainOnly(action: "Restart node")]
+            annotations: [
+                .explainOnly(action: "Restart node"),
+                .deletedFilesHolder(DeletedFilesHolder(command: "node", displayName: "node", pids: [412], isSystem: false)),
+            ]
         ),
     ]
 

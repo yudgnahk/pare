@@ -89,8 +89,15 @@ final class ScanDashboardViewModel: ObservableObject {
     /// Everything the scan found, held rows included; the hero line shows this.
     private(set) var foundCandidateStats = CandidateStats()
 
+    /// "Needs your attention" of the shown results; rebuilt with every change of the findings.
+    @Published private(set) var attention = AttentionContent.empty
+    /// Asked once per scan for each `Open <name>` button.
+    var isAppInstalled: (String) -> Bool = { DiagnosticActionPerformer.isInstalled(bundleID: $0) }
+
     /// Raw findings kept after scan so cleanup can reference them.
-    private var latestFindings: [ScanFinding] = []
+    private var latestFindings: [ScanFinding] = [] {
+        didSet { refreshAttention() }
+    }
     /// Read-only view of the latest scan's findings, for other view models (e.g. Disk Analyzer).
     var latestFindingsSnapshot: [ScanFinding] { latestFindings }
     /// O(1) path → finding lookup (not published).
@@ -299,6 +306,11 @@ final class ScanDashboardViewModel: ObservableObject {
     /// Fold-row tick: same rule, limited to the folded rows.
     func toggleSmallRows(_ section: CleanSection) {
         selection.toggleGroup(safeFolderIds: section.smallSafeFolderIds, allFolderIds: section.smallFolderIds)
+    }
+
+    private func refreshAttention() {
+        let next = AttentionContent.make(from: latestFindings, isInstalled: isAppInstalled)
+        if next != attention { attention = next }
     }
 
     func toggleCleanExpanded(_ group: CleanCategory) {

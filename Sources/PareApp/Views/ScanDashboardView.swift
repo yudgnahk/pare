@@ -9,6 +9,8 @@ struct ScanDashboardView: View {
     @ObservedObject var exclusions: ExclusionListViewModel
     /// Opens the clean's Review on its task screen.
     let onClean: () -> Void
+    /// Opens the "Needs your attention" sub-page.
+    let onShowAttention: () -> Void
     @Environment(\.pareDisplayScale) private var scale
     @State private var showSettings = false
     @State private var showProjectPaths = false
@@ -54,17 +56,19 @@ struct ScanDashboardView: View {
     }
 
     private var resultsScroll: some View {
-        ScrollView {
-            // Single lazy stack — nested LazyVStacks inside a VStack defeat laziness
-            // and measure every expanded folder row up front (main-thread scroll lag).
-            LazyVStack(spacing: AppTheme.Spacing.xl, pinnedViews: []) {
-                resultCards
+        ScrollViewReader { proxy in
+            ScrollView {
+                // Single lazy stack — nested LazyVStacks inside a VStack defeat laziness
+                // and measure every expanded folder row up front (main-thread scroll lag).
+                LazyVStack(spacing: AppTheme.Spacing.xl, pinnedViews: []) {
+                    resultCards(showReview: { showReview(with: proxy) })
+                }
+                .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+                .padding(.top, AppTheme.Spacing.pageVertical)
+                // Room for the floating action bar so the last card never hides under it.
+                .padding(.bottom, scale.space(112))
+                .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
-            .padding(.top, AppTheme.Spacing.pageVertical)
-            // Room for the floating action bar so the last card never hides under it.
-            .padding(.bottom, scale.space(112))
-            .frame(maxWidth: .infinity)
         }
         .overlay(alignment: .bottom) {
             if viewModel.screen == .results {
@@ -82,22 +86,39 @@ struct ScanDashboardView: View {
     }
 
     @ViewBuilder
-    private var resultCards: some View {
+    private func resultCards(showReview: @escaping () -> Void) -> some View {
         ScanSummaryHero(
             viewModel: viewModel,
             volume: volume,
             onManageExclusions: openExclusions,
-            onManageProjectPaths: { showProjectPaths = true }
+            onManageProjectPaths: { showProjectPaths = true },
+            onShowReview: showReview
         )
         .modifier(RevealOnAppear(appeared: resultsAppeared, index: 0))
-        DiagnosticsBlock(lines: DiagnosticLine.lines(from: viewModel.latestFindingsSnapshot)) { action in
-            DiagnosticActionPerformer(reveal: { viewModel.revealInFinder(path: $0) }).perform(action)
-        }
+        DiagnosticsBlock(
+            content: viewModel.attention,
+            onAction: { DiagnosticActionPerformer(reveal: { viewModel.revealInFinder(path: $0) }).perform($0) },
+            onShowAll: onShowAttention
+        )
         permissionCoachingSection
         scanWarningsSection
         deviceBackupsSection
         categoryBrowser
             .modifier(RevealOnAppear(appeared: resultsAppeared, index: 1))
+            .id(Self.categoryBrowserID)
+    }
+
+    static let categoryBrowserID = "category-browser"
+
+    /// Opens the category the hero's review line names and brings it into view. Ticks nothing.
+    private func showReview(with proxy: ScrollViewProxy) {
+        let target = viewModel.openReviewTarget()
+        proxy.scrollTo(Self.categoryBrowserID, anchor: .top)
+        guard let target else { return }
+        // The card is lazy: its sections exist only after the first scroll landed.
+        DispatchQueue.main.async {
+            proxy.scrollTo(CleanListView.sectionID(target), anchor: .top)
+        }
     }
 
     private func openExclusions() {
