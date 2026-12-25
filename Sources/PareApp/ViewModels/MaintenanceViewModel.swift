@@ -8,6 +8,8 @@ final class MaintenanceViewModel: ObservableObject {
         case idle
         case running
         case success
+        /// Stopped; macOS starts it again when something asks for it.
+        case stopped(String)
         /// The action ran but left something out.
         case partlyDone(String)
         case nothingDone(String)
@@ -18,7 +20,7 @@ final class MaintenanceViewModel: ObservableObject {
         /// Why a run did less than its title says; failures explain themselves in the log.
         var reason: String? {
             switch self {
-            case .partlyDone(let reason), .nothingDone(let reason): return reason
+            case .stopped(let reason), .partlyDone(let reason), .nothingDone(let reason): return reason
             case .idle, .running, .success, .failed: return nil
             }
         }
@@ -26,6 +28,7 @@ final class MaintenanceViewModel: ObservableObject {
         init(outcome: MaintenanceOutcome) {
             switch outcome {
             case .done: self = .success
+            case .stopped(let reason): self = .stopped(reason)
             case .partlyDone(let reason): self = .partlyDone(reason)
             case .nothingDone(let reason): self = .nothingDone(reason)
             }

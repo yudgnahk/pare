@@ -66,6 +66,44 @@ public enum MaintenanceCatalog {
         confirmation: MaintenanceConfirmation(message: "Stops any copy in progress.", button: "Restart")
     )
 
+    public static let restartNotificationCenter = MaintenanceAction(
+        id: "restart-notification-center",
+        title: "Restart Notification Center",
+        description: "For stuck notifications or widgets.",
+        detail: "Runs: \(ProcessRestart.notificationCenter.command.text)",
+        systemImage: "bell.badge",
+        estimatedSeconds: 3
+    )
+
+    public static let restartUniversalClipboard = MaintenanceAction(
+        id: "restart-universal-clipboard",
+        title: "Restart Universal Clipboard",
+        description: "For when copying between devices or Handoff stops working.",
+        detail: "Runs: \(ProcessRestart.universalClipboard.command.text)",
+        systemImage: "doc.on.clipboard",
+        estimatedSeconds: 5,
+        confirmation: MaintenanceConfirmation(message: "May stop a paste from another device.", button: "Restart")
+    )
+
+    public static let restartInputMenu = MaintenanceAction(
+        id: "restart-input-menu",
+        title: "Restart Input Menu",
+        description: "For a stuck input source menu or switcher.",
+        detail: "Runs: \(ProcessRestart.inputMenu.command.text)",
+        systemImage: "keyboard",
+        estimatedSeconds: 5
+    )
+
+    public static let resetQuickLook = MaintenanceAction(
+        id: "reset-quick-look",
+        title: "Reset Quick Look",
+        description: "For missing or wrong previews and thumbnails.",
+        detail: "Runs: \(MaintenanceCommand.resetQuickLook.text), then \(MaintenanceCommand.clearThumbnails.text). "
+            + "macOS makes the thumbnails again.",
+        systemImage: "eye",
+        estimatedSeconds: 3
+    )
+
     public static let vacuumDatabases = MaintenanceAction(
         id: "vacuum-databases",
         title: "Vacuum SQLite Databases",
@@ -100,6 +138,10 @@ public enum MaintenanceCatalog {
     /// All actions, including Docker ones; callers filter on availability.
     public static let all: [MaintenanceAction] = [
         restartFinder,
+        restartNotificationCenter,
+        restartUniversalClipboard,
+        restartInputMenu,
+        resetQuickLook,
         vacuumDatabases,
         dockerPrune,
     ]

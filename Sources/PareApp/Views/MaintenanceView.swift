@@ -170,6 +170,10 @@ private struct ActionCard: View {
             Label("Done", systemImage: "checkmark.circle.fill")
                 .font(scale.font(11, weight: .semibold))
                 .foregroundStyle(AppTheme.success)
+        case .stopped:
+            Label("Stopped", systemImage: "checkmark.circle.fill")
+                .font(scale.font(11, weight: .semibold))
+                .foregroundStyle(AppTheme.success)
         case .partlyDone:
             Label("Partly done", systemImage: "exclamationmark.circle.fill")
                 .font(scale.font(11, weight: .semibold))
@@ -255,7 +259,7 @@ private struct ActionCard: View {
         switch state {
         case .idle: return AppTheme.accent
         case .running: return AppTheme.accent
-        case .success: return AppTheme.success
+        case .success, .stopped: return AppTheme.success
         case .partlyDone: return AppTheme.warning
         case .nothingDone: return AppTheme.textSecondary
         case .failed: return AppTheme.review

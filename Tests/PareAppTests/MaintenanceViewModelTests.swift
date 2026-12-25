@@ -75,6 +75,13 @@ final class MaintenanceViewModelTests: XCTestCase {
         XCTAssertEqual(stub.executables, ["/usr/bin/killall"])
     }
 
+    func testStoppedKeepsItsReason() {
+        let state = MaintenanceViewModel.ActionState(outcome: .stopped("macOS starts it later."))
+        XCTAssertEqual(state, .stopped("macOS starts it later."))
+        XCTAssertEqual(state.reason, "macOS starts it later.")
+        XCTAssertFalse(state.isRunning)
+    }
+
     func testRunThatFoundNothingEndsAsNothingDone() async throws {
         let home = FileManager.default.temporaryDirectory.appending(path: "pare-maintenance-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
