@@ -4,6 +4,8 @@ import SwiftUI
 /// What stayed after an uninstall, grouped like the Review; every path keeps its reason and Show in Finder.
 struct UninstallKeptList: View {
     let groups: [UninstallKeptGroup]
+    /// Category name by path, for the lines of an opened group.
+    let categories: [String: String]
     let isOpen: (UninstallKeptGroup) -> Bool
     let onToggleOpen: (UninstallKeptGroup) -> Void
 
@@ -17,7 +19,7 @@ struct UninstallKeptList: View {
                 .accessibilityAddTraits(.isHeader)
             ForEach(groups) { group in
                 if let only = group.kept.first, group.kept.count == 1 {
-                    UninstallPathLine(title: group.title, path: only.path, note: only.reason, showsFinder: true)
+                    UninstallPathLine(title: group.title, path: only.path, note: note(only.reason, in: group), showsFinder: true)
                 } else {
                     row(group)
                 }
@@ -42,7 +44,7 @@ struct UninstallKeptList: View {
                         .lineLimit(1)
                         .fixedSize()
                 }
-                ForEach(group.reasons, id: \.self) { reason in
+                ForEach(group.reasons.filter { $0 != group.title }, id: \.self) { reason in
                     Text(reason)
                         .font(scale.rowMeta)
                         .foregroundStyle(AppTheme.warning)
@@ -54,10 +56,21 @@ struct UninstallKeptList: View {
         }
         if open {
             ForEach(group.kept, id: \.path) { skip in
-                UninstallPathLine(title: "Kept", path: skip.path, note: skip.reason, showsFinder: true)
+                // One shared reason is on the group row already.
+                UninstallPathLine(
+                    title: categories[skip.path] ?? "Kept", path: skip.path,
+                    note: group.reasons.count > 1 ? skip.reason : nil, showsFinder: true
+                )
             }
             .padding(.leading, scale.space(26))
         }
+    }
+}
+
+extension UninstallKeptList {
+    /// Nil when the group's name already is the reason.
+    private func note(_ reason: String, in group: UninstallKeptGroup) -> String? {
+        reason == group.title ? nil : reason
     }
 }
 

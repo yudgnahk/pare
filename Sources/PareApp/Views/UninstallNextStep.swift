@@ -66,6 +66,13 @@ extension AppUninstallItem {
     }
 }
 
+extension AppUninstallItem {
+    /// False while leftovers are being checked, and for an app that is gone and left nothing.
+    var hasFilesToShow: Bool {
+        isChecked && !(bundleState == .gone && leftovers?.isEmpty == true)
+    }
+}
+
 #if DEBUG
 struct UninstallNextStep_Previews: PreviewProvider {
     static var previews: some View {

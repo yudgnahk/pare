@@ -76,7 +76,7 @@ struct UninstallTaskScreen: View {
                     outcome: outcome,
                     isCurrent: item.id == currentID,
                     isEditable: isEditable,
-                    canOpen: outcome.map { !$0.kept.isEmpty } ?? item.isChecked,
+                    canOpen: outcome.map { !$0.kept.isEmpty } ?? item.hasFilesToShow,
                     isOpen: viewModel.isOpen(UninstallOpenKey.app(item.id)),
                     onToggle: { viewModel.toggleOpen(UninstallOpenKey.app(item.id)) },
                     onChoice: { viewModel.setChoice($0, for: item) },
@@ -95,6 +95,9 @@ struct UninstallTaskScreen: View {
         if let outcome {
             UninstallKeptList(
                 groups: UninstallGroups.keptGroups(outcome.kept, leftovers: item.leftovers ?? []),
+                categories: Dictionary(
+                    (item.leftovers ?? []).map { ($0.path, $0.category.rawValue) }, uniquingKeysWith: { first, _ in first }
+                ),
                 isOpen: { viewModel.isOpen(UninstallOpenKey.kept($0.id, app: item.id)) },
                 onToggleOpen: { viewModel.toggleOpen(UninstallOpenKey.kept($0.id, app: item.id)) }
             )

@@ -103,33 +103,53 @@ struct UninstallGroupRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: scale.space(6)) {
-            HStack(alignment: .firstTextBaseline, spacing: scale.space(AppTheme.Spacing.sm)) {
-                mark
-                VStack(alignment: .leading, spacing: 2) {
-                    titleLine
-                    // A warning or hold reason is read without opening the paths.
-                    ForEach(group.notes, id: \.self) { note in
-                        Text(note)
-                            .font(scale.rowMeta)
-                            .foregroundStyle(AppTheme.warning)
-                            .fixedSize(horizontal: false, vertical: true)
+            // Large text: the size and "Show paths" move under the title instead of squeezing it.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: scale.space(AppTheme.Spacing.sm)) {
+                    mark
+                    labels
+                    Spacer(minLength: AppTheme.Spacing.sm)
+                    facts
+                }
+                HStack(alignment: .firstTextBaseline, spacing: scale.space(AppTheme.Spacing.sm)) {
+                    mark
+                    VStack(alignment: .leading, spacing: 2) {
+                        labels
+                        HStack(alignment: .firstTextBaseline, spacing: scale.space(AppTheme.Spacing.sm)) { facts }
                     }
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: AppTheme.Spacing.sm)
-                if group.sizeBytes > 0 {
-                    Text(ScanReportPresenter.formatExactBytes(group.sizeBytes))
-                        .font(scale.rowMeta)
-                        .foregroundStyle(AppTheme.textSecondary)
-                        .lineLimit(1)
-                        .fixedSize()
-                }
-                if !group.members.isEmpty { pathsButton }
             }
             if isOpen {
                 ForEach(group.members) { pathLine($0) }
                     .padding(.leading, scale.space(26))
             }
         }
+    }
+
+    private var labels: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            titleLine
+            // A warning or hold reason is read without opening the paths.
+            ForEach(group.notes, id: \.self) { note in
+                Text(note)
+                    .font(scale.rowMeta)
+                    .foregroundStyle(AppTheme.warning)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var facts: some View {
+        if group.sizeBytes > 0 {
+            Text(ScanReportPresenter.formatExactBytes(group.sizeBytes))
+                .font(scale.rowMeta)
+                .foregroundStyle(AppTheme.textSecondary)
+                .lineLimit(1)
+                .fixedSize()
+        }
+        if !group.members.isEmpty { pathsButton }
     }
 
     private var titleLine: some View {

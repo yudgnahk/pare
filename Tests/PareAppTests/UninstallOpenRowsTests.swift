@@ -43,6 +43,20 @@ final class UninstallOpenRowsTests: XCTestCase {
         XCTAssertFalse(model.isOpen(groupKey("Tidepool")))
     }
 
+    func testARowWithNothingToShowHasNothingToOpen() {
+        let app = Kit.app("Tidepool")
+        let unchecked = UninstallBatch(apps: [app])
+        let checked = unchecked.receiving([], forApp: app.id, batchID: unchecked.id)
+        let gone = UninstallBatch(apps: [app]).updatingBundleStates { _ in .gone }
+        let goneEmpty = gone.receiving([], forApp: app.id, batchID: gone.id)
+        let goneWithFiles = gone.receiving(Kit.leftovers(of: app), forApp: app.id, batchID: gone.id)
+
+        XCTAssertFalse(unchecked.items[0].hasFilesToShow, "still checking")
+        XCTAssertTrue(checked.items[0].hasFilesToShow, "the app itself")
+        XCTAssertFalse(goneEmpty.items[0].hasFilesToShow)
+        XCTAssertTrue(goneWithFiles.items[0].hasFilesToShow)
+    }
+
     func testTogglingTwiceClosesAgain() async throws {
         let model = Kit.model(apps: ["Tidepool"])
         try await Kit.openReview(model)
