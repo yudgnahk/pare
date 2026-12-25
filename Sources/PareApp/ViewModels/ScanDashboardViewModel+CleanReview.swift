@@ -18,7 +18,7 @@ extension ScanDashboardViewModel {
         let hot = cacheActivity.filter { $0.value.activity == .hot }
         return CleanReview.Holds(
             hot: Set(hot.keys), undated: Set(hot.filter { $0.value.newestEntryDate == nil }.keys),
-            projectHeld: heldProjectPaths, onlyCopies: heldOnlyCopyPaths
+            projectHeld: heldProjectPaths, projectUnchecked: uncheckedProjectPaths, onlyCopies: heldOnlyCopyPaths
         )
     }
 

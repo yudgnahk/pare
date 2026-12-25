@@ -10,14 +10,22 @@ struct CleanReview: Sendable {
         /// Hot with no known last write; the "written to" line does not count them, as on the list.
         var undated: Set<String> = []
         var projectHeld: Set<String> = []
+        /// The part of `projectHeld` nobody could check for recent edits.
+        var projectUnchecked: Set<String> = []
         var onlyCopies: Set<String> = []
 
         static let none = Holds()
 
+        /// Why a path in `projectHeld` is held.
+        func projectReason(for path: String) -> LeftOutReason {
+            projectUnchecked.contains(path) ? .projectUnchecked : .projectHeld
+        }
+
         func limited(to paths: Set<String>) -> Holds {
             Holds(
                 hot: hot.intersection(paths), undated: undated.intersection(paths),
-                projectHeld: projectHeld.intersection(paths), onlyCopies: onlyCopies.intersection(paths)
+                projectHeld: projectHeld.intersection(paths), projectUnchecked: projectUnchecked.intersection(paths),
+                onlyCopies: onlyCopies.intersection(paths)
             )
         }
     }
@@ -62,7 +70,7 @@ struct CleanReview: Sendable {
 
     /// Why a row left the Review after it opened; the order is the one they are said in.
     enum LeftOutReason: Int, CaseIterable, Comparable, Sendable {
-        case excluded, missing, sizeOnly, needsReview, onlyCopy, projectHeld, hot
+        case excluded, missing, sizeOnly, needsReview, onlyCopy, projectHeld, projectUnchecked, hot
 
         static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
     }
@@ -144,7 +152,8 @@ struct CleanReview: Sendable {
 
     /// Rows ticked although written to or edited recently.
     var hotCount: Int {
-        let counted = holds.hot.union(holds.projectHeld).subtracting(holds.onlyCopies).subtracting(holds.undated)
+        let counted = holds.hot.union(holds.projectHeld.subtracting(holds.projectUnchecked))
+            .subtracting(holds.onlyCopies).subtracting(holds.undated)
         return findings.filter { counted.contains($0.path) }.count
     }
 
@@ -178,7 +187,9 @@ struct CleanReview: Sendable {
         if current.advanced.contains(path) { return .sizeOnly }
         if current.needsReview.contains(path) { return .needsReview }
         if current.holds.onlyCopies.contains(path), !holds.onlyCopies.contains(path) { return .onlyCopy }
-        if current.holds.projectHeld.contains(path), !holds.projectHeld.contains(path) { return .projectHeld }
+        if current.holds.projectHeld.contains(path), !holds.projectHeld.contains(path) {
+            return current.holds.projectReason(for: path)
+        }
         if current.holds.hot.contains(path), !holds.hot.contains(path) { return .hot }
         return nil
     }

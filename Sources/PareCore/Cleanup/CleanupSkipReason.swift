@@ -3,7 +3,7 @@ import Foundation
 /// Why an item stayed, in the few kinds a user can tell apart. Raw values are stored in undo records.
 public enum CleanupSkipReason: String, Sendable, CaseIterable {
     case inUse, useUnknown, tooRecent, userFiles, tooLarge, unreadable, excluded, stillNeeded, needsReview
-    case notIgnoredByGit, gitCheckFailed, protectedContent, noLongerSafe, neverCleaned
+    case notIgnoredByGit, gitCheckFailed, activityUnknown, protectedContent, noLongerSafe, neverCleaned
     case link, mounted, gone, noUndoRecord, removeFailed
 
     /// Nil for a delete that stopped part-way: the item did not simply stay, and it is reported on its own.
@@ -11,7 +11,8 @@ public enum CleanupSkipReason: String, Sendable, CaseIterable {
         switch error {
         case .permanentDeleteFailed(_, _, mayBePartial: true): return nil
         case .inUse(_, let holder): self = InUseGate.isUnverified(holder: holder) ? .useUnknown : .inUse
-        case .tooNew: self = .tooRecent
+        case .tooNew, .projectActive: self = .tooRecent
+        case .projectActivityUnknown: self = .activityUnknown
         case .holdsUserWork: self = .userFiles
         case .holdsProtectedContent: self = .protectedContent
         case .tooLargeToCheck: self = .tooLarge
@@ -45,6 +46,7 @@ public enum CleanupSkipReason: String, Sendable, CaseIterable {
         case .needsReview: return "kept for review"
         case .notIgnoredByGit: return "not ignored by git"
         case .gitCheckFailed: return "couldn't check with git"
+        case .activityUnknown: return "couldn't check for recent edits"
         case .protectedContent: return "holds items Pare never cleans"
         case .noLongerSafe: return "no longer safe to clean"
         case .neverCleaned: return "never cleaned by Pare"

@@ -22,7 +22,7 @@ struct CleanTaskResult: Equatable {
     static func kept(in skipped: [CleanupSkippedItem], risks: [String: RiskLevel]) -> [CleanReview.Kept] {
         skipped.filter { item in
             let reason = CleanupSkipReason(item.error)
-            return reason == .inUse || reason == .useUnknown
+            return reason == .inUse || reason == .useUnknown || reason == .activityUnknown
         }
         .map { CleanReview.Kept(path: $0.path, risk: risks[$0.path] ?? .safe) }
     }
@@ -176,6 +176,7 @@ enum CleanTaskText {
         case .needsReview: return "now needs your review"
         case .onlyCopy: return lowercasedFirst(ScanDashboardViewModel.onlyCopyReason)
         case .projectHeld: return "project " + lowercasedFirst(ScanDashboardViewModel.recentlyEditedReason)
+        case .projectUnchecked: return lowercasedFirst(ScanDashboardViewModel.uncheckedEditsReason)
         case .hot: return lowercasedFirst(ScanDashboardViewModel.writtenRecentlyReason)
         }
     }
@@ -233,7 +234,10 @@ enum CleanTaskText {
     /// Why the list held the row back; the user ticked it knowing this.
     static func rowNote(_ row: CleanReview.Row) -> String? {
         if row.onlyCopyCount > 0 { return ScanDashboardViewModel.onlyCopyReason }
-        if row.isProjectHeld { return ScanDashboardViewModel.recentlyEditedReason }
+        if row.isProjectHeld {
+            return row.isProjectUnchecked
+                ? ScanDashboardViewModel.uncheckedEditsReason : ScanDashboardViewModel.recentlyEditedReason
+        }
         return row.isHot ? ScanDashboardViewModel.writtenRecentlyReason : nil
     }
 

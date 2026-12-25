@@ -23,8 +23,8 @@ final class ManyProjectsBudgetTests: XCTestCase {
     private static let projectCount = 300
     private static let repositories = 3..<23
     private static let idleDays: Double = 30
-    /// What may keep a folder that should pass: a spent activity budget reads as `noLongerSafe`.
-    private static let ranOutReasons: Set<CleanupSkipReason> = [.noLongerSafe, .gitCheckFailed, .tooLarge]
+    /// What may keep a folder that should pass.
+    private static let ranOutReasons: Set<CleanupSkipReason> = [.activityUnknown, .gitCheckFailed, .tooLarge]
 
     private var root: URL!
 
@@ -104,8 +104,7 @@ final class ManyProjectsBudgetTests: XCTestCase {
         XCTAssertEqual(passed, Array(folders.prefix(passed.count)), "only the tail stays")
         XCTAssertEqual(trash.taken, passed)
         XCTAssertEqual(first.skipped.map(\.path), Array(folders.dropFirst(passed.count)))
-        // The engine has no reason of its own for a spent budget.
-        XCTAssertEqual(Set(first.skipped.map { CleanupSkipReason($0.error) }), [.noLongerSafe])
+        XCTAssertEqual(Set(first.skipped.map { CleanupSkipReason($0.error) }), [.activityUnknown])
         for path in folders.dropFirst(passed.count) { XCTAssertTrue(FileManager.default.fileExists(atPath: path), path) }
 
         let rest = first.skipped.map { fixture.finding(for: URL(fileURLWithPath: $0.path)) }
@@ -137,7 +136,10 @@ final class ManyProjectsBudgetTests: XCTestCase {
         for item in result.skipped {
             XCTAssertTrue(FileManager.default.fileExists(atPath: item.path), item.path)
             let isOpen = item.path == controls.open.path + "/node_modules"
-            let allowed = isOpen ? Self.ranOutReasons.union([.inUse]) : Self.ranOutReasons
+            let isEdited = item.path == controls.edited.path + "/node_modules"
+            let isUnlocked = item.path == controls.unlocked.path + "/node_modules"
+            let own: Set<CleanupSkipReason> = isOpen ? [.inUse] : isEdited ? [.tooRecent] : isUnlocked ? [.noLongerSafe] : []
+            let allowed = Self.ranOutReasons.union(own)
             XCTAssertTrue(CleanupSkipReason(item.error).map(allowed.contains) ?? false, item.reason)
         }
     }

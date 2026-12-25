@@ -26,6 +26,8 @@ extension CleanReview {
         let isReview: Bool
         let onlyCopyCount: Int
         let isProjectHeld: Bool
+        /// Held only because nobody could check the project for recent edits.
+        let isProjectUnchecked: Bool
         let isHot: Bool
 
         /// What the user must see row by row is never folded into a count.
@@ -110,6 +112,8 @@ extension CleanReview {
             isReview: members.contains { $0.riskLevel == .review },
             onlyCopyCount: holds.onlyCopies.intersection(paths).count,
             isProjectHeld: !holds.projectHeld.isDisjoint(with: paths),
+            isProjectUnchecked: holds.projectHeld.intersection(paths).isSubset(of: holds.projectUnchecked)
+                && !holds.projectUnchecked.isDisjoint(with: paths),
             isHot: !holds.hot.isDisjoint(with: paths)
         )
     }

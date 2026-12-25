@@ -104,6 +104,7 @@ final class CleanTaskTextTests: XCTestCase {
         ])
         XCTAssertEqual(lines.last?.items.map(\.path), [cache.path, logs.path])
         XCTAssertEqual(Text.leftOutReason(.onlyCopy), "may be your only copy")
+        XCTAssertEqual(Text.leftOutReason(.projectUnchecked), "couldn't check for recent edits")
         XCTAssertEqual(Text.leftOutReason(.sizeOnly), "now size only")
         XCTAssertEqual(Text.leftOutReason(.needsReview), "now needs your review")
         XCTAssertEqual(Text.leftOutReason(.missing), "no longer in the scan")

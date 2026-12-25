@@ -77,24 +77,29 @@ final class CleanRestTests: XCTestCase {
         XCTAssertEqual(models.flow.phase, .result)
     }
 
-    /// A spent activity budget reads as `unsafePath`, as a real refusal does, so only a tick after a new scan takes it.
-    func testAFolderTheGateRefusedIsNotTriedAgain() {
+    /// Out of time is worth a second try; a refusal and a project in use are not.
+    func testAFolderNobodyCouldCheckIsTriedAgainAndARefusedOneIsNot() {
         let refused = fx.finding(URL(fileURLWithPath: "/nonexistent/pare-rest/shop/node_modules"), risk: .review)
-        let open = fx.finding(URL(fileURLWithPath: "/nonexistent/pare-rest/blog/node_modules"), risk: .review)
+        let edited = fx.finding(URL(fileURLWithPath: "/nonexistent/pare-rest/docs/node_modules"), risk: .review)
+        let unchecked = fx.finding(URL(fileURLWithPath: "/nonexistent/pare-rest/blog/node_modules"), risk: .review)
 
         let kept = CleanTaskResult.kept(
             in: [
                 CleanupSkippedItem(path: refused.path, error: .unsafePath(refused.path)),
-                CleanupSkippedItem(path: open.path, error: .inUse(open.path, holder: "node (pid 77)")),
+                CleanupSkippedItem(path: edited.path, error: .projectActive(edited.path)),
+                CleanupSkippedItem(path: unchecked.path, error: .projectActivityUnknown(unchecked.path)),
             ],
-            risks: [refused.path: .review, open.path: .review]
+            risks: [refused.path: .review, edited.path: .review, unchecked.path: .review]
         )
 
-        XCTAssertEqual(kept, [CleanReview.Kept(path: open.path, risk: .review)])
-        let review = CleanReview.rest(
-            of: [CleanReview.Kept(path: refused.path, risk: .review)], in: [refused.path: refused], holds: .none
+        XCTAssertEqual(kept, [CleanReview.Kept(path: unchecked.path, risk: .review)])
+        let found = [unchecked.path: unchecked]
+        XCTAssertEqual(CleanReview.rest(of: kept, in: found, holds: .none).findings.map(\.path), [unchecked.path])
+        let stillUnknown = CleanReview.rest(
+            of: kept, in: found, holds: .init(projectHeld: [unchecked.path], projectUnchecked: [unchecked.path])
         )
-        XCTAssertEqual(review.findings.map(\.path), [refused.path], "Only its reason keeps it out")
+        XCTAssertTrue(stillUnknown.isEmpty, "the new scan could not check it either")
+        XCTAssertEqual(stillUnknown.leftOut.map(\.reason), [.projectUnchecked])
     }
 
     // MARK: - Waiting for the new scan

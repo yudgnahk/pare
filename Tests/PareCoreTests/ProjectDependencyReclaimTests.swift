@@ -337,6 +337,7 @@ final class ProjectDependencyReclaimTests: XCTestCase {
         try setAge(project.appending(path: "package-lock.json"), days: 0)
         let touched = try await engine(tier: .critical).clean(findings: [finding], profileName: "test", dryRun: true)
         XCTAssertTrue(touched.succeeded.isEmpty, "a project touched since the scan is skipped")
+        XCTAssertEqual(touched.skipped.map { CleanupSkipReason($0.error) }, [.tooRecent])
     }
 
     func testEngineFailsClosedOnceTheBatchActivityBudgetIsSpent() async throws {
@@ -355,7 +356,7 @@ final class ProjectDependencyReclaimTests: XCTestCase {
 
         XCTAssertTrue(result.succeeded.isEmpty, "\(result.succeeded.map(\.originalPath))")
         XCTAssertEqual(result.skipped.map(\.path), [deps.path])
-        guard case .some(.unsafePath) = result.skipped.first?.error else {
+        guard case .some(.projectActivityUnknown) = result.skipped.first?.error else {
             return XCTFail("expected the dependency gate to refuse it, got \(result.skipped.map(\.reason))")
         }
     }

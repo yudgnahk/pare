@@ -68,6 +68,7 @@ struct CleanSource {
     private static func trayHolds(_ holds: CleanReview.Holds, onlyCopiesIn findings: [ScanFinding]) -> CleanReview.Holds {
         CleanReview.Holds(
             hot: holds.hot, undated: holds.undated, projectHeld: holds.projectHeld,
+            projectUnchecked: holds.projectUnchecked,
             onlyCopies: Set(findings.filter(\.mayBeOnlyCopy).map(\.path))
         )
     }

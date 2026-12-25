@@ -124,6 +124,7 @@ final class CleanReviewTests: XCTestCase {
         let cases: [(name: String, current: Current, reason: CleanReview.LeftOutReason)] = [
             ("hot", Current(holds: .init(hot: [path])), .hot),
             ("held by a project", Current(holds: .init(projectHeld: [path])), .projectHeld),
+            ("project not checked", Current(holds: .init(projectHeld: [path], projectUnchecked: [path])), .projectUnchecked),
             ("possible only copy", Current(holds: .init(onlyCopies: [path])), .onlyCopy),
             ("advanced", Current(advanced: [path]), .sizeOnly),
             ("risk went up", Current(needsReview: [path]), .needsReview),
@@ -141,6 +142,16 @@ final class CleanReviewTests: XCTestCase {
             XCTAssertTrue(review.permanentPaths.isEmpty, testCase.name)
             XCTAssertEqual(review.totals.count, 1, testCase.name)
         }
+    }
+
+    func testAnUncheckedProjectIsNotCountedAsRecentlyEdited() {
+        let holds = CleanReview.Holds(projectHeld: [build.path, cache.path], projectUnchecked: [cache.path])
+        let review = Fixture.review([cache, build], holds: holds)
+
+        XCTAssertEqual(review.hotCount, 1)
+        let rows = Dictionary(uniqueKeysWithValues: review.groups.flatMap { $0.rows + $0.folded }.map { ($0.id, $0) })
+        XCTAssertEqual(rows[Fixture.folderId(cache)].flatMap(CleanTaskText.rowNote), "Couldn't check for recent edits")
+        XCTAssertEqual(rows[Fixture.folderId(build)].flatMap(CleanTaskText.rowNote), "Edited in the last 3 days")
     }
 
     func testARowTickedKnowinglyStays() {

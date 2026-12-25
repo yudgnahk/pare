@@ -39,6 +39,10 @@ public enum CleanupError: Error, LocalizedError, Sendable {
     case notGitIgnored(String)
     /// Git gave no answer about a folder that needs one: missing, too old, timed out or rejecting the repository.
     case gitCheckFailed(String)
+    /// The project beside a dependency folder was edited too recently for the free space there is.
+    case projectActive(String)
+    /// Nobody knows when that project was last edited: out of time, too many files or unreadable.
+    case projectActivityUnknown(String)
     case trashFailed(String, Error)
     /// A permanent delete threw; `mayBePartial` is false only when the item is known to be untouched.
     case permanentDeleteFailed(String, Error, mayBePartial: Bool)
@@ -100,6 +104,10 @@ public enum CleanupError: Error, LocalizedError, Sendable {
             return "Skipped: git does not ignore this folder, or tracks files inside it: \(path)"
         case .gitCheckFailed(let path):
             return "Skipped: Pare couldn't check this folder with git: \(path)"
+        case .projectActive(let path):
+            return "Skipped: this project was edited too recently: \(path)"
+        case .projectActivityUnknown(let path):
+            return "Skipped: Pare couldn't check this project for recent edits: \(path)"
         case .trashFailed(let path, let error):
             return "Failed to move to Trash: \(path) — \(error.localizedDescription)"
         case .permanentDeleteFailed(let path, let error, let mayBePartial):

@@ -11,6 +11,8 @@ extension ScanDashboardViewModel {
 
     static let onlyCopyReason = "May be your only copy"
 
+    static let uncheckedEditsReason = "Couldn't check for recent edits"
+
     static let writtenRecentlyReason = "Written to recently"
 
     static var recentlyEditedReason: String {
@@ -22,7 +24,10 @@ extension ScanDashboardViewModel {
         let hot = selection.hotPaths(inFolder: folderId)
         guard let sample = hot.sorted().first else { return nil }
         if !hot.isDisjoint(with: heldOnlyCopyPaths) { return Self.onlyCopyReason }
-        if !hot.isDisjoint(with: heldProjectPaths) { return Self.recentlyEditedReason }
+        let projectHeld = hot.intersection(heldProjectPaths)
+        if !projectHeld.isEmpty {
+            return projectHeld.isSubset(of: uncheckedProjectPaths) ? Self.uncheckedEditsReason : Self.recentlyEditedReason
+        }
         return cacheActivityText(path: sample) ?? Self.writtenRecentlyReason
     }
 

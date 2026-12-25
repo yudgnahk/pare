@@ -245,6 +245,26 @@ final class ActiveProjectSelectionTests: XCTestCase {
         XCTAssertEqual(vm.holdReason(forFolderId: npmId), "Written to recently")
     }
 
+    func testAProjectNobodyCouldCheckIsHeldAndSaysSo() throws {
+        let vm = makeModel()
+
+        vm.applyProjectActivity(
+            [shopRoot: ProjectActivityLabel(newestEditDate: nil)], generation: vm.currentScanGeneration
+        )
+
+        XCTAssertEqual(vm.holdReason(forFolderId: try folderId(shopNext, in: vm)), "Couldn't check for recent edits")
+        XCTAssertEqual(
+            vm.holdReason(forFolderId: try folderId(blogTarget, in: vm)), "Couldn't check for recent edits",
+            "a project without a label"
+        )
+        XCTAssertEqual(vm.uncheckedProjectPaths, vm.heldProjectPaths)
+        XCTAssertTrue(vm.cleanHolds.projectUnchecked.contains(shopNext))
+        XCTAssertEqual(
+            vm.groupHoldReason(safeFolderIds: try group(shopRoot, in: vm).safeFolderIds),
+            "Held back: Couldn't check for recent edits"
+        )
+    }
+
     func testGroupWhoseSafeRowsAreAllHeldSaysSo() throws {
         let vm = labelled(shopActiveBlogIdle)
 

@@ -40,6 +40,8 @@ final class ScanDashboardViewModel: ObservableObject {
     @Published private(set) var projectActivity: [String: ProjectActivityLabel] = [:]
     /// Finding paths held out because their project was edited recently or its activity is unknown.
     private(set) var heldProjectPaths: Set<String> = []
+    /// The part of `heldProjectPaths` whose last edit nobody could find out.
+    private(set) var uncheckedProjectPaths: Set<String> = []
     /// Paths of possible only copies (`ScanFinding.mayBeOnlyCopy`), held out from the moment results appear.
     private(set) var heldOnlyCopyPaths: Set<String> = []
     @Published private(set) var summaries: [SummaryItem] = []
@@ -525,14 +527,18 @@ final class ScanDashboardViewModel: ObservableObject {
         guard generation == scanGeneration else { return }
         projectActivity = labels
         var held: Set<String> = []
+        var unchecked: Set<String> = []
         for group in ownerSections.flatMap(\.groups) where group.owner.kind == .project {
-            let isActive = group.owner.projectRoot.flatMap { labels[$0] }?.isActive(now: now) ?? true
-            guard isActive else { continue }
+            let label = group.owner.projectRoot.flatMap { labels[$0] }
+            guard label?.isActive(now: now) ?? true else { continue }
             for id in group.folderIds {
-                held.formUnion((pathsByFolderId[id] ?? []).filter { selection.isSelectable(path: $0) })
+                let paths = (pathsByFolderId[id] ?? []).filter { selection.isSelectable(path: $0) }
+                held.formUnion(paths)
+                if label?.newestEditDate == nil { unchecked.formUnion(paths) }
             }
         }
         heldProjectPaths = held
+        uncheckedProjectPaths = unchecked
         selection.applyHotPaths(held)
         onActivityLabelsApplied()
     }
@@ -596,6 +602,7 @@ final class ScanDashboardViewModel: ObservableObject {
         applyCleanRows(prepared.cleanRows)
         projectActivity = [:]
         heldProjectPaths = []
+        uncheckedProjectPaths = []
         activityByFolderId = [:]
         totalReclaimableBytes = prepared.totalReclaimableBytes
         isTotalSizePartial = prepared.isTotalSizePartial

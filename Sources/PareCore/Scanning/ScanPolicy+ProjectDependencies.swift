@@ -152,6 +152,15 @@ extension ScanPolicy {
         ) != nil
     }
 
+    /// What the gate found out about a dependency folder; only `.idle` lets it go.
+    enum ProjectDependencyVerdict: Equatable {
+        case idle(Date)
+        case active
+        /// The walk ran out of time or entries, or could not read the project.
+        case activityUnknown
+        case refused
+    }
+
     /// The project's last activity when `isReclaimableProjectDependency` holds, so callers walk the project once.
     public static func reclaimableProjectDependencyActivity(
         _ url: URL,
@@ -162,17 +171,34 @@ extension ScanPolicy {
         activityDeadline: Date? = nil,
         clock: () -> Date = { Date() }
     ) -> Date? {
-        guard isProjectDependencyDirectory(url.lastPathComponent), !isInsideLibraryOrAppBundle(url) else { return nil }
+        let verdict = projectDependencyVerdict(
+            url, registeredRootPaths: registeredRootPaths, tier: tier, now: now, homeDirectory: homeDirectory,
+            activityDeadline: activityDeadline, clock: clock
+        )
+        guard case .idle(let activity) = verdict else { return nil }
+        return activity
+    }
+
+    static func projectDependencyVerdict(
+        _ url: URL,
+        registeredRootPaths: [String],
+        tier: DiskPressureTier,
+        now: Date,
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        activityDeadline: Date? = nil,
+        clock: () -> Date = { Date() }
+    ) -> ProjectDependencyVerdict {
+        guard isProjectDependencyDirectory(url.lastPathComponent), !isInsideLibraryOrAppBundle(url) else { return .refused }
         let project = url.deletingLastPathComponent()
-        guard project.path != "/", !isEqualToOrDescendant(candidate: homeDirectory, root: project) else { return nil }
+        guard project.path != "/", !isEqualToOrDescendant(candidate: homeDirectory, root: project) else { return .refused }
         let underRoot = registeredRootPaths.contains { rootPath in
             !rootPath.isEmpty && isEqualToOrDescendant(candidate: project, root: URL(fileURLWithPath: rootPath))
         }
-        guard underRoot, projectDependencyLockfile(for: url) != nil,
-              let activity = projectActivityDate(
-                projectRoot: project, homeDirectory: homeDirectory, deadline: activityDeadline, now: clock),
-              now.timeIntervalSince(activity) >= projectDependencyInactivitySeconds(for: tier) else { return nil }
-        return activity
+        guard underRoot, projectDependencyLockfile(for: url) != nil else { return .refused }
+        guard let activity = projectActivityDate(
+            projectRoot: project, homeDirectory: homeDirectory, deadline: activityDeadline, now: clock
+        ) else { return .activityUnknown }
+        return now.timeIntervalSince(activity) >= projectDependencyInactivitySeconds(for: tier) ? .idle(activity) : .active
     }
 
     /// App data and bundled runtimes keep their own `node_modules`/`venv`; a manual root can reach both.

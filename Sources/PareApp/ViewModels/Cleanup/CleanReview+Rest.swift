@@ -4,7 +4,7 @@ import PareCore
 // MARK: - The rest of a clean
 
 extension CleanReview {
-    /// A path a clean left because it was in use, with the risk it was cleaned at.
+    /// A path a clean left because it was in use or unchecked, with the risk it was cleaned at.
     struct Kept: Equatable, Sendable {
         let path: String
         let risk: RiskLevel
@@ -33,7 +33,7 @@ extension CleanReview {
     private static func bulkHold(on finding: ScanFinding, riskBefore: RiskLevel?, holds: Holds) -> LeftOutReason? {
         if finding.mayBeOnlyCopy || holds.onlyCopies.contains(finding.path) { return .onlyCopy }
         if finding.riskLevel == .review, riskBefore != .review { return .needsReview }
-        if holds.projectHeld.contains(finding.path) { return .projectHeld }
+        if holds.projectHeld.contains(finding.path) { return holds.projectReason(for: finding.path) }
         return holds.hot.contains(finding.path) ? .hot : nil
     }
 }
