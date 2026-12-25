@@ -66,11 +66,7 @@ public actor ScanMetadataCache {
     // MARK: - Persistence
 
     static func defaultURL() -> URL {
-        let appSupport = FileManager.default.urls(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask
-        ).first ?? FileManager.default.temporaryDirectory
-        return appSupport.appendingPathComponent("Pare/scan-cache.json")
+        PareStorage.directory(fallback: .temporary).appending(path: "scan-cache.json")
     }
 
     private func markDirty() {

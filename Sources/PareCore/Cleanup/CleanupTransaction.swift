@@ -221,16 +221,7 @@ public final class CleanupTransactionStore: Sendable {
     private let recordsBeingWritten = RecordsBeingWritten()
 
     public init(directory: URL? = nil) {
-        if let directory {
-            transactionsDirectory = directory
-        } else {
-            let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-                ?? FileManager.default.homeDirectoryForCurrentUser
-                    .appending(path: "Library/Application Support")
-            transactionsDirectory = appSupport
-                .appending(path: "Pare")
-                .appending(path: "transactions")
-        }
+        transactionsDirectory = directory ?? PareStorage.directory(fallback: .home).appending(path: "transactions")
     }
 
     /// One restore at a time: Undo and History each have an engine and may both rewrite the same record.

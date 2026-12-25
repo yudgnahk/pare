@@ -89,8 +89,6 @@ public final class GoModuleCacheSizeStore: @unchecked Sendable {
     }
 
     private static func defaultURL() -> URL {
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        return appSupport.appendingPathComponent("Pare/go-module-cache-size.json")
+        PareStorage.directory(fallback: .temporary).appending(path: "go-module-cache-size.json")
     }
 }

@@ -52,8 +52,7 @@ public struct CaskLeaveHomebrew {
     ]
 
     /// macOS empties the temporary folder; after a crash this may hold the only copy of an app.
-    public static let stagingFolder = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Library/Application Support/Pare/leaving", isDirectory: true)
+    public static let stagingFolder = PareStorage.homeDirectory.appending(path: "leaving", directoryHint: .isDirectory)
 
     public typealias UninstallRunner = @Sendable (String) async throws -> Void
     public typealias RunningAppsProvider = @Sendable () -> [String]

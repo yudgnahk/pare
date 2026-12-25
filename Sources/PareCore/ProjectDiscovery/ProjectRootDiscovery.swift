@@ -34,13 +34,7 @@ public actor ProjectRootDiscovery {
     ) {
         self.spotlightSearch = spotlightSearch
         self.now = now
-        let defaultURL: URL = {
-            let appSupport = FileManager.default.urls(
-                for: .applicationSupportDirectory, in: .userDomainMask
-            ).first ?? FileManager.default.temporaryDirectory
-            return appSupport.appendingPathComponent("Pare/project-roots.json")
-        }()
-        let resolvedURL = storeURL ?? defaultURL
+        let resolvedURL = storeURL ?? PareStorage.directory(fallback: .temporary).appending(path: "project-roots.json")
         self.storeURL = resolvedURL
 
         // Safe in init: nothing else can reach the actor yet.
