@@ -77,6 +77,8 @@ Changes since `v1.0.0-rc.2`: #99–#146, except #123. Ad-hoc signed, not notariz
 - The uninstall sheet opens at once and shows "Checking leftovers…"; Move to Trash waits until the check ends (#131).
 
 ### Fixed
+- Dependency folders on an external disk follow that disk's own free space. macOS reports 0 there, which Pare took for a full
+  disk, so its last check before cleaning accepted projects idle for 3 days instead of up to 14.
 - **Homebrew's Upgrade All counts and upgrades the same packages.** Casks that update themselves have their own section and button, pinned casks are left alone, and the result says what was really upgraded, uninstalled or adopted. The sheet says that Homebrew may also upgrade related packages.
 - **The Disk Analyzer no longer counts the whole disk twice** when it measures the startup disk: macOS has a hidden folder there that leads back to the disk itself.
 - Sizing a folder no longer waits for cloud folders whose contents are not on this Mac.

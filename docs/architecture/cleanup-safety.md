@@ -49,7 +49,8 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
    5. pnpm store or pnpm home → `isReclaimableOldPnpmStore` (active store re-resolved per batch; kept while `links/` holds
       installed packages) or wrong-platform
    6. dependency folders (`node_modules`, `venv`, `.venv`, `.bundle`) → `isReclaimableProjectDependency`
-      with the tier re-read from free space, then git evidence (ignored and untracked, or not in a repo)
+      with the tier re-read from the free space of the folder's own disk (unknown = the longest idle time), then git
+      evidence (ignored and untracked, or not in a repo)
    7. Codex staging leftovers → allowed only while Codex and ChatGPT are not running
    8. everything else → `policyRejection`: project artifacts need a registered root and, for
       `build`/`dist`/`target`/`coverage`, git-ignore evidence; other paths must match a low-impact,
