@@ -182,6 +182,7 @@ enum UpdateTaskText {
                 title: text.primaryTitle, symbol: UpdateReviewText.symbol,
                 isEnabled: text.canConfirm && waitingFor == nil, run: confirm
             ),
+            leaveTitle: text.runsNothing ? "Done" : "Cancel",
             warnings: text.warnings
         )
     }

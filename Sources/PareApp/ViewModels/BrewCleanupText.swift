@@ -197,7 +197,9 @@ enum BrewCleanupText {
     static func reviewFooter(
         _ task: BrewCleanupTask, waitingFor: String?, arm: @escaping (Bool) -> Void, confirm: @escaping () -> Void
     ) -> TaskFooterModel {
-        guard let preview = task.preview else { return TaskFooterModel() }
+        guard let preview = task.preview else {
+            return TaskFooterModel(leaveTitle: task.step == .nothingToClean ? "Done" : "Cancel")
+        }
         return TaskFooterModel(
             note: waitingFor.map(TaskBusyText.waiting(for:)),
             primary: TaskAction(

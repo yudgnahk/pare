@@ -89,7 +89,7 @@ final class UpdatePlannerTests: XCTestCase {
 
         let item = try onlyItem(plan)
         XCTAssertEqual(item.route.refusal, .ownUpdaterIsSafer)
-        XCTAssertEqual(item.route.reason, "Its own updater is safer here.")
+        XCTAssertEqual(item.route.reason, "It has its own updater.")
         XCTAssertEqual([item.installedVersion, item.newVersion], ["1.0", "1.2"])
         XCTAssertTrue(plan.brewSteps(for: [item.id]).isEmpty)
         XCTAssertTrue(plan.appPaths(for: [item.id]).isEmpty)

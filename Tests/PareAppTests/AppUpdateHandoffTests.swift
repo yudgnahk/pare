@@ -140,7 +140,7 @@ final class AppUpdateHandoffTests: XCTestCase {
         let rows = updates.handoffRows
         XCTAssertEqual(rows.map(\.name), ["Brasswork", "Fennel", "Harbor", "Lumen"])
         XCTAssertEqual(rows.map(\.reason), [
-            "Its own updater is safer here.", "Fennel is pinned in Homebrew, so it stays as it is.", "From the App Store.",
+            "It has its own updater.", "Fennel is pinned in Homebrew, so it stays as it is.", "From the App Store.",
             "Homebrew has no newer version of Lumen yet. Its list is from 24 Dec.",
         ])
         XCTAssertEqual(rows.map(\.button), ["Open Brasswork", nil, "Open App Store", "Open Lumen"], "Pinned has no button")
@@ -185,7 +185,9 @@ final class AppUpdateHandoffTests: XCTestCase {
         XCTAssertEqual(text.facts, "2 for you to finish")
         XCTAssertTrue(text.commandLines.isEmpty)
         XCTAssertTrue(text.warnings.isEmpty)
-        XCTAssertNil(UpdateTaskText.reviewFooter(text, waitingFor: nil, confirm: {}).primary, "Only the frame's way out")
+        let footer = UpdateTaskText.reviewFooter(text, waitingFor: nil, confirm: {})
+        XCTAssertNil(footer.primary, "Only the frame's way out")
+        XCTAssertEqual(footer.leaveTitle, "Done", "Nothing is asked, so there is nothing to cancel")
         XCTAssertEqual(updates.shownStatus?.phase, .review)
 
         updates.confirm()

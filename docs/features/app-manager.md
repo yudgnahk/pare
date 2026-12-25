@@ -250,7 +250,7 @@ installs no update itself. Apps' Update and Update All plan with it (`HomebrewMa
 |---|---|---|
 | Homebrew's cask put the app there and lists a newer version | `.homebrew(package)`: Pare runs `brew upgrade` | none |
 | The store answered with a newer version | `.appStore(page)` | "From the App Store." |
-| The app's own feed has a newer version | `.ownUpdater` | "Its own updater is safer here." |
+| The app's own feed has a newer version | `.ownUpdater` | "It has its own updater." |
 | Homebrew's app, feed is newer, Homebrew could not be read | `.ownUpdater` | "Pare couldn't ask Homebrew about this app." |
 | Homebrew's app, feed is newer, Homebrew lists nothing newer | `.ownUpdater` | "Homebrew has no newer version of X yet." and the list's date when known |
 | Homebrew's app, pinned | `.ownUpdater` | "X is pinned in Homebrew, so it stays as it is." |
@@ -285,7 +285,7 @@ the screen: [`task-screens.md`](../architecture/task-screens.md).
 
 - Pare presses nothing in the other app and changes none of its settings (PLAN conflict 11). An address that is not the store's is never
   opened. A bundle that is gone, or did not open, is said on the row.
-- A plan with only such rows has no primary button and no commands: the rows, and `Cancel`.
+- A plan with only such rows has no primary button and no commands: the rows, and `Done`.
 - When Pare becomes active again, and when the screen shows again, it reads the Info.plist of these rows only (`BundleVersion.read`) and
   marks a row "Updated" when the bundle holds the offered version or a higher one (`UpdatePlanItem.isUpdated(to:)`): the build when the
   feed named a build, else the short version. Anything else leaves the row as it is.

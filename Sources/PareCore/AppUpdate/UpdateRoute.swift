@@ -19,7 +19,7 @@ public struct UpdateRefusal: Sendable, Equatable {
         self.text = text
     }
 
-    public static let ownUpdaterIsSafer = UpdateRefusal(reason: .ownUpdater, text: "Its own updater is safer here.")
+    public static let ownUpdaterIsSafer = UpdateRefusal(reason: .ownUpdater, text: "It has its own updater.")
 
     public static let homebrewUnreadable = UpdateRefusal(
         reason: .homebrewUnreadable, text: "Pare couldn't ask Homebrew about this app."

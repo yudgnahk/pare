@@ -68,7 +68,7 @@ struct TaskFooterBar: View {
         }
         switch phase {
         case .review:
-            SecondaryActionButton(title: "Cancel", action: onLeave)
+            SecondaryActionButton(title: footer.leaveTitle, action: onLeave)
             if let primary = footer.primary {
                 PrimaryActionButton(
                     title: primary.title, systemImage: primary.symbol ?? "arrow.right", style: .compact,

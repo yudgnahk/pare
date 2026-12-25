@@ -122,6 +122,8 @@ struct TaskFooterModel {
     var secondary: [TaskAction] = []
     /// Shown in Review only.
     var primary: TaskAction? = nil
+    /// Review only: "Done" where nothing is asked, so there is nothing to cancel.
+    var leaveTitle = "Cancel"
     /// What can't be taken back; stays in view above the buttons and is never cut.
     var warnings: [String] = []
     /// What the user has to do elsewhere, with its command; stays in view above the warnings.
