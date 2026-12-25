@@ -75,9 +75,15 @@ final class AppHomebrewUpdateTests: XCTestCase {
         let (apps, homebrew, brew) = makeModels(outdated: false)
 
         apps.updateApp(apps.apps[0])
-        try await waitUntil { apps.updateFeedback != nil }
+        XCTAssertEqual(apps.updatingAppIDs, [app.path], "The row shows that Homebrew is asked")
+        try await waitUntil { updates?.review != nil }
 
-        XCTAssertEqual(apps.updateFeedback, "Homebrew has no newer version of Paint yet.")
+        let text = UpdateReviewText(try XCTUnwrap(updates?.review))
+        XCTAssertEqual(updates?.handoffRows.map(\.reason), ["Homebrew has no newer version of Paint yet."])
+        XCTAssertEqual(updates?.handoffRows.map(\.button), ["Open Paint"], "Its own feed is ahead, so its own updater can do it")
+        XCTAssertTrue(text.runsNothing)
+        XCTAssertNil(UpdateTaskText.reviewFooter(text, waitingFor: nil, confirm: {}).primary)
+        XCTAssertNil(apps.updateFeedback, "The sentence is on the row now")
         XCTAssertNil(homebrew.pendingConfirmation)
         XCTAssertEqual(upgradeCommands(brew), [])
         XCTAssertEqual(apps.outdatedCount, 1, "the row keeps its update")
@@ -87,9 +93,10 @@ final class AppHomebrewUpdateTests: XCTestCase {
     func testAPinnedAppStaysAsItIs() async throws {
         let (apps, homebrew, brew) = makeModels(pinned: true)
         apps.updateApp(apps.apps[0])
-        try await waitUntil { apps.updateFeedback != nil }
+        try await waitUntil { updates?.review != nil }
 
-        XCTAssertEqual(apps.updateFeedback, "Paint is pinned in Homebrew, so it stays as it is.")
+        XCTAssertEqual(updates?.handoffRows.map(\.reason), ["Paint is pinned in Homebrew, so it stays as it is."])
+        XCTAssertEqual(updates?.handoffRows.map(\.button), [nil], "Nothing to open: it stays as it is")
         XCTAssertNil(homebrew.pendingConfirmation)
         XCTAssertEqual(upgradeCommands(brew), [])
     }
@@ -103,7 +110,9 @@ final class AppHomebrewUpdateTests: XCTestCase {
         let review = try XCTUnwrap(updates?.review)
         let text = UpdateReviewText(review)
         XCTAssertEqual(review.destination, .apps, "The Review covers the page that asked")
-        XCTAssertEqual(text.title, "Upgrade Paint")
+        XCTAssertEqual(text.title, "Update Paint")
+        XCTAssertEqual(text.primaryTitle, "Update 1")
+        XCTAssertEqual(text.selfUpdating.map(\.isTicked), [true], "The app the user asked for, though it updates itself")
         XCTAssertEqual(text.warnings, ["Homebrew may quit open apps. Save your work first."])
         XCTAssertEqual(text.commandLines, ["brew upgrade --cask paint"])
         XCTAssertEqual(review.runAppPaths, ["paint": app.path], "Homebrew names no path for some casks")
@@ -142,6 +151,7 @@ final class AppHomebrewUpdateTests: XCTestCase {
         updates?.confirm()
         XCTAssertNil(updates?.review, "The run started")
         XCTAssertEqual(homebrew.taskRun?.destination, .apps)
+        XCTAssertEqual(homebrew.taskRun?.runningTitle, "Updating Paint")
         try await waitUntil { !homebrew.isOperationRunning && !homebrew.operationSummary.isEmpty }
     }
 

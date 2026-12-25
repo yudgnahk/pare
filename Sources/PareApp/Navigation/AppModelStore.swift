@@ -55,8 +55,9 @@ final class AppModelStore: ObservableObject {
         tasks.attach(apps)
         tasks.attach(self.homebrew)
         tasks.attach(updates)
-        // The page under an upgrade asked for in Apps stays mounted, so its list is read again here.
-        updates.onClosed = { [weak apps] in if $0 == .apps { apps?.loadIfNeeded() } }
+        // The page under an update asked for in Apps stays mounted, so its list is read again here.
+        updates.onClosed = { [weak apps] in if $0 == .apps { apps?.reloadAfterUpdates() } }
+        apps.updateTaskOnPage = { [weak updates] in updates?.shownStatus.flatMap { $0.destination == .apps ? $0 : nil } }
         pageActivityFeeds = makePageActivityFeeds() + [connectBusyChecks()]
     }
 }

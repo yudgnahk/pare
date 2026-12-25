@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Every upgrade on the task frame: the Review with its ticks, the run with its log, then what Homebrew really changed.
+/// Every update on the task frame: the Review with its ticks and hand-overs, the run with its log, then what really changed.
 struct UpdateTaskScreen: View {
     @ObservedObject var model: UpdateTaskModel
     @ObservedObject var homebrew: HomebrewManagerViewModel
@@ -38,15 +38,23 @@ struct UpdateTaskScreen: View {
                 switch stage {
                 case .review(let text):
                     UpdateReviewList(text: text, areCommandsOpen: $areCommandsOpen, onToggle: model.toggle)
+                    UpdateHandoffList(title: UpdateHandoffText.title, rows: model.handoffRows, onOpen: model.openHandoff)
                 case .run(let run, let phase):
                     run.content(phase, isLogOpen: $isLogOpen)
+                    let rows = model.handoffRows
+                    UpdateHandoffList(title: UpdateHandoffText.updated, rows: rows.filter(\.isUpdated), onOpen: model.openHandoff)
+                    UpdateHandoffList(title: UpdateHandoffText.stillToDo, rows: rows.filter { !$0.isUpdated }, onOpen: model.openHandoff)
                 }
             }
-            // An app can open or quit while Pare is in the background.
+            // An app can open, quit or be updated by the user while Pare is in the background.
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 model.refreshReview()
+                model.recheckHandoffs()
             }
-            .onAppear { if startsWithCommandsOpen { areCommandsOpen = true } }
+            .onAppear {
+                if startsWithCommandsOpen { areCommandsOpen = true }
+                model.recheckHandoffs()
+            }
             .modifier(BrewLogAutoOpen(viewModel: homebrew, phase: stage.phase, startsOpen: startsWithLogOpen, isLogOpen: $isLogOpen))
         }
     }

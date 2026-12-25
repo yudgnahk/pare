@@ -1,4 +1,3 @@
-import AppKit
 import Foundation
 import PareCore
 
@@ -172,47 +171,6 @@ extension AppManagerViewModel {
             guard uninstallBatch?.id == batchID else { return }
             homebrewRecords[app.id] = step
         }
-    }
-}
-
-// MARK: - Updating
-
-extension AppManagerViewModel {
-    /// Homebrew updates the apps it installed; for others this opens the store or download page.
-    func updateApp(_ app: InstalledApp) {
-        updateFeedback = nil
-        guard app.isHomebrewManaged, let homebrew else { return openUpdatePage(of: app) }
-        // One at a time: a second answer must not replace the sheet the user is reading.
-        guard updatingAppIDs.isEmpty else { return }
-        updatingAppIDs = [app.id]
-        Task {
-            let answer = await homebrew.answer(forUpdateOf: app)
-            updatingAppIDs = []
-            switch answer {
-            case .offer(let offer):
-                // The uninstall task may have opened meanwhile, perhaps for this very app.
-                guard uninstallBatch == nil else { return }
-                if !homebrew.requestUpgrade(offer) { updateFeedback = HomebrewManagerViewModel.busyText }
-            case .notACask: openUpdatePage(of: app)
-            case .unavailable(let reason): updateFeedback = reason
-            case .reviewWaiting: break
-            }
-        }
-    }
-
-    private func openUpdatePage(of app: InstalledApp) {
-        if let url = app.updateInfo?.updateURL {
-            NSWorkspace.shared.open(url)
-            updateFeedback = app.updateInfo?.channel == .mas
-                ? "Opened Mac App Store for \(app.name)"
-                : "Opened download page for \(app.name)"
-            return
-        }
-
-        // Last resort: reveal the app so the user can open it (many Sparkle apps
-        // check for updates on launch).
-        NSWorkspace.shared.selectFile(app.path, inFileViewerRootedAtPath: "")
-        updateFeedback = "No direct update link — revealed \(app.name) in Finder"
     }
 }
 

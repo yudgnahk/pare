@@ -166,7 +166,7 @@ final class BrewTaskTests: XCTestCase {
             name: "Paint", bundleID: "com.example.paint", version: "1.0", buildVersion: "1", path: "/nonexistent/Paint.app",
             sizeBytes: 1, installDate: nil, lastUsed: nil, isMAS: false, isSystemApp: false, isHomebrewManaged: true
         )
-        guard case .reviewWaiting = await vm.answer(forUpdateOf: app) else { return XCTFail("expected a refusal") }
+        guard case .reviewWaiting = await vm.planUpdates(of: [app]) else { return XCTFail("expected a refusal") }
         XCTAssertEqual(said.count, 4)
         XCTAssertTrue(brew.commands.isEmpty)
     }

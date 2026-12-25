@@ -11,10 +11,14 @@ final class UpdateTaskModel: ObservableObject, TaskFlow {
     /// Runs when the task leaves the screen, with the destination it covered.
     var onClosed: (AppDestination) -> Void = { _ in }
     /// The Review the run came from; Try Again asks in the same way.
-    private var confirmed: UpdateReview?
+    private(set) var confirmed: UpdateReview?
+    /// What the user did with the rows Pare hands over; dropped with the task.
+    @Published var handoff = UpdateHandoffState()
+    let tools: UpdateHandoffTools
 
-    init(homebrew: HomebrewManagerViewModel) {
+    init(homebrew: HomebrewManagerViewModel, tools: UpdateHandoffTools = .live) {
         self.homebrew = homebrew
+        self.tools = tools
         homebrew.updateReview = { [weak self] in self?.review.map(UpdateTaskText.status(review:)) }
         homebrew.onUpgradeRequest = { [weak self] in self?.open($0) ?? false }
     }
@@ -41,9 +45,11 @@ final class UpdateTaskModel: ObservableObject, TaskFlow {
 
     // MARK: - Review
 
-    /// False when another update task holds the screen or nothing can be upgraded; Homebrew has refused the rest.
+    /// False when another update task holds the screen or the plan has no row; Homebrew has refused the rest.
     func open(_ request: UpgradeRequest) -> Bool {
-        guard review == nil, homebrew.taskRun == nil, !request.plan.homebrewItems.isEmpty else { return false }
+        guard review == nil, homebrew.taskRun == nil, !request.plan.items.isEmpty else { return false }
+        // An equal value is not assigned again, so nothing redraws for it.
+        if handoff != UpdateHandoffState() { handoff = UpdateHandoffState() }
         review = marked(UpdateReview(request))
         return true
     }
@@ -106,13 +112,23 @@ final class UpdateTaskModel: ObservableObject, TaskFlow {
         homebrew.dismissOperation()
         confirmed = nil
         let packages = BrewBulkPlanning.upgradeablePackages(from: homebrew.outdated).filter { targets.contains($0.target) }
-        let plan = homebrew.updatePlan(for: packages, apps: last?.plan.items.compactMap(\.app) ?? [])
+        let retry = homebrew.updatePlan(for: packages, apps: last?.plan.items.compactMap(\.app) ?? [])
+        // What is still the user's to finish comes along, with what was already said about it.
+        let (plan, said) = (UpdatePlan(items: retry.items + (last?.plan.handoffItems ?? [])), handoff)
         let opened = open(UpgradeRequest(
-            destination: destination, plan: plan, ticked: Set(plan.items.map(\.id)), commands: last?.commands ?? .perPackage,
+            destination: destination, plan: plan, ticked: Set(retry.items.map(\.id)), commands: last?.commands ?? .perPackage,
             appPaths: last?.appPaths ?? [:], iconPaths: last?.iconPaths ?? [:]
         ))
-        if !opened { onClosed(destination) }
+        if opened { handoff = said } else { onClosed(destination) }
     }
+
+    #if DEBUG
+    /// Canned hand-over state for the snapshot renderer; `confirmed` is the Review a canned run came from.
+    func applySnapshotHandoffs(_ state: UpdateHandoffState, confirmed: UpdateReview? = nil) {
+        handoff = state
+        if let confirmed { self.confirmed = confirmed }
+    }
+    #endif
 
     /// Cancel in Review, Done in Result; a run in Progress stays.
     func leaveTask() {
@@ -127,6 +143,8 @@ final class UpdateTaskModel: ObservableObject, TaskFlow {
         } else {
             return
         }
+        // An equal value is not assigned again, so nothing redraws for it.
+        if handoff != UpdateHandoffState() { handoff = UpdateHandoffState() }
         // A reload that waited for the task runs now.
         if homebrew.needsReload { homebrew.loadIfNeeded() }
         onClosed(destination)
@@ -159,7 +177,8 @@ enum UpdateTaskText {
     static func reviewFooter(_ text: UpdateReviewText, waitingFor: String?, confirm: @escaping () -> Void) -> TaskFooterModel {
         TaskFooterModel(
             note: waitingFor.map(TaskBusyText.waiting(for:)),
-            primary: TaskAction(
+            // A plan Pare runs nothing of has no primary: its rows carry their own buttons.
+            primary: text.runsNothing ? nil : TaskAction(
                 title: text.primaryTitle, symbol: UpdateReviewText.symbol,
                 isEnabled: text.canConfirm && waitingFor == nil, run: confirm
             ),

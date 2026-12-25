@@ -290,9 +290,9 @@ extension SnapshotRenderer {
                 store.apps.applySnapshotUninstall(apps: SnapshotFixtures.listedApps, selected: [])
                 store.apps.updateFeedback = "1 update found. 2 of 3 apps could be checked."
             },
-            Scene(name: "06g-apps-homebrew-current", destination: .apps) { store in
-                store.apps.applySnapshotUninstall(apps: SnapshotFixtures.listedApps, selected: [])
-                store.apps.updateFeedback = store.homebrew.noNewerVersionText(for: SnapshotFixtures.listedApps[0])
+            Scene(name: "06g-apps-update-all", destination: .apps) { store in
+                store.apps.applySnapshotUninstall(apps: SnapshotFixtures.updateApps + SnapshotFixtures.uninstallApps, selected: [])
+                store.apps.updateFeedback = "6 updates found. 8 of 9 apps could be checked."
             },
             Scene(name: "06b-apps-selected", destination: .apps) { store in
                 store.apps.applySnapshotUninstall(

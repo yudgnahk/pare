@@ -2,7 +2,7 @@
 import PareCore
 import SwiftUI
 
-/// The update screen for Homebrew upgrades with canned lists and runs; every name starts with `10g`.
+/// The update screen with canned lists and runs, from Homebrew's tab and from Apps; every name starts with `10g`.
 extension SnapshotRenderer {
     static var updateScenes: [Scene] {
         [
@@ -30,7 +30,59 @@ extension SnapshotRenderer {
                 let run = doneRun
                 store.homebrew.applySnapshotOperation(.succeeded, log: progressLog, summary: run.report?.lines ?? [], run: run)
             },
+        ] + appUpdateScenes
+    }
+
+    /// Asked for in Apps: both groups, only hand-overs with each row state, and a Result with what is left to do.
+    private static var appUpdateScenes: [Scene] {
+        [
+            update("10ge-updates-apps-review", destination: .apps) { store in
+                _ = openAppUpdates(SnapshotFixtures.updateApps, in: store)
+            },
+            update("10gf-updates-apps-handoffs", destination: .apps) { store in
+                let apps = SnapshotFixtures.updateApps.filter { $0.name != "Tidepool" && $0.name != "Quillfeather" }
+                let plan = openAppUpdates(apps, in: store)
+                let ids = Dictionary(plan.items.map { ($0.name, $0.id) }) { first, _ in first }
+                store.updates.applySnapshotHandoffs(
+                    UpdateHandoffState()
+                        .saying(UpdateHandoffText.opened("Brasswork"), for: ids["Brasswork"] ?? "")
+                        .marking(updated: [ids["Harbor Mail"] ?? ""])
+                )
+            },
+            update("10gg-updates-apps-result", destination: .apps) { store in
+                let plan = openAppUpdates(SnapshotFixtures.updateApps, in: store)
+                guard let review = store.updates.review else { return }
+                store.updates.leaveTask()
+                let target = BrewTarget(token: "tidepool", isFormula: false)
+                let run = BrewTaskRun(
+                    kind: .upgrade, runningTitle: "Updating Tidepool", targets: [target], names: [target: "Tidepool"],
+                    destination: .apps
+                )
+                let report = BrewBatchReport(
+                    kind: .upgrade, targets: [target], exitedCleanly: [], outdatedBefore: SnapshotFixtures.updateBrewState.outdated,
+                    after: BrewState(
+                        formulae: [],
+                        casks: [BrewCask(token: "tidepool", version: "2.2", autoUpdates: false, installedAppNames: [], installDate: nil)],
+                        outdated: SnapshotFixtures.updateBrewState.outdated.filter { $0.name != "tidepool" }
+                    ),
+                    wasStopped: false
+                )
+                let done = run.starting([target]).ending([target]).reporting(report)
+                store.homebrew.applySnapshotOperation(.succeeded, log: progressLog, summary: done.report?.lines ?? [], run: done)
+                let harbor = plan.items.first { $0.name == "Harbor Mail" }?.id ?? ""
+                store.updates.applySnapshotHandoffs(
+                    UpdateHandoffState().saying(UpdateHandoffText.openedStore(for: "Harbor Mail"), for: harbor), confirmed: review
+                )
+            },
         ]
+    }
+
+    /// The same way the Apps tab opens the screen, on canned answers.
+    private static func openAppUpdates(_ apps: [InstalledApp], in store: AppModelStore) -> UpdatePlan {
+        let state = SnapshotFixtures.updateBrewState
+        let plan = UpdatePlanner(homebrew: .read(state, listDay: "24 Dec 2026 at 09:12")).plan(apps: apps)
+        _ = store.homebrew.openUpdates(plan, state: state, tickingSelfUpdating: false)
+        return plan
     }
 
     private static let progressLog = [
@@ -43,13 +95,14 @@ extension SnapshotRenderer {
     ]
 
     private static func update(
-        _ name: String, height: CGFloat = AppTheme.Window.minHeight, commandsOpen: Bool = false,
+        _ name: String, destination: AppDestination = .homebrew, height: CGFloat = AppTheme.Window.minHeight,
+        commandsOpen: Bool = false,
         prepare: @escaping @MainActor (AppModelStore) -> Void
     ) -> Scene {
         Scene(
-            name: name, destination: .homebrew, width: AppTheme.Window.minWidth, height: height,
+            name: name, destination: destination, width: AppTheme.Window.minWidth, height: height,
             sheet: { store in
-                AnyView(MainShellView(selection: .constant(.homebrew), models: store, snapshotRoute: { _ in
+                AnyView(MainShellView(selection: .constant(destination), models: store, snapshotRoute: { _ in
                     AnyView(UpdateTaskScreen(
                         model: store.updates, homebrew: store.homebrew, tasks: store.tasks, startsWithCommandsOpen: commandsOpen
                     ))

@@ -33,7 +33,9 @@ final class AppManagerViewModel: ObservableObject {
     @Published var checkingUpdates = false
     /// True after the user has run at least one successful update check this session.
     @Published var hasCheckedUpdates = false
+    /// The apps Homebrew is being asked about for an update Review.
     @Published var updatingAppIDs: Set<String> = []
+    @Published var isAskingForAllUpdates = false
     @Published var updateFeedback: String?
 
     @Published private(set) var selectedAppIDs: Set<String> = []
@@ -58,8 +60,13 @@ final class AppManagerViewModel: ObservableObject {
 
     /// Tells the Homebrew tab that its list is out of date.
     var onInstalledAppsChanged: (() -> Void)?
-    /// Upgrades the apps Homebrew installed.
+    /// Plans who updates each app and opens the update screen.
     weak var homebrew: HomebrewManagerViewModel?
+    /// The update task while it covers Apps; nil means Apps is free for an uninstall.
+    var updateTaskOnPage: @MainActor () -> TaskStatus? = { nil }
+    /// Says why a request did nothing while another task holds Apps.
+    var onRefusedRequest: (String) -> Void = { _ in }
+    var bundleVersion: (String) -> BundleVersion? = BundleVersion.read(appPath:)
     var needsReload = false
     /// What the user confirmed; Quit and Continue runs exactly this again.
     var uninstallRequests: [AppUninstallRequest] = []
@@ -240,7 +247,7 @@ final class AppManagerViewModel: ObservableObject {
     }
 
     private func openUninstall(_ targets: [InstalledApp]) {
-        guard !isUninstallBusy else { return }
+        guard !isUninstallBusy, !refuses(whileShown: updateTaskOnPage()) else { return }
         let batch = UninstallBatch(apps: targets) { AppUninstaller.linkRefusal(for: $0)?.localizedDescription }
             .updatingBundleStates(bundleState)
         guard !batch.items.isEmpty else { return }

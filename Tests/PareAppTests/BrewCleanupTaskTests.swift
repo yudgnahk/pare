@@ -426,7 +426,7 @@ final class BrewCleanupTaskTests: XCTestCase {
             vm.migrate(candidate: vm.migrationCandidates[0])
             vm.requestLeaveHomebrew(cask: vm.casks[0])
             vm.requestCleanup()
-            guard case .reviewWaiting = await vm.answer(forUpdateOf: app) else { return XCTFail("\(reason): Update was not refused") }
+            guard case .reviewWaiting = await vm.planUpdates(of: [app]) else { return XCTFail("\(reason): Update was not refused") }
             XCTAssertEqual(said, Array(repeating: reason, count: 7))
             XCTAssertNil(vm.pendingConfirmation, reason)
             XCTAssertNil(vm.leaving, reason)

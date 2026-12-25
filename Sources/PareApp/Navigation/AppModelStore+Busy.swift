@@ -46,6 +46,12 @@ extension AppModelStore {
                 tasks?.dismissNotice()
             }))
         }
+        apps.onRefusedRequest = { [weak tasks] reason in
+            tasks?.show(ShellNotice(id: UUID(), text: reason, isError: false, action: ShellNoticeAction(title: "Show") {
+                tasks?.reveal(.apps)
+                tasks?.dismissNotice()
+            }))
+        }
         // An uninstall also waits for the work that has no task screen yet.
         apps.busyCheck = { [weak tasks, weak apps] in
             guard let tasks else { return OutsideWork.unknown }

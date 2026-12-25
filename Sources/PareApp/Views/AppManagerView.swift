@@ -109,6 +109,14 @@ struct AppManagerView: View {
             .opacity(viewModel.outdatedCount > 0 ? 1 : 0.45)
             .fixedSize()
 
+            // Always there, for the same reason; it opens a Review and runs nothing by itself.
+            SecondaryActionButton(
+                title: "Update All", systemImage: "arrow.up.circle", isLoading: viewModel.isAskingForAllUpdates,
+                isEnabled: viewModel.outdatedCount > 0 && viewModel.updatingAppIDs.isEmpty
+            ) { viewModel.updateAll() }
+            .help("Review the updates of every app that has one")
+            .fixedSize()
+
             Spacer(minLength: 8)
 
             SortMenu(selected: viewModel.sortField, isAscending: viewModel.sortAscending) { viewModel.toggleSort($0) }

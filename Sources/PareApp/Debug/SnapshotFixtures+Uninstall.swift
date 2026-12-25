@@ -99,6 +99,48 @@ extension SnapshotFixtures {
         }
     }
 
+    /// Apps with an update, one per route: Homebrew, a cask that updates itself, the store, its own updater, pinned, no newer version.
+    static var updateApps: [InstalledApp] {
+        func app(_ name: String, _ id: String, to version: String, channel: UpdateChannel = .sparkle, brew: Bool = false) -> InstalledApp {
+            var app = uninstallApp(name, bundleID: id, megabytes: 120)
+            app.isHomebrewManaged = brew
+            app.updateInfo = UpdateInfo(
+                bundleID: id, installedVersion: channel == .mas ? "2.1" : "210", availableVersion: channel == .mas ? version : "230",
+                displayVersion: version, channel: channel,
+                updateURL: channel == .mas ? URL(string: "macappstore://apps.apple.com/app/id1000000001") : nil
+            )
+            return app
+        }
+        return [
+            app("Brasswork", "com.example.brasswork", to: "2.3"),
+            app("Fennel", "com.example.fennel", to: "2.2", brew: true),
+            app("Harbor Mail", "com.example.harbormail", to: "2.4", channel: .mas),
+            app("Lumen Notes", "com.example.lumen", to: "2.2", brew: true),
+            app("Quillfeather", "com.example.quillfeather", to: "2.5", brew: true),
+            app("Tidepool", "com.example.tidepool", to: "2.2", brew: true),
+        ]
+    }
+
+    /// Homebrew's answer for `updateApps`: Lumen Notes has nothing newer there, Fennel is pinned, Quillfeather updates itself.
+    static var updateBrewState: BrewState {
+        let casks = ["fennel": "Fennel", "lumen-notes": "Lumen Notes", "quillfeather": "Quillfeather", "tidepool": "Tidepool"]
+        func outdated(_ name: String, pinned: Bool = false, auto: Bool = false) -> BrewOutdatedPackage {
+            BrewOutdatedPackage(
+                name: name, installedVersions: ["2.1"], currentVersion: "2.2", pinned: pinned, isAutoUpdate: auto, isFormula: false
+            )
+        }
+        return BrewState(
+            formulae: [],
+            casks: casks.sorted { $0.key < $1.key }.map { token, name in
+                BrewCask(
+                    token: token, version: "2.1", autoUpdates: token == "quillfeather", installedAppNames: ["\(name).app"],
+                    installDate: nil, installedAppPaths: [root + "/Applications/\(name).app"]
+                )
+            },
+            outdated: [outdated("fennel", pinned: true), outdated("quillfeather", auto: true), outdated("tidepool")]
+        )
+    }
+
     static func uninstallPath(_ relative: String) -> String { root + "/home/Library/" + relative }
 
     static func uninstallApp(_ name: String, bundleID: String, megabytes: Int64) -> InstalledApp {

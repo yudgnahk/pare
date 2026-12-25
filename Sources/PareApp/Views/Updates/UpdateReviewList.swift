@@ -14,6 +14,12 @@ struct UpdateReviewList: View {
                 .font(scale.rowTitle)
                 .foregroundStyle(AppTheme.textSecondary)
         }
+        if let title = text.homebrewTitle {
+            Text(title)
+                .font(scale.font(13, weight: .semibold))
+                .foregroundStyle(AppTheme.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+        }
         if !text.rows.isEmpty { rows(text.rows) }
         if !text.selfUpdating.isEmpty {
             HStack(alignment: .firstTextBaseline) {

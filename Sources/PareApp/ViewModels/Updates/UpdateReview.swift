@@ -66,9 +66,14 @@ struct UpdateReview {
 
     /// The same rows as far as the list still offers them: a package that is gone or pinned leaves.
     func limited(to current: UpdatePlan) -> UpdateReview {
-        let offered = Dictionary(current.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let pairs = current.items.compactMap { item in item.target.map { ($0, item) } }
+        let offered = Dictionary(pairs, uniquingKeysWith: { first, _ in first })
         var next = self
-        next.plan = UpdatePlan(items: plan.items.compactMap { $0.isRunByPare ? offered[$0.id] : $0 })
+        next.plan = UpdatePlan(items: plan.items.compactMap { item in
+            guard let target = item.target else { return item }
+            // A row asked for in Apps is keyed by its app, so it stays itself while Homebrew still offers its package.
+            return offered[target].map { $0.id == item.id ? $0 : item }
+        })
         next.ticked = ticked.intersection(next.plan.items.map(\.id))
         return next
     }
@@ -107,21 +112,39 @@ struct UpdateReviewText {
     }
 
     private var tickedCount: Int { review.tickedItems.count }
+    /// Apps speaks of apps and updates; Homebrew's tab of packages and upgrades.
+    private var isForApps: Bool { review.destination == .apps }
+    private var handoffCount: Int { review.plan.handoffItems.count }
 
     var title: String {
-        guard tickedCount == 1, let item = review.tickedItems.first else {
-            return tickedCount == 0 ? "Upgrade packages" : "Upgrade \(tickedCount) packages"
-        }
-        return "Upgrade \(Self.name(of: item, in: review))"
+        guard isForApps else { return Self.title(review.tickedItems, in: review, verb: "Upgrade", noun: "packages") }
+        return Self.title(review.tickedItems + review.plan.handoffItems, in: review, verb: "Update", noun: "apps")
     }
 
     var runningTitle: String {
-        guard tickedCount == 1, let item = review.tickedItems.first else { return "Upgrading \(tickedCount) packages" }
-        return "Upgrading \(Self.name(of: item, in: review))"
+        let (verb, noun) = isForApps ? ("Updating", "apps") : ("Upgrading", "packages")
+        guard tickedCount == 1, let item = review.tickedItems.first else { return "\(verb) \(tickedCount) \(noun)" }
+        return "\(verb) \(Self.name(of: item, in: review))"
     }
 
-    /// "4 formulae · 2 casks", of what is ticked.
+    private static func title(_ items: [UpdatePlanItem], in review: UpdateReview, verb: String, noun: String) -> String {
+        guard items.count == 1, let item = items.first else {
+            return items.isEmpty ? "\(verb) \(noun)" : "\(verb) \(items.count) \(noun)"
+        }
+        return "\(verb) \(name(of: item, in: review))"
+    }
+
+    /// "4 formulae · 2 casks" of what is ticked; in Apps, who does what.
     var facts: String {
+        guard isForApps else { return packageFacts }
+        let parts = [
+            tickedCount == 0 ? nil : "\(tickedCount) with Homebrew",
+            handoffCount == 0 ? nil : "\(handoffCount) for you to finish",
+        ].compactMap { $0 }
+        return parts.isEmpty ? "Nothing is ticked." : parts.joined(separator: " · ")
+    }
+
+    private var packageFacts: String {
         let formulae = review.tickedItems.filter { $0.packageKind == .formula }.count
         let casks = tickedCount - formulae
         let parts = [
@@ -135,7 +158,11 @@ struct UpdateReviewText {
     var selfUpdating: [Row] { review.plan.homebrewItems.filter(\.updatesItself).map(row) }
     /// Said beside the group's title until the user ticks one of its rows.
     var selfUpdatingNote: String? { selfUpdating.contains(where: \.isTicked) ? nil : Self.notIncluded }
-    var isEmpty: Bool { review.plan.homebrewItems.isEmpty }
+    var isEmpty: Bool { review.plan.items.isEmpty }
+    /// Only rows the user finishes: no ticks, no commands, no primary.
+    var runsNothing: Bool { review.plan.homebrewItems.isEmpty && handoffCount > 0 }
+    /// Named only where the screen has, or could have, a second group.
+    var homebrewTitle: String? { isForApps && !review.plan.homebrewItems.isEmpty ? UpdateHandoffText.homebrewTitle : nil }
 
     /// The sentences the confirmation sheet had, on the same conditions.
     private var asked: HomebrewManagerViewModel.PendingConfirmation {
@@ -146,7 +173,7 @@ struct UpdateReviewText {
     var warnings: [String] { asked.warnings }
     var commandLines: [String] { steps.map { "brew " + $0.command.joined(separator: " ") } }
     var commandsTitle: String { "Commands (\(steps.count))" }
-    var primaryTitle: String { "Upgrade \(tickedCount)" }
+    var primaryTitle: String { "\(isForApps ? "Update" : "Upgrade") \(tickedCount)" }
     var canConfirm: Bool { !steps.isEmpty }
 
     /// What each row of the run is called, when that is not the token.

@@ -511,7 +511,7 @@ final class BrewRunTests: XCTestCase {
             vm.requestUpgradeAll()
             vm.migrate(candidate: vm.migrationCandidates[0])
             vm.requestLeaveHomebrew(cask: vm.casks[0])
-            guard case .reviewWaiting = await vm.answer(forUpdateOf: app) else { return XCTFail("\(reason): Update was not refused") }
+            guard case .reviewWaiting = await vm.planUpdates(of: [app]) else { return XCTFail("\(reason): Update was not refused") }
 
             XCTAssertEqual(said, Array(repeating: reason, count: 6))
             XCTAssertNil(vm.pendingConfirmation, reason)
