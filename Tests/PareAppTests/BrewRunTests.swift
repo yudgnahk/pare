@@ -114,6 +114,26 @@ final class BrewRunTests: XCTestCase {
         )
     }
 
+    /// Stop and Quit stays open over these: the commands are on the Result and nowhere else.
+    func testAResultWithCommandsForTheUserNeedsFollowUp() {
+        let paint = BrewTarget(token: "paint", isFormula: false)
+        let before = [cask("paint", app: "Paint")]
+        let broken = BrewBatchReport(
+            kind: .upgrade, targets: [paint], exitedCleanly: [], outdatedBefore: [], casksBefore: before,
+            appChanges: ["paint": .missing(["Paint.app"])], after: BrewState(formulae: [], casks: before, outdated: []), wasStopped: true
+        )
+        let whole = report([wget], left: ["wget"], wasStopped: true)
+        let cases: [(name: String, run: BrewTaskRun, needs: Bool)] = [
+            ("app missing", run([paint]).reporting(broken), true),
+            ("password", run([wget]).reporting(whole, needsPassword: true), true),
+            ("only stopped", run([wget]).reporting(whole), false),
+        ]
+        for testCase in cases {
+            XCTAssertEqual(Words.status(run: testCase.run, state: .stopped)?.needsFollowUp, testCase.needs, testCase.name)
+            XCTAssertEqual(Words.status(run: testCase.run, state: running)?.needsFollowUp, false, testCase.name)
+        }
+    }
+
     func testTheFlowPublishesReviewThenTheRunThenNothing() {
         let pending = HomebrewManagerViewModel.PendingConfirmation(
             action: .uninstallFormulae, steps: [BrewBulkPlanning.uninstallStep(for: formula("wget"))]

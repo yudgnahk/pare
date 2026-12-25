@@ -93,6 +93,8 @@ enum BrewLeaveText {
             destination: .homebrew, kind: .leaveHomebrew, phase: phase, label: label(leaving, phase: phase, state: state)
         )
         status.needsAnswer = phase == .progress && asksForceQuit
+        // The copy can be all that is left of the app.
+        status.needsFollowUp = phase == .result && !leaving.keptCopies.isEmpty
         status.hasProblems = phase == .result && (!BrewRunText.isSuccess(state) || !leaving.keptCopies.isEmpty)
         return status
     }

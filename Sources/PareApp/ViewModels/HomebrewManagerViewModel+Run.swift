@@ -21,6 +21,8 @@ struct BrewTaskRun: Equatable {
     private(set) var kept: [BrewTarget: String] = [:]
     /// Nil until Homebrew was read again.
     private(set) var report: BrewBatchReport?
+    /// The Result has commands for the user: a cask to repair, or one that needs a password.
+    private(set) var needsTerminal = false
 
     /// Every upgrade is the update task's; uninstall and adopt are Homebrew's own.
     var taskKind: TaskKind { kind == .upgrade ? .appUpdates : .brewBatch }
@@ -75,10 +77,11 @@ struct BrewTaskRun: Equatable {
         return next
     }
 
-    func reporting(_ report: BrewBatchReport) -> BrewTaskRun {
+    func reporting(_ report: BrewBatchReport, needsPassword: Bool = false) -> BrewTaskRun {
         var next = self
         next.running = []
         next.report = report
+        next.needsTerminal = needsPassword || !report.repairs.isEmpty
         return next
     }
 }

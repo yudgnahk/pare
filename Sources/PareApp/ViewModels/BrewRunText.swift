@@ -48,6 +48,7 @@ enum BrewRunText {
         )
         if phase == .progress { status.fraction = fraction(run) }
         status.hasProblems = phase == .result && !isSuccess(state)
+        status.needsFollowUp = phase == .result && run.needsTerminal
         return status
     }
 

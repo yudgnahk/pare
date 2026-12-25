@@ -86,7 +86,8 @@ every new button that starts work and can appear by itself or in the place of an
   and whenever a task starts or ends, so it goes by itself when brew ends. A Homebrew task in Progress never counts, or its
   run would wait for itself. A brew that never ends: the Result says "If it never ends, quit Pare and open it again.", and ⌘Q
   leads to `Quit Anyway`.
-- `OutsideWork` does not read Homebrew: its work is a task or `homebrewWork`. Homebrew's `busyCheck` excuses its own flow and does not read `outsideWork`; only
+- `OutsideWork` does not read Homebrew: its work is a task or `homebrewWork`. Homebrew's `busyCheck` excuses its own
+  flow and does not read `outsideWork`; only
   the start of a task run reads it, through `outsideWorkCheck`.
 - An update Review can hold only rows the user finishes (App Store, the app's own updater). It has no primary and starts no
   work, but it is still the one update task: Homebrew's requests wait for it like for any Review.
@@ -189,9 +190,9 @@ looked at again and whether Clean the Rest is offered. The action bar's button a
 - The store outlives the window: a closed window does not lose a task, and a new window shows it in its slot.
 - Assignments of an equal value do not publish.
 
-- `TaskStatus.hasProblems` is for kept and failed items and marks the sidebar. `needsFollowUp` is a Result where all went well
-  and the user still has something to do, or a check still runs that may say so. The flow sets both; the quit guard only reads
-  them. The uninstall sets it for system files that are there or still run, and for a Homebrew record that is not gone.
+- `TaskStatus.hasProblems` is for kept and failed items and marks the sidebar. `needsFollowUp` is a Result where the user
+  still has something to do, or a check still runs that may say so. The flow sets both; the quit guard only reads
+  them. A Homebrew run sets it for commands to run in Terminal, a leave for a copy Pare still holds. The uninstall sets it for system files that are there or still run, and for a Homebrew record that is not gone.
 
 ## The shell
 
@@ -257,10 +258,14 @@ window goes to the task's destination and `TaskCenter.quitQuestion` (`QuitQuesti
 | after Quit When Done | Pare quits when this is done | Don't Quit | none |
 | a restore from History | Pare is still restoring (notice) | close | none |
 
-- **Homebrew** (`HomebrewQuitGuard`): SIGINT, then a wait, then the outcome. A held app blocks every quit, also Quit Anyway.
+- **Homebrew** (`HomebrewQuitGuard`): SIGINT, then a wait, then the outcome. Once brew has stopped, the guard waits for the
+  task's Result, up to 20 s more. When that has a step for the user (`needsFollowUp`: a cask to repair, a command that needs a
+  password, a copy Leave Homebrew still holds), Pare stays open on it with "Pare did not quit."; else, or without a Result by
+  then, it quits. A held app blocks every quit, also Quit Anyway.
 - **Quit When Done** changes no engine. The move to Result ends the app one turn later, when the undo record is saved and
   the flow has done its follow-up. Only a Result that leaves nothing to read or do does: with kept or failed items, an undo
-  record that was not saved, a step left for the user (`TaskStatus.needsFollowUp`) or no Result at all, Pare stays open and an error notice "Pare did not quit." leads to the page.
+  record that was not saved, a step left for the user (`TaskStatus.needsFollowUp`) or no Result at all, Pare stays open and an
+  error notice "Pare did not quit." leads to the page.
 - **Every quit is asked again.** After a stop or a Result the guard calls `NSApp.terminate` and answers it like any other, so
   what started meanwhile gets its own question.
 - **An unanswered question** goes with its reason and quits nothing. A second ⌘Q shows the open question again and answers

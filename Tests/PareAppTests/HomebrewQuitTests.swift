@@ -40,18 +40,51 @@ final class HomebrewQuitTests: XCTestCase {
         }
     }
 
-    func testStopAndQuitWaitsAndThenQuits() async throws {
+    func testStopAndQuitWaitsForTheResultAndThenQuits() async throws {
         let kit = QuitKit(brew(.progress))
         beginStoppable(kit.activity)
         _ = kit.guardian.reply()
 
         kit.pressRisky()
         XCTAssertEqual(kit.step, .stoppingHomebrew)
-        XCTAssertEqual(kit.quits, 0)
-        try await kit.waitUntil { kit.quits > 0 }
-
-        XCTAssertEqual(kit.lastReply, .terminateNow, "Also while the task still reads Homebrew again")
+        try await kit.settle()
         XCTAssertFalse(kit.activity.isChanging)
+        XCTAssertEqual(kit.quits, 0, "The task still reads Homebrew again")
+        XCTAssertEqual(kit.guardian.reply(), .terminateCancel, "A second quit does not skip what it will say")
+        XCTAssertEqual(kit.step, .stoppingHomebrew)
+
+        var stopped = brew(.result)
+        stopped.hasProblems = true
+        kit.flow.subject.send(stopped)
+        try await kit.waitUntil { kit.quits > 0 }
+        XCTAssertEqual(kit.lastReply, .terminateNow, "Stopped as asked is nothing to stay for")
+        XCTAssertNil(kit.center.notice)
+    }
+
+    func testStopAndQuitStaysOpenOverSomethingToRepair() async throws {
+        let kit = QuitKit(brew(.progress))
+        beginStoppable(kit.activity)
+        _ = kit.guardian.reply()
+        kit.pressRisky()
+        var broken = brew(.result)
+        broken.hasProblems = true
+        broken.needsFollowUp = true
+        kit.flow.subject.send(broken)
+        try await kit.waitUntil { kit.center.notice != nil }
+
+        XCTAssertEqual(kit.center.notice?.text, "Pare did not quit.")
+        XCTAssertNil(kit.step)
+        XCTAssertEqual(kit.quits, 0)
+        XCTAssertEqual(kit.guardian.reply(), .terminateNow, "The next quit goes through")
+    }
+
+    func testAReadThatHangsDoesNotHoldTheQuit() async throws {
+        let kit = QuitKit(brew(.progress), stopTimeout: 0.3)
+        beginStoppable(kit.activity)
+        _ = kit.guardian.reply()
+        kit.pressRisky()
+        try await kit.waitUntil { kit.quits > 0 }
+        XCTAssertEqual(kit.lastReply, .terminateNow)
     }
 
     func testDontQuitWhileStoppingKeepsPareOpen() async throws {

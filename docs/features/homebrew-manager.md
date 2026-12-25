@@ -23,7 +23,8 @@ casks, and runs `brew cleanup`. Code: `Sources/PareCore/Homebrew/`.
   A cask that had no app before the upgrade gets no command; the Result points to Clean up.
 - `HomebrewActivity` knows every running brew process. Quitting while one changes something is asked on the task's screen:
   "Homebrew is still working", `Keep Working` (Return, Esc) or `Stop and Quit`. That stops brew with SIGINT and waits up to
-  20 s, with `Don't Quit` until then. If brew still runs, "Homebrew has not stopped yet" offers `Don't Quit` or `Quit Anyway`.
+  20 s, with `Don't Quit` until then. Pare then quits, unless the Result has something to repair or a command to run: it stays
+  open on that. If brew still runs, "Homebrew has not stopped yet" offers `Don't Quit` or `Quit Anyway`.
   Leave Homebrew can hold the only copy of the app: then "Pare can't quit yet", with no way to quit until the app is back.
   A list update or the removal of a cask record has no screen, so the same question is a notice at the bottom of the window.
   All rules: [task-screens.md](../architecture/task-screens.md#quitting-during-a-task).

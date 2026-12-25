@@ -446,15 +446,15 @@ final class HomebrewManagerViewModel: ObservableObject {
 
     private func finish(_ report: BrewBatchReport, after: BrewState?) {
         flushLogNow()
-        taskRun = taskRun?.reporting(report)
-        if let after { apply(after) }
-        finishedReload = after == nil ? .everything : .candidatesOnly
-        operationSummary = report.lines + (appsToQuit.isEmpty ? [] : ["Quit \(appsToQuit.joined(separator: ", ")) first."])
-        repairs = report.repairs
         // Upgrading a cask again fails while its app is missing.
         let broken = Set(report.repairs.map(\.token) + report.goneBefore.map(\.token))
         let retryable = report.notDone.filter { $0.isFormula || !broken.contains($0.token) }
         let left = stepsNeedingPassword.compactMap { $0.limited(to: Set(retryable)) }
+        taskRun = taskRun?.reporting(report, needsPassword: !left.isEmpty)
+        if let after { apply(after) }
+        finishedReload = after == nil ? .everything : .candidatesOnly
+        operationSummary = report.lines + (appsToQuit.isEmpty ? [] : ["Quit \(appsToQuit.joined(separator: ", ")) first."])
+        repairs = report.repairs
         passwordCommands = left.map { "brew " + $0.command.joined(separator: " ") }
         passwordTargets = Set(left.flatMap(\.targets))
         switch report.outcome {

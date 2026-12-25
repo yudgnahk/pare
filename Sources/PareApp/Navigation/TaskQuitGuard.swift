@@ -12,6 +12,7 @@ final class TaskQuitGuard {
 
     /// Homebrew does not tell when it ends, so an open question about it looks.
     private static let lookAgainNanoseconds: UInt64 = 500_000_000
+    private static let resultPollNanoseconds: UInt64 = 50_000_000
 
     private let tasks: TaskCenter
     private let homebrew: HomebrewQuitGuard
@@ -54,6 +55,8 @@ final class TaskQuitGuard {
         let host = tasks.running.map { QuitQuestion.Host(destination: $0.destination, kind: $0.kind) }
         if let host, host.kind.movesFiles { return .files(host) }
         if tasks.outsideWork == OutsideWork.restoring { return .restore }
+        // Also while only the Result is awaited: it can name something to repair.
+        if let open = tasks.quitQuestion, open.step == .stoppingHomebrew { return .homebrew(open.host) }
         // A held app blocks every quit, whatever was agreed before.
         guard homebrew.isWorking, !leavesHomebrewRunning || homebrew.isHoldingApp else { return nil }
         return .homebrew(host)
@@ -114,17 +117,25 @@ final class TaskQuitGuard {
         let id = ask(.stoppingHomebrew, host)
         Task { [weak self, homebrew] in
             let outcome = await homebrew.stop()
+            if outcome == .stopped { await self?.waitForResult(of: host) }
             // Don't Quit was the answer meanwhile.
             guard let self, tasks.quitQuestion?.id == id else { return }
             switch outcome {
             case .stopped:
                 tasks.askQuit(nil)
+                if let host, result(of: host)?.needsFollowUp == true { return stayOpen(on: host) }
                 return quit()
             case .appIsHeld: ask(.appIsHeld, host)
             case .stillRunning: ask(.homebrewNotStopped, host)
             }
             showQuestion()
         }
+    }
+
+    /// The task still reads Homebrew after brew has stopped; not for longer than brew itself gets.
+    private func waitForResult(of host: QuitQuestion.Host?) async {
+        let deadline = Date().addingTimeInterval(homebrew.stopTimeoutSeconds)
+        while isRunning(host), Date() < deadline { try? await Task.sleep(nanoseconds: Self.resultPollNanoseconds) }
     }
 
     private func quitLeavingHomebrewRunning(_ host: QuitQuestion.Host?) {
@@ -173,17 +184,22 @@ final class TaskQuitGuard {
 
     /// Only a Result that leaves nothing to read or do ends the app: the others are on that screen and nowhere else.
     private func quitAfter(_ host: QuitQuestion.Host) {
-        let status = tasks.statuses[host.destination].flatMap { $0.kind == host.kind ? $0 : nil }
-        guard let status, status.phase == .result, !status.hasProblems, !status.needsFollowUp else {
-            tasks.show(.stayedOpen(for: status?.label) { [weak tasks] in
-                tasks?.reveal(host.destination)
-                tasks?.dismissNotice()
-            })
-            // The window may have been closed or hidden since the answer.
-            showWindow()
-            return
-        }
+        guard let status = result(of: host), !status.hasProblems, !status.needsFollowUp else { return stayOpen(on: host) }
         quit()
+    }
+
+    private func result(of host: QuitQuestion.Host) -> TaskStatus? {
+        tasks.statuses[host.destination].flatMap { $0.kind == host.kind && $0.phase == .result ? $0 : nil }
+    }
+
+    private func stayOpen(on host: QuitQuestion.Host) {
+        let label = tasks.statuses[host.destination].flatMap { $0.kind == host.kind ? $0.label : nil }
+        tasks.show(.stayedOpen(for: label) { [weak tasks] in
+            tasks?.reveal(host.destination)
+            tasks?.dismissNotice()
+        })
+        // The window may have been closed or hidden since the answer.
+        showWindow()
     }
 }
 

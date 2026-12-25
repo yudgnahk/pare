@@ -395,7 +395,8 @@ final class BrewLeaveTests: XCTestCase {
         try await waitUntil { !vm.isOperationRunning }
 
         XCTAssertEqual(vm.leaving?.keptCopies, [Self.copy])
-        let result = status(.result, "Could not leave Homebrew: paint", hasProblems: true)
+        var result = status(.result, "Could not leave Homebrew: paint", hasProblems: true)
+        result.needsFollowUp = true
         XCTAssertEqual(seen, [nil, status(.review, "Leave Homebrew: paint"), status(.progress, "Leaving Homebrew: paint"), result])
         guard case .failed(let message) = vm.operationState else { return XCTFail("\(vm.operationState)") }
         XCTAssertEqual(message, CaskLeaveError.cannotKeepApp(token: "paint").localizedDescription)
