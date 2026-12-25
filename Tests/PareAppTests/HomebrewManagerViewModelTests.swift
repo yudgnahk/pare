@@ -702,7 +702,7 @@ final class HomebrewManagerViewModelTests: XCTestCase {
 
         XCTAssertEqual(ran.value, 0)
         XCTAssertFalse(vm.isOperationRunning)
-        XCTAssertEqual(vm.operationState, .idle, "Not a finished run; the Review says what it waits for")
+        guard case .idle = vm.operationState else { return XCTFail("A refusal is not a finished run, got \(vm.operationState)") }
     }
 
     func testLeaveHomebrewRequestAndCancelResetState() {
