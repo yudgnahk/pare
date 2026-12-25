@@ -144,10 +144,11 @@ final class HistoryViewModel: ObservableObject {
             return .unreadable
         }
         guard let record else { return .unreadable }
-        guard let all = CleanupUndoPlan.restorable(in: record) else { return .nothingLeft }
+        let back = record.items.filter { $0.restoredAt != nil }.map(\.originalPath)
+        guard let all = CleanupUndoPlan.restorable(in: record) else { return .nothingLeft(alreadyBack: back) }
         let plan = onlyPaths.map { CleanupUndoPlan.remaining(in: all, failedPaths: $0) } ?? all
-        guard let plan else { return .nothingLeft }
-        return .report(await run(plan))
+        guard let plan else { return .nothingLeft(alreadyBack: back) }
+        return .report(await run(plan), alreadyBack: back)
     }
 
     // MARK: - Clear

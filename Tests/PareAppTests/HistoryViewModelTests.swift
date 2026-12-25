@@ -149,7 +149,7 @@ final class HistoryViewModelTests: XCTestCase {
 
         let first = await vm.restoreForTask(recordID: record.id, onlyPaths: nil)
 
-        guard case .report(let report) = first else { return XCTFail("expected a report, got \(first)") }
+        guard case .report(let report, _) = first else { return XCTFail("expected a report, got \(first)") }
         XCTAssertEqual(report.restoredPaths, [record.items[0].originalPath])
         XCTAssertEqual(report.failures.map(\.reason), [.replaced])
         XCTAssertEqual(try String(contentsOf: remade, encoding: .utf8), "new", "never overwritten")
@@ -160,11 +160,43 @@ final class HistoryViewModelTests: XCTestCase {
         try FileManager.default.removeItem(at: remade)
         let second = await vm.restoreForTask(recordID: record.id, onlyPaths: [record.items[1].originalPath])
 
-        guard case .report(let retried) = second else { return XCTFail("expected a report, got \(second)") }
+        guard case .report(let retried, _) = second else { return XCTFail("expected a report, got \(second)") }
         XCTAssertEqual(retried.restoredPaths, [record.items[1].originalPath])
         XCTAssertEqual(try statuses(vm), [.restored, .restored])
         let third = await vm.restoreForTask(recordID: record.id, onlyPaths: nil)
-        XCTAssertEqual(third, .nothingLeft)
+        XCTAssertEqual(third, .nothingLeft(alreadyBack: record.items.map(\.originalPath)))
+    }
+
+    func testATaskAskingForARecordHistoryRestoredChangesNothing() async throws {
+        let fixture = try HermeticCleanupFixture(name: "RestoreForTaskAgain")
+        defer { fixture.remove() }
+        let vm = try await cleanedHistory(["a.bin"], in: fixture)
+        let record = try XCTUnwrap(vm.transactions.first)
+        let path = record.items[0].originalPath
+        await vm.restoreAll(in: record)
+        // Used since: the Undo of the task must not touch it.
+        try "edited".write(toFile: path, atomically: true, encoding: .utf8)
+
+        let answer = await vm.restoreForTask(recordID: record.id, onlyPaths: nil)
+
+        XCTAssertEqual(answer, .nothingLeft(alreadyBack: [path]))
+        XCTAssertEqual(try String(contentsOfFile: path, encoding: .utf8), "edited")
+        XCTAssertEqual(try statuses(vm), [.restored])
+    }
+
+    func testATaskIsToldWhichItemsHistoryRestoredBefore() async throws {
+        let fixture = try HermeticCleanupFixture(name: "RestoreForTaskRest")
+        defer { fixture.remove() }
+        let vm = try await cleanedHistory(["a.bin", "b.bin"], in: fixture)
+        let record = try XCTUnwrap(vm.transactions.first)
+        await vm.restoreItem(record.items[0], in: record)
+
+        let answer = await vm.restoreForTask(recordID: record.id, onlyPaths: nil)
+
+        guard case .report(let report, let before) = answer else { return XCTFail("expected a report, got \(answer)") }
+        XCTAssertEqual(before, [record.items[0].originalPath])
+        XCTAssertEqual(report.restoredPaths, [record.items[1].originalPath])
+        XCTAssertEqual(try statuses(vm), [.restored, .restored])
     }
 
     func testATaskAskingForARecordThatIsGoneOrBrokenGetsUnreadable() async throws {

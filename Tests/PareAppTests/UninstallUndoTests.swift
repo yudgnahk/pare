@@ -249,6 +249,58 @@ final class UninstallUndoTests: XCTestCase {
         XCTAssertEqual(UninstallUndoSummary([undone])?.title, "Put back 2 items")
     }
 
+    // MARK: - Restored from History meanwhile
+
+    func testUndoOfARecordHistoryRestoredSaysSo() async throws {
+        let (model, uninstaller, log) = makeModel(["Tidepool"])
+        let app = model.apps[0]
+        try await uninstall(model)
+        model.homebrewRecords = [app.id: .removable(token: "tidepool")]
+        let id = try XCTUnwrap(uninstaller.records.first?.id)
+        log.answers = [id: [.nothingLeft(alreadyBack: everything(of: "Tidepool"))]]
+
+        model.undoUninstall()
+        try await Kit.waitUntil { model.uninstallState == .finished }
+
+        XCTAssertEqual(try header(model).title, "Already put back")
+        XCTAssertEqual(try header(model).facts, "It was restored before. Undo changed nothing.")
+        XCTAssertEqual(UninstallUndoSummary(model.uninstallRecords)?.rowText, "Already put back")
+        XCTAssertFalse(model.canUndoUninstall)
+        XCTAssertEqual(model.apps.map(\.name), ["Tidepool"], "it is back, so it is listed")
+        XCTAssertTrue(model.homebrewRecords.isEmpty, "Homebrew is right to list it")
+        XCTAssertEqual(model.shownUninstall?.hasProblems, false)
+    }
+
+    func testUndoPutsBackTheRestAndCountsWhatWasBack() async throws {
+        let (model, uninstaller, log) = makeModel(["Tidepool"])
+        let app = model.apps[0]
+        try await uninstall(model)
+        let id = try XCTUnwrap(uninstaller.records.first?.id)
+        guard case .report(let rest, _) = report(restored: [Kit.cachePath("Tidepool")]) else { return XCTFail("no report") }
+        log.answers = [id: [.report(rest, alreadyBack: [app.path])]]
+
+        model.undoUninstall()
+        try await Kit.waitUntil { model.uninstallState == .finished }
+
+        XCTAssertEqual(try header(model).title, "Put back 1 item")
+        XCTAssertEqual(try header(model).facts, "1 item was back already.")
+        XCTAssertEqual(model.apps.map(\.name), ["Tidepool"])
+    }
+
+    func testASecondUndoDoesNotCallItsOwnItemsBackAlready() {
+        let app = Kit.app("Tidepool")
+        let cache = Kit.cachePath("Tidepool")
+        let first = UninstallRecord(id: UUID(), appID: app.id, itemCount: 2).receiving(
+            report(restored: [app.path], failed: [RestoreFailure(path: cache, reason: .replaced)])
+        )
+
+        let second = first.receiving(.nothingLeft(alreadyBack: [app.path, cache]))
+
+        XCTAssertEqual(second.undo?.alreadyBack, [cache])
+        XCTAssertEqual(second.failedCount, 0)
+        XCTAssertEqual(UninstallUndoSummary([second])?.title, "Put back 1 item")
+    }
+
     // MARK: - One at a time
 
     func testUndoWaitsForOtherWorkAndSaysWhy() async throws {

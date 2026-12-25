@@ -135,6 +135,8 @@ to another page at any time; the task waits or runs on, and the sidebar marks Ap
     is listed under it with the restore's reason, three lines at most, then "N more in History." A second Undo asks only
     for what can still work (a new copy in the way, an unreadable Trash, a disk that was away). What left the Trash is
     not asked for again.
+  - A record that History restored meanwhile is left alone: the title reads "Already put back" and "It was restored before. Undo
+    changed nothing." When only a part was back, the rest is put back and the header adds "N items were back already."
   - A record that can't be read counts as not put back and says "Try History". An app whose undo record was not fully
     saved keeps "Undo could not be fully saved. See History."
   - **What does not come back:** a launch agent that was unloaded is not loaded again; its file is back and the header

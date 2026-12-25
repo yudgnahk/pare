@@ -193,7 +193,7 @@ final class UninstallRowStateTests: XCTestCase {
     }
 
     func testNothingLeftInTheTrashEndsARecordWithoutCountingItAsFailed() {
-        let done = record("Tidepool").receiving(.nothingLeft)
+        let done = record("Tidepool").receiving(.nothingLeft(alreadyBack: []))
 
         XCTAssertFalse(done.canUndo)
         XCTAssertEqual(done.failedCount, 0)
