@@ -8,9 +8,13 @@ final class SnapshotTaskFlow: TaskFlow {
     let phase: TaskPhase
     private let subject: CurrentValueSubject<TaskStatus?, Never>
 
-    init(phase: TaskPhase) {
-        self.phase = phase
-        subject = CurrentValueSubject(TaskStatus(
+    init(status: TaskStatus) {
+        phase = status.phase
+        subject = CurrentValueSubject(status)
+    }
+
+    convenience init(phase: TaskPhase) {
+        self.init(status: TaskStatus(
             destination: .apps, kind: .uninstall, phase: phase, label: "Uninstalling 3 of 6",
             fraction: phase == .progress ? 0.4 : nil, needsAnswer: phase == .progress, hasProblems: phase == .result
         ))

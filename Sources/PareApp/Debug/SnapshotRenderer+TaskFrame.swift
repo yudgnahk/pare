@@ -1,4 +1,5 @@
 #if DEBUG
+import PareCore
 import SwiftUI
 
 extension SnapshotRenderer {
@@ -23,7 +24,29 @@ extension SnapshotRenderer {
                 ))
             },
             taskScene("12f-task-review-largest-text", phase: .review, zoom: TextZoomController.maxFactor),
+            Scene(
+                name: "12g-sidebar-marks", destination: .maintenance,
+                width: AppTheme.Window.minWidth, height: AppTheme.Window.minHeight, sheet: sidebarMarksShell
+            ) { store in
+                // Through the real feed: the spinner on the selected row.
+                store.maintenance.applySnapshot(states: [MaintenanceCatalog.restartFinder.id: .running])
+            },
         ]
+    }
+
+    /// Every mark at once: problems, ring, needs answer, done, and the spinner from the page activity.
+    private static func sidebarMarksShell(_ store: AppModelStore) -> AnyView {
+        let flows = [
+            TaskStatus(destination: .smartScan, kind: .clean, phase: .result, label: "38 of 41 cleaned", hasProblems: true),
+            TaskStatus(destination: .apps, kind: .uninstall, phase: .progress, label: "Uninstalling 3 of 6", fraction: 0.4),
+            TaskStatus(destination: .homebrew, kind: .brewBatch, phase: .review, label: "Uninstall 2 formulae", needsAnswer: true),
+            TaskStatus(destination: .disk, kind: .diskReview, phase: .result, label: "4 folders cleaned"),
+        ].map(SnapshotTaskFlow.init(status:))
+        flows.forEach(store.tasks.attach)
+        // The center holds flows weakly; this closure keeps them for the picture.
+        return AnyView(MainShellView(selection: .constant(.maintenance), models: store, snapshotRoute: { _ in
+            withExtendedLifetime(flows) { nil }
+        }))
     }
 
     private static func showApps(_ store: AppModelStore) {
