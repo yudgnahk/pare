@@ -239,3 +239,28 @@ with "N of M apps could be checked".
 A feed is read as it arrives and dropped once it passes 5 MB (`OutdatedChecker.feedByteLimit`, `CappedFeedReader`); that app then counts
 as not checked. `UpdateInfo.feedURL` is the address the feed was really read from, after redirects, and `isFeedSecure` is true only when
 that last address is `https`. The App Store has no feed, so both keep their defaults there. Pare adds nothing about the user or the Mac to the request.
+
+## Update routes — `UpdatePlanner`
+
+`Sources/PareCore/AppUpdate/`. `UpdatePlanner` turns what was already read (the apps with their update answers, and Homebrew's state) into
+an `UpdatePlan`: one `UpdatePlanItem` per app, each with one `UpdateRoute`. It reads nothing and runs nothing, and Pare downloads and
+installs no update itself. No screen uses it yet; the Update button still goes through `HomebrewManagerViewModel.answer(forUpdateOf:)`.
+
+| What was read | Route | Reason on the row |
+|---|---|---|
+| Homebrew's cask put the app there and lists a newer version | `.homebrew(package)`: Pare runs `brew upgrade` | none |
+| The store answered with a newer version | `.appStore(page)` | "From the App Store." |
+| The app's own feed has a newer version | `.ownUpdater` | "Its own updater is safer here." |
+| Homebrew's app, feed is newer, Homebrew could not be read | `.ownUpdater` | "Pare couldn't ask Homebrew about this app." |
+| Homebrew's app, feed is newer, Homebrew lists nothing newer | `.ownUpdater` | "Homebrew has no newer version of X yet." and the list's date when known |
+| Homebrew's app, pinned | `.ownUpdater` | "X is pinned in Homebrew, so it stays as it is." |
+| No newer version from the feed, the store or Homebrew | no row | |
+
+- A cask is an app's only when it names the app's exact path (any letter case), or names no path and carries the app's name at the top of
+  an Applications folder. Only apps the inventory marked as Homebrew's are asked about at all. Anything else keeps its own route.
+- Homebrew's word alone is a newer version only for a cask that does not update itself: its list goes stale as soon as such an app updates.
+  With the feed's word too, the cask is offered and `updatesItself` is set, so a bulk action can leave it out.
+- Homebrew's Outdated list becomes the same rows through `plan(packages:apps:)`: pinned packages are left out, and a cask shows an app
+  only at a path it names.
+- `UpdatePlan.brewSteps(for:)` builds commands only with `BrewBulkPlanning`: one package is named alone, several become one command per kind.
+  Two apps of one cask are one package.
