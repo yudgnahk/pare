@@ -31,20 +31,24 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
   ends in `TaskCenter.busyLabel(excluding: self)`. Nil means go; a label means do nothing and show
   `TaskBusyText.waiting(for:)`: `Waiting for “Uninstalling 2 of 5”.` A model that is not a flow passes `nil`.
 - The check runs at the moment of confirming, not only when the button is drawn: `confirmUninstall`, `quitAndContinue`,
-  `removeHomebrewRecord`, `undoUninstall`; `CleanupCoordinator.request`, `confirm` and `undoLastCleanup`; History restores; `runAction` of
+  `removeHomebrewRecord`, `undoUninstall`; `UpdateTaskModel.confirm` (through `startUpgrade`); `CleanupCoordinator.request`, `confirm` and `undoLastCleanup`; History restores; `runAction` of
   Maintenance; `requestQuit`, `confirmQuit` and `confirmForceQuit` of Processes; `confirmPendingOperation`,
   `confirmLeaveHomebrew`, `startOperation` and `confirmCleanup`. Scans, measuring and list refreshes stay free.
 - Pages read `\.runningTaskLabel` from the environment (`TaskCenterReader`) and switch their buttons off with `.waits(for:)`.
   A sheet gets the label as a parameter and shows `TaskWaitingNote`.
 - A start that is refused after Confirm leaves the Review on screen with its waiting line. It never becomes a Result.
-- **Work without a task screen yet** (clean, Undo, restore, Maintenance, a Homebrew upgrade)
+- **Work without a task screen yet** (clean, Undo, restore, Maintenance)
   does not stop the other pages. An uninstall, from Apps or Homebrew, waits for it: `OutsideWork.label` derives one label from
   what those view models publish, and `TaskCenter.outsideWork` mirrors it. A slice that gives one of them a task screen
   removes it there.
-- A Homebrew uninstall, adopt or leave is a task in all three phases, so its run is not outside work (`brewRunIsTask`): it
-  would be counted twice and wait for itself. `brew cleanup` is one too; it keeps its own state (`cleanup`), which
-  `OutsideWork` never reads. Homebrew's `busyCheck` excuses its own flow and does not read `outsideWork`, which names the
-  operations that still have a sheet; only the start of a task run reads it, through `outsideWorkCheck`.
+- Every Homebrew operation is a task in all three phases, so `OutsideWork` does not read Homebrew at all: a run counted
+  there too would wait for itself. Homebrew's `busyCheck` excuses its own flow and does not read `outsideWork`; only
+  the start of a task run reads it, through `outsideWorkCheck`.
+- **Two flows, one engine.** Every upgrade is `TaskKind.appUpdates`, published by `UpdateTaskModel`, which holds the
+  Review; the run is `HomebrewManagerViewModel`'s batch, and that view model publishes nothing for an upgrade. Each
+  side refuses while the other holds the engine: `shownTask` also reads the update Review (`updateReview`), and
+  `startUpgrade` refuses while Homebrew has a task. A `BrewTaskRun` carries its `destination`, so an upgrade asked for
+  in Apps covers Apps.
 - One view model, two kinds of run: while `taskRun` or a started `leaving` is set (`hasTaskRun`), or `cleanup` in any
   phase, the model refuses every other Homebrew request itself, because no sheet blocks the window any more.
 - The excuse is by flow, not by destination: two flows can share a destination, and excusing the destination would let both
@@ -106,8 +110,8 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
   publish: Smart Scan while scanning; Maintenance while an action runs; Homebrew while it updates its list; Disk Analyzer
   while a folder takes over 0.4 s to measure; and a clean or an Undo on the page that asked for it, because its sheet
   closes when the clean starts. A slice that gives one of these a task screen removes its feed.
-- Uninstall has no feed: it is a task, from Apps and from Homebrew, as are adopt, Leave Homebrew and `brew cleanup`. An
-  upgrade has none either: its sheet stays open and blocks the sidebar until it ends.
+- Uninstall has no feed: it is a task, from Apps and from Homebrew, as are adopt, Leave Homebrew, `brew cleanup` and
+  every upgrade.
 
 ## Quitting during a task
 

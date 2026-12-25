@@ -15,15 +15,15 @@ casks, and runs `brew cleanup`. Code: `Sources/PareCore/Homebrew/`.
 ## Stop and quit
 
 - Stop sends SIGINT to brew's process group, as Ctrl-C does. SIGTERM would leave its downloads and
-  installers running. The sheet, or the task screen of an uninstall, then reads Homebrew again and says what was done.
+  installers running. The task screen then reads Homebrew again and says what was done.
 - Homebrew does **not** undo a stopped cask upgrade: its rollback does not run on Ctrl-C, and can fail by itself.
-  The app can then be missing, with the old version left in `Caskroom/<token>/<version>.upgrading`. The sheet names
+  The app can then be missing, with the old version left in `Caskroom/<token>/<version>.upgrading`. The Result names
   such an app and gives `brew reinstall --cask --force <token>` (`CaskRepair`); the Casks row keeps saying so until it is run.
-  Stopped while Homebrew still copies the old app, the app is whole, so the sheet says only that the upgrade did not finish.
-  A cask that had no app before the upgrade gets no command; the sheet points to Clean up.
+  Stopped while Homebrew still copies the old app, the app is whole, so the Result says only that the upgrade did not finish.
+  A cask that had no app before the upgrade gets no command; the Result points to Clean up.
 - `HomebrewActivity` knows every running brew process. Quitting while one changes something asks first,
   then waits for it to stop (`HomebrewQuitGuard`). If it does not stop, Pare says so before quitting.
-  An uninstall, an adopt or a leave on the task screen is asked about by the same guard, once: `TaskQuitGuard` only shows the
+  An upgrade, an uninstall, an adopt or a leave on the task screen is asked about by the same guard, once: `TaskQuitGuard` only shows the
   Homebrew page. During Leave Homebrew Pare holds the only copy of the app, so there it refuses to quit until the app is back.
 
 ## Refresh
@@ -42,21 +42,21 @@ When the update fails, the old list stays and a banner gives its date (`BrewCata
 
 - **Upgrade All names every package it upgrades** (`brew upgrade --formula a b`, `brew upgrade --cask c`),
   so the count, the commands and the report are one set. Plain `brew upgrade` also takes some self-updating casks.
-- Upgrading a formula also upgrades outdated formulae related to it. The sheet says so before, the result names them after.
+- Upgrading a formula also upgrades outdated formulae related to it. The Review says so before, the Result names them after.
 - Self-updating casks are listed apart, badged "auto", with their own "Upgrade These".
 - brew exits 0 even when it upgraded nothing, so the result comes from reading Homebrew again (`BrewBatchReport`).
   A cask also needs its apps on disk and no new upgrade leftovers, because Homebrew calls a missing app "not outdated".
   Its app must also be a new file (`CaskAppsOnDisk`); when it is the old one, the report says "Homebrew has no newer version of … yet."
 - **Update in the Apps tab** goes the same way for an app Homebrew installed. It finds the cask by the app's path and asks
   `brew outdated` first, because an app's own feed can be ahead of Homebrew. With nothing newer it runs nothing, says so with the date
-  of Homebrew's list, and the row keeps its update. Otherwise it opens the same confirmation and report as this tab.
+  of Homebrew's list, and the row keeps its update. Otherwise it opens the same Review and report as this tab, over Apps.
 - Uninstall never passes `--zap`. Its Review says it skips the Trash and can't be undone, and warns when it may quit open apps.
 
 ## Review before mutations
 
 Every mutating action, single row or bulk, here or from Apps, is reviewed first: operation, packages, command,
-and a warning that Homebrew may quit open apps. An upgrade asks in a sheet; an uninstall, an adopt and a leave ask on the
-task screen (below). When a cask needs a password, the operation sheet or the Result offers the command
+and a warning that Homebrew may quit open apps. Each asks on the task screen (below): an upgrade on the update screen,
+the others on Homebrew's own. When a cask needs a password, the Result offers the command
 for Terminal, naming only what is left to do. Selection survives filtering and clears only when the inventory refreshes.
 
 ## Uninstall Review
@@ -80,12 +80,12 @@ Uninstalling casks or formulae, and removing a record only, replace the Homebrew
   whose app returned becomes an uninstall with its warning. The targets stay as agreed, and a stale list is read again
   only after the Review, because a reload clears the ticks.
 - While a Review waits, another uninstall, an upgrade, an adopt, Leave Homebrew and Update in Apps do nothing and the shell
-  says "Finish “…” first." with `Show`. Upgrades and Leave Homebrew never publish a `TaskStatus` here.
+  says "Finish “…” first." with `Show`. An upgrade never publishes a `TaskStatus` from this view model.
 
 ## Progress and Result of an uninstall or an adopt
 
-Confirm keeps the screen: Review, Progress, Result. An uninstall, an adopt and a leave never open the operation sheet, which
-is for upgrades only. A leave and `brew cleanup` each have their own state and screen (see Leave Homebrew and `brew cleanup`). State: `HomebrewManagerViewModel.taskRun` (`BrewTaskRun`), set from Confirm until Done.
+Confirm keeps the screen: Review, Progress, Result. No Homebrew operation opens a sheet. An upgrade's run is the same
+`taskRun`, drawn by the update screen (next section). A leave and `brew cleanup` each have their own state and screen (see Leave Homebrew and `brew cleanup`). State: `HomebrewManagerViewModel.taskRun` (`BrewTaskRun`), set from Confirm until Done.
 Words and rows: `BrewRunText`, pure, for any batch kind. Views: `BrewRunContent`, `BrewLogDisclosure`, `BrewLogView`.
 
 - **Start.** The run waits for a task in Progress and for work without a task screen (a clean, a restore, Maintenance, another
@@ -110,6 +110,37 @@ Words and rows: `BrewRunText`, pure, for any batch kind. Views: `BrewRunContent`
 - While the run or its unread Result holds the screen, a new uninstall, upgrade, adopt, Leave Homebrew and Update in Apps
   are refused with "Finish “…” first." or "Close “…” first." and `Show`; ticks, Refresh and reloads wait; no `brew cleanup`
   Review opens.
+
+## Upgrades on the update screen
+
+Every upgrade is `TaskKind.appUpdates` on `UpdateTaskScreen`. `UpdateTaskModel` holds the Review and publishes the
+status; the run is `HomebrewManagerViewModel.taskRun` with `kind == .upgrade`, for which that view model publishes
+nothing, so one run has one owner. Words: `UpdateReviewText`, `UpdateTaskText`, then `BrewRunText` as for any batch.
+
+- **Entry points and ticks** (`HomebrewManagerViewModel+Requests`): a row's `Upgrade` lists and ticks that package;
+  `Upgrade All` ticks what it counts and lists the casks that update themselves under "Update themselves", unticked,
+  with "Not included" until one is ticked; `Upgrade These` and `Upgrade Selected` list and tick exactly their packages.
+  Pinned packages are never listed. `Update` in Apps opens the same screen over Apps with its one cask and the app's path.
+- **Commands** come from the ticks through `UpdatePlan.brewSteps`, shown under `Commands (N)` and run as shown.
+  `Upgrade All` and `Upgrade These` name every ticked package in one command per kind; a row, `Upgrade Selected` and
+  Apps run one command per package, as before. One ticked package is always named alone (`brew upgrade wget`).
+- **Review.** Tick, name, `installed → new` (not apricot), formula or cask, "Open" beside a cask whose app runs
+  (`openCasks`, from the running apps, no disk read). "Homebrew may also upgrade related packages." with a ticked formula;
+  "Homebrew may quit open apps. Save your work first." above the buttons with a ticked cask. `Upgrade N` is off with
+  nothing ticked, is not destructive and keeps Return.
+- **The list under a waiting Review.** Coming back to the page or to Pare (`refreshReview`), and Confirm itself, check
+  the rows against `outdated`: a package that is gone or pinned leaves the Review, and a Confirm that found a change
+  starts nothing. `startUpgrade` refuses any target the list does not offer.
+- **Progress.** `BrewLogProgress.activeTarget` reads `==> Upgrading <name>` and tells which row of a command spins
+  ("Upgrading"); the one before it says "Homebrew moved on. Not checked yet.", the ones after it "Waiting". It is a
+  hint: a row is "Upgraded" only from the report.
+- **Result.** As for any batch, with "Also upgraded", "Homebrew has no newer version yet.", repairs and password commands
+  with `Copy Command`. `Try Again (N)` counts the failures a new try can change (`BrewRunText.retryTargets`): not a cask
+  to repair, not one without a newer version, not one that needs a password, and none when Homebrew could not be read.
+  It closes the Result and opens a new Review; nothing runs before the user confirms again.
+- **One engine.** The update Review, its run and its unread Result refuse uninstall, adopt, leave, `brew cleanup`,
+  Refresh, reloads and ticks (`shownTask`, `listIsHeld`), and every Homebrew task refuses an upgrade, with "Finish “…”
+  first." or "Close “…” first." and `Show`, which leads to the page that holds the task.
 
 ## Last Used
 
@@ -198,7 +229,7 @@ click on the row until Done. Words: `BrewLeaveText`, pure. View: `BrewLeaveScree
   "Pare still has a copy of X.app.", with `Show in Finder`, after every kind of end, and the content says what to do with it.
   It is set before the Result shows.
 - While the Review, the run or its unread Result holds the screen, the refusals of an uninstall apply in both directions, and
-  no leave opens while an upgrade's sheet asks or reports.
+  no leave opens while an upgrade is reviewed, runs or shows its Result.
 
 **Quitting the app** (`CaskLeaveHomebrew+Quit.swift`) ends before anything is staged. `BundleProcessQuitter` (`OpenAppQuitting`)
 asks the open app itself, not its background helpers, with a normal Quit and never SIGTERM, and waits up to 10 s. If the app is
@@ -239,6 +270,6 @@ Screen: `BrewCleanupScreen`.
   list was empty. The log stays one click away. Done reads Homebrew again (`load()`).
 - **One owner.** While the Review, the run or its unread Result holds the screen, an uninstall, an upgrade, an adopt,
   Leave Homebrew, a second cleanup and Update in Apps are refused with "Finish “…” first." or "Close “…” first." and
-  `Show`; ticks, Refresh and reloads wait. No cleanup Review opens while another Homebrew task holds the screen, an
-  upgrade's sheet asks or reports, or the list updates.
+  `Show`; ticks, Refresh and reloads wait. No cleanup Review opens while another Homebrew task or an upgrade
+  holds the screen, or the list updates.
 - **Quitting** during the run is asked once, by `HomebrewQuitGuard`, as for a batch.
