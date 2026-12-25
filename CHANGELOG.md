@@ -4,11 +4,6 @@ All notable changes to Pare are documented here.
 
 ---
 
-## [Unreleased]
-
-### Added
-- The sidebar shows which page is working: a spinner while Smart Scan scans, a clean runs, Maintenance runs an action, Homebrew updates its list or Disk Analyzer measures a large folder.
-
 ## [1.0.0] — TODO(Kelvin): YYYY-MM-DD, fill in at tag time
 
 Changes since `v1.0.0-rc.2`: #99–#146, except #123. Ad-hoc signed, not notarized (`docs/distribution-adhoc.md`).
@@ -29,6 +24,7 @@ Changes since `v1.0.0-rc.2`: #99–#146, except #123. Ad-hoc signed, not notariz
 - History shows space moved to Trash this month and in total (#129).
 - Keyboard: ⌘1–⌘7 switch sidebar tabs; ⌘F focuses search in Apps, Homebrew and Disk (#129). ⌘, opens Settings, and Esc closes the Excluded Paths and Project Scan Paths sheets.
 - Releases can be signed with a stable self-signed certificate, so Full Disk Access survives updates (`docs/distribution-selfsigned.md`). Off until a certificate is installed (#129).
+- The sidebar shows which page is working: a spinner while Smart Scan scans, a clean runs, Maintenance runs an action, Homebrew updates its list or Disk Analyzer measures a large folder.
 
 ### Changed
 - **Smart Scan is about six times faster on a large developer Mac** (81 s to 13 s measured). Folders are sized with bulk file-system calls and helper threads, and rules run side by side. Large caches that used to show "at least" a size now get the full one more often.
