@@ -185,6 +185,18 @@ final class BrowserCacheFolderTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: safari.path))
     }
 
+    func testASafeCacheWithoutAnActivityAnswerCountsAsRecent() async throws {
+        let chrome = try write("Library/Caches/Google/Chrome/Default/Cache/f").deletingLastPathComponent()
+        let safari = try write("Library/Caches/com.apple.Safari/WebKitCache/index")
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let findings = await scan().findings
+
+        let labels = CacheActivityLabeler.labels(for: findings, home: home, budgetSeconds: 0)
+
+        XCTAssertEqual(labels[chrome.path], CacheActivityLabel(activity: .hot, newestEntryDate: nil, isComplete: false))
+        XCTAssertNil(labels[safari.path], "a Review row starts unticked anyway")
+    }
+
     // MARK: - Site data
 
     func testOnlyRowsTheEnginePathGateAcceptsAreOffered() async throws {

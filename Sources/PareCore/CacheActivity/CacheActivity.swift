@@ -119,15 +119,20 @@ public enum CacheActivityLabeler {
         for finding in cleanable where isDerivedData(finding, home: home) {
             // A project built today must never stay ticked, so without an answer it counts as recent.
             let found = label(for: finding, now: now, overall: overall, maxEntries: maxEntries)
-            labels[finding.path] = found?.newestEntryDate == nil
-                ? CacheActivityLabel(activity: .hot, newestEntryDate: nil, isComplete: false) : found
+            labels[finding.path] = found?.newestEntryDate == nil ? unknownCountsAsRecent : found
         }
         for finding in cleanable where cacheCategories.contains(finding.category) {
             guard Date() < overall else { break }
             labels[finding.path] = label(for: finding, now: now, overall: overall, maxEntries: maxEntries)
         }
+        // The cache of a browser in daily use must not stay ticked because the time ran out.
+        for finding in cleanable where finding.category == .browserCaches && finding.riskLevel == .safe {
+            if labels[finding.path]?.newestEntryDate == nil { labels[finding.path] = unknownCountsAsRecent }
+        }
         return labels
     }
+
+    private static let unknownCountsAsRecent = CacheActivityLabel(activity: .hot, newestEntryDate: nil, isComplete: false)
 
     /// Nil when the time ran out before the walk could give an answer.
     private static func label(
