@@ -74,6 +74,55 @@ final class TaskQuitGuardTests: XCTestCase {
         }
     }
 
+    private func clean(_ phase: TaskPhase) -> TaskStatus {
+        TaskStatus(destination: .smartScan, kind: .clean, phase: phase, label: "Cleaning")
+    }
+
+    func testQuitIsRefusedWhileACleanMovesFiles() {
+        let (center, flow) = makeCenter(with: clean(.progress))
+        var shown: [AppDestination] = []
+        let watch = center.revealRequests.sink { shown.append($0) }
+        defer { watch.cancel() }
+
+        XCTAssertTrue(TaskQuitGuard(tasks: center).refusesQuit())
+
+        XCTAssertEqual(shown, [.smartScan])
+        XCTAssertEqual(center.notice?.text, "Pare is still cleaning. Quit again when it is done.")
+        XCTAssertEqual(center.notice?.isError, false)
+        XCTAssertEqual(center.running, clean(.progress), "The clean goes on")
+
+        flow?.leaveTask()
+        XCTAssertNil(center.notice, "Nothing is cleaning any more")
+    }
+
+    func testAnUndoOfACleanSaysItIsRestoring() {
+        var undoing = clean(.progress)
+        undoing.quitNotice = "Pare is still restoring. Quit again when it is done."
+        let (center, flow) = makeCenter(with: undoing)
+
+        XCTAssertTrue(TaskQuitGuard(tasks: center).refusesQuit())
+
+        XCTAssertEqual(center.notice?.text, "Pare is still restoring. Quit again when it is done.")
+        withExtendedLifetime(flow) {}
+    }
+
+    func testQuitGoesOnWhileACleanWaitsInReviewOrResult() {
+        for status in [clean(.review), clean(.result)] {
+            let (center, flow) = makeCenter(with: status)
+
+            XCTAssertFalse(TaskQuitGuard(tasks: center).refusesQuit())
+
+            XCTAssertNil(center.notice)
+            withExtendedLifetime(flow) {}
+        }
+    }
+
+    /// Homebrew's own guard asks about its runs; a second refusal here would ask twice.
+    func testOnlyUninstallAndCleanAreRefusedHere() {
+        let refused = TaskKind.allCases.filter { TaskQuitGuard.notice(for: $0) != nil }
+        XCTAssertEqual(refused, [.clean, .uninstall])
+    }
+
     func testARunningUninstallOfTheRealFlowIsSeen() {
         let store = SnapshotFixtures.makeModelStore()
         XCTAssertFalse(TaskQuitGuard(tasks: store.tasks).refusesQuit())
