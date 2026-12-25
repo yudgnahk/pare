@@ -44,7 +44,7 @@ struct TaskFooterBar: View {
             Text(note ?? "")
                 .font(scale.caption)
                 .foregroundStyle(AppTheme.textSecondary)
-                .lineLimit(1)
+                .lineLimit(2)
                 .truncationMode(.tail)
                 .help(note ?? "")
                 .frame(maxWidth: .infinity, alignment: .leading)
