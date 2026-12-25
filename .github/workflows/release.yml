@@ -74,7 +74,7 @@ jobs:
 
           Homebrew: \`brew tap yudgnahk/tap\`, then \`brew trust yudgnahk/tap\` (Homebrew 7+ only), then \`brew install --cask pare\`
 
-          Verify downloads with \`shasum -a 256 -c SHA256SUMS\`.
+          Verify downloads with \`shasum -a 256 --ignore-missing -c SHA256SUMS\`.
           EOF
           flags=()
           [[ "$PRERELEASE" == "true" ]] && flags+=(--prerelease)

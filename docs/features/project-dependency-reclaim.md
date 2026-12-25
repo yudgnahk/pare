@@ -1,7 +1,11 @@
 # Project dependency reclaim
 
 `ProjectDependenciesRule` offers `node_modules`, `venv`, `.venv` and `.bundle` of idle projects as
-`.review` findings. CLAUDE.md describes the rule; this page keeps the reasons behind it.
+`.review` findings (developer profile). It walks confirmed and manual project roots to depth 8, within an entry and a time
+budget, for a dependency folder beside a matching lockfile.
+
+`ScanPolicy.isReclaimableProjectDependency` decides, in the scan and again in `CleanupEngine`. The engine then adds git
+evidence, an open-file check on the whole project, and refuses when it has no open-file listing.
 
 ## Why
 
@@ -16,8 +20,8 @@ because removing one breaks the project until a reinstall, so they return only b
   a lockfile; manifest-only adds no bytes and is the one case where a reinstall can drift.
 - **Project activity, never the folder's own mtime.** The folder mtime is the install date:
   `serena/.venv` was 461 days old in a project touched 51 days ago. Activity is the newest of the git
-  markers (`index`, `logs/HEAD`, `FETCH_HEAD`) and every file edit under the project, skipping
-  dependency and build folders. A walk that runs out of budget counts as active.
+  markers (`index`, `logs/HEAD`) and every file edit under the project, skipping dependency and build
+  folders. `FETCH_HEAD` does not count: IDEs fetch in the background. A walk that runs out of budget counts as active.
 - **Git markers follow worktrees and enclosing repos.** In a worktree `.git` is a file, so activity
   follows `gitdir:`. Nested projects without their own `.git` use the enclosing repo's markers, so an
   active monorepo protects all its sub-projects.

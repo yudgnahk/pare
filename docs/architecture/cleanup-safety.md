@@ -3,6 +3,15 @@
 `CleanupEngine.clean` re-checks every finding at cleanup time, whatever the scan said. The first
 gate that refuses wins. Order matters: an early refusal must never be undone by a later allow-list.
 
+| Call | Takes |
+|---|---|
+| `quickClean` | `.safe` only |
+| `deepClean` | `.safe` and `.review`, needs `confirmed: true`, never a possible only copy |
+| `clean` | exactly the findings given; the only way to a possible only copy |
+
+The Trash is the default. The app passes `deletesCachesPermanently: true` through `CleanupRouter`, for Smart Scan and the Disk
+Analyzer tray, which deletes the caches of step 9 for good.
+
 Before any item, an exclusion list that exists but cannot be read stops the whole run with an error
 (`CleanupError.exclusionsUnreadable`); a missing list means no exclusions. A scan with an unreadable list leaves nothing
 `.safe`.
@@ -13,26 +22,30 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
 
 1. **User exclusions** (`ExclusionList.blocksRemoval`). Exclusions added after the scan still apply.
 2. **Docker VM data** (`isDockerNeverDeletePath`): `Docker.raw` and `…/data/vms/…`. See `docs/features/docker-safety.md`.
-3. **Never-clean** (`isNeverCleanPath`): Go build and module caches (plus the `go env` locations),
-   OpenCode user data, Google identity caches, iCloud sync state (`CloudDocs`) and iCloud Drive
-   (`Mobile Documents`), macOS daemon state in `Library/Caches` (HomeKit, containers, CloudKit, `bird`) and Poetry's
-   cache folder except its `cache` and `artifacts` downloads (`virtualenvs` is live). Runs before every allow-list,
-   because project-artifact evidence would otherwise admit paths such as `go/pkg/mod/…/build`.
+3. **Never-clean** (`isNeverCleanPath`, `ScanPolicy+NeverClean.swift`): Go build and module caches (plus the `go env`
+   locations and Go caches under any name), OpenCode user data, AI tool sessions and models (Claude, Codex, Continue,
+   Copilot, Ollama, Hugging Face), Apple's compiled Neural Engine models, Google identity caches, iCloud sync state
+   (`CloudDocs`) and iCloud Drive (`Mobile Documents`), VM and emulator homes and anything in a VM bundle, macOS daemon state
+   in `Library/Caches` (HomeKit, containers, CloudKit, `bird`) and Poetry's cache folder except its `cache` and `artifacts`
+   downloads (`virtualenvs` is live). Runs before every allow-list, because project-artifact evidence would otherwise admit
+   paths such as `go/pkg/mod/…/build`.
 4. **Search-index stores** (`isSearchIndexSensitivePath`): deleting them forces a costly reindex.
-5. **`.advanced` risk or the `.diagnostics` category**: report-only, whatever the label.
+5. **Labels and what the folder holds.** `.advanced` risk and the `.diagnostics` category are report-only. A `.safe` label is
+   refused where `requiresReview` says otherwise (service worker data, some `Library/Caches` folders, npx and `dlx`
+   installs, Xcode archives). A folder is refused when it holds a never-clean location, a Go cache or a report-only
+   finding of the same scan.
 6. **Exclusive routing.** The first class that matches decides. Each class passes only through its own
    fail-closed predicate, never through the generic allow-lists:
-   1. an `.app` directly in `/Applications` or `~/Applications` → `oldAppCopyRefusal`: a copy with the same
-      bundle ID, higher in both version numbers, is installed right now and proven to run on this Mac (minimum macOS, CPU
-      type, intact code signature; unknown = refuse); never Apple's apps, symlinks, a running app or a linked one (see 4)
+   1. an `.app` directly in `/Applications` or `~/Applications` → `oldAppCopyRefusal`
+      ([app-manager.md](../features/app-manager.md))
    2. anything in `MobileSync` → `deviceBackupRefusal`: one device's folder whose `Info.plist` still gives the backup date
       the row showed, and `deviceBackupDecision` (shared with the rule) still offers it. Only a backup whose own files say it
       finished counts as a newer copy; an unfinished one is kept until such a copy exists. Finder updates a backup in place
       and a newer one can be deleted after the scan, so it is read again right before the move. A last complete backup goes
       only when the row said it was the only one
    3. backup-named paths → `isReclaimableUpgradeBackup`
-   4. version-sibling members → `isReclaimableVersionSibling` (one process snapshot per batch, shared with 1; none = refuse). A
-      version that a symlink in the usual command folders or a user LaunchAgent leads to is in use; unreadable = refuse
+   4. version-sibling members → `versionSiblingRefusal` (one process snapshot per batch, shared with 1; none = refuse);
+      this one, 3, 5 and 7 are explained in [old-versions.md](../features/old-versions.md)
    5. pnpm store or pnpm home → `isReclaimableOldPnpmStore` (active store re-resolved per batch; kept while `links/` holds
       installed packages) or wrong-platform
    6. dependency folders (`node_modules`, `venv`, `.venv`, `.bundle`) → `isReclaimableProjectDependency`
@@ -88,10 +101,21 @@ A path with a `.` or `..` component is refused first: the gates resolve it on pa
     files fail closed only for `*.incomplete`, SQLite files under `Library/Caches` and caches of a running app. The
     result card then says "couldn't check if in use".
 12. **Trash route:** symlink re-check, then Trash. The undo record is saved every 20 items.
-13. **Permanent route:** the record names a folder, or a group of up to 20 files, before the first one is deleted; no
+13. **Permanent route** (`PermanentCacheDeletion`): the record names a folder, or a group of up to 20 files, before the first one is deleted; no
     record, no delete. A waiting file is checked for open files again. Then mount points and symlinks are checked, and
     the item is deleted once, with no retry and no fallback to the Trash. An item already gone is "not found"; a folder
     that failed part-way stays in the record as unfinished.
+
+The record is a `CleanupTransaction` in `~/Library/Application Support/Pare/transactions/`, written before anything is removed.
+Without it nothing is removed. It also keeps deletes that did not finish and what was skipped, 20 paths per reason
+(`CleanupSkipGroup`), which the result card and History show.
+
+## Exclusions
+
+`ExclusionList` (`~/Library/Application Support/Pare/exclusions.json`) holds prefix entries, matched on whole path components,
+and exact ones. `ScanRunner` applies it after a rule matches, the engine again at cleanup. Every screen shares
+`AppModelStore.exclusions`, and every added path goes through `ScanDashboardViewModel.applyExclusions(of:)`, which drops the
+rows a new scan would drop, also from a scan already running.
 
 ## Restore
 
@@ -112,7 +136,7 @@ Undo and History both use `CleanupEngine.restore` (`TrashRestorer`), which marks
 
 ## Decisions behind the gates
 
-- **Old versions of binaries and installs are `.safe`** (maintainer, 2026-12-23): `VersionSiblingsRule` and
+- **Old versions of binaries and installs are `.safe`**: `VersionSiblingsRule` and
   `StaleAppVersionRule`. The label only pre-ticks the row. The proof above runs again at cleanup, and the route is always
   the Trash. An app copy that fails the proof is reported as `.advanced` with the reason:
   the engine always refuses it, so it must not be counted or tickable.
@@ -147,17 +171,15 @@ Undo and History both use `CleanupEngine.restore` (`TrashRestorer`), which marks
   `com.google.*` / `org.mozilla.*` out of `UserCachesRule`. Promoting them to never-clean would break
   `ProductivityCachesRule`'s deliberate `com.google.drivefs.finderext` cleanup. The real hazards
   (`GIPPseudonymousID`, `CCTClearcutLogger`, rewritten at about 50 MB/s) are never-clean.
-- **Disk Analyzer stays inside the findings** (maintainer, 2026-10-13). Its review tray takes the same route as Smart
-  Scan: listed rebuildable caches are deleted for good, the rest goes to the Trash (maintainer, 2026-12-23). "Add to Review"
-  accepts only paths a Smart Scan finding covers; a user-chosen file outside every finding would need
-  its own `ScanPolicy` gate and a security review. There is no direct delete from the analyzer.
+- **Disk Analyzer stays inside the findings.** "Add to Review" accepts only paths a finding of the latest Smart Scan covers
+  (`DiskReviewResolver`); a user-chosen file outside every finding would need its own `ScanPolicy` gate and a security
+  review. The tray goes through `CleanupCoordinator` to the engine and takes the same route as Smart Scan. There is no
+  direct delete.
 - **Installed tools are never deleted for good.** npx and `pnpm dlx` run tools in place, and an MCP server can keep the
   user's only copy of its data there, with nothing open while it runs. `ScanPolicy.holdsInstalledTools` makes them
   `.review`, refuses a `.safe` label and leaves them on the Trash route. Xcode DerivedData (programs run from Xcode
   write there) and the OpenCode, Continue and Copilot for Xcode caches (contents unconfirmed) are Trash-only too.
-- **Native commands delete directly.** `CleanupEngine` uses the Trash unless a caller opts into
-  permanent cache deletion (`ScanPolicy.deletionRoute`); the app does, through `CleanupRouter`. `.review` items always go to the Trash,
-  except a `.safe` cache that only `RegrowthDetector` demoted (`.regrew(days:originalRisk: .safe)`): once the user
-  ticks it, it takes the route it had as `.safe`. Maintenance and Homebrew
-  actions (`docker system prune -f`, `brew cleanup`) run the tool's own
-  command behind a fresh preview and a confirmation, with no Undo.
+- **A `.review` item goes to the Trash**, except a `.safe` cache that only `RegrowthDetector` demoted
+  (`.regrew(days:originalRisk: .safe)`): once the user ticks it, it takes the route it had as `.safe`.
+- **Native commands delete directly.** Maintenance and Homebrew actions (`docker system prune -f`, `brew cleanup`) run the
+  tool's own command after a confirmation, with no Undo.

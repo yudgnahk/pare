@@ -14,8 +14,8 @@ updates. Code: `Sources/PareCore/AppManager/`, `StaleAppVersionRule`.
 
 ## Uninstall leftovers
 
-Everything goes to the Trash (`FileManager.trashItem`). Leftovers are keyed by bundle ID; matches by
-name or updater suffix are weaker, so they are listed with a reason and never preselected:
+Everything goes to the Trash. Leftovers are keyed by bundle ID, on dot boundaries (`ScanPolicy+AppLeftovers.swift`); matches
+by name or updater suffix are weaker, so they are listed with a reason and never preselected:
 
 | Location | Pattern |
 |---|---|
@@ -39,6 +39,31 @@ check for every name match.
 
 Group Containers are shared across an app suite (`ScanPolicy.isGroupContainer`), so they get a
 "Shared Data" warning: remove only when uninstalling every related app.
+
+### What is offered, shown only, or left out
+
+- Exact names can be preselected. `<id>.*` names never are, and they are left out when a longer installed bundle ID claims
+  them (Chrome and Chrome Canary).
+- IDs with fewer than three parts, and `com.apple.*` outside `/System`, match exact names only (`allowsDerivedLeftovers`).
+- While another installed copy has the same bundle ID (`AppUninstaller.otherCopies`), every leftover is shown only and only
+  the app itself moves.
+- Symlinks are never offered.
+- Shown only: excluded paths, `/Library/LaunchAgents` and `/Library/LaunchDaemons`, and anything that is or holds a
+  never-clean location or Docker's VM disk. Containers, Group Containers and Application Support folders are also searched
+  for VM bundles (`ScanPolicy.scanForVMBundle`, 20k entries); one too large or unreadable to finish is shown only, with that
+  reason.
+
+### Checks at uninstall
+
+All of the above is checked again right before the move.
+
+- The whole uninstall is refused when the app runs, anything inside the bundle is open, the exclusion list can't be read,
+  there is no open-file listing, or the undo record can't be written first.
+- A leftover with anything open at or under it is skipped; the rest still go.
+- User launch agents are unloaded from `gui/<uid>` first (`LaunchctlAgentUnloader`, 5 s). If that fails, the plist stays. The
+  open-file listing is taken again once after an unload.
+- The `CleanupTransaction` is written before the first move and after each one (`UninstallHistory`). A failed save shows
+  "Undo could not be fully saved".
 
 ## Uninstall choices
 
@@ -79,11 +104,18 @@ Homebrew-managed apps are detected from the caskroom receipt (`HomebrewCaskroom`
 ## Stale app versions — `StaleAppVersionRule`
 
 Groups bundles in `/Applications` and `~/Applications` by `CFBundleIdentifier` and reports every copy whose build number is
-below the newest. A copy is `.safe` when `ScanPolicy.oldAppCopyRefusal` finds a complete copy that is newer by both version
-numbers and nothing runs from the old one. The newer copy must also be proven to run on this Mac: minimum macOS, CPU
-type and an intact signature. Otherwise it is `.advanced` (report only) with the reason, and cleanup refuses it. Apple's apps
-always stay report-only: keeping an older Xcode next to a new one is often intentional. Bundles without an ID, equal or missing
-build numbers, symlinks and `/System/Applications` are skipped. See `docs/architecture/cleanup-safety.md`.
+below the newest. A copy is `.safe` when `ScanPolicy.oldAppCopyRefusal` has no objection; otherwise it is `.advanced`, so it is
+never counted or tickable, and says why it is kept. The predicate needs all of:
+
+- A real bundle, no symlink, not Apple's: keeping an older Xcode next to a new one is often intentional.
+- `CFBundleVersion` and `CFBundleShortVersionString` both plain numbers and both lower than those of another real copy.
+- That copy is proven to work here (`NewerAppCopyCheck`; unknown = no): every minimum macOS it names is met, an arm64 or
+  x86_64 slice runs on this CPU (Intel on Apple silicon only with Rosetta installed), `codesign --verify --deep --strict`
+  passes within 30 s, and a downloaded copy has the user's approval to open.
+- That copy is not a beta by name, unless the old one is too (`isPreviewAppName`).
+- Nothing runs from the old copy, and no command link or launch agent leads into it.
+
+`CleanupEngine` sends every `.app` in those two folders through the same predicate, whatever its label, always to the Trash.
 
 ## Update checks — `OutdatedChecker`
 

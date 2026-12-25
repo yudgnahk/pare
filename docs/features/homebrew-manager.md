@@ -7,7 +7,8 @@ casks, and runs `brew cleanup`. Code: `Sources/PareCore/Homebrew/`.
 
 - GUI apps don't have `/opt/homebrew/bin` on `PATH`, so `BrewRunner` checks `/opt/homebrew/bin/brew`
   then `/usr/local/bin/brew`. No `uname`/`sysctl` needed.
-- Every call sets `HOMEBREW_NO_AUTO_UPDATE=1` and `HOME`.
+- Every call sets `HOME`, `HOMEBREW_NO_AUTO_UPDATE=1` and `HOMEBREW_NO_AUTOREMOVE=1`, so brew never removes formulae the
+  preview did not show.
 - stdout and stderr are read concurrently: `brew info --json=v2 --installed` exceeds the 64 KB pipe
   buffer and deadlocks a sequential read.
 

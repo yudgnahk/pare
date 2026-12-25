@@ -4,7 +4,7 @@ Labels ("Written to recently", "Last written N days ago", "Last write unknown") 
 write under each shown cache finding (`CacheActivitySampler`, mtime only: `atime` is unreliable on
 APFS). Hot labels also drive the default selection (below).
 
-## Decision (maintainer, 2026-10-13)
+## Decision
 
 - **Cut-offs stay 3 / 30 days** (`CacheActivityClassifier.defaultHotDays` / `defaultColdDays`).
   On 134 cache folders (13.3 GB, 2026-10-07) ages were bimodal: 66 written within a day, 15
@@ -15,13 +15,15 @@ APFS). Hot labels also drive the default selection (below).
   all scanned cache bytes (pnpm, Playwright, npm, bun), even at critical pressure.
 - Cold `.safe` rows stay preselected; warm rows keep their risk level.
 
-## Selection (built 2026-10-13)
+## Selection
 
 Labels land after results appear (Xcode DerivedData first, then largest first, 3 s budget). `ScanSelectionModel.applyHotPaths`
 then:
 
 - **Unticks hot rows the user has not clicked.** A row counts as clicked once its folder row (or that
   row's "Include N recent items" menu item) was toggled in this scan; a clicked row keeps whatever the user chose.
+- **Nothing is cleaned before the labels land.** Quick Clean, Deep Clean and Clean Selected stay disabled until then
+  (`isLabelingCacheActivity`), so no hot row is sent unlabelled.
 - **Leaves unlabelled rows alone.** No label means no change, except in Xcode DerivedData: without an answer in time a
   folder there counts as recent ("Last write unknown").
 - **Keeps hot rows out of every bulk action.** A selected folder never covers its hot members, and

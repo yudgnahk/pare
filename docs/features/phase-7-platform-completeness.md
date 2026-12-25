@@ -4,14 +4,8 @@ Docker storage, iOS backups, and browser data beyond render caches.
 
 ## Docker
 
-`Docker.raw` is a sparse VM disk holding every image, container and volume. It is never a scan
-finding and never deleted by path. `DockerStorageRule` reports only aged Docker Desktop logs (`.safe`):
-
-- `~/Library/Containers/com.docker.docker/Data/log/`
-- `~/Library/Group Containers/group.com.docker/log/`
-
-Reclaim goes through Maintenance (`docker system prune -f`, local Docker contexts only). Binding
-policy: [`docker-safety.md`](./docker-safety.md).
+`DockerStorageRule` reports only Docker Desktop's logs, untouched for 3 days (`.safe`). Everything else about Docker,
+including why its VM disk is never touched: [docker-safety.md](docker-safety.md).
 
 ## iOS / iPadOS backups — `MobileSyncBackupsRule`
 
@@ -37,9 +31,5 @@ readable serial number and date is not offered.
 ## Browser review data — `BrowserReviewDataRule`
 
 Autofill data, IndexedDB and WebSQL of the `Default` profile (`Web Data`, `IndexedDB/`, `databases/`) in Chrome, Brave,
-Edge, Arc and Opera. Always `.review`, 30-day minimum age, category `.browserCaches`, confidence 0.88. History,
-cookies, sessions, other profiles' storage and Firefox profiles are not offered: `CleanupEngine` always refuses them.
-See also [`browser-local-storage-policy.md`](./browser-local-storage-policy.md).
-
-Chromium base folders under `~/Library/Application Support/`: `Google/Chrome`,
-`BraveSoftware/Brave-Browser`, `Microsoft Edge`, `Arc`, `com.operasoftware.Opera`.
+Edge, Arc and Opera. Always `.review`, untouched for 30 days. What Pare never offers, and why:
+[browser-local-storage-policy.md](browser-local-storage-policy.md).

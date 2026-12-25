@@ -6,7 +6,7 @@ Pare can be packaged without a Developer ID certificate. The result is **ad-hoc 
 
 ```bash
 make release-adhoc                   # universal arm64 + x86_64
-ARCHS=arm64 make release-adhoc       # Apple Silicon only (smaller package; see timings below)
+ARCHS=arm64 make release-adhoc       # Apple Silicon only (smaller package)
 VERSION=1.0.1 BUILD_NUMBER=7 make release-adhoc
 bash scripts/test-release-adhoc.sh   # packaging logic against a fake swift, no real build
 ```
@@ -22,6 +22,8 @@ Output in `dist/adhoc/` (git-ignored):
 
 The script refuses to start with < 6 GB free on `/System/Volumes/Data` or while `rustc`/`swift-frontend`/`swift-build` is running (override: `SKIP_DISK_CHECK=1`, `FORCE_BUILD=1`). It verifies `codesign --verify --deep --strict`, the `adhoc` signature, the binary's architectures, `Info.plist` version, the icon, and `app-catalog.json` inside the PareCore resource bundle. It does **not** notarize, staple, or create a GitHub Release.
 
+Pushing a `v*` tag runs `.github/workflows/release.yml`: it builds the same package, publishes the release, and updates the Homebrew tap cask when the `HOMEBREW_TAP_TOKEN` secret is set. Without the secret, bump the cask by hand.
+
 Bundle layout notes:
 - `Pare_PareCore.bundle` lives in `Contents/Resources/` (where SwiftPM's accessor looks for apps and where `codesign` seals it).
 - `CFBundleExecutable` is `PareApp`, so the binary is `Contents/MacOS/PareApp`.
@@ -32,13 +34,13 @@ Bundle layout notes:
 codesign --verify --deep --strict --verbose=2 dist/adhoc/Pare.app
 codesign -dv dist/adhoc/Pare.app 2>&1 | grep -E "Signature|Identifier"   # Signature=adhoc
 lipo -archs dist/adhoc/Pare.app/Contents/MacOS/PareApp                   # x86_64 arm64
-(cd dist/adhoc && shasum -a 256 -c SHA256SUMS)
+(cd dist/adhoc && shasum -a 256 -c SHA256SUMS)                           # add --ignore-missing with only one of the files
 spctl -a -vv dist/adhoc/Pare.app                                         # Pare.app: rejected
 ```
 
 `spctl --assess` says **rejected** (exit 3) for an ad-hoc app. That is expected.
 
-Measured on the 2026-10 release branch (Apple Silicon, Command Line Tools only): arm64-only run 1 min 34 s, universal run 1 min 18 s on a warm `.build`; universal zip 6.9 MB, DMG 7.8 MB. The x86_64 slice is build-verified (`lipo`, `codesign`) but was not executed: the test machine has no Rosetta.
+The x86_64 slice is checked with `lipo` and `codesign` but has never been run: the build machine has no Rosetta.
 
 ## Install (for the person receiving it)
 

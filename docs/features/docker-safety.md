@@ -1,7 +1,7 @@
 # Docker Safety Policy (Pare)
 
 **Status:** binding product policy  
-**Last updated:** 2026-12-23  
+**Last updated:** 2026-12-25  
 
 This document defines how Pare treats Docker Desktop storage. Implementation must match these rules.
 
@@ -41,7 +41,7 @@ This document defines how Pare treats Docker Desktop storage. Implementation mus
    - The version check and the prune pin `DOCKER_HOST` to that socket and drop `DOCKER_CONTEXT`; the prune re-reads the context first and refuses if it changed. The confirmation names the context.
    - Every docker spawn drops `DOCKER_CONFIG`, `DOCKER_CLI_PLUGIN_EXTRA_DIRS` and `DYLD_*`, and sets `DOCKER_BUILDKIT=0`.
 
-6. **Size reporting** for files uses **allocated** disk usage (`totalFileAllocatedSize`), not logical EOF (often 1 TB virtual) — still used for cleanup safety paths and other rules.
+6. **Size reporting** for files uses **allocated** disk usage (`totalFileAllocatedSize`), never the logical size (often 1 TB for a sparse disk), which once produced a multi-TB total.
 
 7. **Reclaimable totals** exclude `.advanced` findings.
 
@@ -76,7 +76,7 @@ This document defines how Pare treats Docker Desktop storage. Implementation mus
 |---------|----------|
 | Never-delete path check | `ScanPolicy.isDockerNeverDeletePath` |
 | Advanced markers | `ScanPolicy.developerDockerAdvancedPathMarkers` |
-| Log-only markers | `developerDockerSafePathMarkers` / `developerDockerReviewPathMarkers` (no `/vms`) |
+| Log-only markers | `developerDockerSafePathMarkers` / `developerDockerReviewPathMarkers`; never add `/data/vms`, it would make the VM disk look cleanable |
 | Scan findings (logs only) | `DockerStorageRule` (does not emit VM disk) |
 | VM memory note (settings read-only) | `DockerMemoryRule`, `DockerDesktopSettingsParser` |
 | Note button link | `DockerDesktopLinks.dashboard` |
@@ -90,19 +90,9 @@ This document defines how Pare treats Docker Desktop storage. Implementation mus
 
 ## Planned change (Phase 10)
 
-The selective Docker manager in `docs/roadmap.md` would allow `docker volume rm <exact-name>` for one
+The selective Docker manager in the [roadmap](../roadmap.md) would allow `docker volume rm <exact-name>` for one
 unused volume the user selected and confirmed. Update this policy before building it. `volume prune`,
-`--volumes`, force removal and touching `Docker.raw` stay forbidden. Removing `docker system prune -f`
-early was declined on 2026-10-03.
-
----
-
-## Historical mistakes (do not repeat)
-
-- **PR #14** reported Docker.raw with **logical** sparse size → fake multi-TB “reclaimable.” Fixed: allocated size + advanced out of totals.  
-- **PR #1** correctly removed filesystem delete of the VM disk; re-introduction as detect-only is OK only with advanced + path ban.  
-- Putting `/data/vms` in **review** persona markers made the VM tree look like a cleanable persona path; **removed** — only log paths remain in review/safe Docker markers.  
-- Never document “volume prune” as a default Pare action.
+`--volumes`, force removal and touching `Docker.raw` stay forbidden.
 
 ---
 

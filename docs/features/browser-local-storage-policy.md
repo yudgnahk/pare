@@ -1,7 +1,7 @@
 # Browser Local Storage & personal data policy
 
 **Status:** binding product policy  
-**Updated:** 2026-12-23  
+**Updated:** 2026-12-25  
 
 ## Summary
 
@@ -19,7 +19,7 @@ autofill and website databases of a Chromium `Default` profile may be shown as *
 | **History / Web Data** | URLs, autofill | Privacy + form data loss |
 | **IndexedDB** | App databases (often regenerable, sometimes not) | REVIEW — user choice |
 
-Local Storage is **not** macOS Keychain, but it is **credential-adjacent**. Large browser reclaim comes primarily from **HTTP cache** and **Service Worker** caches—not from default-wiping Local Storage.
+Local Storage is **not** macOS Keychain, but it is **credential-adjacent**. The large, rebuildable part of a browser is its disk cache.
 
 ## What Pare cleans by default (SAFE)
 
@@ -37,11 +37,10 @@ Local Storage is **not** macOS Keychain, but it is **credential-adjacent**. Larg
 - Rules: `BrowserCachesRule` (REVIEW), `BrowserExtendedArtifactsRule` (SAFE + REVIEW), `BrowserReviewDataRule` (REVIEW).
 - Locations, layouts and bundle IDs: `ScanPolicy.browserStores`. `isRebuildableBrowserCache` lifts the 3-day age gate and
   raises the content-walk limits for disk, shader and code caches only, in the scan and the engine alike.
-- While a browser runs, everything Pare offers from its cache and profile folders is refused with "quit Chrome first".
-  The open-file check alone is not enough: Chrome holds almost none of its cache files open.
-- `CleanupEngine.quickClean` only accepts `.safe`.
-- UI: selection defaults = all SAFE checked, all REVIEW unchecked.
-
-## User-facing copy (suggested)
-
-> **Browser personal data** may sign you out of websites. Leave these unchecked unless you know you want them removed.
+- One finding per profile and cache folder, never one per file.
+- Chromium shader, GPU and code caches count only directly inside a known browser root or profile
+  (`isChromiumProfileFolderPath`).
+- While a browser runs, everything Pare offers from its cache and profile folders is refused with "quit Chrome first"
+  (`InUseBatchCheck`). The open-file check alone is not enough: Chrome holds almost none of its cache files open.
+- Disk caches appear under App caches & logs. Only site data may be described as "may sign you out"
+  (`CleanCategory.siteData`).

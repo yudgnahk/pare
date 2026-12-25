@@ -1,7 +1,7 @@
 # Manual test script — Pare 1.0 candidate
 
 Replaces the script in the #79 PR body. Run it on the ad-hoc **DMG** build from the release page
-(for example `Pare-1.0.0-rc.3-adhoc.dmg`), installed in `/Applications`. Do not use `make run-app`:
+(for example `Pare-1.0.0-rc.7-adhoc.dmg`), installed in `/Applications`. Do not use `make run-app`:
 it signs differently and skips Gatekeeper.
 
 Record for each step: pass/fail, scan time, Pare's memory, finding count, and a screenshot of anything odd.
@@ -28,7 +28,7 @@ Record for each step: pass/fail, scan time, Pare's memory, finding count, and a 
 **0. Gatekeeper on a fresh user account.** Create a new standard user (System Settings → Users &
 Groups), log in, and download the DMG **with a browser** (a copied file has no quarantine flag and
 skips Gatekeeper). Check `xattr -p com.apple.quarantine ~/Downloads/Pare-*.dmg` prints a value, then
-`shasum -a 256 -c SHA256SUMS`. Drag Pare to Applications and open it.
+`shasum -a 256 --ignore-missing -c SHA256SUMS`. Drag Pare to Applications and open it.
 *Expected:* macOS blocks it ("can't verify"); **Done** → System Settings → Privacy & Security →
 **Open Anyway** → password → **Open**. Pare launches without crashing. Next launch opens directly.
 Repeat steps 1–2 here, then return to the main account for the rest.
@@ -62,7 +62,9 @@ items and diagnostics can't be ticked.
 confirmation sheet doesn't include it. Idle-project dependency folders (`node_modules`, `.venv`) are
 Review, never pre-ticked, and a project whose only recent git activity is a `git fetch` counts as idle.
 
-**6. Quick Clean smoke test (#101).** Make sure `com.example.pare-test` is listed as Safe, then open
+**6. Quick Clean smoke test (#101).** Step 3 made the test folder look recently written, so age it again with
+`touch -t 202610010000 ~/Library/Caches/com.example.pare-test/blob.bin ~/Library/Caches/com.example.pare-test` and Rescan.
+Then make sure `com.example.pare-test` is listed as Safe, then open
 the menu next to **Clean …** → **Quick Clean**, read the sheet and confirm. The sheet shows what frees
 space now and what moves to the Trash, then one line per category with its size; a line with nothing in it is left out.
 *Expected:* the test folder goes to the Trash (it is not on the permanent list); the result card shows
@@ -127,7 +129,8 @@ Copy any small app to `~/Library/Application Support/Pare/leaving/test/0/` and o
 **13. Opened from Finder; Disk Analyzer and Settings in light and dark.** Quit Pare, open it from
 Applications and Scan. Switch appearance and visit every tab.
 *Expected:* uv cache and Go caches (report-only) appear as they do from Terminal. Disk Analyzer only
-adds items a Smart Scan finding covers, and every delete goes through a confirmation and the Trash.
+adds items a Smart Scan finding covers, and every delete asks first. Listed caches
+(npm, Homebrew and similar) are deleted for good, as in Smart Scan; the rest goes to the Trash.
 Disk Analyzer opens with Home Folder, Macintosh HD (your disk's name) and Choose Folder…. Open the disk: the total is close to
 the used space (not twice it), and other disks are listed without a size. Press Refresh, then Cancel: the measured list is back.
 Select a video in Movies: "Pare only cleans what Smart Scan checked. Show in Finder to remove it yourself."; select System: only the first sentence.

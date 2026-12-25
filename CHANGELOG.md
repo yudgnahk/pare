@@ -8,14 +8,14 @@ All notable changes to Pare are documented here.
 
 ## [1.0.0] — TODO(Kelvin): YYYY-MM-DD, fill in at tag time
 
-Changes since `v1.0.0-rc.2`: #99–#145, except #123. Ad-hoc signed, not notarized (`docs/distribution-adhoc.md`).
+Changes since `v1.0.0-rc.2`: #99–#146, except #123. Ad-hoc signed, not notarized (`docs/distribution-adhoc.md`).
 
 ### Added
 - **Apps finds apps in suite folders** (Setapp, Adobe), and Apple's own apps stay hidden until you ask for them.
 - Uninstall helps where it used to stop: an app only an administrator can move is handed to Finder and its leftovers cleaned after, a background extension can be asked to quit, and Homebrew's record of a removed app can go too. Privileged helper tools are shown, never moved.
 - Check Updates reads current Sparkle feeds, skips betas and updates for a newer macOS, and says how many apps it could check.
 - **Several apps can be uninstalled together**, each with Keep data (the default) or Remove found data, and one control for all. The result lists every leftover that was kept, and known data folders of common apps are shown. Shared or uncertain leftovers always need their own tick, one refused app doesn't stop the rest, and everything goes to the Trash (#145).
-- Diagnostics also explain large files and database dumps, unfinished downloads, old browser versions, extra Go toolchains, AI models, idle home folders, large npm dependency folders and Docker's memory, each with one button. Pare never deletes them (#144).
+- Diagnostics also explain large files and database dumps, unfinished downloads, old browser versions, extra Go toolchains, AI models, idle home folders, large npm dependency folders and Docker's memory, each with one line on what to do. Pare never deletes them (#144).
 - Disk Analyzer shows volumes it can't measure and unaccounted space at the disk root (#144).
 - **Processes tab.** Your processes as a tree with Memory, Resident and CPU. Cards for CPU, GPU, Memory, Swap, Free space, Network and Thermals, plus a one-line status. "Many copies" chips total repeated processes. Paseo agents show their project, idle time and "Open in Paseo". Tick a process and choose Quit…; anything still running after 5 s gets a Force Quit sheet. System processes and Pare itself can't be quit, and Paseo agents close in Paseo (#106–#109).
 - Smart Scan lists results in familiar categories (App caches, Communication, Developer tools, Projects, AI tools, Site data, Old versions, System) with owner chips under a one-line hero. Diagnostics sit under the hero (#100).
@@ -59,6 +59,7 @@ Changes since `v1.0.0-rc.2`: #99–#145, except #123. Ad-hoc signed, not notariz
 - Shorter text on every screen (#110–#115, #119).
 - Playwright, Cypress and Selenium browser downloads in `~/Library/Caches` are Review, not Safe; Quick Clean skips them (#122).
 - Restart Finder asks first, because it stops any copy in progress.
+- Flush DNS is gone from Maintenance: clearing the system's DNS cache needs admin rights, so it could not do what it said.
 - **A Maintenance action that did nothing says "Nothing done" and why**, for example when Mail and Safari are open or Pare lacks Full Disk Access. "Partly done" names what was skipped.
 - Settings → Developer tools says "Not the real pnpm" when a file is another program, and "docker" no longer breaks over two lines.
 - Memory and swap use memory units, as Activity Monitor does: a 16 GB Mac reads 16 GB, not 17.18. Disk sizes are unchanged.

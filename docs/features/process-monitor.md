@@ -1,11 +1,10 @@
 # Process monitor (Processes tab)
 
 Shows which branch of processes holds memory and CPU, e.g. `Paseo Daemon` → six `Claude Code`
-agents → one `code-review-graph serve` and one `gitnexus mcp` each. Slice 1 is view-only.
+agents → one `code-review-graph serve` and one `gitnexus mcp` each. A process can be asked to quit (see Quit).
 
 ## Decisions (maintainer, 2026-10-13)
 
-- **View only.** No kill button or menu in slice 1.
 - **Memory is `phys_footprint`** (`proc_pid_rusage`, `RUSAGE_INFO_V2`), the figure Activity Monitor
   shows. **Resident** (`ri_resident_size` from the same call, no extra syscall) sits beside it; see
   below. **CPU %** is user + system CPU time between two samples over the wall time between
@@ -74,8 +73,7 @@ frees swap and compressor space, not 1.41 GB of RAM.
 across the whole forest, since MCP servers sit one per agent in different branches. One line of chips
 above the tree (`gitnexus mcp ×18 · 860 MB`) shows kinds with at least 2 processes and 100 MB
 footprint, heaviest first, at most 6; resident memory is in the tooltip, and clicking a chip expands
-every branch holding a copy. Renamed from "Repeated processes" (2026-12-06): the owner could not read
-the old label, and the tree alone can't show totals spread across agents, so the strip stays.
+every branch holding a copy.
 
 ## System cards (2026-12-06)
 
@@ -86,7 +84,7 @@ Read-only, sampled with the tree only while the tab is visible; no root, no spaw
 | CPU | `HOST_CPU_LOAD_INFO` tick deltas, all cores (rows count one core as 100 %) |
 | GPU | IOAccelerator `PerformanceStatistics["Device Utilization %"]` (undocumented key; missing → "—") |
 | Memory | `HOST_VM_INFO64`: internal − purgeable + wired + compressed, of `hw.memsize`; badge from `kern.memorystatus_vm_pressure_level` |
-| Swap | `sysctlbyname("vm.swapusage")`; "heavy" from 4 GB (`HeavySwap`, shared with Smart Scan) |
+| Swap | `sysctlbyname("vm.swapusage")`; "heavy" from 4 GB (`HeavySwap`, the limit [diagnostics](diagnostics.md) use too) |
 | Free space | the shared `VolumeUsageModel` |
 | Network | `NET_RT_IFLIST2` 64-bit counters of the primary physical interface only (VPN tunnels would double count) |
 | Thermals | AppleSMC read-only: hottest CPU key for the chip (table from Stats, MIT), fan `FNum`/`F<i>Ac`; unknown chip → `ProcessInfo.thermalState` |
@@ -96,7 +94,7 @@ network rates use `formatBytes` (1000³).
 
 The SMC connection opens on first sample and closes when the tab hides. Its struct layout and keys are
 undocumented (public IOKit calls only), so every value is range-checked and a failure reads as "—".
-No metric needed private symbols or root, so none was dropped. A one-line status (memory pressure,
+A one-line status (memory pressure,
 heat, low disk, heavy swap, busy CPU, else "All normal.") replaces a health score.
 
 ## Quit (2026-12-06)

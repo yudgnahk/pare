@@ -22,7 +22,7 @@ Universal build: Apple silicon and Intel.
 - **Uninstall several apps together**, each with Keep data (the default) or Remove found data. Pare lists what it kept.
 - **Old versions are Safe:** older copies of an app and old versioned installs, always through the Trash.
 - **More explained in Diagnostics:** large files, unfinished downloads, old browser versions, AI models,
-  idle home folders and Docker memory, each with one button.
+  idle home folders and Docker memory, each with one line on what to do.
 - **Smart Scan** lists results in familiar categories, starts collapsed, and has one Clean button with
   Quick Clean and Deep Clean in its menu.
 - **Safer cleanup:** if Pare can't check which files are open, it holds back folders and app data
@@ -42,7 +42,8 @@ Universal build: Apple silicon and Intel.
 ## 1. Install
 
 **DMG.** Download `Pare-1.0.0-adhoc.dmg`, open it and drag **Pare** to **Applications**.
-To check the download, put `SHA256SUMS` in the same folder and run `shasum -a 256 -c SHA256SUMS`.
+To check the download, put `SHA256SUMS` in the same folder and run
+`shasum -a 256 --ignore-missing -c SHA256SUMS`.
 
 **Homebrew.**
 
