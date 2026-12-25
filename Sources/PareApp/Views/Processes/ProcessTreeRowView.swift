@@ -1,23 +1,18 @@
-import AppKit
 import SwiftUI
 import PareCore
 
 /// One outline row: disclosure, name (plus Paseo project and idle time), branch memory, resident memory and CPU.
 struct ProcessTreeRowView: View {
-    let row: ProcessRow
-    var canOpenPaseo = false
-    var eligibility: ProcessQuitEligibility? = nil
-    var isSelected = false
-    var isQuitting = false
+    let row: ProcessRowModel
+    let isQuitting: Bool
     let onToggle: () -> Void
-    var onOpenInPaseo: (PaseoAgentInfo) -> Void = { _ in }
-    var onSelect: () -> Void = {}
-    var onQuit: () -> Void = {}
+    let onOpenInPaseo: () -> Void
+    let onReveal: () -> Void
+    let onSelect: () -> Void
+    let onQuit: () -> Void
 
     @Environment(\.pareDisplayScale) private var scale
     @State private var isHovered = false
-
-    private var node: ProcessNode { row.node }
 
     var body: some View {
         // First-line alignment keeps chevron and numbers on the name when a Paseo caption adds lines.
@@ -32,7 +27,7 @@ struct ProcessTreeRowView: View {
         .contentShape(Rectangle())
         .onTapGesture { if row.hasChildren { onToggle() } }
         .hoverableRow(isHovered: $isHovered, verticalPadding: scale.space(6))
-        .help(helpText)
+        .help(row.helpText)
         .contextMenu { menu }
     }
 
@@ -41,43 +36,41 @@ struct ProcessTreeRowView: View {
         HStack(alignment: .firstTextBaseline, spacing: AppTheme.Spacing.md) {
             nameBlock
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Text(ProcessFormat.memory(node.branchFootprintBytes))
+            Text(row.memoryText)
                 .font(scale.font(13, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(AppTheme.textPrimary)
                 .frame(width: ProcessColumns.memory(scale), alignment: .trailing)
-            Text(ProcessFormat.memory(node.branchResidentBytes))
+            Text(row.residentText)
                 .font(scale.font(13, weight: .medium, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(AppTheme.textSecondary)
                 .frame(width: ProcessColumns.resident(scale), alignment: .trailing)
-            Text(ProcessFormat.cpu(node.branchCPUPercent))
+            Text(row.cpuText)
                 .font(scale.font(13, weight: .medium, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(AppTheme.textSecondary)
                 .frame(width: ProcessColumns.cpu(scale), alignment: .trailing)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(node.name)
-        .accessibilityValue(ProcessFormat.accessibilityValue(node))
+        .accessibilityLabel(row.name)
+        .accessibilityValue(row.accessibilityValue)
         .accessibilityActions {
             // The combined element swallows the inline "Open in Paseo" link.
-            if canOpenPaseo, let agent = node.paseoAgent {
-                Button("Open in Paseo") { onOpenInPaseo(agent) }
+            if row.opensInPaseo {
+                Button("Open in Paseo", action: onOpenInPaseo)
             }
         }
     }
 
-    private var canQuit: Bool { eligibility == .allowed }
-
     /// Only processes the policy allows get a live checkbox; the reason is in the tooltip otherwise.
     @ViewBuilder
     private var checkbox: some View {
-        let box = Toggle("Select \(node.name)", isOn: Binding(get: { isSelected }, set: { _ in onSelect() }))
+        let box = Toggle("Select \(row.name)", isOn: Binding(get: { row.isSelected }, set: { _ in onSelect() }))
             .toggleStyle(.checkbox)
             .labelsHidden()
             .frame(width: ProcessColumns.checkbox(scale))
-        switch eligibility {
+        switch row.eligibility {
         case .allowed:
             box.help("Select to quit")
         case .blocked(let block):
@@ -91,17 +84,15 @@ struct ProcessTreeRowView: View {
 
     @ViewBuilder
     private var menu: some View {
-        if canQuit {
+        if row.canQuit {
             Button("Quit…", action: onQuit)
                 .disabled(isQuitting)
         }
-        if let path = node.executablePath {
-            Button("Show in Finder") {
-                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: ProcessQuitPolicy.outermostAppPath(path) ?? path)])
-            }
+        if row.canReveal {
+            Button("Show in Finder", action: onReveal)
         }
-        if canOpenPaseo, let agent = node.paseoAgent {
-            Button("Open in Paseo") { onOpenInPaseo(agent) }
+        if row.opensInPaseo {
+            Button("Open in Paseo", action: onOpenInPaseo)
         }
     }
 
@@ -124,40 +115,46 @@ struct ProcessTreeRowView: View {
 
     private var nameBlock: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(node.name)
+            Text(row.name)
                 .font(scale.rowTitle)
                 .foregroundStyle(AppTheme.textPrimary)
                 .lineLimit(1)
                 .fixedSize()
-            if let agent = node.paseoAgent {
-                paseoDetails(agent)
-            } else if let quiet = ProcessFormat.quiet(node.branchQuietSeconds) {
-                meta(quiet)
+            switch row.context {
+            case .paseo(let project, let activity):
+                paseoDetails(project: project, activity: activity)
+            case .quiet(let text):
+                meta(text)
                     .help("No CPU use by this process or its children since the tab started watching.")
+            case nil:
+                EmptyView()
             }
-            if row.hasChildren {
-                meta("\(node.descendantCount + 1) processes")
+            if let count = row.countText {
+                meta(count)
             }
         }
     }
 
     @ViewBuilder
-    private func paseoDetails(_ agent: PaseoAgentInfo) -> some View {
-        if let project = agent.projectName {
+    private func paseoDetails(project: String?, activity: ProcessRowContext.PaseoActivity?) -> some View {
+        if let project {
             Text(project)
                 .font(scale.rowMeta)
                 .foregroundStyle(AppTheme.textSecondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
-        if let idle = agent.idleSeconds() {
-            meta("idle " + ProcessFormat.duration(idle))
-        } else if let status = agent.lastStatus {
+        switch activity {
+        case .idle(let text):
+            meta(text)
+        case .status(let status):
             Badge(text: status, color: status == "running" ? AppTheme.success : AppTheme.textSecondary)
                 .fixedSize()
+        case nil:
+            EmptyView()
         }
-        if canOpenPaseo {
-            Button("Open in Paseo") { onOpenInPaseo(agent) }
+        if row.opensInPaseo {
+            Button("Open in Paseo", action: onOpenInPaseo)
                 .buttonStyle(.link)
                 .font(scale.rowMeta)
                 .fixedSize()
@@ -173,11 +170,11 @@ struct ProcessTreeRowView: View {
             .lineLimit(1)
             .fixedSize()
     }
-
-    private var helpText: String {
-        let own = "\(node.executableName) · PID \(node.id.pid)\nThis process: \(ProcessFormat.memory(node.footprintBytes)), \(ProcessFormat.memory(node.residentBytes)) resident, CPU \(ProcessFormat.cpu(node.cpuPercent))"
-        guard row.hasChildren else { return own }
-        return own + "\nWith its \(node.descendantCount) child processes: \(ProcessFormat.memory(node.branchFootprintBytes)), \(ProcessFormat.memory(node.branchResidentBytes)) resident, CPU \(ProcessFormat.cpu(node.branchCPUPercent))"
-    }
 }
 
+extension ProcessTreeRowView: Equatable {
+    /// The closures only name the row, so equal data means an equal row.
+    nonisolated static func == (lhs: ProcessTreeRowView, rhs: ProcessTreeRowView) -> Bool {
+        lhs.row == rhs.row && lhs.isQuitting == rhs.isQuitting
+    }
+}

@@ -21,7 +21,21 @@ agents → one `code-review-graph serve` and one `gitnexus mcp` each. A process 
   `lastActivityAt`; the session title is not read). Missing folder, missing file, symlink, file over 256 KB or bad JSON: shown
   as a plain process, silently. Results are cached per uuid and re-read when the file's mtime changes;
   misses are retried after 30 s.
-- **Sampling runs only while the tab is visible** (every 2.5 s); leaving the tab cancels the task.
+- **Sampling runs only while the tab is visible**; leaving the tab, or hiding or covering its window, cancels the task.
+  See Sampling and drawing.
+
+## Sampling and drawing (2026-12-26)
+
+- **Every 3 s with Pare in front, every 8 s behind another app** with the window visible. 8 s stays under the 10 s
+  baseline limit of `ProcessMonitor` and `SystemVitalsMonitor`, so CPU % and quiet time survive. The interval counts
+  from the end of the last sample. When Pare comes to the front, the next sample is due 3 s after the last one: at once if that has passed.
+- **One publish per sample.** `ProcessMonitorViewModel` publishes one value, `ProcessScreenModel`, holding verdict, readings,
+  history, rows, bar scales, copies and counts. It is drawn from `ProcessScreenInputs` (the last sample plus what the
+  user set), and every change goes through `update(_:)`. A failed process read still publishes the fresh readings, over the last tree.
+- **Rows are values.** `ProcessRowModel` carries formatted texts, made at sample time; the row view is `.equatable()`, so
+  an unchanged row is not drawn again. It holds no path beyond the `.app`, and no arguments.
+- **Bars** (not drawn yet) share one scale: memory against the heaviest top-level branch or an eighth of physical memory,
+  CPU against the busiest one or one core, whichever is larger.
 
 ## Paseo agents (2026-12-06)
 
@@ -114,13 +128,16 @@ derived name: at most two with 10 % of physical memory each, or the busiest one 
 app stands out." GPU, network, temperature and fan never change the verdict. `VitalsHistory` keeps 60 readings in
 memory, cleared after a 10 s gap (the tab was left); a missing reading stays missing.
 
-## Sort and search (pure, not on screen yet)
+## Sort and search (no controls yet)
 
 - `ProcessTreeSorter`: siblings at every level by branch memory or CPU, descending; without a CPU reading, by
   memory. Given `keeping` places, rows stay put and new processes go to the end of their level.
+- **The order holds** while the pointer or keyboard focus is in the list, something is ticked or a quit question is open;
+  values keep updating. The next sample after that sorts again. Choosing a sort applies at once.
 - `ProcessSearch`: every word must be found, ignoring case and accents, in one process's name, executable name or
   Paseo project. Matches keep their subtree; ancestors stay, opened, with their true totals. The result is for
-  display only: quit eligibility always reads the whole tree. Arguments are not kept, so they cannot be searched.
+  display only: quit eligibility always reads the whole tree, and ticks hidden by a search stay. Arguments are not
+  kept, so they cannot be searched. A match starts closed; rows opened during a search do not change the tree behind it.
 
 ## Quit (2026-12-06)
 
@@ -142,3 +159,5 @@ Rows get a checkbox only when `ProcessQuitPolicy` says `.allowed`; the reason si
   pid reused between the check and the signal remains a microsecond window.
 - Only the ticked process is signalled, not its subtree; the sheet's memory figure counts its branch,
   since apps take their helpers with them.
+- **While a question is open** each sample checks its targets again. One that is no longer `.allowed` leaves the question;
+  when none is left it closes with "Nothing was quit." and the reason. A force quit target that has exited reads "Slack has quit."

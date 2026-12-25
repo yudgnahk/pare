@@ -2,6 +2,8 @@ import PareCore
 
 /// SF Symbols for tool/app groups and owner-browser headers.
 enum OwnerIcon {
+    static let unknownSymbol = "app.fill"
+
     /// Symbol for a tool-group or owner name; unknown names get a generic app glyph.
     static func symbol(forName name: String) -> String {
         switch name {
@@ -29,7 +31,7 @@ enum OwnerIcon {
         case "Figma", "Sketch", "Adobe": return "paintbrush.pointed.fill"
         case "DaVinci Resolve", "Final Cut Pro": return "film.fill"
         case "Other": return "questionmark.folder"
-        default: return "app.fill"
+        default: return unknownSymbol
         }
     }
 
@@ -41,7 +43,7 @@ enum OwnerIcon {
         case .other: return "questionmark.folder"
         case .tool:
             let named = symbol(forName: owner.displayName)
-            return named == "app.fill" ? "wrench.and.screwdriver.fill" : named
+            return named == unknownSymbol ? "wrench.and.screwdriver.fill" : named
         case .app: return symbol(forName: owner.displayName)
         }
     }

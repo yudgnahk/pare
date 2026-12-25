@@ -57,6 +57,7 @@ final class AppModelStore: ObservableObject {
             diskClean?.applyExclusions(of: $0)
         }
         self.history = history ?? HistoryViewModel()
+        self.processes.volumeUsage = { [volume] in volume.usage }
         apps.homebrew = self.homebrew
         apps.onInstalledAppsChanged = { [weak homebrew = self.homebrew] in homebrew?.markStale() }
         self.homebrew.onInstalledAppsChanged = { [weak apps] in apps?.markStale() }

@@ -50,7 +50,7 @@ final class ProcessMonitorViewModelTests: XCTestCase {
         let model = ProcessMonitorViewModel(monitor: ProcessMonitor(provider: EmptyProvider(), paseo: nil), vitals: nil)
 
         await model.refreshOnce()
-        XCTAssertEqual(model.state, .loaded)
+        XCTAssertEqual(model.screen.loadState, .loaded)
         XCTAssertEqual(model.tree, .empty)
 
         model.start()
@@ -173,9 +173,9 @@ final class ProcessMonitorViewModelTests: XCTestCase {
 
         model.applySnapshotTree(SnapshotFixtures.processTree, expanded: [])
 
-        XCTAssertEqual(Set(model.kinds.map(\.name)), ["Claude Code", "gitnexus mcp", "code-review-graph serve"])
-        XCTAssertEqual(model.kinds.first?.name, "Claude Code")
-        XCTAssertTrue(model.kinds.allSatisfy { $0.processCount == 3 })
+        XCTAssertEqual(Set(model.screen.kinds.map(\.name)), ["Claude Code", "gitnexus mcp", "code-review-graph serve"])
+        XCTAssertEqual(model.screen.kinds.first?.name, "Claude Code")
+        XCTAssertTrue(model.screen.kinds.allSatisfy { $0.processCount == 3 })
     }
 
     func testOpenInPaseoTargetsThePaseoAppWithTheAgentLink() throws {
@@ -245,10 +245,10 @@ final class ProcessMonitorViewModelTests: XCTestCase {
         )
 
         XCTAssertEqual(
-            ProcessFormat.accessibilityValue(measured),
+            ProcessFormat.accessibilityValue(.init(branchOf: measured)),
             "Memory \(ProcessFormat.memory(2_000_000)), resident \(ProcessFormat.memory(1_000_000)), CPU 3.2%"
         )
-        XCTAssertTrue(ProcessFormat.accessibilityValue(node(1)).hasSuffix("CPU not measured yet"))
+        XCTAssertTrue(ProcessFormat.accessibilityValue(.init(branchOf: node(1))).hasSuffix("CPU not measured yet"))
     }
 
     func testChipExpandsEveryBranchHoldingACopy() {
@@ -257,7 +257,7 @@ final class ProcessMonitorViewModelTests: XCTestCase {
 
         model.expandBranches(containing: "gitnexus mcp")
 
-        let visible = model.rows.map(\.node.name)
+        let visible = model.screen.rows.map(\.name)
         XCTAssertEqual(visible.filter { $0 == "gitnexus mcp" }.count, 3)
         XCTAssertTrue(model.expanded.contains(ProcessID(pid: 900, startMicros: 1)))
     }
@@ -265,15 +265,17 @@ final class ProcessMonitorViewModelTests: XCTestCase {
     func testSnapshotPinsVitals() {
         let model = ProcessMonitorViewModel(monitor: ProcessMonitor(provider: EmptyProvider(), paseo: nil), vitals: nil)
         model.applySnapshotTree(SnapshotFixtures.processTree, expanded: [])
-        XCTAssertEqual(model.vitals, SnapshotFixtures.vitals)
+        XCTAssertEqual(model.screen.vitals, SnapshotFixtures.vitals)
     }
 
-    private func quitModel(alive: Bool, signals: QuitRecorder) -> ProcessMonitorViewModel {
+    private func quitModel(
+        alive: Bool, signals: QuitRecorder, provider: ProcessSnapshotProviding = EmptyProvider()
+    ) -> ProcessMonitorViewModel {
         let context = ProcessQuitContext(pareProcessID: 999, paseoSupervisorPID: nil, bundleIdentifier: { _ in nil })
         let inspector = QuitInspector(alive: alive, signals: signals)
         let quitter = ProcessQuitter(inspector: inspector, signaller: signals, userID: QuitInspector.user, sleep: { _ in })
         let model = ProcessMonitorViewModel(
-            monitor: ProcessMonitor(provider: EmptyProvider(), paseo: nil),
+            monitor: ProcessMonitor(provider: provider, paseo: nil),
             vitals: nil,
             paseo: PaseoLauncher(appURL: { nil }, serverID: { nil }, openInApp: { _, _ in }),
             quitter: quitter,
@@ -369,7 +371,8 @@ final class ProcessMonitorViewModelTests: XCTestCase {
 
     func testSurvivorsOfferForceQuit() async {
         let signals = QuitRecorder()
-        let model = quitModel(alive: true, signals: signals)
+        let provider = SlackProvider(inspector: QuitInspector(alive: true, signals: signals))
+        let model = quitModel(alive: true, signals: signals, provider: provider)
 
         model.requestQuit(only: QuitInspector.slack)
         model.confirmQuit()
@@ -471,6 +474,21 @@ private struct QuitInspector: ProcessInspecting {
         return LiveProcessInfo(id: Self.slack, parentPID: 1, uid: Self.user, ruid: Self.user, isZombie: false,
                                executablePath: "/Applications/Slack.app/Contents/MacOS/Slack")
     }
+}
+
+/// Lists Slack for as long as the kernel stand-in says it runs.
+private struct SlackProvider: ProcessSnapshotProviding {
+    let inspector: QuitInspector
+
+    func listProcesses() throws -> [ProcessRecord] {
+        guard let live = inspector.liveInfo(pid: QuitInspector.slack.pid) else { return [] }
+        return [ProcessRecord(
+            id: live.id, parentPID: live.parentPID, kernelName: "Slack", executablePath: live.executablePath,
+            footprintBytes: 300 << 20, residentBytes: 1, cpuTimeNanos: 0
+        )]
+    }
+
+    func arguments(of pid: Int32) -> [String]? { nil }
 }
 
 /// Records whether each signal was forced.

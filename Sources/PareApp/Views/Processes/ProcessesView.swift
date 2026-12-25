@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import PareCore
 
@@ -11,9 +12,7 @@ struct ProcessesView: View {
     @State private var hostID = UUID()
     @State private var isWindowVisible = true
 
-    private var health: SystemHealth {
-        SystemHealth.make(vitals: viewModel.vitals, volume: volume.usage, tree: viewModel.tree, history: viewModel.history)
-    }
+    private var screen: ProcessScreenModel { viewModel.screen }
 
     var body: some View {
         ModuleChrome(destination: .processes) {
@@ -60,7 +59,7 @@ struct ProcessesView: View {
 
     @ViewBuilder
     private var content: some View {
-        switch (viewModel.state, viewModel.tree.roots.isEmpty) {
+        switch (screen.loadState, screen.processCount == 0) {
         case (.error(let message), true):
             EmptyStateView(
                 icon: "exclamationmark.triangle",
@@ -78,12 +77,12 @@ struct ProcessesView: View {
             LoadingStateView(message: "Reading processes…")
         case (_, false):
             VStack(alignment: .leading, spacing: AppTheme.Spacing.md) {
-                if case .error(let message) = viewModel.state {
+                if case .error(let message) = screen.loadState {
                     ErrorBanner(message: message)
                 }
-                SystemVitalsPanel(health: health, vitals: viewModel.vitals, volume: volume.usage)
-                if !viewModel.kinds.isEmpty {
-                    ProcessKindStrip(kinds: viewModel.kinds) { viewModel.expandBranches(containing: $0) }
+                SystemVitalsPanel(health: screen.health, vitals: screen.vitals, volume: volume.usage)
+                if !screen.kinds.isEmpty {
+                    ProcessKindStrip(kinds: screen.kinds) { viewModel.expandBranches(containing: $0) }
                 }
                 table
             }
@@ -95,7 +94,7 @@ struct ProcessesView: View {
             VStack(spacing: 0) {
                 TableHeaderRow(spacing: AppTheme.Spacing.md) {
                     Color.clear.frame(width: ProcessColumns.checkbox(scale), height: 1)
-                    Text("\(viewModel.tree.processCount) processes").frame(maxWidth: .infinity, alignment: .leading)
+                    Text(screen.countText).frame(maxWidth: .infinity, alignment: .leading)
                     Text("Memory").frame(width: ProcessColumns.memory(scale), alignment: .trailing)
                         .help(ProcessFormat.memoryHelp)
                     Text("Resident").frame(width: ProcessColumns.resident(scale), alignment: .trailing)
@@ -104,18 +103,17 @@ struct ProcessesView: View {
                 }
                 ScrollView {
                     LazyVStack(spacing: 0) {
-                        ForEach(viewModel.rows) { row in
+                        ForEach(screen.rows) { row in
                             ProcessTreeRowView(
                                 row: row,
-                                canOpenPaseo: viewModel.canOpenPaseo,
-                                eligibility: viewModel.eligibility[row.id],
-                                isSelected: viewModel.selection.contains(row.id),
                                 isQuitting: viewModel.isQuitting,
                                 onToggle: { viewModel.toggle(row.id) },
-                                onOpenInPaseo: { viewModel.openInPaseo($0) },
+                                onOpenInPaseo: { viewModel.openInPaseo(row.id) },
+                                onReveal: { reveal(row.id) },
                                 onSelect: { viewModel.toggleSelection(row.id) },
                                 onQuit: { viewModel.requestQuit(only: row.id) }
                             )
+                            .equatable()
                         }
                     }
                     .padding(.vertical, AppTheme.Spacing.xs)
@@ -125,6 +123,12 @@ struct ProcessesView: View {
             }
         }
         .frame(maxHeight: .infinity, alignment: .top)
+        .onHover { viewModel.setAiming($0, at: .pointer, host: hostID) }
+    }
+
+    private func reveal(_ id: ProcessID) {
+        guard let path = viewModel.finderPath(of: id) else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
     }
 }
 
@@ -134,43 +138,4 @@ enum ProcessColumns {
     static func memory(_ scale: DisplayScale) -> CGFloat { scale.scaled(96) }
     static func resident(_ scale: DisplayScale) -> CGFloat { scale.scaled(96) }
     static func cpu(_ scale: DisplayScale) -> CGFloat { scale.scaled(64) }
-}
-
-enum ProcessFormat {
-    static let memoryHelp = "Memory as Activity Monitor shows it, including compressed and swapped pages."
-    static let residentHelp = "In RAM right now; shared pages count in every process using them."
-
-    static func memory(_ bytes: UInt64) -> String {
-        ScanReportPresenter.formatMemory(Int64(clamping: bytes))
-    }
-
-    /// Quiet time is shown only once it says something: two minutes without CPU.
-    static let minQuietSeconds: Double = 120
-
-    /// "0% CPU · 7 min" for a branch quiet at least `minQuietSeconds`.
-    static func quiet(_ seconds: Double?) -> String? {
-        guard let seconds, seconds >= minQuietSeconds else { return nil }
-        return "0% CPU · " + duration(seconds)
-    }
-
-    /// "<1 min", "52 min", "3 h", "2 d".
-    static func duration(_ seconds: TimeInterval) -> String {
-        let minutes = Int(max(0, seconds) / 60)
-        if minutes < 1 { return "<1 min" }
-        if minutes < 60 { return "\(minutes) min" }
-        if minutes < 24 * 60 { return "\(minutes / 60) h" }
-        return "\(minutes / (24 * 60)) d"
-    }
-
-    /// VoiceOver value for a row's numbers: "Memory 1.2 GB, resident 800 MB, CPU 3.2%".
-    static func accessibilityValue(_ node: ProcessNode) -> String {
-        let cpuText = node.branchCPUPercent == nil ? "not measured yet" : cpu(node.branchCPUPercent)
-        return "Memory \(memory(node.branchFootprintBytes)), resident \(memory(node.branchResidentBytes)), CPU \(cpuText)"
-    }
-
-    /// "—" until a second sample makes CPU measurable.
-    static func cpu(_ percent: Double?) -> String {
-        guard let percent else { return "—" }
-        return percent < 0.1 ? "0%" : String(format: percent < 10 ? "%.1f%%" : "%.0f%%", percent)
-    }
 }

@@ -1,0 +1,132 @@
+import Foundation
+import PareCore
+@testable import PareApp
+
+/// One process of a fake forest; pids double as ids.
+struct ScreenProcess {
+    let pid: Int32
+    var parent: Int32 = 1
+    let name: String
+    var mb: UInt64 = 100
+    var cpu: Double? = nil
+    var agent: PaseoAgentInfo? = nil
+
+    var id: ProcessID { ProcessID(pid: pid, startMicros: 1) }
+    var path: String { "/Applications/\(name).app/Contents/MacOS/\(name)" }
+
+    var record: ProcessRecord {
+        ProcessRecord(
+            id: id, parentPID: parent, kernelName: name, executablePath: path,
+            footprintBytes: mb << 20, residentBytes: mb << 20, cpuTimeNanos: 0
+        )
+    }
+
+    static func tree(_ processes: [ScreenProcess]) -> ProcessTree {
+        ProcessTreeBuilder.build(processes.map {
+            ProcessTreeBuilder.Input(
+                record: $0.record,
+                identity: ProcessIdentity(displayName: $0.name, executableName: $0.name),
+                cpuPercent: $0.cpu,
+                paseoAgent: $0.agent
+            )
+        })
+    }
+}
+
+/// The process list a test sets, or a failure to read it.
+final class ScreenProvider: ProcessSnapshotProviding, @unchecked Sendable {
+    struct Unreadable: Error {}
+
+    private let lock = NSLock()
+    private var stored: [ScreenProcess]?
+    private var readCount = 0
+
+    init(_ processes: [ScreenProcess] = []) {
+        stored = processes
+    }
+
+    /// Nil makes the next reads fail.
+    func set(_ processes: [ScreenProcess]?) {
+        lock.lock(); defer { lock.unlock() }
+        stored = processes
+    }
+
+    var reads: Int {
+        lock.lock(); defer { lock.unlock() }
+        return readCount
+    }
+
+    func listProcesses() throws -> [ProcessRecord] {
+        lock.lock(); defer { lock.unlock() }
+        readCount += 1
+        guard let stored else { throw Unreadable() }
+        return stored.map(\.record)
+    }
+
+    func arguments(of pid: Int32) -> [String]? { nil }
+}
+
+/// Swap grows by 1 MB per sample, so a test can tell which reading is on screen.
+final class ScreenSampler: SystemSampling, @unchecked Sendable {
+    private let lock = NSLock()
+    private var count: UInt64 = 0
+
+    func sample() -> SystemSample {
+        lock.lock(); defer { lock.unlock() }
+        count += 1
+        return SystemSample(monotonicNanos: count * 3_000_000_000, pressureLevel: 1, swapUsedBytes: count << 20)
+    }
+
+    func close() {}
+}
+
+/// A clock moved by hand and a sleep that lasts until it is cancelled.
+final class ScreenClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var now: UInt64 = 1_000_000_000
+    private var asked: [UInt64] = []
+
+    var nanos: UInt64 {
+        lock.lock(); defer { lock.unlock() }
+        return now
+    }
+
+    /// Every pause the view model asked for, in order.
+    var pauses: [UInt64] {
+        lock.lock(); defer { lock.unlock() }
+        return asked
+    }
+
+    func advance(_ nanos: UInt64) {
+        lock.lock(); defer { lock.unlock() }
+        now += nanos
+    }
+
+    func sleep(_ nanos: UInt64) async {
+        note(nanos)
+        try? await Task.sleep(nanoseconds: 600_000_000_000)
+    }
+
+    private func note(_ nanos: UInt64) {
+        lock.lock(); defer { lock.unlock() }
+        asked.append(nanos)
+    }
+}
+
+extension ProcessMonitorViewModel {
+    /// Reads only what the fixtures say: no real process, bundle, Paseo folder or app state.
+    static func fixture(
+        _ provider: ScreenProvider = ScreenProvider(), vitals: SystemVitalsMonitor? = nil,
+        isActive: Bool = true, clock: ScreenClock = ScreenClock()
+    ) -> ProcessMonitorViewModel {
+        ProcessMonitorViewModel(
+            monitor: ProcessMonitor(provider: provider, paseo: nil),
+            vitals: vitals,
+            paseo: PaseoLauncher(appURL: { nil }, serverID: { nil }, openInApp: { _, _ in }),
+            makeQuitContext: { ProcessQuitContext(pareProcessID: 999, paseoSupervisorPID: nil, bundleIdentifier: { _ in nil }) },
+            appIsActive: { isActive },
+            uptimeNanos: { clock.nanos },
+            sleep: { await clock.sleep($0) }
+        )
+    }
+}

@@ -13,7 +13,7 @@ struct ProcessQuitBar: View {
     var body: some View {
         HStack(spacing: AppTheme.Spacing.md) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(Self.title(count: count, memoryBytes: viewModel.memory(of: viewModel.selection),
+                Text(Self.title(count: count, memoryBytes: viewModel.screen.selectedBytes,
                                 isQuitting: viewModel.isQuitting, message: viewModel.quitMessage))
                     .font(scale.font(14, weight: .semibold))
                     .foregroundStyle(AppTheme.textPrimary)
