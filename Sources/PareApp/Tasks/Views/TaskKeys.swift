@@ -17,13 +17,13 @@ struct TaskKeyPlan: Equatable {
     let escape: Target
     let enter: Target
 
-    /// A destructive primary never gets Return, and Progress gives neither key to the task.
+    /// A destructive primary, or one that needs a click, never gets Return; Progress gives neither key to the task.
     static func plan(phase: TaskPhase, primary: TaskAction?, hasQuestion: Bool, contentClaimsKeys: Bool) -> TaskKeyPlan {
         if hasQuestion { return TaskKeyPlan(escape: .safeAnswer, enter: .safeAnswer) }
         if contentClaimsKeys { return TaskKeyPlan(escape: .content, enter: .content) }
         switch phase {
         case .review:
-            let takesReturn = primary.map { !$0.isDestructive && $0.isEnabled } ?? false
+            let takesReturn = primary.map { !$0.isDestructive && !$0.needsClick && $0.isEnabled } ?? false
             return TaskKeyPlan(escape: .leave, enter: takesReturn ? .primary : .nothing)
         case .progress:
             return TaskKeyPlan(escape: .nothing, enter: .nothing)

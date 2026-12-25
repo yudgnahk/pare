@@ -109,6 +109,8 @@ struct TaskAction {
     let title: String
     var symbol: String? = nil
     var isDestructive = false
+    /// Never on Return, though not destructive: it can still cost unsaved work.
+    var needsClick = false
     var isEnabled = true
     let run: () -> Void
 }
