@@ -69,6 +69,8 @@ final class HomebrewManagerViewModel: ObservableObject {
     @Published private(set) var isCleaningUp = false
     /// Asked before Homebrew changes anything; nil means go.
     var busyCheck: BusyCheck = { nil }
+    /// Says why a request did nothing while a Review waits.
+    var onRefusedRequest: (String) -> Void = { _ in }
 
     // MARK: - Computed
 
@@ -102,13 +104,14 @@ final class HomebrewManagerViewModel: ObservableObject {
 
     /// Tells the Apps tab that its list is out of date.
     var onInstalledAppsChanged: (() -> Void)?
-    private var needsReload = false
+    private(set) var needsReload = false
 
     /// The list may be wrong after an uninstall in Apps; it is read again when the tab opens.
     func markStale() { needsReload = loadState != .idle }
 
     func loadIfNeeded() {
-        guard loadState == .idle || needsReload, !isOperationRunning, !isUpdatingList else { return }
+        // A reload clears the ticks the waiting Review came from.
+        guard loadState == .idle || needsReload, !isOperationRunning, !isUpdatingList, waitingReview == nil else { return }
         load()
     }
 
@@ -213,7 +216,7 @@ final class HomebrewManagerViewModel: ObservableObject {
 
     /// Opens the sheet at once; its button waits until Homebrew has said what it would do with each app.
     func requestAdopt(_ candidates: [MigrationCandidate]) {
-        guard !isOperationRunning, !isUpdatingList, !candidates.isEmpty else { return }
+        guard !isOperationRunning, !isUpdatingList, !candidates.isEmpty, !refusesWhileReviewWaits() else { return }
         let pending = PendingConfirmation(adopting: candidates)
         pendingConfirmation = pending
         adoptCheck?.cancel()
@@ -305,7 +308,7 @@ final class HomebrewManagerViewModel: ObservableObject {
     func requestConfirmation(
         action: ConfirmationAction, steps: [BrewStep], casks: [BrewCask] = [], appPaths: [String: String] = [:]
     ) {
-        guard !isOperationRunning, !isUpdatingList, !steps.isEmpty else { return }
+        guard !isOperationRunning, !isUpdatingList, !steps.isEmpty, !refusesWhileReviewWaits() else { return }
         pendingConfirmation = PendingConfirmation(action: action, steps: steps, casks: casks, appPaths: appPaths)
     }
 

@@ -57,44 +57,20 @@ extension HomebrewManagerViewModel {
             self.candidates = candidates
         }
 
-        private var isUninstall: Bool { action.batchKind == .uninstall }
-        private var removesRecordsOnly: Bool { !casks.isEmpty && casks.allSatisfy(\.removesOnlyRecord) }
-
-        /// What the title does not say, one line per fact.
+        /// What the title does not say, one line per fact; an uninstall says it on its Review.
         var facts: [String] {
             switch action {
-            case .uninstallFormulae: return []
+            case .uninstallFormulae, .uninstallCasks: return []
             // Homebrew adds outdated formulae that need these or that these need.
             case .upgradePackages: return targets.contains(where: \.isFormula) ? ["Homebrew may also upgrade related packages."] : []
-            case .uninstallCasks: return [uninstallCasksFact]
             case .adoptApps: return ["Homebrew will manage these apps."]
             }
         }
 
-        private var uninstallCasksFact: String {
-            let removesLoginItems = casks.contains(where: \.removesLoginItems)
-            if removesRecordsOnly {
-                return (removesLoginItems ? "Removes Homebrew's record and the app's login item." : "Removes only Homebrew's record.")
-                    + " The app is gone already."
-            }
-            let removesItems = removesLoginItems || casks.contains(where: \.removesLaunchItems)
-            guard !casks.isEmpty, casks.allSatisfy({ $0.isOrphaned && !$0.hasReturned }) else {
-                return removesItems ? "Also removes their apps and background items." : "Also removes their apps."
-            }
-            return "The app is gone already." + (removesItems ? " Also removes its background items." : "")
-        }
-
-        private static let quitWarning = "Homebrew may quit open apps. Save your work first."
-
         var warnings: [String] {
-            if isUninstall {
-                guard !removesRecordsOnly else { return [] }
-                let quitsApps = casks.contains { !$0.closedAppIDs.isEmpty }
-                return ["Skips the Trash. Can't be undone."] + (quitsApps ? [Self.quitWarning] : [])
-            }
             // Homebrew quits a cask's running app before it upgrades it.
             let upgradesCask = action == .upgradePackages && targets.contains { !$0.isFormula }
-            return upgradesCask ? [Self.quitWarning] : []
+            return upgradesCask ? [BrewUninstallReviewText.quitWarning] : []
         }
 
         var isChecking: Bool { !candidates.isEmpty && verdicts == nil }

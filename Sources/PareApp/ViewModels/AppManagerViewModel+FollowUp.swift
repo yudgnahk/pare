@@ -195,6 +195,7 @@ extension AppManagerViewModel {
                 if !homebrew.requestUpgrade(offer) { updateFeedback = HomebrewManagerViewModel.busyText }
             case .notACask: openUpdatePage(of: app)
             case .unavailable(let reason): updateFeedback = reason
+            case .reviewWaiting: break
             }
         }
     }

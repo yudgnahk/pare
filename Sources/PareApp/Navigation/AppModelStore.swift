@@ -50,6 +50,7 @@ final class AppModelStore: ObservableObject {
             await history?.restoreForTask(recordID: id, onlyPaths: paths) ?? .unreadable
         }
         tasks.attach(apps)
+        tasks.attach(self.homebrew)
         pageActivityFeeds = makePageActivityFeeds() + [connectBusyChecks()]
     }
 }

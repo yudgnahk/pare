@@ -1,7 +1,7 @@
 import SwiftUI
 import PareCore
 
-/// Names the packages and commands before Homebrew changes anything.
+/// Names the packages and commands before Homebrew upgrades or adopts; an uninstall asks on its task screen.
 struct HomebrewConfirmationSheet: View {
     @Environment(\.pareDisplayScale) private var scale
     let pending: HomebrewManagerViewModel.PendingConfirmation
@@ -9,10 +9,6 @@ struct HomebrewConfirmationSheet: View {
     var busyLabel: String? = nil
     let onCancel: () -> Void
     let onConfirm: () -> Void
-
-    private var isDestructive: Bool {
-        pending.action == .uninstallFormulae || pending.action == .uninstallCasks
-    }
 
     private var selectedCount: Int {
         pending.candidates.isEmpty ? pending.names.count : pending.candidates.count
@@ -22,18 +18,6 @@ struct HomebrewConfirmationSheet: View {
         let preview = pending.names.prefix(5).joined(separator: ", ")
         let remainder = pending.names.count - min(pending.names.count, 5)
         return remainder > 0 ? "\(preview), and \(remainder) more" : preview
-    }
-
-    private static let maxVisibleCommands = 5
-
-    private var commandLines: [String] {
-        BrewBulkPlanning.commandPreviewLines(commands: pending.commands, maxVisible: Self.maxVisibleCommands)
-    }
-
-    /// Only when the lines below don't show every command.
-    private var patternSummary: String? {
-        guard pending.commands.count > Self.maxVisibleCommands else { return nil }
-        return BrewBulkPlanning.commandPatternSummary(commands: pending.commands)
     }
 
     private var factLines: some View {
@@ -59,32 +43,12 @@ struct HomebrewConfirmationSheet: View {
         }
     }
 
-    private var commandPreview: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(pending.commands.count > 1 ? "Homebrew commands" : "Homebrew command")
-                .font(scale.font(12, weight: .semibold))
-                .foregroundStyle(AppTheme.textSecondary)
-            if let patternSummary {
-                Text(patternSummary)
-                    .font(scale.font(12))
-                    .foregroundStyle(AppTheme.textSecondary)
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                ForEach(Array(commandLines.enumerated()), id: \.offset) { _, line in
-                    Text(line)
-                        .font(scale.font(12, design: .monospaced))
-                        .textSelection(.enabled)
-                }
-            }
-        }
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 12) {
-                Image(systemName: isDestructive ? "exclamationmark.triangle.fill" : "checkmark.shield.fill")
+                Image(systemName: "checkmark.shield.fill")
                     .font(scale.font(26, weight: .semibold))
-                    .foregroundStyle(isDestructive ? AppTheme.warning : AppTheme.accent)
+                    .foregroundStyle(AppTheme.accent)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(pending.action.title)
                         .font(scale.font(18, weight: .semibold))
@@ -104,7 +68,7 @@ struct HomebrewConfirmationSheet: View {
                         AdoptCheckList(pending: pending)
                     }
 
-                    if !pending.commands.isEmpty { commandPreview }
+                    if !pending.commands.isEmpty { BrewCommandBlock(commands: pending.commands) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -115,17 +79,10 @@ struct HomebrewConfirmationSheet: View {
                 Spacer()
                 Button("Cancel", action: onCancel)
                     .keyboardShortcut(.cancelAction)
-                if isDestructive {
-                    Button(pending.action.title, role: .destructive, action: onConfirm)
-                        .buttonStyle(.borderedProminent)
-                        .tint(AppTheme.warning)
-                        .disabled(busyLabel != nil)
-                } else {
-                    Button(pending.action.title, action: onConfirm)
-                        .keyboardShortcut(.defaultAction)
-                        .buttonStyle(.borderedProminent)
-                        .disabled(!pending.canConfirm || busyLabel != nil)
-                }
+                Button(pending.action.title, action: onConfirm)
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!pending.canConfirm || busyLabel != nil)
             }
         }
         .padding(24)

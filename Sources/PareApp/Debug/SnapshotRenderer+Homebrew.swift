@@ -14,11 +14,29 @@ extension SnapshotRenderer {
             tab("10e-homebrew-old-list", .outdated, width: AppTheme.Window.minWidth) {
                 $0.reloadError = "Could not update Homebrew. " + HomebrewManagerViewModel.oldListText(date: $0.listDate)
             },
-            Scene(name: "10f-homebrew-uninstall-sheets", destination: .homebrew, width: 2720, height: 460, sheet: uninstallSheets) { _ in },
+            Scene(
+                name: "10f-homebrew-uninstall-cask", destination: .homebrew,
+                width: AppTheme.Window.minWidth, height: AppTheme.Window.minHeight
+            ) { store in
+                store.homebrew.uninstall(cask: SnapshotFixtures.brewCasks[1])
+            },
             Scene(name: "10g-homebrew-upgrade-sheets", destination: .homebrew, width: 1100, height: 460, sheet: upgradeSheets) { _ in },
             Scene(name: "10h-homebrew-adopt-sheets", destination: .homebrew, width: 1640, height: 600, sheet: adoptSheets) { _ in },
             Scene(name: "10i-homebrew-operation-sheets", destination: .homebrew, width: 1300, height: 1500, sheet: operationSheets) { _ in },
             Scene(name: "10j-homebrew-leave-sheets", destination: .homebrew, width: 1000, height: 320, sheet: leaveSheets) { _ in },
+            Scene(name: "10k-homebrew-uninstall-casks", destination: .homebrew, height: 900, sheet: openBatch) { store in
+                let casks = SnapshotFixtures.brewUninstallBatch
+                store.homebrew.requestConfirmation(
+                    action: .uninstallCasks, steps: casks.map(BrewBulkPlanning.uninstallStep(for:)), casks: casks
+                )
+            },
+            tab("10l-homebrew-uninstall-formulae", .formulae, width: AppTheme.Window.minWidth) { model in
+                ["imagemagick", "pandoc", "wget"].forEach(model.toggleSelection(id:))
+                model.requestBulkAction()
+            },
+            tab("10m-homebrew-remove-record", .casks, width: AppTheme.Window.minWidth) { model in
+                model.casks.first(where: \.removesLoginItems).map(model.uninstall(cask:))
+            },
         ]
     }
 
@@ -49,18 +67,13 @@ extension SnapshotRenderer {
         return model.pendingConfirmation
     }
 
-    private static func uninstallSheets(_: AppModelStore) -> AnyView {
-        confirmations([
-            { model in model.uninstall(formula: model.formulae[0]) },
-            { model in
-                model.selectedTab = .casks
-                ["vlc", "audacity"].forEach(model.toggleSelection(id:))
-                model.requestBulkAction()
-            },
-            { model in model.casks.first(where: \.removesOnlyRecord).map(model.uninstall(cask:)) },
-            { model in model.casks.first(where: \.removesLoginItems).map(model.uninstall(cask:)) },
-            { model in model.casks.first(where: \.sendsSignals).map(model.uninstall(cask:)) },
-        ])
+    /// A batch with two rows open: one whose steps Pare can't read, one whose app is gone.
+    private static func openBatch(_ store: AppModelStore) -> AnyView {
+        AnyView(MainShellView(selection: .constant(.homebrew), models: store, snapshotRoute: { _ in
+            AnyView(BrewTaskScreen(
+                viewModel: store.homebrew, tasks: store.tasks, initiallyOpen: ["harbor-vpn", "dbeaver-community"]
+            ))
+        }))
     }
 
     private static func upgradeSheets(_: AppModelStore) -> AnyView {

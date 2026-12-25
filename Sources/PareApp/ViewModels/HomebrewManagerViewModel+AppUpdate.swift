@@ -14,6 +14,8 @@ enum AppUpdateAnswer {
     case notACask
     /// Homebrew can't update it now; one or two short sentences on why.
     case unavailable(String)
+    /// A Review waits in the Homebrew tab; the shell has said so.
+    case reviewWaiting
 }
 
 // MARK: - The Update button in Apps
@@ -21,6 +23,7 @@ enum AppUpdateAnswer {
 extension HomebrewManagerViewModel {
     /// Asks Homebrew before anything runs, because an app's own feed can be ahead of Homebrew's list.
     func answer(forUpdateOf app: InstalledApp) async -> AppUpdateAnswer {
+        guard !refusesWhileReviewWaits() else { return .reviewWaiting }
         guard !isBusy else { return Self.busyAnswer }
         guard let state = try? await BrewState.read(runner: runner, showAllFormulae: showAllFormulae) else {
             return .unavailable("Pare couldn't ask Homebrew about this app.")

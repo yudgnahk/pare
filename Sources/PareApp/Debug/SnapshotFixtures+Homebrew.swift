@@ -57,6 +57,16 @@ extension SnapshotFixtures {
         cask("dbeaver-community", "26.2.0", app: "DBeaver.app", lastUsed: nil, isOrphaned: true, closes: ["org.jkiss.dbeaver.core.product"]),
     ]
 
+    /// One of each kind: known, steps Pare can't read, record only, gone with signals.
+    static var brewUninstallBatch: [BrewCask] {
+        let unknown = BrewCask(
+            token: "harbor-vpn", version: "5.2.1", autoUpdates: false, installedAppNames: ["Harbor VPN.app"],
+            installDate: listDate, installedAppPaths: [root + "/Applications/Harbor VPN.app"],
+            removesLaunchItems: true, closedAppIDs: ["com.northwind.harbor"]
+        )
+        return [brewCasks[1], unknown, brewCasks[5], brewCasks[6]]
+    }
+
     private static func cask(
         _ token: String, _ version: String, app: String, autoUpdates: Bool = false, lastUsed: Date?, isOrphaned: Bool = false,
         leftovers: Set<String> = [], closes: [String] = [], hasLoginItem: Bool = false

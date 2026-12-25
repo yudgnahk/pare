@@ -19,7 +19,7 @@ extension HomebrewManagerViewModel {
 
     /// Begin Leave Homebrew flow — shows confirmation sheet.
     func requestLeaveHomebrew(cask: BrewCask) {
-        guard !isOperationRunning, !isUpdatingList else { return }
+        guard !isOperationRunning, !isUpdatingList, !refusesWhileReviewWaits() else { return }
         leaveQuitsApp = false
         leaveConfirmCask = cask
     }

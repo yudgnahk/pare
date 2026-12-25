@@ -310,27 +310,6 @@ final class HomebrewManagerViewModelTests: XCTestCase {
         XCTAssertEqual(vm.pendingConfirmation?.facts, [])
     }
 
-    func testUninstallSaysItSkipsTheTrash() {
-        let vm = HomebrewManagerViewModel()
-        let permanent = ["Skips the Trash. Can't be undone."]
-
-        vm.uninstall(formula: makeFormula(name: "wget"))
-        XCTAssertEqual(vm.pendingConfirmation?.warnings, permanent)
-
-        vm.uninstall(cask: makeCask(token: "vlc"))
-        XCTAssertEqual(vm.pendingConfirmation?.warnings, permanent)
-        XCTAssertEqual(vm.pendingConfirmation?.facts, ["Also removes their apps."])
-
-        vm.casks = [makeCask(token: "vlc"), makeCask(token: "gone", isOrphaned: true)]
-        vm.selectedTab = .casks
-        vm.selectAllVisible()
-        vm.requestBulkAction()
-        XCTAssertEqual(vm.pendingConfirmation?.warnings, permanent, "one real app is enough")
-
-        vm.uninstall(cask: makeCask(token: "gone", isOrphaned: true))
-        XCTAssertEqual(vm.pendingConfirmation?.warnings, [], "only the record goes")
-    }
-
     private struct FixedRunningApps: RunningAppsProviding {
         let apps: [RunningApp]
         func runningApps() -> [RunningApp] { apps }
@@ -342,23 +321,6 @@ final class HomebrewManagerViewModelTests: XCTestCase {
             installedAppPaths: ["/Applications/Gone-\(UUID().uuidString).app"], removesLaunchItems: launchItems,
             removesLoginItems: loginItems, closedAppIDs: ["com.example.paint"], sendsSignals: signals
         )
-    }
-
-    func testCleanUpNamesEverythingThatGoes() {
-        let vm = HomebrewManagerViewModel()
-        let permanent = "Skips the Trash. Can't be undone.", quits = "Homebrew may quit open apps. Save your work first."
-        let cases: [(BrewCask, String, [String])] = [
-            (makeGoneCask(), "Removes only Homebrew's record. The app is gone already.", []),
-            (makeGoneCask(loginItems: true), "Removes Homebrew's record and the app's login item. The app is gone already.", []),
-            (makeGoneCask(signals: true), "The app is gone already.", [permanent, quits]),
-            (makeGoneCask(loginItems: true, signals: true), "The app is gone already. Also removes its background items.", [permanent, quits]),
-            (makeGoneCask(launchItems: true), "The app is gone already. Also removes its background items.", [permanent, quits]),
-        ]
-        for (cask, fact, warnings) in cases {
-            vm.uninstall(cask: cask)
-            XCTAssertEqual(vm.pendingConfirmation?.facts, [fact])
-            XCTAssertEqual(vm.pendingConfirmation?.warnings, warnings, fact)
-        }
     }
 
     func testAppsNamesTheLoginItemThatGoesToo() {

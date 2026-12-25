@@ -37,7 +37,17 @@ extension AppModelStore {
         history.busyCheck = taskIsRunning
         maintenance.busyCheck = taskIsRunning
         processes.busyCheck = taskIsRunning
-        homebrew.busyCheck = taskIsRunning
+        // A flow excuses itself; its run still shows in the old sheet and counts as outside work for the others.
+        homebrew.busyCheck = { [weak tasks, weak homebrew] in
+            guard let tasks else { return OutsideWork.unknown }
+            return tasks.busyLabel(excluding: homebrew)
+        }
+        homebrew.onRefusedRequest = { [weak tasks] reason in
+            tasks?.show(ShellNotice(id: UUID(), text: reason, isError: false, action: ShellNoticeAction(title: "Show") {
+                tasks?.reveal(.homebrew)
+                tasks?.dismissNotice()
+            }))
+        }
         // An uninstall also waits for the work that has no task screen yet.
         apps.busyCheck = { [weak tasks, weak apps] in
             guard let tasks else { return OutsideWork.unknown }
