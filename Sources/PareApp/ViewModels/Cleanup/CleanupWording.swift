@@ -107,11 +107,6 @@ extension CleanupOutcome {
             ? "1 delete did not finish; part of it may be gone"
             : "\(unfinishedCount) deletes did not finish; parts of them may be gone"
     }
-
-    /// What Undo brings back: a permanent delete stays gone.
-    var undoHelp: String {
-        totals.permanent.isEmpty ? "Put everything back" : "Put back what went to the Trash"
-    }
 }
 
 // MARK: - Progress and undo
