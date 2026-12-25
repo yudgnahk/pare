@@ -299,12 +299,6 @@ extension SnapshotRenderer {
                     apps: SnapshotFixtures.uninstallApps, selected: SnapshotFixtures.uninstallSelection
                 )
             },
-            Scene(name: "06c-uninstall-review", destination: .apps, width: AppTheme.Window.minWidth, height: AppTheme.Window.minHeight) { store in
-                store.apps.applySnapshotUninstall(
-                    apps: SnapshotFixtures.uninstallApps, selected: SnapshotFixtures.uninstallSelection,
-                    batch: SnapshotFixtures.uninstallBatch
-                )
-            },
             Scene(name: "06d-uninstall-refused", destination: .apps) { store in
                 store.apps.applySnapshotUninstall(
                     apps: SnapshotFixtures.uninstallApps, selected: SnapshotFixtures.uninstallSelection,
@@ -383,7 +377,7 @@ extension SnapshotRenderer {
             Scene(name: "11-processes", destination: .processes) { store in
                 store.processes.applySnapshotTree(SnapshotFixtures.processTree, expanded: SnapshotFixtures.processSnapshotExpanded)
             }
-        ] + fullDiskAccessScenes + homebrewScenes + taskFrameScenes
+        ] + fullDiskAccessScenes + homebrewScenes + taskFrameScenes + uninstallGroupScenes
     }
 }
 #endif

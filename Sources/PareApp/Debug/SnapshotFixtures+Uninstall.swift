@@ -4,7 +4,7 @@ import PareCore
 
 /// Canned apps and leftovers for the uninstall scenes; no path exists on disk.
 extension SnapshotFixtures {
-    private static let megabyte: Int64 = 1_048_576
+    static let megabyte: Int64 = 1_048_576
 
     static let uninstallApps: [InstalledApp] = [
         uninstallApp("Whisper", bundleID: "com.acme.whisper", megabytes: 420),
@@ -99,9 +99,9 @@ extension SnapshotFixtures {
         }
     }
 
-    private static func uninstallPath(_ relative: String) -> String { root + "/home/Library/" + relative }
+    static func uninstallPath(_ relative: String) -> String { root + "/home/Library/" + relative }
 
-    private static func uninstallApp(_ name: String, bundleID: String, megabytes: Int64) -> InstalledApp {
+    static func uninstallApp(_ name: String, bundleID: String, megabytes: Int64) -> InstalledApp {
         InstalledApp(
             name: name, bundleID: bundleID, version: "2.1", buildVersion: "210",
             path: root + "/Applications/\(name).app", sizeBytes: megabytes * megabyte,
@@ -109,7 +109,7 @@ extension SnapshotFixtures {
         )
     }
 
-    private static func uninstallLeftovers(for app: InstalledApp) -> [AppLeftover] {
+    static func uninstallLeftovers(for app: InstalledApp) -> [AppLeftover] {
         guard let id = app.bundleID else { return [] }
         return [
             AppLeftover(path: uninstallPath("Application Support/\(id)"), sizeBytes: 640 * megabyte, category: .support),

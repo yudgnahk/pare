@@ -77,11 +77,34 @@ to another page at any time; the task waits or runs on, and the sidebar marks Ap
 - Group Containers, launch agents and names that only start with the bundle ID always need their own
   tick. Report-only items can't be ticked.
 - Ticking a leftover by hand turns the choice into "Custom"; "All apps" resets every app.
+- **Groups** (`UninstallGroups`, pure). An opened app shows its files by what happens to them, not as one list of paths.
+  Every leftover is in exactly one group:
+
+  | Section | Group | Members | Tick |
+  |---|---|---|---|
+  | Goes to the Trash | The app | the bundle; absent when it is gone or can't move | fixed on |
+  | | Caches, logs, window state | what Keep data ticks | by choice |
+  | | Settings and data | what only Remove found data ticks | by choice |
+  | Your choice | Background helper | user launch agents | own tick |
+  | | Shared with related apps | Group Containers | own tick |
+  | | Might belong to another app | derived names, name matches | own tick |
+  | Stays on this Mac | System files | launch daemons, system launch agents, privileged helpers | none |
+  | | one group per other reason | exclusion list, VM disks, another copy, known data folders, … | none |
+
+  - A group tick is on, off or "some". It calls `settingLeftover` for each member (`settingGroup`), so the ticked paths
+    and the "Custom" rule are those of path ticks. Report-only paths are never in a group that can be ticked.
+  - A group row says what its members warn about without being opened: "Can hold sign-ins.", "May run a helper you still
+    use", "Matched by app name only", and why a path stays. "Show paths" opens the path lines in place.
+  - Another installed copy: a line names it, and every leftover is under Stays.
+  - A closed row of several apps reads "App + 3 items". One app starts opened.
+  - What is open (`uninstallOpenKeys`) lives in the view model: a tab switch keeps it, the end of the task drops it.
 - Apps are uninstalled one after another, each with its own checks and History record. A refused app
   never stops the rest.
 - Two copies of one app in a batch: both bundles go, their shared data stays.
 - The Result is always shown, also after one clean uninstall. It says "N items kept" and lists every leftover that stayed,
-  ticked or not, with its reason. "Try Again" checks leftovers again and keeps the ticks.
+  ticked or not, in the groups of the Review (`keptGroups`), each with its reason and Show in Finder; a path the Review
+  never listed is under "Other". One app's row starts opened; a row with nothing kept has no chevron. "Try Again" checks
+  leftovers again and keeps the ticks.
 - Coming back to a Review from another page reads every bundle and its leftovers again (`refreshReview`); ticks made by hand
   stay, and Uninstall waits for the new check. Nothing is re-read while a run is on.
 - `AppManagerViewModel` has no state of its own for the task: `UninstallTaskText.status` derives the `TaskStatus` from
@@ -90,7 +113,7 @@ to another page at any time; the task waits or runs on, and the sidebar marks Ap
   Maintenance action or a Homebrew operation runs: the button is off and the footer reads `Waiting for “Cleaning”.` While an
   uninstall runs, those wait in the same way. Checked again at the moment of confirming (`busyCheck`).
 - **Quit.** ⌘Q or a logout during the run is cancelled; the window goes to Apps and says "Pare is still uninstalling. Quit
-  again when it is done." (`TaskQuitGuard`). Closing the window does not stop the run; a new window shows it.
+  again when it is done." until the run ends (`TaskQuitGuard`). Closing the window does not stop the run; a new window shows it.
 
 ### Ways out of a refusal
 

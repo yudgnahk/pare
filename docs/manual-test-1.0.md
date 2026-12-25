@@ -136,10 +136,13 @@ App Manager: uninstall a small throwaway app only.
 *Expected:* the cleanup preview lists exactly what it will delete, and a run can be stopped.
 On a spare Mac, upgrade a large cask and press Stop right after the log says "Removing App": the sheet does not say
 "Upgraded", names the missing app, and its `brew reinstall --cask --force …` command brings the app back.
-Uninstall lets you untick each leftover; `<bundle-id>.*` items aren't pre-ticked; system
-LaunchAgents/LaunchDaemons are report-only; a running app is refused; a leftover held open by
+Uninstall shows an app's files in groups: "Goes to the Trash", "Your choice", "Stays on this Mac". "Show paths" opens a
+group and lets you untick each leftover; unticking one makes the group's box a dash and the choice "Custom", and a click on
+the dash ticks the whole group again. Ticking a group never ticks a path of another group. "Background helper", "Shared
+with related apps" and "Might belong to another app" (`<bundle-id>.*` items) start unticked under both choices; system
+LaunchAgents/LaunchDaemons are under "System files" with no tick; a running app is refused; a leftover held open by
 `tail -f` is skipped with "In use by tail"; History lists the uninstall and Undo restores it.
-Uninstall replaces the Apps page instead of opening a sheet: Esc and Back cancel the Review, go to another tab and back during the run and it is still there, and the Result stays until Done, also after one clean uninstall. While it runs, ⌘Q only shows "Pare is still uninstalling. Quit again when it is done.", and Clean, Undo, Restore, Run and Quit… on the other tabs are off with "Waiting for …".
+Uninstall replaces the Apps page instead of opening a sheet: Esc and Back cancel the Review, go to another tab and back during the run and it is still there, and the Result stays until Done, also after one clean uninstall. Open a group, go to another tab and back: it is still open. The Result lists what was kept in the same groups, each with its reason and Show in Finder. While it runs, ⌘Q only shows "Pare is still uninstalling. Quit again when it is done.", which goes away by itself when the run ends, and Clean, Undo, Restore, Run and Quit… on the other tabs are off with "Waiting for …".
 Also: a running app offers "Quit and Continue". Run a program from inside that app's bundle in Terminal at the same time: the app's row
 says "… is using …. Quit … first.", and both the program and the app keep running. An App Store or pkg app says "Needs an administrator", and after moving it to the
 Trash in Finder the Review asks "Clean leftovers of …?" and offers "Clean Leftovers", also when other apps in the Review still need an administrator (while Spotlight still indexes it says it can't tell, and moves nothing); a small cask offers "Remove From Homebrew" and `brew list --cask` no longer has it.
