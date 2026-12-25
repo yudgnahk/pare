@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Fixed bottom bar: Terminal commands and warnings, then the note at the left, extras, Cancel and the primary, or Done.
+/// Fixed bottom bar: Terminal commands and warnings, then the note, extras, Cancel and the primary, or Done; or the armed confirm.
 struct TaskFooterBar: View {
     let phase: TaskPhase
     let footer: TaskFooterModel
@@ -26,7 +26,20 @@ struct TaskFooterBar: View {
         .background(AppTheme.Fill.subtle)
     }
 
+    @ViewBuilder
     private var buttonRow: some View {
+        if phase == .review, let confirm = footer.confirm {
+            InlineConfirm(
+                isArmed: Binding(get: { confirm.isArmed }, set: { confirm.setArmed($0) }),
+                question: confirm.question, confirmTitle: confirm.confirmTitle, onConfirm: confirm.run
+            ) { plainRow }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        } else {
+            plainRow
+        }
+    }
+
+    private var plainRow: some View {
         HStack(spacing: scale.space(10)) {
             Text(note ?? "")
                 .font(scale.caption)

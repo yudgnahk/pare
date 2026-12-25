@@ -33,8 +33,9 @@ struct InlineConfirm<Idle: View>: View {
             SecondaryActionButton(title: "Cancel", action: cancel).fixedSize()
             // Never a shortcut: the risky answer is always a deliberate click.
             SecondaryActionButton(title: confirmTitle, role: isDestructive ? .destructive : .neutral) {
-                isArmed = false
+                // The flow reads the armed state before it starts, so it closes after.
                 onConfirm()
+                isArmed = false
             }
             .fixedSize()
         }

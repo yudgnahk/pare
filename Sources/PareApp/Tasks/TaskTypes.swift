@@ -126,6 +126,18 @@ struct TaskFooterModel {
     var warnings: [String] = []
     /// What the user has to do elsewhere, with its command; stays in view above the warnings.
     var commands: [TaskCommand] = []
+    /// Review only: the primary arms it, and the button row turns into its question.
+    var confirm: TaskConfirm? = nil
+}
+
+/// A second look in the footer. Cancel has Esc and Return; the other answer needs a click.
+struct TaskConfirm {
+    let question: String
+    let confirmTitle: String
+    /// Held by the flow, so a changed Review can close the question.
+    let isArmed: Bool
+    let setArmed: (Bool) -> Void
+    let run: () -> Void
 }
 
 /// Commands to run in Terminal, and why.
