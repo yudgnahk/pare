@@ -1,7 +1,7 @@
 import SwiftUI
 import PareCore
 
-/// Names the packages and commands before Homebrew upgrades or adopts; an uninstall asks on its task screen.
+/// Names the packages and commands before Homebrew upgrades; an uninstall and an adopt ask on the task screen.
 struct HomebrewConfirmationSheet: View {
     @Environment(\.pareDisplayScale) private var scale
     let pending: HomebrewManagerViewModel.PendingConfirmation
@@ -9,10 +9,6 @@ struct HomebrewConfirmationSheet: View {
     var busyLabel: String? = nil
     let onCancel: () -> Void
     let onConfirm: () -> Void
-
-    private var selectedCount: Int {
-        pending.candidates.isEmpty ? pending.names.count : pending.candidates.count
-    }
 
     private var namesPreview: String {
         let preview = pending.names.prefix(5).joined(separator: ", ")
@@ -52,7 +48,7 @@ struct HomebrewConfirmationSheet: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(pending.action.title)
                         .font(scale.font(18, weight: .semibold))
-                    Text("\(selectedCount) selected")
+                    Text("\(pending.names.count) selected")
                         .font(scale.font(13))
                         .foregroundStyle(AppTheme.textSecondary)
                 }
@@ -62,11 +58,7 @@ struct HomebrewConfirmationSheet: View {
                 VStack(alignment: .leading, spacing: 14) {
                     if !pending.facts.isEmpty || !pending.warnings.isEmpty { factLines }
 
-                    if pending.candidates.isEmpty {
-                        affected
-                    } else {
-                        AdoptCheckList(pending: pending)
-                    }
+                    affected
 
                     if !pending.commands.isEmpty { BrewCommandBlock(commands: pending.commands) }
                 }

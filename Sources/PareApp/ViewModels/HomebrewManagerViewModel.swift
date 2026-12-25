@@ -95,7 +95,7 @@ final class HomebrewManagerViewModel: ObservableObject {
     private let runningApps: any RunningAppsProviding
     let makeLeaver: @Sendable () -> CaskLeaveHomebrew
     private var operationTask: Task<Void, Never>?
-    private var adoptCheck: Task<Void, Never>?
+    var adoptCheck: Task<Void, Never>?
     private let migrationAdvisor = MigrationAdvisor()
     private let appInventory = AppInventory()
     /// Streamed brew output pending publication (batched to avoid one
@@ -215,19 +215,6 @@ final class HomebrewManagerViewModel: ObservableObject {
             } catch {
                 reloadError = "Could not refresh packages: \(error.localizedDescription)"
             }
-        }
-    }
-
-    /// Opens the sheet at once; its button waits until Homebrew has said what it would do with each app.
-    func requestAdopt(_ candidates: [MigrationCandidate]) {
-        guard !candidates.isEmpty, !refusesWhileTaskShows(), !isOperationRunning, !isUpdatingList else { return }
-        let pending = PendingConfirmation(adopting: candidates)
-        pendingConfirmation = pending
-        adoptCheck?.cancel()
-        adoptCheck = Task {
-            let verdicts = await AdoptChecker(runner: runner).verdicts(for: candidates)
-            guard !Task.isCancelled, pendingConfirmation?.id == pending.id else { return }
-            pendingConfirmation?.resolve(verdicts)
         }
     }
 

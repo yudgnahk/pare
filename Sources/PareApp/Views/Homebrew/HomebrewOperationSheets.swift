@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The confirmation of an upgrade or an adopt, then every operation's log and report; shared by the Homebrew and Apps tabs.
+/// The confirmation of an upgrade, then the log and report of every operation without a task screen; shared by the Homebrew and Apps tabs.
 private struct HomebrewOperationSheets: ViewModifier {
     @ObservedObject var viewModel: HomebrewManagerViewModel
     let onDone: () -> Void
@@ -13,8 +13,7 @@ private struct HomebrewOperationSheets: ViewModifier {
             }
             .sheet(item: $viewModel.sheetConfirmation) { pending in
                 HomebrewConfirmationSheet(
-                    // Read live: Adopt fills in what Homebrew says while the sheet is open.
-                    pending: viewModel.sheetConfirmation ?? pending,
+                    pending: pending,
                     busyLabel: runningTask,
                     onCancel: { viewModel.cancelConfirmation() },
                     onConfirm: { viewModel.confirmPendingOperation() }

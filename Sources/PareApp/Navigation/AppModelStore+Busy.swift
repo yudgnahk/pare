@@ -38,7 +38,7 @@ extension AppModelStore {
         history.busyCheck = taskIsRunning
         maintenance.busyCheck = taskIsRunning
         processes.busyCheck = taskIsRunning
-        // A flow excuses itself; an upgrade, adopt or leave still shows in the old sheet and counts as outside work.
+        // A flow excuses itself; an upgrade or a leave still shows in the old sheet and counts as outside work.
         homebrew.busyCheck = { [weak tasks, weak homebrew] in
             guard let tasks else { return OutsideWork.unknown }
             return tasks.busyLabel(excluding: homebrew)

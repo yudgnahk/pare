@@ -16,11 +16,12 @@ struct BrewTaskScreen: View {
 
     private enum Stage {
         case review(HomebrewManagerViewModel.PendingConfirmation, BrewUninstallReviewText)
+        case adopt(BrewAdoptReviewText)
         case run(BrewTaskRun, TaskPhase)
 
         var phase: TaskPhase {
             switch self {
-            case .review: return .review
+            case .review, .adopt: return .review
             case .run(_, let phase): return phase
             }
         }
@@ -29,6 +30,7 @@ struct BrewTaskScreen: View {
     /// The Review stays until the run has really started.
     private var stage: Stage? {
         if let pending = viewModel.pendingConfirmation, let text = BrewUninstallReviewText(pending) { return .review(pending, text) }
+        if let text = viewModel.pendingConfirmation.flatMap({ BrewAdoptReviewText($0) }) { return .adopt(text) }
         guard let run = viewModel.taskRun, let phase = BrewRunText.phase(of: viewModel.operationState) else { return nil }
         return .run(run, phase)
     }
@@ -39,11 +41,13 @@ struct BrewTaskScreen: View {
                 switch stage {
                 case .review(let pending, let text):
                     BrewUninstallReview(text: text, commands: pending.commands, openRows: initiallyOpen)
+                case .adopt(let text):
+                    BrewAdoptReview(text: text)
                 case .run(let run, let phase):
                     runContent(run, phase)
                 }
             }
-            // An app can come back while Pare is in the background.
+            // An app can come back, or change, while Pare is in the background.
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 viewModel.refreshReview()
             }
@@ -92,6 +96,11 @@ struct BrewTaskScreen: View {
                 backTitle: AppDestination.homebrew.title, title: text.title, facts: text.facts,
                 announcement: ([text.title, text.facts] + text.warnings).joined(separator: " ")
             )
+        case .adopt(let text):
+            return TaskHeaderModel(
+                backTitle: AppDestination.homebrew.title, title: text.title, facts: text.facts,
+                announcement: ([text.title, text.facts] + [text.note].compactMap { $0 }).joined(separator: " ")
+            )
         case .run(let run, _):
             return BrewRunText.header(run: run, state: viewModel.operationState, summary: viewModel.operationSummary)
         }
@@ -104,6 +113,8 @@ struct BrewTaskScreen: View {
                 text, canConfirm: pending.canConfirm, waitingFor: viewModel.taskRunWaitsFor,
                 confirm: viewModel.confirmPendingOperation
             )
+        case .adopt(let text):
+            return BrewTaskText.adoptFooter(text, waitingFor: viewModel.taskRunWaitsFor, confirm: viewModel.confirmPendingOperation)
         case .run(_, .result):
             return BrewRunText.resultFooter(repairs: viewModel.repairs, passwordCommands: viewModel.passwordCommands)
         case .run:

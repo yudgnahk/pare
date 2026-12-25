@@ -1,7 +1,7 @@
 import Foundation
 import PareCore
 
-// MARK: - What the confirmation sheet asks
+// MARK: - What a Review or the upgrade sheet asks
 
 extension HomebrewManagerViewModel {
     enum ConfirmationAction: String, Identifiable {
@@ -73,13 +73,23 @@ extension HomebrewManagerViewModel {
             return upgradesCask ? [BrewUninstallReviewText.quitWarning] : []
         }
 
-        var isChecking: Bool { !candidates.isEmpty && verdicts == nil }
+        /// Homebrew is being asked again; its last answer stays on screen.
+        private(set) var isRechecking = false
+
+        var isChecking: Bool { !candidates.isEmpty && (verdicts == nil || isRechecking) }
         var canConfirm: Bool { !isChecking && !steps.isEmpty }
 
         /// Leaves only the apps Homebrew can take over.
         mutating func resolve(_ verdicts: [String: AdoptVerdict]) {
             self.verdicts = verdicts
+            isRechecking = false
             steps = candidates.filter { verdicts[$0.caskToken]?.canAdopt == true }.map(BrewBulkPlanning.adoptStep(for:))
+        }
+
+        func rechecking() -> PendingConfirmation {
+            var next = self
+            next.isRechecking = true
+            return next
         }
 
         var targets: [BrewTarget] { steps.flatMap(\.targets) }

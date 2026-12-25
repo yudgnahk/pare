@@ -8,8 +8,22 @@ enum BrewTaskText {
 
     /// Upgrades belong to the updates task and never get a status here.
     static func status(pending: Pending?) -> TaskStatus? {
-        guard let pending, pending.action.opensReview, let text = BrewUninstallReviewText(pending) else { return nil }
-        return TaskStatus(destination: .homebrew, kind: .brewBatch, phase: .review, label: text.title)
+        guard let pending, pending.action.opensReview, let title = reviewTitle(pending) else { return nil }
+        return TaskStatus(destination: .homebrew, kind: .brewBatch, phase: .review, label: title)
+    }
+
+    private static func reviewTitle(_ pending: Pending) -> String? {
+        BrewUninstallReviewText(pending)?.title ?? BrewAdoptReviewText(pending)?.title
+    }
+
+    /// Not destructive, so the primary keeps Return; off until Homebrew has answered and when it takes no app.
+    static func adoptFooter(_ text: BrewAdoptReviewText, waitingFor: String?, confirm: @escaping () -> Void) -> TaskFooterModel {
+        TaskFooterModel(
+            note: text.note ?? waitingFor.map(TaskBusyText.waiting(for:)),
+            primary: TaskAction(
+                title: BrewAdoptReviewText.primaryTitle, isEnabled: text.canConfirm && waitingFor == nil, run: confirm
+            )
+        )
     }
 
     /// Destructive, so the frame gives the primary no Return: Homebrew deletes for good.
@@ -39,11 +53,11 @@ enum BrewTaskText {
 }
 
 extension HomebrewManagerViewModel.ConfirmationAction {
-    /// True when the task screen asks; the others still open the confirmation sheet.
+    /// True when the task screen asks; an upgrade still opens the confirmation sheet.
     var opensReview: Bool {
         switch self {
-        case .uninstallFormulae, .uninstallCasks: return true
-        case .upgradePackages, .adoptApps: return false
+        case .uninstallFormulae, .uninstallCasks, .adoptApps: return true
+        case .upgradePackages: return false
         }
     }
 }
@@ -78,11 +92,12 @@ extension HomebrewManagerViewModel: TaskFlow {
         if needsReload { loadIfNeeded() }
     }
 
-    /// The casks say again whether their apps are on disk; the targets stay as agreed.
+    /// The casks say again whether their apps are on disk; an adopt asks Homebrew again. The targets stay as agreed.
     func refreshReview() {
-        guard waitingReview != nil else { return }
-        let pending = pendingConfirmation
-        pendingConfirmation = pending
+        guard waitingReview != nil, let pending = pendingConfirmation else { return }
+        guard pending.action == .adoptApps else { return pendingConfirmation = pending }
+        pendingConfirmation = pending.rechecking()
+        checkAdopt()
     }
 
     /// True when a Review, a run or an unread Result holds the screen; the request then does nothing and the shell says why.
@@ -92,7 +107,7 @@ extension HomebrewManagerViewModel: TaskFlow {
         return true
     }
 
-    /// The confirmation that still opens as a sheet: upgrades and adopt.
+    /// The confirmation that still opens as a sheet: an upgrade.
     var sheetConfirmation: PendingConfirmation? {
         get { pendingConfirmation.flatMap { $0.action.opensReview ? nil : $0 } }
         set { if newValue == nil, sheetConfirmation != nil { cancelConfirmation() } }

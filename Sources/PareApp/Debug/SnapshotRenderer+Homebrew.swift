@@ -21,7 +21,6 @@ extension SnapshotRenderer {
                 store.homebrew.uninstall(cask: SnapshotFixtures.brewCasks[1])
             },
             Scene(name: "10g-homebrew-upgrade-sheets", destination: .homebrew, width: 1100, height: 460, sheet: upgradeSheets) { _ in },
-            Scene(name: "10h-homebrew-adopt-sheets", destination: .homebrew, width: 1640, height: 600, sheet: adoptSheets) { _ in },
             Scene(name: "10i-homebrew-operation-sheets", destination: .homebrew, width: 1300, height: 1500, sheet: operationSheets) { _ in },
             Scene(name: "10j-homebrew-leave-sheets", destination: .homebrew, width: 1000, height: 320, sheet: leaveSheets) { _ in },
             Scene(name: "10k-homebrew-uninstall-casks", destination: .homebrew, height: 900, sheet: openBatch) { store in
@@ -37,7 +36,7 @@ extension SnapshotRenderer {
             tab("10m-homebrew-remove-record", .casks, width: AppTheme.Window.minWidth) { model in
                 model.casks.first(where: \.removesLoginItems).map(model.uninstall(cask:))
             },
-        ] + homebrewRunScenes
+        ] + homebrewRunScenes + homebrewAdoptScenes
     }
 
     private static func tab(
@@ -78,19 +77,6 @@ extension SnapshotRenderer {
 
     private static func upgradeSheets(_: AppModelStore) -> AnyView {
         confirmations([{ $0.requestUpgradeAll() }, { $0.requestUpgradeSelfUpdating() }])
-    }
-
-    private static func adoptSheets(_: AppModelStore) -> AnyView {
-        let checking = HomebrewManagerViewModel.PendingConfirmation(adopting: Array(SnapshotFixtures.brewCandidates.prefix(2)))
-        var checked = HomebrewManagerViewModel.PendingConfirmation(adopting: SnapshotFixtures.brewCandidates)
-        checked.resolve(SnapshotFixtures.brewVerdicts)
-        var refused = checking
-        refused.resolve(Dictionary(uniqueKeysWithValues: checking.candidates.map { ($0.caskToken, .oldHomebrew) }))
-        return AnyView(HStack(alignment: .top, spacing: 12) {
-            HomebrewConfirmationSheet(pending: checking, onCancel: {}, onConfirm: {})
-            HomebrewConfirmationSheet(pending: checked, onCancel: {}, onConfirm: {})
-            HomebrewConfirmationSheet(pending: refused, onCancel: {}, onConfirm: {})
-        }.padding(12))
     }
 
     private static func leaveSheets(_: AppModelStore) -> AnyView {

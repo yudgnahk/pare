@@ -20,7 +20,13 @@ struct BrewTaskRun: Equatable {
 
     /// Nil for a batch that has no Review on the task screen.
     init?(_ pending: HomebrewManagerViewModel.PendingConfirmation) {
-        guard pending.action.opensReview, let text = BrewUninstallReviewText(pending) else { return nil }
+        guard pending.action.opensReview else { return nil }
+        if let adopt = BrewAdoptReviewText(pending) {
+            // A target of an adopt is already named after its app.
+            self.init(kind: .adopt, runningTitle: adopt.runningTitle, targets: pending.targets)
+            return
+        }
+        guard let text = BrewUninstallReviewText(pending) else { return nil }
         let names = text.casks.map { (BrewTarget(token: $0.id, isFormula: false), $0.name) }
         self.init(
             kind: pending.action.batchKind, runningTitle: text.runningTitle, targets: pending.targets,
