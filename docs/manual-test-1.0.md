@@ -195,10 +195,11 @@ Desktop and Forget docker in Settings → Developer tools if it is confirmed.
 - Start Docker Desktop and wait until it says it is running. Settings → Developer tools: docker reads
   "Not confirmed"; click **Confirm**, and it reads "Confirmed". Open another tab, then Maintenance
   again. *Expected:* the Docker System Prune card appears.
-- Click **Run** on it. *Expected:* the dialog says "Deletes stopped containers, unused networks, dangling
+- Click **Run** on it. *Expected:* the card asks "Docker System Prune?" and says "Deletes stopped containers, unused networks, dangling
   images and build cache for good. Volumes stay.", then "Runs `docker system prune -f` on Docker context
   `desktop-linux`." (your current context, as `docker context show` prints it). Return cancels;
-  click **Cancel**. Nothing is pruned.
+  so do Esc, **Cancel**, a click elsewhere on the page and another tab. A double click on **Run** only opens the question.
+  Nothing is pruned.
 - Quit Docker Desktop, open another tab, then Maintenance again. *Expected:* the Docker card is gone,
   with no error and no delay for the other cards.
 - Start Docker Desktop and open Maintenance at once, while Docker is still starting. *Expected:* no

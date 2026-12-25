@@ -201,7 +201,7 @@ Leave Homebrew does the same for a cask that sends signals; the app has not move
 While any changing brew command runs, Restore and Undo refuse `.app` items ("Homebrew is busy."), because `brew uninstall`
 would delete an app that came back.
 Apps are staged in `~/Library/Application Support/Pare/leaving`,
-and a copy that can't be put back stays there. While one is there, each start names it and offers Show in Finder
+and a copy that can't be put back stays there. While one is there, each start names it in a notice with Show in Finder
 (`StrandedAppNotice`); Pare never moves or deletes it by itself. Per cask only, never bulk.
 
 **Second look.** After the copy and right before `brew uninstall`, `refusalBeforeUninstall` asks the process list

@@ -48,6 +48,9 @@ no "run all".
 
 **Left behind** ([below](#left-behind)): two lists, shown only while they have rows.
 
+An action that asks first opens its question inside its card ([`InlineConfirm`](../architecture/task-screens.md#inlineconfirm)):
+what it stops or deletes, the command, `Cancel` on Return and Esc. It never runs without that second click.
+
 Actions on different cards may run at the same time; the same one cannot run twice at once. None starts while a task is in
 Progress, and an uninstall or a Homebrew run waits for every running one (`OutsideWork`).
 

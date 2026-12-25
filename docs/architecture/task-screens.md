@@ -20,12 +20,28 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
 - An open `InlineQuestionCard` takes Esc and Return in every phase, with its safe answer. An armed `InlineConfirm` takes
   both with Cancel. The question wins over the confirm.
 - Processes asks in its floating bar (`ProcessQuitBar`), with the same rule: Esc and Return are Cancel, the risky button has
-  no key. A click outside the bar is Cancel too and does nothing else on the page (`OutsideClickReader`, `Tasks/Views/`);
-  `InlineConfirm` does not have that yet. States and texts: [process-monitor.md](../features/process-monitor.md).
+  no key. A click outside the bar is Cancel too and does nothing else on the page (`OutsideClickReader`, `Tasks/Views/`).
+  States and texts: [process-monitor.md](../features/process-monitor.md).
 - A Review whose primary deletes for good can ask once more in the footer: `TaskFooterModel.confirm` (`TaskConfirm`). The
   primary arms it, and the button row becomes the question with `Cancel` and the deleting button, which needs a click.
   The flow holds the armed state, so a Review that changes can close the question (`brew cleanup`).
 - Leaving a running task is a sidebar click. The task keeps its slot, and its screen is there on return.
+
+## `InlineConfirm`
+
+One sentence and one risky button, asked where the button was. It replaced every `.confirmationDialog`: the Maintenance
+card (what it deletes or stops, then the exact command and Docker context), Clear History ("Pare can no longer restore
+these.") and the footer of `brew cleanup`.
+
+- The view model holds the armed state (`pendingConfirmation`, `isConfirmingClear`, `TaskConfirm.isArmed`). Its confirm does
+  nothing without an open question, and asks `busyCheck` again. One question is open per page.
+- Arming moves the focus to Cancel. Esc, Return, a click elsewhere on the page and leaving the page answer Cancel; no timer.
+  The page adds `inlineConfirmPage(isArmed:cancel:)` for the last two; `TaskScreen` has it.
+- The risky button needs a click. The second click of a double click never counts (`RepeatedClick`, shared with the quit bar).
+- While a task runs (`waitingFor`) the risky button is off and the waiting line stands under the text.
+- `details` wrap and are never cut; at large text the buttons move under them. Maintenance scrolls to the open question.
+- Clear History's question opens under the header: `PageHeader` lays its actions out twice (`ViewThatFits`), and the question
+  must exist once. A Docker question closes when the Docker context changes under it.
 
 ## One task in Progress
 
@@ -34,8 +50,9 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
   ends in `TaskCenter.busyLabel(excluding: self)`. Nil means go; a label means do nothing and show
   `TaskBusyText.waiting(for:)`: `Waiting for “Uninstalling 2 of 5”.` A model that is not a flow passes `nil`.
 - The check runs at the moment of confirming, not only when the button is drawn: `confirmUninstall`, `quitAndContinue`,
-  `removeHomebrewRecord`, `undoUninstall`; `UpdateTaskModel.confirm` (through `startUpgrade`); `CleanupCoordinator.confirm` and `undoLastCleanup`; History restores; `runAction` of
-  Maintenance and its `eject`; `requestQuit`, `confirmQuit` and `confirmForceQuit` of Processes; `confirmPendingOperation`,
+  `removeHomebrewRecord`, `undoUninstall`; `UpdateTaskModel.confirm` (through `startUpgrade`); `CleanupCoordinator.confirm` and `undoLastCleanup`; History restores; `requestRun` and `confirm` of
+  Maintenance and its `eject`; `requestClear` and `confirmClear` of History; `requestQuit`, `confirmQuit` and
+  `confirmForceQuit` of Processes; `confirmPendingOperation`,
   `confirmLeaveHomebrew`, `startOperation` and `confirmCleanup`. Scans, measuring and list refreshes stay free.
 - Pages read `\.runningTaskLabel` from the environment (`TaskCenterReader`) and switch their buttons off with `.waits(for:)`.
   The quit bar of Processes also shows the waiting line next to its warning.
@@ -158,8 +175,14 @@ looked at again and whether Clean the Rest is offered. The action bar's button a
 - `TaskCenter.didReturn(to:)` runs `refreshReview()` when the user comes back to a destination with a Review. A refresh
   that starts work (adopt and `brew cleanup` ask Homebrew again) cancels the one before it and keeps the primary off until
   it has answered; an armed footer confirm closes.
-- `ShellNoticeBar` shows `TaskCenter.notice` at the bottom of the content area. Set it with `show(_:)`. A notice with
-  `whileRunning` leaves by itself when no task of that kind is in Progress any more.
+- `ShellNoticeBar` shows `TaskCenter.notice` at the bottom of the content area, on every page. Set it with `show(_:)`. A notice
+  with `whileRunning` leaves by itself when no task of that kind is in Progress any more; no notice has a timer.
+- Errors with nothing to decide are notices (`ErrorNotices.swift`): an exclusion that was not saved, a failed History or
+  diagnostics export. So is the app copy Pare still holds after Leave Homebrew (`StrandedAppNotice`, once per start).
+- The newest notice is on top. An error (`staysUntilRead`) that it covers comes back when it goes, the newest first;
+  an informational one is dropped. The same failure twice is one notice.
+- `announceOnce` has VoiceOver say a notice once, however many windows draw it, and waits for a key window.
+- A bar at the bottom of a page or task adds `bottomBar()`; the notice then sits above it. A page under a route does not count.
 
 ## The sidebar
 
