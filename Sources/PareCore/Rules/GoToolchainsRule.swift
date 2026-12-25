@@ -17,6 +17,9 @@ public struct GoToolchainsRule: ScanRule {
         "Delete ~/sdk/\(name) in Finder if no project uses \(name)"
     }
 
+    static let moduleCacheCommand = "go clean -modcache"
+    static let moduleCacheSecondLine = "Also removes every cached module."
+
     private let environment: [String: String]
     private let minimumBytes: Int64
 
@@ -44,7 +47,9 @@ public struct GoToolchainsRule: ScanRule {
                 let names = olderToolchains.map { "go\($0.1.joined(separator: "."))" }.joined(separator: ", ")
                 findings.append(finding(
                     reason: "\(olderToolchains.count) older Go toolchains in the module cache (\(names))",
-                    path: golangOrg, bytes: bytes, complete: sizes.allSatisfy(\.isComplete), action: Self.moduleCacheAction
+                    path: golangOrg, bytes: bytes, complete: sizes.allSatisfy(\.isComplete), action: Self.moduleCacheAction,
+                    title: olderToolchains.count == 1 ? "1 older Go toolchain" : "\(olderToolchains.count) older Go toolchains",
+                    secondLine: Self.moduleCacheSecondLine, button: .copyCommand(Self.moduleCacheCommand)
                 ))
             }
         }
@@ -56,14 +61,20 @@ public struct GoToolchainsRule: ScanRule {
             let name = url.lastPathComponent
             findings.append(finding(
                 reason: "Older Go SDK ~/sdk/\(name)", path: url, bytes: sized.bytes, complete: sized.isComplete,
-                action: Self.sdkAction(for: name)
+                action: Self.sdkAction(for: name), title: "Go SDK \(name)", button: .revealInFinder(path: url.path)
             ))
         }
         return findings
     }
 
-    private func finding(reason: String, path: URL, bytes: Int64, complete: Bool, action: String) -> ScanFinding {
-        ScanFinding(
+    private func finding(
+        reason: String, path: URL, bytes: Int64, complete: Bool, action: String,
+        title: String, secondLine: String? = nil, button: DiagnosticAction
+    ) -> ScanFinding {
+        let brief = DiagnosticBrief(
+            kind: .goToolchains, title: title, fact: DiagnosticBrief.sizeFact(bytes: bytes, isComplete: complete), secondLine: secondLine
+        )
+        return ScanFinding(
             category: category,
             riskLevel: riskLevel,
             reason: "\(reason) — \(action)",
@@ -71,7 +82,7 @@ public struct GoToolchainsRule: ScanRule {
             sizeBytes: bytes,
             lastUsed: nil,
             confidence: confidence,
-            annotations: [.explainOnly(action: action)],
+            annotations: [.explainOnly(action: action), .noteAction(button), .brief(brief)],
             isSizeComplete: complete
         )
     }

@@ -81,6 +81,7 @@ public struct DockerMemoryRule: ScanRule {
             annotations: [
                 .explainOnly(action: Self.tip(hostMiB: hostMiB, saverOff: saverOff, kubernetes: kubernetes)),
                 .noteAction(.openDockerDesktop),
+                .brief(DiagnosticBrief(kind: .dockerMemory, title: "Docker can hold too much memory", fact: "up to \(gigabytes) GB")),
             ]
         )]
     }

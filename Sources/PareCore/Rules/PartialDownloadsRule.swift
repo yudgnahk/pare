@@ -21,6 +21,9 @@ public struct PartialDownloadsRule: ScanRule {
     public static let browserAction = "Resume or remove it in your browser's downloads list"
     public static let dockerAction = "Quit Docker Desktop, then delete in_progress in Finder; Docker downloads the update again"
 
+    static let browserTitle = "Unfinished download"
+    static let dockerTitle = "Docker update is stuck"
+
     private let minimumBytes: Int64
     private let now: @Sendable () -> Date
 
@@ -36,14 +39,20 @@ public struct PartialDownloadsRule: ScanRule {
         let home = environment.homeDirectory
         let reference = now()
         var candidates: [ExplainOnlyCandidate] = []
-        func consider(_ url: URL, headline: (Int) -> String, action: String) {
+        func consider(_ url: URL, title: String, tag: String? = nil, headline: (Int) -> String, action: String) {
             guard let lastWrite = Self.lastWrite(of: url) else { return }
             let days = Int(reference.timeIntervalSince(lastWrite) / .day)
             guard days >= Self.minimumIdleDays else { return }
             guard let sized = Self.size(of: url, environment: environment), sized.bytes >= minimumBytes else { return }
             candidates.append(ExplainOnlyCandidate(
                 url: url, bytes: sized.bytes, lastUsed: lastWrite,
-                headline: headline(days), action: action, isSizeComplete: sized.isComplete
+                headline: headline(days), action: action, isSizeComplete: sized.isComplete,
+                brief: DiagnosticBrief(
+                    kind: .partialDownloads, title: title,
+                    fact: DiagnosticBrief.sizeFact(bytes: sized.bytes, isComplete: sized.isComplete, then: DiagnosticBrief.days(days)),
+                    tag: tag
+                ),
+                button: .revealInFinder(path: url.path)
             ))
         }
 
@@ -53,13 +62,13 @@ public struct PartialDownloadsRule: ScanRule {
         )) ?? []
         for url in entries.sorted(by: { $0.path < $1.path }) where Self.isPartialName(url.lastPathComponent) {
             guard (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink != true else { continue }
-            consider(url, headline: { "\"\(url.lastPathComponent)\" stopped \($0) days ago" }, action: Self.browserAction)
+            consider(url, title: Self.browserTitle, tag: url.lastPathComponent, headline: { "\"\(url.lastPathComponent)\" stopped \($0) days ago" }, action: Self.browserAction)
         }
         let docker = home.appending(path: Self.dockerUpdatePath)
         if (try? docker.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])).map({
             $0.isDirectory == true && $0.isSymbolicLink != true
         }) == true {
-            consider(docker, headline: { "Docker Desktop update stuck for \($0) days" }, action: Self.dockerAction)
+            consider(docker, title: Self.dockerTitle, headline: { "Docker Desktop update stuck for \($0) days" }, action: Self.dockerAction)
         }
 
         return ExplainOnlyFindings.largest(candidates, limit: Self.maxFindings, rule: self)

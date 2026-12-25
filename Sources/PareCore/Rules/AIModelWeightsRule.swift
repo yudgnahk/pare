@@ -22,6 +22,11 @@ public struct AIModelWeightsRule: ScanRule {
     public static let ollamaAction = "Remove models you no longer use with `ollama rm <model>`"
     public static let appAction = "Remove models you no longer use in the app that downloaded them"
 
+    static let huggingFaceCommand = "huggingface-cli delete-cache"
+    /// Lists the models; `ollama rm` needs a name only the user can pick.
+    static let ollamaCommand = "ollama list"
+    static let ollamaSecondLine = "Then `ollama rm` the ones you don't use."
+
     private let environment: [String: String]
     private let minimumBytes: Int64
     private let weightFileMinimumBytes: Int64
@@ -43,10 +48,18 @@ public struct AIModelWeightsRule: ScanRule {
         let home = scan.homeDirectory
         var seen = Set<String>()
         var candidates: [ExplainOnlyCandidate] = []
-        func add(_ url: URL, bytes: Int64, complete: Bool, headline: String, action: String) {
+        func add(
+            _ url: URL, bytes: Int64, complete: Bool, headline: String, action: String,
+            title: String, secondLine: String? = nil, command: String? = nil
+        ) {
             guard bytes >= minimumBytes, seen.insert(url.resolvingSymlinksInPath().standardizedFileURL.path).inserted else { return }
             candidates.append(ExplainOnlyCandidate(
-                url: url, bytes: bytes, headline: headline, action: action, isSizeComplete: complete
+                url: url, bytes: bytes, headline: headline, action: action, isSizeComplete: complete,
+                brief: DiagnosticBrief(
+                    kind: .aiModelWeights, title: title,
+                    fact: DiagnosticBrief.sizeFact(bytes: bytes, isComplete: complete), secondLine: secondLine
+                ),
+                button: command.map(DiagnosticAction.copyCommand)
             ))
         }
 
@@ -55,18 +68,21 @@ public struct AIModelWeightsRule: ScanRule {
                 let sized = scan.sizeIndex.directorySizeResult(url: model)
                 add(model, bytes: sized.bytes, complete: sized.isComplete,
                     headline: "Hugging Face model \"\(Self.huggingFaceName(model.lastPathComponent))\"",
-                    action: Self.huggingFaceAction)
+                    action: Self.huggingFaceAction,
+                    title: Self.huggingFaceName(model.lastPathComponent), command: Self.huggingFaceCommand)
             }
         }
         for store in ollamaStores(home: home) where !Task.isCancelled {
             let sized = scan.sizeIndex.directorySizeResult(url: store)
-            add(store, bytes: sized.bytes, complete: sized.isComplete, headline: "Ollama models", action: Self.ollamaAction)
+            add(store, bytes: sized.bytes, complete: sized.isComplete, headline: "Ollama models", action: Self.ollamaAction,
+                title: "Ollama models", secondLine: Self.ollamaSecondLine, command: Self.ollamaCommand)
         }
         let appSupport = home.appending(path: "Library/Application Support")
         for (folder, bytes) in weightFolders(under: appSupport) where !Task.isCancelled {
             let owner = folder.path.dropFirst(appSupport.path.count + 1).split(separator: "/").first.map(String.init)
                 ?? folder.lastPathComponent
-            add(folder, bytes: bytes, complete: true, headline: "Model files of \"\(owner)\"", action: Self.appAction)
+            add(folder, bytes: bytes, complete: true, headline: "Model files of \"\(owner)\"", action: Self.appAction,
+                title: "\(owner) models")
         }
 
         return ExplainOnlyFindings.largest(candidates, limit: Self.maxFindings, rule: self)

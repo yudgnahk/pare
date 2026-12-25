@@ -15,6 +15,8 @@ public struct NpmDuplicateDependenciesRule: ScanRule {
     public static let maxFindings = 5
     public static let action = "Switching this project to pnpm shares one package store"
 
+    static let secondLine = "pnpm would share one package store."
+
     private let rootsProvider: @Sendable () async -> [URL]
     private let minimumBytes: Int64
 
@@ -43,7 +45,12 @@ public struct NpmDuplicateDependenciesRule: ScanRule {
             guard sized.bytes >= minimumBytes else { continue }
             candidates.append(ExplainOnlyCandidate(
                 url: modules, bytes: sized.bytes, headline: "\"\(project.lastPathComponent)\" uses npm",
-                action: Self.action, isSizeComplete: sized.isComplete
+                action: Self.action, isSizeComplete: sized.isComplete,
+                brief: DiagnosticBrief(
+                    kind: .npmDuplicateDependencies, title: "\(project.lastPathComponent) uses npm",
+                    fact: DiagnosticBrief.sizeFact(bytes: sized.bytes, isComplete: sized.isComplete), secondLine: Self.secondLine
+                ),
+                button: .revealInFinder(path: modules.path)
             ))
         }
         return ExplainOnlyFindings.largest(candidates, limit: Self.maxFindings, rule: self)

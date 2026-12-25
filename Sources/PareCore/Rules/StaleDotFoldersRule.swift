@@ -58,7 +58,12 @@ public struct StaleDotFoldersRule: ScanRule {
             guard sized.bytes >= minimumBytes else { continue }
             candidates.append(ExplainOnlyCandidate(
                 url: folder, bytes: sized.bytes, lastUsed: newest, headline: "~/\(name) untouched for \(days) days",
-                action: Self.action(for: "~/\(name)"), isSizeComplete: sized.isComplete
+                action: Self.action(for: "~/\(name)"), isSizeComplete: sized.isComplete,
+                brief: DiagnosticBrief(
+                    kind: .staleDotFolders, title: "~/\(name)",
+                    fact: DiagnosticBrief.sizeFact(bytes: sized.bytes, isComplete: sized.isComplete, then: DiagnosticBrief.days(days))
+                ),
+                button: .revealInFinder(path: folder.path)
             ))
         }
         return ExplainOnlyFindings.largest(candidates, limit: Self.maxFindings, rule: self)

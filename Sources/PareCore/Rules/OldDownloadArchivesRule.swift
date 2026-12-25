@@ -59,7 +59,12 @@ public struct OldDownloadArchivesRule: ScanRule {
         guard days > Self.minimumAgeDays, !InstallerFileRule.isInstallerZip(at: url) else { return nil }
         return ExplainOnlyCandidate(
             url: url, bytes: allocated, lastUsed: lastTouched,
-            headline: "\"\(url.lastPathComponent)\" in Downloads, unchanged for \(days) days", action: Self.action
+            headline: "\"\(url.lastPathComponent)\" in Downloads, unchanged for \(days) days", action: Self.action,
+            brief: DiagnosticBrief(
+                kind: .oldDownloadArchives, title: url.lastPathComponent,
+                fact: DiagnosticBrief.sizeFact(bytes: allocated, then: DiagnosticBrief.days(days))
+            ),
+            button: .revealInFinder(path: url.path)
         )
     }
 

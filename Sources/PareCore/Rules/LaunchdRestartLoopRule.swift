@@ -130,7 +130,12 @@ public struct LaunchdRestartLoopRule: ScanRule {
             sizeBytes: 0,
             lastUsed: nil,
             confidence: confidence,
-            annotations: [.explainOnly(action: action), .noteAction(button)]
+            annotations: [
+                .explainOnly(action: action), .noteAction(button),
+                .brief(DiagnosticBrief(
+                    kind: .launchdRestartLoop, title: "Launch agent keeps restarting", fact: "\(service.label) · \(runs) times"
+                )),
+            ]
         )
     }
 }

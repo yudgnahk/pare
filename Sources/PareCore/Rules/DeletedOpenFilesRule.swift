@@ -103,6 +103,11 @@ public struct DeletedOpenFilesRule: ScanRule {
         let size = ScanReportPresenter.formatBytes(holder.bytes)
         let shared = otherCommands.isEmpty ? "" : " (also held by \(otherCommands.joined(separator: ", ")))"
         let identity = DeletedFilesHolder(command: command, displayName: name, pids: pids, isSystem: isSystem)
+        let brief = DiagnosticBrief(
+            kind: .deletedOpenFiles,
+            title: isSystem ? "Restart your Mac to free space" : "Restart \(name) to free space",
+            fact: size
+        )
         return ScanFinding(
             category: .diagnostics,
             riskLevel: .advanced,
@@ -111,7 +116,7 @@ public struct DeletedOpenFilesRule: ScanRule {
             sizeBytes: holder.bytes,
             lastUsed: nil,
             confidence: 0.9,
-            annotations: [.explainOnly(action: "Restart \(name)"), .deletedFilesHolder(identity)]
+            annotations: [.explainOnly(action: "Restart \(name)"), .deletedFilesHolder(identity), .brief(brief)]
                 + (isSystem ? [] : [.noteAction(.showProcesses(pids: pids))])
         )
     }

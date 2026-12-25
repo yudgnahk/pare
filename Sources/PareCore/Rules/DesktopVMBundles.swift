@@ -6,24 +6,31 @@ struct DesktopVMLibrary {
     let bundleExtension: String
     let product: String
     let action: String
+    let bundleID: String
+    /// The app's name on its button.
+    let appName: String
 
     static let defaults: [DesktopVMLibrary] = [
         DesktopVMLibrary(
             relativePath: "Parallels", bundleExtension: "pvm", product: "Parallels",
-            action: "Delete it from Parallels Desktop if you no longer need it"
+            action: "Delete it from Parallels Desktop if you no longer need it",
+            bundleID: "com.parallels.desktop.console", appName: "Parallels"
         ),
         DesktopVMLibrary(
             relativePath: "Library/Containers/com.utmapp.UTM/Data/Documents", bundleExtension: "utm", product: "UTM",
-            action: "Delete it in UTM if you no longer need it"
+            action: "Delete it in UTM if you no longer need it",
+            bundleID: "com.utmapp.UTM", appName: "UTM"
         ),
         // Fusion shows the folder as "Virtual Machines"; whether it carries `.localized` depends on the release.
         DesktopVMLibrary(
             relativePath: "Documents/Virtual Machines.localized", bundleExtension: "vmwarevm", product: "VMware Fusion",
-            action: "Delete it in VMware Fusion if you no longer need it"
+            action: "Delete it in VMware Fusion if you no longer need it",
+            bundleID: "com.vmware.fusion", appName: "VMware Fusion"
         ),
         DesktopVMLibrary(
             relativePath: "Documents/Virtual Machines", bundleExtension: "vmwarevm", product: "VMware Fusion",
-            action: "Delete it in VMware Fusion if you no longer need it"
+            action: "Delete it in VMware Fusion if you no longer need it",
+            bundleID: "com.vmware.fusion", appName: "VMware Fusion"
         ),
     ]
 }
@@ -42,7 +49,9 @@ extension VMDiskImagesRule {
                     // The bundle stands in for its disks, whose layout differs per vendor.
                     disks: [VMDiskFiles.DiskFile(url: bundle, modified: modified)],
                     headline: "\(library.product) VM \"\(name)\"",
-                    action: library.action
+                    action: library.action,
+                    title: "\(library.product) VM \"\(name)\"",
+                    button: .openApp(bundleID: library.bundleID, name: library.appName)
                 )
             }
         }
