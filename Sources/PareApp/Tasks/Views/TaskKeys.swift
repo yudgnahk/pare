@@ -74,6 +74,37 @@ extension EnvironmentValues {
     }
 }
 
+private struct RunningTaskLabelKey: EnvironmentKey {
+    static let defaultValue: String? = nil
+}
+
+extension EnvironmentValues {
+    /// Label of the task in Progress; pages switch off what must wait for it.
+    var runningTaskLabel: String? {
+        get { self[RunningTaskLabelKey.self] }
+        set { self[RunningTaskLabelKey.self] = newValue }
+    }
+}
+
+/// Gives the pages `runningTaskLabel`, and lets a request to show a destination change this window's selection.
+struct TaskCenterReader: ViewModifier {
+    @ObservedObject var tasks: TaskCenter
+    @Binding var selection: AppDestination
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.runningTaskLabel, tasks.running?.label)
+            .onReceive(tasks.revealRequests) { selection = $0 }
+    }
+}
+
+extension View {
+    /// Off with the reason as its tooltip while a task runs; `help` is the tooltip otherwise.
+    func waits(for runningTask: String?, help: String = "") -> some View {
+        disabled(runningTask != nil).help(runningTask.map(TaskBusyText.waiting(for:)) ?? help)
+    }
+}
+
 enum TaskAnnouncer {
     /// One VoiceOver announcement; silent without a window, as in snapshot runs.
     @MainActor

@@ -94,6 +94,7 @@ struct MainShellView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(DestinationShortcuts(selection: $selection))
+        .modifier(TaskCenterReader(tasks: models.tasks, selection: $selection))
         .ignoresSafeArea()
     }
 

@@ -39,6 +39,14 @@ protocol TaskFlow: AnyObject {
     func refreshReview()
 }
 
+/// Nil when work may start now; else the label of what runs.
+typealias BusyCheck = @MainActor () -> String?
+
+enum TaskBusyText {
+    /// Why a button is off, or why a click did nothing.
+    static func waiting(for label: String) -> String { "Waiting for “\(label)”." }
+}
+
 /// A page that replaces a destination's content but has no phases.
 enum SubPage: String, Sendable { case exclusions, projectPaths, attention }
 

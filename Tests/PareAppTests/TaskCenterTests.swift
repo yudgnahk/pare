@@ -294,4 +294,38 @@ final class TaskCenterTests: XCTestCase {
 
         XCTAssertTrue(center.statuses.isEmpty)
     }
+
+    // MARK: - Outside work and reveal
+
+    func testOutsideWorkIsStoredAndEqualValuesDoNotPublish() {
+        let center = TaskCenter()
+        var sent = 0
+        let watch = center.$outsideWork.dropFirst().sink { _ in sent += 1 }
+        defer { watch.cancel() }
+
+        center.setOutsideWork("Cleaning")
+        center.setOutsideWork("Cleaning")
+        XCTAssertEqual(center.outsideWork, "Cleaning")
+        center.setOutsideWork(nil)
+
+        XCTAssertNil(center.outsideWork)
+        XCTAssertEqual(sent, 2)
+        XCTAssertNil(center.busyLabel(excluding: nil), "Outside work is no task")
+    }
+
+    func testRevealAsksTheWindowsAndChangesNothingElse() {
+        let center = TaskCenter()
+        var asked: [AppDestination] = []
+        let watch = center.revealRequests.sink { asked.append($0) }
+        defer { watch.cancel() }
+
+        center.reveal(.apps)
+
+        XCTAssertEqual(asked, [.apps])
+        XCTAssertTrue(center.statuses.isEmpty)
+    }
+
+    func testWaitingTextNamesTheTask() {
+        XCTAssertEqual(TaskBusyText.waiting(for: "Uninstalling 2 of 5"), "Waiting for “Uninstalling 2 of 5”.")
+    }
 }

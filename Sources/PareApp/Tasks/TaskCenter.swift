@@ -11,6 +11,10 @@ final class TaskCenter: ObservableObject {
     /// The one task in Progress, with or without a slot.
     @Published private(set) var running: TaskStatus?
     @Published private(set) var notice: ShellNotice?
+    /// Work that moves files but has no task screen yet; the store feeds it.
+    @Published private(set) var outsideWork: String?
+    /// A destination every window should show; the center itself never changes a selection.
+    let revealRequests = PassthroughSubject<AppDestination, Never>()
 
     private struct Attachment {
         let token: Int
@@ -85,6 +89,15 @@ final class TaskCenter: ObservableObject {
         guard activities[destination] != activity else { return }
         let others = activities.filter { $0.key != destination }
         activities = activity.map { others.merging([destination: $0]) { _, new in new } } ?? others
+    }
+
+    func setOutsideWork(_ label: String?) {
+        guard outsideWork != label else { return }
+        outsideWork = label
+    }
+
+    func reveal(_ destination: AppDestination) {
+        revealRequests.send(destination)
     }
 
     func show(_ notice: ShellNotice) {
