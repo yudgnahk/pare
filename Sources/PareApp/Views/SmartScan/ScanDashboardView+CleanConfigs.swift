@@ -3,13 +3,6 @@ import PareCore
 
 // MARK: - Clean confirmation copy
 
-/// Shared heads-up when a clean is large enough that Spotlight may busy-update
-/// (incremental FSEvents work — not a full index wipe).
-private enum CleanConfirmationSpotlightWarning {
-    static let message =
-        "Spotlight may reindex."
-}
-
 // MARK: - Clean confirmation configs
 
 extension ScanDashboardView {
@@ -27,13 +20,13 @@ extension ScanDashboardView {
             lines.append(.init(
                 icon: "magnifyingglass",
                 color: AppTheme.warning,
-                text: CleanConfirmationSpotlightWarning.message
+                text: CleanupRouteTotals.spotlightNotice
             ))
         }
 
         return .init(
             title: "Clean Selected",
-            subtitle: "\(Self.itemCount(totals.count)) selected",
+            subtitle: totals.selectedLine,
             headerIcon: "checkmark.circle.fill",
             headerTint: AppTheme.accent,
             infoLines: lines,
@@ -44,9 +37,5 @@ extension ScanDashboardView {
 
     private func categoryLines(for kind: PendingCleanup) -> [CleanConfirmationSheet.CategoryLine] {
         viewModel.categoryTotals(for: kind).map(CleanConfirmationSheet.CategoryLine.init)
-    }
-
-    private static func itemCount(_ count: Int) -> String {
-        "\(count) item\(count == 1 ? "" : "s")"
     }
 }

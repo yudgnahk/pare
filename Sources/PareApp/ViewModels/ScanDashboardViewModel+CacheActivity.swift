@@ -11,8 +11,9 @@ extension ScanDashboardViewModel {
     }
 
     /// Shown when the user ticked rows that were written to recently.
-    var hotSelectionNotice: String? {
-        let count = selectedHotCount
+    var hotSelectionNotice: String? { Self.hotNotice(count: selectedHotCount) }
+
+    static func hotNotice(count: Int) -> String? {
         guard count > 0 else { return nil }
         let days = CacheActivityClassifier.defaultHotDays
         return "\(count) item\(count == 1 ? "" : "s") written to in the last \(days) days; "

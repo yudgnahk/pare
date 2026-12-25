@@ -14,6 +14,12 @@ extension CleanupRouteTotals {
         trash.isEmpty ? nil : "Moves to Trash: \(Self.size(trash)) · can be undone"
     }
 
+    /// Said when a clean is large enough that Spotlight may be busy for a while.
+    static let spotlightNotice = "Spotlight may reindex."
+
+    /// `3 items selected`.
+    var selectedLine: String { "\(count) item\(count == 1 ? "" : "s") selected" }
+
     var confirmTitle: String {
         switch kind {
         case .permanentOnly: return "Delete Now"
@@ -109,6 +115,11 @@ extension CleanupOutcome {
         return unfinishedCount == 1
             ? "1 delete did not finish; part of it may be gone"
             : "\(unfinishedCount) deletes did not finish; parts of them may be gone"
+    }
+
+    /// What Undo brings back: a permanent delete stays gone.
+    var undoHelp: String {
+        totals.permanent.isEmpty ? "Put everything back" : "Put back what went to the Trash"
     }
 
     /// The result card's lines between the headline and the skip reasons.

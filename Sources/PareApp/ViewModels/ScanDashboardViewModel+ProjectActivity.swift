@@ -11,6 +11,8 @@ extension ScanDashboardViewModel {
 
     static let onlyCopyReason = "May be your only copy"
 
+    static let writtenRecentlyReason = "Written to recently"
+
     static var recentlyEditedReason: String {
         "Edited in the last \(CacheActivityClassifier.defaultHotDays) days"
     }
@@ -21,7 +23,7 @@ extension ScanDashboardViewModel {
         guard let sample = hot.sorted().first else { return nil }
         if !hot.isDisjoint(with: heldOnlyCopyPaths) { return Self.onlyCopyReason }
         if !hot.isDisjoint(with: heldProjectPaths) { return Self.recentlyEditedReason }
-        return cacheActivityText(path: sample) ?? "Written to recently"
+        return cacheActivityText(path: sample) ?? Self.writtenRecentlyReason
     }
 
     /// Help for a group checkbox whose safe rows are all held; nil otherwise.

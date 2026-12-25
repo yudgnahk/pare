@@ -121,10 +121,7 @@ struct CleanResultCard: View {
                     title: "Undo", systemImage: "arrow.uturn.backward", role: .accent, isEnabled: runningTask == nil,
                     action: onUndo
                 )
-                    .waits(
-                        for: runningTask,
-                        help: outcome.totals.permanent.isEmpty ? "Put everything back" : "Put back what went to the Trash"
-                    )
+                    .waits(for: runningTask, help: outcome.undoHelp)
             }
             if outcome.hasItemsInTrash {
                 SecondaryActionButton(title: TrashOpener.title, systemImage: "trash", action: onOpenTrash)
