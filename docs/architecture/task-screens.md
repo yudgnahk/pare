@@ -19,6 +19,9 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
   app). No visible button carries a shortcut: `TaskKeyPlan` decides, `TaskKeyCatcher` listens.
 - An open `InlineQuestionCard` takes Esc and Return in every phase, with its safe answer. An armed `InlineConfirm` takes
   both with Cancel. The question wins over the confirm.
+- Processes asks in its floating bar (`ProcessQuitBar`), with the same rule: Esc and Return are Cancel, the risky button has
+  no key. A click outside the bar is Cancel too and does nothing else on the page (`OutsideClickReader`, `Tasks/Views/`);
+  `InlineConfirm` does not have that yet. States and texts: [process-monitor.md](../features/process-monitor.md).
 - A Review whose primary deletes for good can ask once more in the footer: `TaskFooterModel.confirm` (`TaskConfirm`). The
   primary arms it, and the button row becomes the question with `Cancel` and the deleting button, which needs a click.
   The flow holds the armed state, so a Review that changes can close the question (`brew cleanup`).
@@ -35,7 +38,7 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
   Maintenance and its `eject`; `requestQuit`, `confirmQuit` and `confirmForceQuit` of Processes; `confirmPendingOperation`,
   `confirmLeaveHomebrew`, `startOperation` and `confirmCleanup`. Scans, measuring and list refreshes stay free.
 - Pages read `\.runningTaskLabel` from the environment (`TaskCenterReader`) and switch their buttons off with `.waits(for:)`.
-  A sheet gets the label as a parameter and shows `TaskWaitingNote`.
+  The quit bar of Processes also shows the waiting line next to its warning.
 - A start that is refused after Confirm leaves the Review on screen with its waiting line. It never becomes a Result.
 - **Work without a task screen yet** (restore, Maintenance)
   does not stop the other pages. An uninstall, from Apps or Homebrew, waits for it: `OutsideWork.label` derives one label from

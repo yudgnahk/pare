@@ -206,8 +206,8 @@ A `Processes` button under "Needs your attention" calls `ProcessMonitorViewModel
 ## Quit (2026-12-06)
 
 Rows get a checkbox and `Quit` only when `ProcessQuitPolicy` says `.allowed`; otherwise a lock and the reason (see Rows).
-"Quit…" (bar or row menu) always opens a confirmation sheet; survivors after 5 s get a second
-"Force Quit" sheet.
+Quitting is asked and answered in the floating bar (see The quit bar): once to quit, and once more to force quit what
+is still running after 5 s.
 
 - **Blocked:** pid ≤ 1; no or relative executable path; `ScanPolicy.isSystemExecutablePath` (`/System`,
   `/usr/libexec`, `/usr/sbin`, `/sbin`, `/Library/Apple`, by component after canonicalising); Pare
@@ -221,7 +221,38 @@ Rows get a checkbox and `Quit` only when `ProcessQuitPolicy` says `.allowed`; ot
   `NSRunningApplication.terminate()`, others SIGTERM. Force quit (`forceTerminate`/SIGKILL) is only
   accepted for a process that was asked politely first and still matches. macOS has no pidfd, so a
   pid reused between the check and the signal remains a microsecond window.
-- Only the ticked process is signalled, not its subtree; the sheet's memory figure counts its branch,
-  since apps take their helpers with them.
+- Only the ticked process is signalled, not its subtree; the question's memory figure counts its branch,
+  since apps take their helpers with them. For a process with children the tooltip says that they may stop too.
 - **While a question is open** each sample checks its targets again. One that is no longer `.allowed` leaves the question;
-  when none is left it closes with "Nothing was quit." and the reason. A force quit target that has exited reads "Slack has quit."
+  when none is left it closes as `Nothing was quit` with the reason. A force quit target that has exited counts as quit.
+
+### The quit bar (2026-12-26)
+
+`ProcessQuitBarModel` turns one state into texts, buttons and keys; `ProcessQuitBar` draws it. `ProcessScreenInputs.quitBar`
+picks the state: a running quit, then the open question, the last result, the ticks.
+
+| State | Title | Lines | Buttons |
+|---|---|---|---|
+| ticked | `2 selected · 2.2 GB` | names, also of ticks a search hides | `Clear` `Quit…` |
+| question | `Quit Xcode and Figma?`, `Quit 3 processes?` | names from three on; `Unsaved work may be lost. Frees up to 2.2 GB, 1.1 GB of it in RAM now.` | `Cancel` `Quit 2` |
+| quitting | `Quitting 2…` | `Waiting up to 5 seconds for them to close.` | `Quitting`, off |
+| force question | `Figma didn't quit`, `2 didn't quit` | names from two on; `Force quit loses its unsaved work.` | `Cancel` `Force Quit` |
+| result | `Quit Xcode · about 1.3 GB freed`, `Nothing was quit` | first problem and `2 more.` | `Done` |
+
+- **At most five names**, then `and 2 more`; the tooltip has them all. The warning wraps and is never cut.
+- **Nothing destructive has a key.** Return and Esc answer `Cancel`, which has the focus. ⌘⌫ only asks, and still deletes text in a
+  text field. The second click of a double click never confirms, because `Quit 2` appears where `Quit…` was.
+- **Cancel** is also a click elsewhere, another tab and a closed window. The click that cancels does nothing else on the
+  page: `OutsideClickReader` swallows it, and `toggleSelection` and `toggle` only cancel while a question is open. No timer answers.
+- **One question at a time.** A second request while one is open, or during a quit, is ignored. A row's `Quit` asks about that
+  row, marks it and leaves the ticks alone.
+- **Force quit** is offered only for `quitter.survivors` that are still `.allowed`, and only while a window shows the tab. Cancel
+  leaves the result: `Figma is still running.`
+- **Result:** one entry per process (`ProcessQuitResult`); a force quit updates the entries of the quit before it. It stays
+  until `Done`, a new tick or leaving the tab. One that ends after the tab was left waits there.
+  An errno goes to the log only.
+- **Freed** is the drop of the Memory meter from the sample before the signal to the first one after the wait. No drop or no
+  reading: no number.
+- **Busy:** while a task runs, the button is off and the bar says what it waits for. A question refused at the last moment ends as
+  a result with that line.
+- **VoiceOver** hears each question and each result once (`ProcessMonitorViewModel.announce`); a sample that only shortens a question says nothing.

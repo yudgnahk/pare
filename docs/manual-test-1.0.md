@@ -118,9 +118,13 @@ caches and the Docker VM disk (if present) can never be ticked.
 *Expected:* a process tree with Memory and CPU, each with a bar; CPU reads "—" for the first sample, then
 numbers. A click on either header sorts by it. The health card shows a verdict, Memory, CPU and Swap with a short trend,
 and one line for GPU and network (an unknown value reads "—"). "Many copies" chips appear when a process runs 2+ times, and clicking
-one expands those branches. Point at `qtest-sleep`: a checkbox and **Quit** appear and no number moves. Tick it → **Quit…** →
-confirm: it exits. While something is ticked, Pare itself and system
-processes (for example anything under `/usr/libexec`) show a lock whose tooltip gives
+one expands those branches. Point at `qtest-sleep`: a checkbox and **Quit** appear and no number moves. Tick it → **Quit…**:
+the bar at the bottom asks `Quit qtest-sleep?` and no window opens. Return, Esc, a click on another row and another tab each
+cancel, and that click ticks and opens nothing. Double-click **Quit…**: it only asks. Then **Quit**: it exits, and the bar says
+`Quit qtest-sleep` until **Done**.
+Force quit: run `/bin/bash -c 'trap "" TERM; while :; do sleep 1; done' &`, search `bash` and **Quit** the row of that PID (in its
+tooltip). After 5 s the bar turns red with `bash didn't quit`. **Cancel** leaves it running; asked again, only **Force Quit** ends it.
+While something is ticked, Pare itself and system processes (for example anything under `/usr/libexec`) show a lock whose tooltip gives
 the reason ("Can't quit: Part of macOS.", "Can't quit: This is Pare."). With Paseo running, agents
 show their project, and "Open in Paseo" under the pointer; they get a lock too ("Close it in Paseo.").
 
