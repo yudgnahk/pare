@@ -77,8 +77,6 @@ final class ScreenSampler: SystemSampling, @unchecked Sendable {
         count += 1
         return SystemSample(monotonicNanos: count * 3_000_000_000, pressureLevel: 1, swapUsedBytes: count << 20)
     }
-
-    func close() {}
 }
 
 /// A clock moved by hand and a sleep that lasts until it is cancelled.

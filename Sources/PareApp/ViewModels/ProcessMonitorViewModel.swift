@@ -222,7 +222,6 @@ final class ProcessMonitorViewModel: ObservableObject {
         refreshTask = nil
         pause?.cancel()
         pause = nil
-        if let vitalsMonitor { Task { await vitalsMonitor.close() } }
     }
 
     /// Nil when a sample is due; counted from the end of the last one, so a slow Mac still gets its rest.

@@ -133,9 +133,6 @@ Read-only, sampled with the tree only while the tab is visible; no root, no spaw
 Memory, swap and process sizes use `ScanReportPresenter.formatMemory` (1 GB = 1024³); disk space and
 network rates use `formatBytes` (1000³).
 
-The sampler still reads temperature and fan speed from AppleSMC (public IOKit calls, undocumented keys, every value
-range-checked), but nothing shows them.
-
 ## Health card (2026-12-26)
 
 One card above the list: the verdict (below), three meters and one quiet line.
@@ -146,7 +143,7 @@ One card above the list: the verdict (below), three meters and one quiet line.
 - **A missing reading** shows "—" and leaves a gap; a reading alone between gaps is a dot, never a line. The dot at the end
   marks the current reading, so it is missing when that reading is.
 - **GPU and network** are one line at the bottom, without history: `GPU 12% · Network ↓ 1.2 MB/s ↑ 80 KB/s`.
-- **Not here:** free space is in the sidebar; heat shows only as a verdict, without degrees or fan speed.
+- **Not here:** free space is in the sidebar; heat shows only as a verdict.
 - **Tint** for warning and critical only (`HealthStyle.wash`). It and the verdict animate when the severity changes; numbers and
   lines never do.
 - **Narrow:** when the page content is under 820 pt times the text scale, the meters move below the verdict.
@@ -167,7 +164,7 @@ One card above the list: the verdict (below), three meters and one quiet line.
 
 Low disk alone gives no verdict: the sidebar meter shows it. Holders (`ProcessHolders`) are top-level branches by
 derived name: at most two with 10 % of physical memory each, or the busiest one from 50 % CPU. Two of one name read
-"Two node processes hold 7.5 GB." None: "No single app stands out." GPU, network, temperature and fan never change the
+"Two node processes hold 7.5 GB." None: "No single app stands out." GPU and network never change the
 verdict. `VitalsHistory` keeps 60 readings in memory, cleared after a 10 s gap (the tab was left); a missing reading
 stays missing.
 

@@ -10,7 +10,7 @@ extension SnapshotFixtures {
             cpuPercent: 31, gpuPercent: 12, memoryUsedBytes: 11_800 << 20, memoryTotalBytes: 16 << 30, memoryPressure: .normal,
             swapUsedBytes: 2_150 << 20, swapTotalBytes: 3 << 30, networkInterface: "en1",
             networkInBytesPerSecond: 1_240_000, networkOutBytesPerSecond: 86_000,
-            cpuTemperatureCelsius: 54, fanCount: 1, fanRPM: 1_001, thermal: .nominal
+            thermal: .nominal
         )
     }
 
