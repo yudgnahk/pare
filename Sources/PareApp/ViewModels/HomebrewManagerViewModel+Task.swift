@@ -2,7 +2,7 @@ import Combine
 import Foundation
 import PareCore
 
-/// The Homebrew task as the shell sees it; pure, so each pending kind can be tested.
+/// The Homebrew task as the shell sees it while it waits in Review; pure, so each pending kind can be tested.
 enum BrewTaskText {
     typealias Pending = HomebrewManagerViewModel.PendingConfirmation
 
@@ -28,6 +28,14 @@ enum BrewTaskText {
 
     /// Why a second request did nothing.
     static func finishFirst(_ label: String) -> String { "Finish “\(label)” first." }
+
+    /// Why a request did nothing while a Result waits to be read.
+    static func closeFirst(_ label: String) -> String { "Close “\(label)” first." }
+
+    /// Review while the question waits, then the run's own phase; nil when Homebrew has no task.
+    static func status(pending: Pending?, run: BrewTaskRun?, state: HomebrewManagerViewModel.OperationState) -> TaskStatus? {
+        status(pending: pending) ?? run.flatMap { BrewRunText.status(run: $0, state: state) }
+    }
 }
 
 extension HomebrewManagerViewModel.ConfirmationAction {
@@ -43,8 +51,8 @@ extension HomebrewManagerViewModel.ConfirmationAction {
 extension HomebrewManagerViewModel: TaskFlow {
     /// Built from the sent value: `@Published` sends before the property changes.
     var taskStatus: AnyPublisher<TaskStatus?, Never> {
-        $pendingConfirmation
-            .map { BrewTaskText.status(pending: $0) }
+        $pendingConfirmation.combineLatest($taskRun, $operationState)
+            .map { BrewTaskText.status(pending: $0, run: $1, state: $2) }
             .removeDuplicates()
             .eraseToAnyPublisher()
     }
@@ -52,10 +60,21 @@ extension HomebrewManagerViewModel: TaskFlow {
     /// The label of a Review that waits for its answer.
     var waitingReview: String? { BrewTaskText.status(pending: pendingConfirmation)?.label }
 
+    /// The task that holds the screen: a Review, a run or its unread Result.
+    var shownTask: TaskStatus? {
+        BrewTaskText.status(pending: pendingConfirmation, run: taskRun, state: operationState)
+    }
+
     func leaveTask() {
-        guard waitingReview != nil else { return }
-        cancelConfirmation()
-        // A reload that waited for the Review runs now.
+        if waitingReview != nil {
+            cancelConfirmation()
+        } else if taskRun != nil {
+            // Done reads Homebrew again like the sheet's button did; a run in Progress stays.
+            dismissOperation()
+        } else {
+            return
+        }
+        // A reload that waited for the task runs now.
         if needsReload { loadIfNeeded() }
     }
 
@@ -66,10 +85,10 @@ extension HomebrewManagerViewModel: TaskFlow {
         pendingConfirmation = pending
     }
 
-    /// True when a Review waits; the request then does nothing and the shell says why.
-    func refusesWhileReviewWaits() -> Bool {
-        guard let label = waitingReview else { return false }
-        onRefusedRequest(BrewTaskText.finishFirst(label))
+    /// True when a Review, a run or an unread Result holds the screen; the request then does nothing and the shell says why.
+    func refusesWhileTaskShows() -> Bool {
+        guard let shown = shownTask else { return false }
+        onRefusedRequest(shown.phase == .result ? BrewTaskText.closeFirst(shown.label) : BrewTaskText.finishFirst(shown.label))
         return true
     }
 

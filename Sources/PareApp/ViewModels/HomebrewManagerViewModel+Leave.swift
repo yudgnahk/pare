@@ -19,7 +19,7 @@ extension HomebrewManagerViewModel {
 
     /// Begin Leave Homebrew flow — shows confirmation sheet.
     func requestLeaveHomebrew(cask: BrewCask) {
-        guard !isOperationRunning, !isUpdatingList, !refusesWhileReviewWaits() else { return }
+        guard !refusesWhileTaskShows(), !isOperationRunning, !isUpdatingList else { return }
         leaveQuitsApp = false
         leaveConfirmCask = cask
     }
@@ -53,7 +53,7 @@ extension HomebrewManagerViewModel {
 extension HomebrewManagerViewModel {
     /// Detach cask from Homebrew while keeping the app on disk (no zap).
     func confirmLeaveHomebrew() {
-        guard let cask = leaveConfirmCask, busyCheck() == nil else { return }
+        guard let cask = leaveConfirmCask, busyCheck() == nil, taskRun == nil else { return }
         let quitsApp = leaveQuitsApp
         cancelLeaveHomebrew()
 

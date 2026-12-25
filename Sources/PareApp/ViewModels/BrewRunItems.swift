@@ -1,0 +1,64 @@
+import Foundation
+import PareCore
+
+// MARK: - One row per target
+
+extension BrewRunText {
+    static let appGone = "App already gone. Use Clean up in Casks."
+    static let alreadyNewest = "Homebrew has no newer version yet."
+    static let stoppedBefore = "Not started. You stopped the run."
+
+    /// `canStop` is false once no further command will start.
+    static func items(run: BrewTaskRun, state: State, canStop: Bool) -> [TaskItem] {
+        let rows = run.targets.map { item($0, run: run, state: rowState($0, run: run, state: state, canStop: canStop)) }
+        let also = (run.report?.alsoDone ?? []).map { item($0, run: run, state: .done(note: "Also \(verb(run.kind))")) }
+        return rows + also
+    }
+
+    private static func item(_ target: BrewTarget, run: BrewTaskRun, state: TaskItem.State) -> TaskItem {
+        TaskItem(
+            id: "\(target.isFormula ? "formula" : "cask"):\(target.token)", title: run.names[target] ?? target.name,
+            symbol: target.isFormula ? "terminal" : "shippingbox", state: state
+        )
+    }
+
+    private static func rowState(_ target: BrewTarget, run: BrewTaskRun, state: State, canStop: Bool) -> TaskItem.State {
+        if case .running = state { return progressState(target, run: run, canStop: canStop) }
+        // Without a report Homebrew never stopped, so nothing is known about a command that ran.
+        guard let report = run.report else { return run.kept[target].map { .kept(reason: $0) } ?? .ended(note: notChecked) }
+        return resultState(target, run: run, report: report)
+    }
+
+    /// A command that ended is not "done": only the report says that.
+    private static func progressState(_ target: BrewTarget, run: BrewTaskRun, canStop: Bool) -> TaskItem.State {
+        if let reason = run.kept[target] { return .kept(reason: reason) }
+        if run.running.contains(target) { return .running(fraction: nil, note: nil) }
+        if run.ended.contains(target) { return .ended(note: commandEnded) }
+        return canStop ? .waiting : .kept(reason: notStarted)
+    }
+
+    private static func resultState(_ target: BrewTarget, run: BrewTaskRun, report: BrewBatchReport) -> TaskItem.State {
+        let verb = verb(run.kind)
+        if report.done.contains(target) {
+            return report.isVerified ? .done(note: verb.prefix(1).uppercased() + verb.dropFirst()) : .ended(note: unverified)
+        }
+        if !target.isFormula, let repair = report.repairs.first(where: { $0.token == target.token }) {
+            return .failed(reason: repair.text, canRetry: false)
+        }
+        if report.goneBefore.contains(target) { return .kept(reason: appGone) }
+        if report.alreadyNewest.contains(target) { return .kept(reason: alreadyNewest) }
+        if let reason = run.kept[target] { return .kept(reason: reason) }
+        if !run.ended.contains(target) { return .kept(reason: report.wasStopped ? stoppedBefore : notStarted) }
+        return .failed(
+            reason: report.wasStopped ? "Not \(verb). Homebrew was stopped." : "Not \(verb). The log says why.", canRetry: false
+        )
+    }
+
+    private static func verb(_ kind: BrewBatchKind) -> String {
+        switch kind {
+        case .uninstall: return "uninstalled"
+        case .upgrade: return "upgraded"
+        case .adopt: return "adopted"
+        }
+    }
+}

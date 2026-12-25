@@ -10,12 +10,13 @@ enum OutsideWork {
 
     static func label(
         clean: CleanupCoordinator.CleanupState, isRestoring: Bool, maintenance: [String: MaintenanceViewModel.ActionState],
-        brew: HomebrewManagerViewModel.OperationState, isBrewCleaningUp: Bool
+        brew: HomebrewManagerViewModel.OperationState, isBrewCleaningUp: Bool, brewRunIsTask: Bool = false
     ) -> String? {
         PageActivity.cleanup(clean)?.label
             ?? (isRestoring ? restoring : nil)
             ?? PageActivity.maintenance(maintenance)?.label
-            ?? brewLabel(brew)
+            // A run with a task screen is a task: counting it here too would make it wait for itself.
+            ?? (brewRunIsTask ? nil : brewLabel(brew))
             ?? (isBrewCleaningUp ? brewCleanup : nil)
     }
 
@@ -37,10 +38,15 @@ extension AppModelStore {
         history.busyCheck = taskIsRunning
         maintenance.busyCheck = taskIsRunning
         processes.busyCheck = taskIsRunning
-        // A flow excuses itself; its run still shows in the old sheet and counts as outside work for the others.
+        // A flow excuses itself; an upgrade, adopt or leave still shows in the old sheet and counts as outside work.
         homebrew.busyCheck = { [weak tasks, weak homebrew] in
             guard let tasks else { return OutsideWork.unknown }
             return tasks.busyLabel(excluding: homebrew)
+        }
+        // Read only before a run starts on the task screen, which is never outside work itself.
+        homebrew.outsideWorkCheck = { [weak tasks] in
+            guard let tasks else { return OutsideWork.unknown }
+            return tasks.outsideWork
         }
         homebrew.onRefusedRequest = { [weak tasks] reason in
             tasks?.show(ShellNotice(id: UUID(), text: reason, isError: false, action: ShellNoticeAction(title: "Show") {
@@ -58,13 +64,13 @@ extension AppModelStore {
 
     /// Every value comes from the publisher: `@Published` sends in willSet.
     private var outsideWork: AnyPublisher<String?, Never> {
-        let brew = homebrew.$operationState.combineLatest(homebrew.$isCleaningUp)
+        let brew = homebrew.$operationState.combineLatest(homebrew.$isCleaningUp, homebrew.$taskRun)
         return cleanup.$state
             .combineLatest(history.$restoringRecordID, maintenance.$states, brew)
             .map { clean, restoring, maintenance, brew in
                 OutsideWork.label(
                     clean: clean, isRestoring: restoring != nil, maintenance: maintenance,
-                    brew: brew.0, isBrewCleaningUp: brew.1
+                    brew: brew.0, isBrewCleaningUp: brew.1, brewRunIsTask: brew.2 != nil
                 )
             }
             .eraseToAnyPublisher()

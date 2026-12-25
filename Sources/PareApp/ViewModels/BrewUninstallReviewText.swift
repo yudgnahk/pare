@@ -90,6 +90,14 @@ struct BrewUninstallReviewText: Equatable {
         formulae = []
     }
 
+    /// "Uninstalling Paint from Homebrew": the same words while it runs.
+    var runningTitle: String {
+        for (verb, running) in [("Uninstall ", "Uninstalling "), ("Remove ", "Removing ")] where title.hasPrefix(verb) {
+            return running + title.dropFirst(verb.count)
+        }
+        return title
+    }
+
     private static func facts(count: Int) -> String {
         "Homebrew removes \(count == 1 ? "it" : "them") · no Trash, no Undo"
     }

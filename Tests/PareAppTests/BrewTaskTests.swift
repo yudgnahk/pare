@@ -230,7 +230,7 @@ final class BrewTaskTests: XCTestCase {
 
     // MARK: - Busy gate
 
-    func testAReviewStopsNothingAndTheRunStillCountsAsOutsideWork() {
+    func testAReviewStopsNothingAndARunWithASheetStillCountsAsOutsideWork() {
         let store = SnapshotFixtures.makeModelStore()
         store.homebrew.uninstall(cask: SnapshotFixtures.brewCasks[1])
         XCTAssertNil(store.cleanup.busyCheck())
@@ -242,7 +242,7 @@ final class BrewTaskTests: XCTestCase {
 
         XCTAssertEqual(store.apps.busyCheck(), "Uninstall Casks")
         XCTAssertNil(store.homebrew.busyCheck(), "Homebrew never waits for itself")
-        XCTAssertNil(store.tasks.running, "The run is not a task until it has its screen")
+        XCTAssertNil(store.tasks.running, "A run behind the operation sheet is not a task")
         XCTAssertNil(store.tasks.route(for: .homebrew))
     }
 

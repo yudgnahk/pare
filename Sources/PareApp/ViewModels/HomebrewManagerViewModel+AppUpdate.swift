@@ -14,7 +14,7 @@ enum AppUpdateAnswer {
     case notACask
     /// Homebrew can't update it now; one or two short sentences on why.
     case unavailable(String)
-    /// A Review waits in the Homebrew tab; the shell has said so.
+    /// A Review, a run or its Result holds the Homebrew tab; the shell has said so.
     case reviewWaiting
 }
 
@@ -23,7 +23,7 @@ enum AppUpdateAnswer {
 extension HomebrewManagerViewModel {
     /// Asks Homebrew before anything runs, because an app's own feed can be ahead of Homebrew's list.
     func answer(forUpdateOf app: InstalledApp) async -> AppUpdateAnswer {
-        guard !refusesWhileReviewWaits() else { return .reviewWaiting }
+        guard !refusesWhileTaskShows() else { return .reviewWaiting }
         guard !isBusy else { return Self.busyAnswer }
         guard let state = try? await BrewState.read(runner: runner, showAllFormulae: showAllFormulae) else {
             return .unavailable("Pare couldn't ask Homebrew about this app.")
@@ -50,7 +50,7 @@ extension HomebrewManagerViewModel {
     static let busyText = "Homebrew is busy. Try again in a moment."
     private static let busyAnswer = AppUpdateAnswer.unavailable(busyText)
 
-    private var isBusy: Bool { isOperationRunning || isUpdatingList || pendingConfirmation != nil }
+    private var isBusy: Bool { isOperationRunning || isUpdatingList || pendingConfirmation != nil || taskRun != nil }
 
     /// The cask that put an app at this exact path, else one that names no path but carries the app's name.
     private static func cask(of app: InstalledApp, in casks: [BrewCask]) -> BrewCask? {

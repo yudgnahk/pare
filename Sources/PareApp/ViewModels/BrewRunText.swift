@@ -1,0 +1,117 @@
+import Foundation
+import PareCore
+
+/// Progress and Result of a Homebrew batch on the task screen; pure, so each state can be tested.
+enum BrewRunText {
+    typealias State = HomebrewManagerViewModel.OperationState
+
+    static let stopping = "Stopping…"
+    static let checking = "Checking the result…"
+    static let working = "Homebrew is working…"
+    static let installedAgain = "Its app is installed again."
+    static let changed = "It changed after you confirmed."
+    static let notStarted = "Not started."
+    static let commandEnded = "Command ended. Not checked yet."
+    static let notChecked = "Not checked. Homebrew may still be working."
+    static let unverified = "Homebrew reported no error. Pare could not check."
+    static let stillRunningTitle = "Homebrew has not stopped yet"
+    static let repairSuffix = " Run this in Terminal:"
+    static let passwordTitle = "Needs your password: run this in Terminal"
+
+    static func isOpen(_ app: String) -> String { "\(app) is open. Quit \(app) first." }
+
+    // MARK: - Status
+
+    static func phase(of state: State) -> TaskPhase? {
+        switch state {
+        case .idle: return nil
+        case .running: return .progress
+        case .succeeded, .partiallySucceeded, .stopped, .failed: return .result
+        }
+    }
+
+    static func status(run: BrewTaskRun, state: State) -> TaskStatus? {
+        guard let phase = phase(of: state) else { return nil }
+        var status = TaskStatus(
+            destination: .homebrew, kind: .brewBatch, phase: phase,
+            label: phase == .progress ? run.runningTitle : resultLabel(run)
+        )
+        if phase == .progress { status.fraction = fraction(run) }
+        status.hasProblems = phase == .result && !isSuccess(state)
+        return status
+    }
+
+    static func isSuccess(_ state: State) -> Bool {
+        if case .succeeded = state { return true }
+        return false
+    }
+
+    /// "Uninstalled 2 of 3": the first fact without its full stop, for the sidebar and a refused request.
+    private static func resultLabel(_ run: BrewTaskRun) -> String {
+        guard let headline = run.report?.lines.first else { return stillRunningTitle }
+        return headline.hasSuffix(".") ? String(headline.dropLast()) : headline
+    }
+
+    private static func settled(_ run: BrewTaskRun) -> Int {
+        run.targets.filter { run.ended.contains($0) || run.kept[$0] != nil }.count
+    }
+
+    private static func fraction(_ run: BrewTaskRun) -> Double? {
+        guard run.targets.count > 1 else { return nil }
+        return Double(settled(run)) / Double(run.targets.count)
+    }
+
+    // MARK: - Header and footer
+
+    /// `summary` is what the operation reported, one fact per line; the header shows the first.
+    static func header(run: BrewTaskRun, state: State, summary: [String]) -> TaskHeaderModel {
+        let title = title(run: run, state: state)
+        let facts = facts(run: run, state: state, summary: summary)
+        return TaskHeaderModel(
+            backTitle: AppDestination.homebrew.title, title: title, facts: facts,
+            announcement: ([title] + (phase(of: state) == .result ? shownLines(run: run, state: state, summary: summary) : [facts]))
+                .joined(separator: " ")
+        )
+    }
+
+    static func title(run: BrewTaskRun, state: State) -> String {
+        switch state {
+        case .idle, .running: return run.runningTitle
+        case .succeeded: return "Operation Completed"
+        case .partiallySucceeded: return "Completed with Errors"
+        case .stopped: return run.report == nil ? stillRunningTitle : "Stopped"
+        case .failed: return "Operation Failed"
+        }
+    }
+
+    /// Every fact of a Result, without the one the title already says.
+    static func shownLines(run: BrewTaskRun, state: State, summary: [String]) -> [String] {
+        if case .failed(let message) = state, summary.isEmpty { return [message] }
+        return summary.filter { $0 != title(run: run, state: state) + "." }
+    }
+
+    private static func facts(run: BrewTaskRun, state: State, summary: [String]) -> String {
+        guard case .running(let label) = state else {
+            return shownLines(run: run, state: state, summary: summary).first ?? ""
+        }
+        let step = [stopping, checking].contains(label) ? label : working
+        guard run.targets.count > 1 else { return step }
+        return "\(min(settled(run) + 1, run.targets.count)) of \(run.targets.count) · \(step)"
+    }
+
+    /// Stop stays in place and switches off once stopping has begun or only the check is left.
+    static func progressFooter(state: State, canStop: Bool, stop: @escaping () -> Void) -> TaskFooterModel {
+        var note: String?
+        if case .running(let label) = state, [stopping, checking].contains(label) { note = label }
+        return TaskFooterModel(note: note, secondary: [TaskAction(title: "Stop", isEnabled: canStop, run: stop)])
+    }
+
+    static func resultFooter(repairs: [CaskRepair], passwordCommands: [String]) -> TaskFooterModel {
+        let repair = repairs.isEmpty ? nil : TaskCommand(
+            title: repairs.map(\.text).joined(separator: " ") + repairSuffix,
+            commands: [CaskRepair.command(for: repairs.map(\.token))]
+        )
+        let password = passwordCommands.isEmpty ? nil : TaskCommand(title: passwordTitle, commands: passwordCommands)
+        return TaskFooterModel(commands: [repair, password].compactMap { $0 })
+    }
+}
