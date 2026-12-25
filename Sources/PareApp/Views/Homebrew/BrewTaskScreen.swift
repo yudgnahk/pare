@@ -99,7 +99,7 @@ struct BrewTaskScreen: View {
         case .adopt(let text):
             return TaskHeaderModel(
                 backTitle: AppDestination.homebrew.title, title: text.title, facts: text.facts,
-                announcement: ([text.title, text.facts] + [text.note].compactMap { $0 }).joined(separator: " ")
+                announcement: [text.title, text.facts, text.note].compactMap { $0 }.joined(separator: " ")
             )
         case .run(let run, _):
             return BrewRunText.header(run: run, state: viewModel.operationState, summary: viewModel.operationSummary)

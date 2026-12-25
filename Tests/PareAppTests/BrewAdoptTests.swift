@@ -207,6 +207,7 @@ final class BrewAdoptTests: XCTestCase {
         let shown = try text(none)
 
         XCTAssertEqual(shown.title, "Adopt 2 apps")
+        XCTAssertNil(shown.facts, "Homebrew will manage none of them")
         XCTAssertEqual(shown.takesOver, [])
         XCTAssertEqual(shown.stays.map(\.name), ["Harbor", "Beacon"])
         XCTAssertEqual(shown.commands, [])

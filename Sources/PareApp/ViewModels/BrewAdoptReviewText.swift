@@ -24,7 +24,8 @@ struct BrewAdoptReviewText: Equatable {
     static let primaryTitle = "Adopt Apps"
 
     let title: String
-    let facts: String
+    /// Nil once Homebrew has said that it takes none of them.
+    let facts: String?
     let takesOver: [Row]
     let stays: [Row]
     /// Empty until Homebrew has answered: before that nobody knows what will run.
@@ -41,7 +42,7 @@ struct BrewAdoptReviewText: Equatable {
         takesOver = rows.filter { adoptable.contains($0.id) }
         stays = rows.filter { !adoptable.contains($0.id) }
         title = "Adopt " + Self.subject(takesOver.isEmpty ? rows : takesOver)
-        facts = pending.facts.joined(separator: " ")
+        facts = pending.isChecking || pending.canConfirm ? pending.facts.joined(separator: " ") : nil
         commands = pending.verdicts == nil ? [] : pending.commands
         isChecking = pending.isChecking
         canConfirm = pending.canConfirm

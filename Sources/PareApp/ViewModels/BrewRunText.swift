@@ -35,7 +35,7 @@ enum BrewRunText {
         guard let phase = phase(of: state) else { return nil }
         var status = TaskStatus(
             destination: .homebrew, kind: .brewBatch, phase: phase,
-            label: phase == .progress ? run.runningTitle : resultLabel(run)
+            label: phase == .progress ? run.runningTitle : isSuccess(state) ? successTitle(run) : resultLabel(run)
         )
         if phase == .progress { status.fraction = fraction(run) }
         status.hasProblems = phase == .result && !isSuccess(state)
@@ -51,6 +51,22 @@ enum BrewRunText {
     private static func resultLabel(_ run: BrewTaskRun) -> String {
         guard let headline = run.report?.lines.first else { return stillRunningTitle }
         return headline.hasSuffix(".") ? String(headline.dropLast()) : headline
+    }
+
+    /// "Uninstalled VLC", "Adopted 3 apps": the headline in the words of the Review.
+    private static func successTitle(_ run: BrewTaskRun) -> String {
+        let headline = resultLabel(run)
+        guard run.targets.count == 1, let target = run.targets.first else {
+            return headline.hasSuffix(" \(run.targets.count)") ? "\(headline) \(noun(run))" : headline
+        }
+        guard let name = run.names[target], headline.hasSuffix(" \(target.name)") else { return headline }
+        return headline.dropLast(target.name.count) + name
+    }
+
+    private static func noun(_ run: BrewTaskRun) -> String {
+        if run.kind == .adopt { return "apps" }
+        if run.targets.allSatisfy(\.isFormula) { return "formulae" }
+        return run.targets.contains(where: \.isFormula) ? "packages" : "casks"
     }
 
     private static func settled(_ run: BrewTaskRun) -> Int {
@@ -79,7 +95,7 @@ enum BrewRunText {
         switch state {
         case .idle, .running: return run.runningTitle
         // A run that did everything says what it did; the same line is then not repeated under it.
-        case .succeeded: return run.report == nil ? completed : resultLabel(run)
+        case .succeeded: return run.report == nil ? completed : successTitle(run)
         case .partiallySucceeded: return "Completed with Errors"
         case .stopped: return run.report == nil ? stillRunningTitle : "Stopped"
         case .failed: return "Operation Failed"
@@ -89,7 +105,8 @@ enum BrewRunText {
     /// Every fact of a Result, without the one the title already says.
     static func shownLines(run: BrewTaskRun, state: State, summary: [String]) -> [String] {
         if case .failed(let message) = state, summary.isEmpty { return [message] }
-        return summary.filter { $0 != title(run: run, state: state) + "." }
+        let said = isSuccess(state) ? resultLabel(run) : title(run: run, state: state)
+        return summary.filter { $0 != said + "." }
     }
 
     private static func facts(run: BrewTaskRun, state: State, summary: [String]) -> String {

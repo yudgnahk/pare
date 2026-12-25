@@ -97,8 +97,8 @@ Words and rows: `BrewRunText`, pure, for any batch kind. Views: `BrewRunContent`
   The header says "Homebrew is working…", "Stopping…" or "Checking the result…"; the footer has Stop (`stopOperation`).
 - **Show log** is closed, shows the line count, keeps the terminal colours and the 80 ms batching, and opens by itself when a
   line reports a failure or the run ends failed or with errors.
-- **Result.** A run that did everything titles itself with the report's first line without its full stop ("Uninstalled vlc",
-  "Adopted 3") and does not repeat that line. Every other end keeps the old sheet's title ("Completed with Errors", "Stopped",
+- **Result.** A run that did everything titles itself with the report's first line in the Review's words ("Uninstalled VLC",
+  "Adopted 3 apps") and does not repeat that line. Every other end keeps the old sheet's title ("Completed with Errors", "Stopped",
   "Operation Failed"), with the first line of the report under it. The other lines are the first rows. Rows come from `BrewBatchReport`: done, also
   done, repair text, "App already gone. Use Clean up in Casks.", "Homebrew has no newer version yet.", the reason of a kept
   target, "Not started. You stopped the run.", else "Not uninstalled. The log says why." When Homebrew could not be read, a

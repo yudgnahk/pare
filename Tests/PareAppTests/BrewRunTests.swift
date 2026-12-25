@@ -98,7 +98,7 @@ final class BrewRunTests: XCTestCase {
         XCTAssertNil(Words.status(run: run([wget]), state: running)?.fraction, "One command has no amount")
 
         let done = two.reporting(report([wget, jq], left: []))
-        XCTAssertEqual(Words.status(run: done, state: .succeeded), status(.result, "Uninstalled 2"))
+        XCTAssertEqual(Words.status(run: done, state: .succeeded), status(.result, "Uninstalled 2 formulae"))
         let partial = two.reporting(report([wget, jq], left: ["jq"]))
         XCTAssertEqual(
             Words.status(run: partial, state: .partiallySucceeded), status(.result, "Uninstalled 1 of 2", hasProblems: true)
@@ -144,7 +144,7 @@ final class BrewRunTests: XCTestCase {
         try await waitUntil { !vm.isOperationRunning && !vm.operationSummary.isEmpty }
 
         XCTAssertEqual(seen.map { $0?.phase }, [nil, .review, .progress, .result])
-        XCTAssertEqual(seen.last ?? nil, status(.result, "Uninstalled paint"))
+        XCTAssertEqual(seen.last ?? nil, status(.result, "Uninstalled Paint"))
         XCTAssertEqual(brew.commands.filter { $0.first == "uninstall" }, [["uninstall", "--cask", "paint"]])
         XCTAssertFalse(vm.showOperationSheet)
         XCTAssertEqual(try rows(vm).map(\.title), ["Paint"])
@@ -314,8 +314,9 @@ final class BrewRunTests: XCTestCase {
             kind: .adopt, targets: apps, exitedCleanly: [], outdatedBefore: [],
             after: BrewState(formulae: [], casks: casks, outdated: []), wasStopped: false
         ))
-        XCTAssertEqual(Words.title(run: adopted, state: .succeeded), "Adopted 3")
-        XCTAssertEqual(Words.status(run: adopted, state: .succeeded)?.label, "Adopted 3")
+        XCTAssertEqual(Words.title(run: adopted, state: .succeeded), "Adopted 3 apps")
+        XCTAssertEqual(Words.status(run: adopted, state: .succeeded)?.label, "Adopted 3 apps")
+        XCTAssertEqual(Words.shownLines(run: adopted, state: .succeeded, summary: ["Adopted 3."]), [])
     }
 
     func testEveryOtherEndKeepsItsTitle() {
