@@ -67,7 +67,8 @@ final class SnapshotFixturesTests: XCTestCase {
         XCTAssertTrue(vm.cleanRows.contains { $0.record.riskLevel == .review })
         XCTAssertEqual(vm.appIconPath(for: FolderOwner(kind: .app, key: "app:com.acme.whisper", displayName: "Whisper")),
                        SnapshotFixtures.fixtureIconApp)
-        XCTAssertGreaterThan(vm.ownerChips.count, ScanDashboardViewModel.primaryChipCount)
+        XCTAssertFalse(vm.chips.isEmpty)
+        XCTAssertGreaterThan(vm.chipFolding.foldedKnownCount, 1)
     }
 
     func testFakeRootDoesNotExist() {

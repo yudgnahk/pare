@@ -14,13 +14,69 @@ struct OwnerChip: Identifiable, Equatable, Sendable {
 // MARK: - Clean list (categories, owner filter, headers, row copy)
 
 extension ScanDashboardViewModel {
-    nonisolated static let primaryChipCount = 6
     nonisolated static let projectsChipId = "projects"
     nonisolated static let toolsChipId = "tools"
+    /// Not an owner key: the unknown owner's `other` is one of the ids this chip covers.
+    nonisolated static let otherChipId = "folded"
 
-    var primaryChips: [OwnerChip] { Array(ownerChips.prefix(Self.primaryChipCount)) }
-    var moreChips: [OwnerChip] { Array(ownerChips.dropFirst(Self.primaryChipCount)) }
+    /// The big owners, largest first; empty hides the bar.
+    var chips: [OwnerChip] {
+        chipFolding.bigIds.compactMap { id in ownerChips.first { $0.id == id } }
+    }
+
+    /// Every owner without a chip of its own, unknown folders included; always last.
+    var otherChip: OwnerChip? {
+        guard showsOwnerChips, !chipFolding.foldedIds.isEmpty else { return nil }
+        return OwnerChip(id: Self.otherChipId, title: "Other", owner: .other, bytes: chipFolding.otherBytes)
+    }
+
+    var showsOwnerChips: Bool { !chipFolding.bigIds.isEmpty }
     var allChipBytes: Int64 { ownerChips.reduce(0) { $0 + $1.bytes } }
+
+    nonisolated static func folding(of chips: [OwnerChip]) -> OwnerChipFolding {
+        OwnerChipFolding.fold(chips.map {
+            OwnerChipTotal(id: $0.id, title: $0.title, bytes: $0.bytes, isUnknownOwner: $0.owner.kind == .other)
+        })
+    }
+
+    /// The filter a chip id stands for now: a folded owner reads as Other, a missing one or a hidden bar as All.
+    func resolvedOwnerFilter(_ id: String?) -> String? {
+        guard let id, showsOwnerChips else { return nil }
+        if chipFolding.bigIds.contains(id) { return id }
+        return id == Self.otherChipId || chipFolding.foldedIds.contains(id) ? otherChip?.id : nil
+    }
+
+    func isRow(_ row: CleanRow, shownUnder filter: String) -> Bool {
+        let id = Self.chipId(for: row.owner)
+        return filter == Self.otherChipId ? chipFolding.foldedIds.contains(id) : id == filter
+    }
+
+    /// Tooltip of `Other`: `24 apps under 440 MB each, and folders with no known owner`.
+    nonisolated static func otherChipHelp(_ folding: OwnerChipFolding) -> String {
+        let known: String?
+        switch folding.foldedKnownCount {
+        case 0: known = nil
+        case 1: known = folding.singleFoldedTitle ?? "1 app"
+        default: known = "\(folding.foldedKnownCount) apps \(foldedSizeBound(folding)) each"
+        }
+        guard let known else { return "Folders with no known owner" }
+        if folding.hasUnknownOwner { return "\(known), and folders with no known owner" }
+        return folding.foldedKnownCount == 1 ? "\(known) only" : known
+    }
+
+    /// The cap of big chips can fold an owner above the line, so "under" would be wrong there.
+    private nonisolated static func foldedSizeBound(_ folding: OwnerChipFolding) -> String {
+        folding.largestFoldedKnownBytes < folding.lineBytes
+            ? "under \(ScanReportPresenter.formatBytes(folding.lineBytes))"
+            : "up to \(ScanReportPresenter.formatBytes(folding.largestFoldedKnownBytes))"
+    }
+
+    /// VoiceOver's last part for `Other`: `24 apps and unknown folders`.
+    nonisolated static func otherChipContents(_ folding: OwnerChipFolding) -> String {
+        let count = folding.foldedKnownCount
+        guard count > 0 else { return "unknown folders" }
+        return (count == 1 ? "1 app" : "\(count) apps") + (folding.hasUnknownOwner ? " and unknown folders" : "")
+    }
 
     nonisolated static func chipId(for owner: FolderOwner) -> String {
         switch owner.kind {
@@ -47,7 +103,7 @@ extension ScanDashboardViewModel {
     private nonisolated static func chipOwner(id: String, _ owner: FolderOwner) -> FolderOwner {
         switch id {
         case projectsChipId: return FolderOwner(kind: .project, key: id, displayName: "Projects")
-        case toolsChipId: return FolderOwner(kind: .tool, key: id, displayName: "Other dev tools")
+        case toolsChipId: return FolderOwner(kind: .tool, key: id, displayName: "Dev tools")
         default: return owner
         }
     }

@@ -230,6 +230,13 @@ extension SnapshotRenderer {
                 )
                 store.scan.setOwnerFilter(ScanDashboardViewModel.toolsChipId)
             },
+            Scene(name: "03j-smart-scan-other-filter", destination: .smartScan, height: 1100) { store in
+                store.scan.applySnapshotResults(
+                    SnapshotFixtures.scanReport, cacheActivity: SnapshotFixtures.cacheActivity, owners: SnapshotFixtures.ownerInputs
+                )
+                store.scan.setOwnerFilter(ScanDashboardViewModel.otherChipId)
+                store.scan.cleanSections.forEach { store.scan.toggleCleanExpanded($0.group) }
+            },
             Scene(name: "03h-clean-sheets-all-categories", destination: .smartScan, width: 1400, height: 700, sheet: cleanSheets) { store in
                 store.scan.applySnapshotResults(
                     SnapshotFixtures.scanReport, cacheActivity: SnapshotFixtures.cacheActivity, owners: SnapshotFixtures.ownerInputs

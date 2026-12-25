@@ -14,7 +14,7 @@ struct CleanListView: View {
                 .padding(.vertical, 4)
         } else {
             VStack(alignment: .leading, spacing: 10) {
-                OwnerChipsBar(viewModel: viewModel)
+                if viewModel.showsOwnerChips { OwnerChipsBar(viewModel: viewModel) }
                 ForEach(viewModel.cleanSections) { section in
                     CleanSectionView(viewModel: viewModel, section: section)
                 }

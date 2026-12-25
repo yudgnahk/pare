@@ -333,7 +333,7 @@ final class CleanListBrowseTests: XCTestCase {
         XCTAssertTrue(ids.contains(ScanDashboardViewModel.toolsChipId))
         XCTAssertEqual(ids.count, Set(ids).count)
         let tools = try XCTUnwrap(vm.ownerChips.first { $0.id == ScanDashboardViewModel.toolsChipId })
-        XCTAssertEqual(tools.title, "Other dev tools", "the Developer tools category is larger, so the names must differ")
+        XCTAssertEqual(tools.title, "Dev tools", "the Developer tools category is larger, so the names must differ")
         XCTAssertEqual(tools.bytes, 500 * Self.mb, "size-only Go is not reclaimable")
         XCTAssertEqual(vm.ownerChips.map(\.bytes), vm.ownerChips.map(\.bytes).sorted(by: >))
 
@@ -345,11 +345,13 @@ final class CleanListBrowseTests: XCTestCase {
         XCTAssertEqual(vm.cleanSections.map(\.group), [.developerTools, .sizeOnly])
     }
 
-    func testChipsSplitIntoTopSixAndMore() {
+    func testChipsAreTheBigOwnersPlusOther() throws {
         let vm = loaded()
+        let other = try XCTUnwrap(vm.otherChip)
 
-        XCTAssertEqual(vm.primaryChips.count, min(vm.ownerChips.count, ScanDashboardViewModel.primaryChipCount))
-        XCTAssertEqual(vm.primaryChips + vm.moreChips, vm.ownerChips)
+        XCTAssertEqual(vm.chips.map(\.id), ["app:chrome", ScanDashboardViewModel.projectsChipId, ScanDashboardViewModel.toolsChipId])
+        XCTAssertEqual(vm.chips.reduce(other.bytes) { $0 + $1.bytes }, vm.allChipBytes)
+        XCTAssertEqual(other.bytes, 65 * Self.mb)
     }
 
     func testUnknownChipIsIgnored() {

@@ -201,6 +201,169 @@ final class OwnerBrowseTests: XCTestCase {
         XCTAssertEqual(value, 3)
     }
 
+    // MARK: - Chip folding
+
+    private static let mb: Int64 = 1_000_000
+
+    /// Chrome 3 GB, Projects 800 MB and Dev tools 650 MB are big; macOS, W and the unknown installer fold.
+    private func loadedWithBigOwners() -> ScanDashboardViewModel {
+        let sizes: [String: Int64] = [
+            chromeCache: 2_000, chromeStorage: 1_000, npmA: 600, npmB: 50, shopNext: 300, shopModules: 500,
+            crashLog: 40, partialApp: 60, installer: 70,
+        ]
+        let scaled = findings.map { item in
+            sizes[item.path].map { finding(item.category, item.riskLevel, item.path, $0 * Self.mb) } ?? item
+        }
+        let vm = ScanDashboardViewModel()
+        vm.applySnapshotResults(ScanReport(findings: scaled, summaries: []), owners: inputs)
+        return vm
+    }
+
+    private func shownRows(_ vm: ScanDashboardViewModel) -> [CleanRow] {
+        vm.cleanSections.flatMap { $0.rows + $0.smallRows }
+    }
+
+    private func rows(_ vm: ScanDashboardViewModel, ofChip id: String) -> [CleanRow] {
+        vm.cleanRows.filter { ScanDashboardViewModel.chipId(for: $0.owner) == id }
+    }
+
+    func testBigOwnersGetChipsAndTheRestIsOther() throws {
+        let vm = loadedWithBigOwners()
+        let other = try XCTUnwrap(vm.otherChip)
+
+        XCTAssertTrue(vm.showsOwnerChips)
+        XCTAssertEqual(vm.chips.map(\.title), ["Chrome", "Projects", "Dev tools"])
+        XCTAssertEqual(vm.chips.map(\.bytes), [3_000, 800, 650].map { $0 * Self.mb })
+        XCTAssertEqual(other.id, ScanDashboardViewModel.otherChipId)
+        XCTAssertEqual(other.title, "Other")
+        XCTAssertEqual(other.bytes, 170 * Self.mb)
+        XCTAssertEqual(vm.chips.reduce(other.bytes) { $0 + $1.bytes }, vm.allChipBytes)
+        XCTAssertFalse(vm.ownerChips.contains { $0.id == ScanDashboardViewModel.otherChipId }, "no owner key may equal the chip id")
+        XCTAssertTrue(vm.chipFolding.foldedIds.contains(FolderOwner.other.key))
+    }
+
+    func testOtherFilterListsEveryFoldedOwnersRows() throws {
+        let vm = loadedWithBigOwners()
+
+        vm.setOwnerFilter(ScanDashboardViewModel.otherChipId)
+
+        XCTAssertEqual(vm.ownerFilter, ScanDashboardViewModel.otherChipId)
+        XCTAssertEqual(Set(shownRows(vm).map(\.owner.displayName)), ["macOS", "W", "Other"])
+        XCTAssertEqual(shownRows(vm).reduce(Int64(0)) { $0 + $1.record.bytes }, 170 * Self.mb)
+    }
+
+    func testEveryRowIsUnderExactlyOneChip() {
+        let vm = loadedWithBigOwners()
+        var seen: [String] = []
+
+        for id in vm.chips.map(\.id) + [ScanDashboardViewModel.otherChipId] {
+            vm.setOwnerFilter(id)
+            seen += shownRows(vm).map(\.id)
+        }
+
+        XCTAssertEqual(seen.count, Set(seen).count)
+        XCTAssertEqual(Set(seen), Set(vm.cleanRows.map(\.id)))
+    }
+
+    func testAFoldedOwnersIdSelectsOther() {
+        let vm = loadedWithBigOwners()
+
+        vm.setOwnerFilter(FolderOwner.other.key)
+        XCTAssertEqual(vm.ownerFilter, ScanDashboardViewModel.otherChipId)
+
+        vm.setOwnerFilter("app:not-here")
+        XCTAssertNil(vm.ownerFilter)
+    }
+
+    func testOtherFilterKeepsTicksAndCountsWhatItHides() {
+        let vm = loadedWithBigOwners()
+        let before = vm.selection
+        let total = vm.selectedCandidatesCount
+
+        vm.setOwnerFilter(ScanDashboardViewModel.otherChipId)
+
+        let visible = Set(shownRows(vm).map(\.id))
+        let shownTicked = vm.selection.selectedPart(inFolders: visible).count
+        XCTAssertEqual(vm.selection.selectedFolderIds, before.selectedFolderIds)
+        XCTAssertEqual(vm.selection.selectedPaths, before.selectedPaths)
+        XCTAssertEqual(vm.selectedCandidatesCount, total)
+        XCTAssertGreaterThan(shownTicked, 0)
+        XCTAssertEqual(vm.hiddenSelectedCount, total - shownTicked)
+        XCTAssertEqual(vm.selectionTitle, "\(total) selected · \(total - shownTicked) not shown")
+    }
+
+    func testAnActiveFilterThatFoldsMovesToOther() {
+        let vm = loadedWithBigOwners()
+        let tools = ScanDashboardViewModel.toolsChipId
+        vm.setOwnerFilter(tools)
+        XCTAssertEqual(vm.ownerFilter, tools)
+
+        // What an exclusion of the npm cache leaves: size-only Go keeps the owner alive at 0 bytes.
+        vm.applyCleanRows(vm.cleanRows.filter { $0.owner.kind != .tool || $0.group == .sizeOnly })
+
+        XCTAssertFalse(rows(vm, ofChip: tools).isEmpty)
+        XCTAssertEqual(vm.ownerFilter, ScanDashboardViewModel.otherChipId)
+        XCTAssertEqual(vm.chips.map(\.title), ["Chrome", "Projects"])
+        XCTAssertTrue(shownRows(vm).contains { $0.owner.kind == .tool })
+    }
+
+    func testAnActiveFilterWithNoRowsLeftMovesToAll() {
+        let vm = loadedWithBigOwners()
+        vm.setOwnerFilter("app:chrome")
+        XCTAssertEqual(vm.ownerFilter, "app:chrome")
+
+        vm.applyCleanRows(vm.cleanRows.filter { $0.owner.key != "app:chrome" })
+
+        XCTAssertNil(vm.ownerFilter)
+        XCTAssertEqual(shownRows(vm).count, vm.cleanRows.count)
+    }
+
+    func testNoBigOwnerHidesTheBarAndDropsTheFilter() {
+        let vm = loadedWithBigOwners()
+        vm.setOwnerFilter(ScanDashboardViewModel.otherChipId)
+
+        vm.applyCleanRows(vm.cleanRows.filter { vm.chipFolding.foldedIds.contains(ScanDashboardViewModel.chipId(for: $0.owner)) })
+
+        XCTAssertFalse(vm.showsOwnerChips)
+        XCTAssertEqual(vm.chips, [])
+        XCTAssertNil(vm.otherChip)
+        XCTAssertNil(vm.ownerFilter, "a hidden bar must not keep filtering")
+        XCTAssertEqual(shownRows(vm).count, vm.cleanRows.count)
+        vm.setOwnerFilter(ScanDashboardViewModel.otherChipId)
+        XCTAssertNil(vm.ownerFilter)
+    }
+
+    func testTinyOwnersShowNoBar() {
+        let vm = loaded()
+
+        XCTAssertFalse(vm.showsOwnerChips)
+        vm.setOwnerFilter(ScanDashboardViewModel.projectsChipId)
+        XCTAssertNil(vm.ownerFilter)
+    }
+
+    func testOtherChipSaysWhatItHolds() {
+        let mb = Self.mb
+        func fold(_ totals: [OwnerChipTotal]) -> OwnerChipFolding { OwnerChipFolding.fold(totals) }
+        let big = OwnerChipTotal(id: "big", title: "Big", bytes: 22_000 * mb)
+        let small = (1...3).map { OwnerChipTotal(id: "s\($0)", title: "Small \($0)", bytes: Int64($0) * 10 * mb) }
+        let unknown = OwnerChipTotal(id: FolderOwner.other.key, title: "Other", bytes: 5 * mb, isUnknownOwner: true)
+        let capped = (1...6).map { OwnerChipTotal(id: "c\($0)", title: "C\($0)", bytes: Int64($0) * 1_000 * mb) }
+        let cases: [(totals: [OwnerChipTotal], help: String, spoken: String)] = [
+            ([big, unknown], "Folders with no known owner", "unknown folders"),
+            ([big, small[0]], "Small 1 only", "1 app"),
+            ([big, small[0], unknown], "Small 1, and folders with no known owner", "1 app and unknown folders"),
+            ([big] + small, "3 apps under LINE each", "3 apps"),
+            ([big] + small + [unknown], "3 apps under LINE each, and folders with no known owner", "3 apps and unknown folders"),
+            (capped + [small[0]], "2 apps up to \(ScanReportPresenter.formatBytes(1_000 * mb)) each", "2 apps"),
+        ]
+        for testCase in cases {
+            let folding = fold(testCase.totals)
+            let help = testCase.help.replacingOccurrences(of: "LINE", with: ScanReportPresenter.formatBytes(folding.lineBytes))
+            XCTAssertEqual(ScanDashboardViewModel.otherChipHelp(folding), help)
+            XCTAssertEqual(ScanDashboardViewModel.otherChipContents(folding), testCase.spoken)
+        }
+    }
+
     // MARK: - Copy and symbols
 
     func testChipsAndOwnerSymbolsResolve() {

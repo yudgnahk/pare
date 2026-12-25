@@ -58,6 +58,8 @@ final class ScanDashboardViewModel: ObservableObject {
     /// The Smart Scan list: rows grouped by what cleaning costs, narrowed by `ownerFilter`.
     @Published private(set) var cleanSections: [CleanSection] = []
     @Published private(set) var ownerChips: [OwnerChip] = []
+    /// Which chips stand alone and which join `Other`; from the unfiltered rows, once per scan or exclusion.
+    @Published private(set) var chipFolding = OwnerChipFolding.empty
     /// Chip id of the active owner filter; nil shows every owner. UI state only, reset per scan.
     @Published private(set) var ownerFilter: String?
     /// Scan progress for 3-step hero (1...3) and status line.
@@ -262,24 +264,25 @@ final class ScanDashboardViewModel: ObservableObject {
 
     // MARK: - Clean list (state changes; copy and readers live in +CleanList)
 
-    /// Swaps in a scan's rows and rebuilds chips; a filter whose owner is gone falls back to All.
+    /// Swaps in a scan's rows and folds the chips again; a filter whose owner folded moves to Other, a gone one to All.
     func applyCleanRows(_ rows: [CleanRow]) {
         cleanRows = rows
         ownerChips = Self.makeChips(from: rows)
-        if let filter = ownerFilter, !ownerChips.contains(where: { $0.id == filter }) { ownerFilter = nil }
+        chipFolding = Self.folding(of: ownerChips)
+        ownerFilter = resolvedOwnerFilter(ownerFilter)
         rebuildCleanSections()
     }
 
     /// Narrows the list to one chip's rows; selection is untouched.
     func setOwnerFilter(_ chipId: String?) {
-        let valid = chipId.flatMap { id in ownerChips.contains { $0.id == id } ? id : nil }
+        let valid = resolvedOwnerFilter(chipId)
         guard valid != ownerFilter else { return }
         ownerFilter = valid
         rebuildCleanSections()
     }
 
     private func rebuildCleanSections() {
-        let visible = ownerFilter.map { id in cleanRows.filter { Self.chipId(for: $0.owner) == id } }
+        let visible = ownerFilter.map { id in cleanRows.filter { isRow($0, shownUnder: id) } }
         cleanSections = CleanListing.sections(rows: visible ?? cleanRows)
     }
 
