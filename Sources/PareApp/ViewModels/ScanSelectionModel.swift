@@ -311,17 +311,23 @@ struct ScanSelectionModel {
         recomputeMetrics()
     }
 
-    /// What `addFolders` would add to `selectedCount` and `selectedBytes`; same rules as `recomputeMetrics`.
-    func addable(_ folderIds: Set<String>) -> (count: Int, bytes: Int64) {
-        let added = addableFolderIds(folderIds)
+    /// What `removeFolders` takes away once a pick is ticked: its folders without their held members.
+    func pickTotal(_ folderIds: Set<String>) -> (count: Int, bytes: Int64) {
         var count = 0
         var bytes: Int64 = 0
-        for id in added {
+        for id in bulkFolderIds(folderIds) {
             guard let meta = metaByFolderId[id] else { continue }
             let hot = (hotPathsByFolderId[id] ?? []).compactMap { pathMetaByPath[$0] }
             count += meta.itemCount - hot.count
             bytes += meta.bytes - hot.reduce(0) { $0 + $1.bytes }
         }
+        return (count, bytes)
+    }
+
+    /// What `addFolders` would add to `selectedCount` and `selectedBytes`; same rules as `recomputeMetrics`.
+    func addable(_ folderIds: Set<String>) -> (count: Int, bytes: Int64) {
+        let added = addableFolderIds(folderIds)
+        var (count, bytes) = pickTotal(added)
         // A member ticked on its own is counted already.
         for path in selectedPaths where !hotPaths.contains(path) {
             guard let id = folderIdByPath[path], added.contains(id) else { continue }

@@ -90,6 +90,9 @@ not replay its spring. Budget: at most 1 % CPU on an idle tab.
   with one open card of the tray's findings, each with its path.
 - **Its Result is the same screen:** the headline as title, kept items one line per reason, and Undo, Open Trash and
   Clean the Rest in the footer. Clean the Rest opens a second Review and is off, with its reason, until the rescan is done.
+- **Review picks** (`ReviewPicksBar`): chips above the rows of the open Projects category, in the owner chips' style, that
+  wrap and never scroll. The lead label has the Review tag's colour; a ticked chip has `Fill.selected` and an accent check.
+  Rules: [`project-dependency-reclaim.md`](../features/project-dependency-reclaim.md), "Review picks".
 - **Long lists open in steps.** A category and its fold of small items draw 100 rows; `Show 100 more` (or the smaller
   rest) draws the next ones, until every row is on screen. A new scan starts at 100 again.
 - **A category mark** covers every row in it, Review included, and has no checkbox when a click would do nothing.
@@ -102,7 +105,7 @@ not replay its spring. Budget: at most 1 % CPU on an idle tab.
 
 Page subtitles have at most 6 words, or are left out. One sentence per info line. Say "Trash + Undo" once per screen.
 Details go into `.help` tooltips. Always keep: Review tags, hold reasons and counts, every Review and confirmation sheet,
-the Review, only-copy and left-out lines of the clean Review, and the Full Disk Access and scan-warning cards.
+the Review, only-copy, reinstall and left-out lines of the clean Review, and the Full Disk Access and scan-warning cards.
 
 ## Screenshots
 

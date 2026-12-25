@@ -39,6 +39,9 @@ struct CleanSectionView: View {
 
     private var rows: some View {
         VStack(spacing: 5) {
+            if let picks = viewModel.reviewPicksBar(for: section) {
+                ReviewPicksBar(viewModel: viewModel, content: picks)
+            }
             ForEach(section.rows) { rowView($0) }
             if section.hiddenRowCount > 0 { moreButton(section.hiddenRowCount, isSmall: false) }
             if section.smallRowCount > 0 { smallRows }

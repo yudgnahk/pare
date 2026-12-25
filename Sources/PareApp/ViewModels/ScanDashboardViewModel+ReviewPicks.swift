@@ -17,12 +17,7 @@ extension ScanDashboardViewModel {
 
     /// The picks of the Projects section as listed; empty for every other section and while labels are pending.
     func reviewPicks(for section: CleanSection, now: Date = Date()) -> [ReviewPick] {
-        guard !arePicksWaitingForLabels else { return [] }
-        let rows = pickCandidates(in: section)
-        guard rows.count >= ReviewPicks.minimumRows else { return [] }
-        return ReviewPicks.make(
-            rows: rows, idleDays: idleDays(for: rows, now: now), heldFolderIds: heldPickIds(rows, now: now)
-        )
+        arePicksWaitingForLabels ? [] : pickPass(over: section, now: now).picks
     }
 
     /// What a click on the pick adds; a pick with nothing left to add is ticked, and a click removes its set.
@@ -48,13 +43,7 @@ extension ScanDashboardViewModel {
 
     /// Says how many dependency folders no pick takes; nil when none is held or no pick is shown beside it.
     func leftOutText(for section: CleanSection, now: Date = Date()) -> String? {
-        guard !arePicksWaitingForLabels else { return nil }
-        let rows = pickCandidates(in: section)
-        let held = heldPickIds(rows, now: now).count
-        guard held > 0 else { return nil }
-        if held == rows.count { return Self.allLeftOutText(count: held) }
-        guard rows.count - held >= ReviewPicks.minimumRows else { return nil }
-        return "\(held) left out: edited recently or not checked"
+        arePicksWaitingForLabels ? nil : Self.leftOutText(pickPass(over: section, now: now))
     }
 
     static func allLeftOutText(count: Int) -> String {
@@ -62,6 +51,37 @@ extension ScanDashboardViewModel {
             ? "1 is recent or unchecked. Tick it by hand."
             : "All \(count) are recent or unchecked. Tick them one by one."
     }
+
+    // MARK: One pass over the rows
+
+    /// Everything one drawing of the picks needs, so that no chip walks the rows again.
+    struct PickPass {
+        var picks: [ReviewPick] = []
+        var candidateCount = 0
+        var heldCount = 0
+        /// Rows whose size is a lower bound.
+        var partialIds: Set<String> = []
+    }
+
+    func pickPass(over section: CleanSection, now: Date) -> PickPass {
+        let rows = pickCandidates(in: section)
+        guard !rows.isEmpty else { return PickPass() }
+        let held = heldPickIds(rows, now: now)
+        return PickPass(
+            picks: ReviewPicks.make(rows: rows, idleDays: idleDays(for: rows, now: now), heldFolderIds: held),
+            candidateCount: rows.count, heldCount: held.count,
+            partialIds: Set(rows.filter(\.record.hasPartialSize).map(\.id))
+        )
+    }
+
+    static func leftOutText(_ pass: PickPass) -> String? {
+        guard pass.heldCount > 0 else { return nil }
+        if pass.heldCount == pass.candidateCount { return allLeftOutText(count: pass.heldCount) }
+        return pass.picks.isEmpty ? nil : "\(pass.heldCount) left out: edited recently or not checked"
+    }
+
+    /// Whether the section lists a row that a pick could take, held or not.
+    func hasPickCandidates(in section: CleanSection) -> Bool { !pickCandidates(in: section).isEmpty }
 
     // MARK: Private
 

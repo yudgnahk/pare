@@ -57,8 +57,8 @@ with pnpm install, npm ci, uv sync." The command most folders need comes first (
 
 ## Review picks
 
-Model and selection only (`ReviewPicks`, `ScanSelectionModel.addFolders`, `ScanDashboardViewModel+ReviewPicks`).
-The screen that shows them follows in slice A7.
+Sets and selection: `ReviewPicks`, `ScanSelectionModel.addFolders`, `ScanDashboardViewModel+ReviewPicks`. Texts:
+`ScanDashboardViewModel+ReviewPicksBar`. Screen: `ReviewPicksBar`, above the rows of the open Projects category.
 
 A pick is a named set of dependency folders in the **Projects** category. One click adds the set to the selection,
 and its label is what that click adds, on top of what is already ticked.
@@ -87,6 +87,14 @@ At most 7 picks. One free folder gives none: its own checkbox is the fast way.
   count and bytes moved.
 - **A ticked pick is a checkbox.** With nothing left to add, a click unticks every row of the pick, also one the
   user ticked by hand before. A partly ticked pick only adds. Held members ticked on their own row stay.
+- **On screen.** After "Add dependencies" an open pick reads `node_modules +36 · 5 GB`, a ticked one `✓ node_modules 36`.
+  `≥` marks a size that was cut short. Below: "3 left out: edited recently or not checked".
+- **No chips, one line instead:** "Checking recent activity…" until the labels land, "All 7 are recent or unchecked. Tick
+  them one by one." when every folder is held. A rescan shows neither.
+- **Every row a pick ticks can be seen.** `Show 100 more` opens a long list to its end.
+- **VoiceOver** names the click ("Add 36 node_modules folders, 5 GB, to the selection") and says what it did: "36 added.
+  184 selected, 6.6 GB." There is no shortcut: a bulk tick of Review rows should not be one key away.
+- **One pass per drawing.** `pickPass` walks the rows once for all chips and the line below them.
 - **Same clean.** The selection is the only thing a clean takes, so a pick sends the same findings as ticking each
   row by hand, and the engine checks every folder again.
 
