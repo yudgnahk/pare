@@ -25,7 +25,7 @@ extension SnapshotRenderer {
                     open: SnapshotFixtures.reviewStatesOpenKeys
                 )
             },
-            Scene(name: "06p-uninstall-result-kept", destination: .apps, height: 900) { store in
+            Scene(name: "06p-uninstall-result-kept", destination: .apps, height: 1_000) { store in
                 showGrouped(
                     store, batch: SnapshotFixtures.groupedBatch, outcomes: SnapshotFixtures.groupedOutcomes,
                     open: SnapshotFixtures.groupedKeptKeys
@@ -40,6 +40,7 @@ extension SnapshotRenderer {
         store.apps.applySnapshotUninstall(
             apps: [SnapshotFixtures.tidepool], selected: [], batch: batch, outcomes: outcomes, open: open
         )
+        store.apps.applySnapshotSystemFiles([SnapshotFixtures.tidepool.id: SnapshotFixtures.tidepoolGuide])
     }
 
     private static func largestTextShell(_ store: AppModelStore) -> AnyView {

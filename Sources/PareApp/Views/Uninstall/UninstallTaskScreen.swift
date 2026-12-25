@@ -19,6 +19,7 @@ struct UninstallTaskScreen: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 viewModel.recheckBundles()
+                viewModel.recheckSystemFiles()
             }
         }
     }
@@ -106,19 +107,22 @@ struct UninstallTaskScreen: View {
         return LazyVStack(spacing: 8) {
             ForEach(batch.items) { item in
                 let outcome = outcomes[item.id]
+                let systemMode = viewModel.systemFilesMode(of: item, outcome: outcome)
+                let kept = shownKept(item, outcome, systemMode)
                 UninstallAppRow(
                     item: item,
                     icon: viewModel.uninstallIcon(for: item.app),
                     outcome: outcome,
                     state: UninstallRowState.of(item, in: batch, inputs),
                     isEditable: isEditable,
-                    canOpen: outcome.map { !$0.kept.isEmpty } ?? item.hasFilesToShow,
+                    canOpen: outcome.map { _ in !kept.isEmpty } ?? item.hasFilesToShow,
                     isOpen: viewModel.isOpen(UninstallOpenKey.app(item.id)),
                     onToggle: { viewModel.toggleOpen(UninstallOpenKey.app(item.id)) },
                     onChoice: { viewModel.setChoice($0, for: item) },
-                    nextStep: nextStep(item, outcome: outcome)
+                    nextStep: nextStep(item, outcome: outcome),
+                    systemFiles: systemFiles(item, mode: systemMode)
                 ) {
-                    details(item, outcome: outcome)
+                    details(item, kept: outcome.map { _ in kept })
                 }
             }
         }
@@ -127,10 +131,10 @@ struct UninstallTaskScreen: View {
     private var isEditable: Bool { viewModel.uninstallState == .confirming }
 
     @ViewBuilder
-    private func details(_ item: AppUninstallItem, outcome: AppUninstallOutcome?) -> some View {
-        if let outcome {
+    private func details(_ item: AppUninstallItem, kept: [AppUninstallSkip]?) -> some View {
+        if let kept {
             UninstallKeptList(
-                groups: UninstallGroups.keptGroups(outcome.kept, leftovers: item.leftovers ?? []),
+                groups: UninstallGroups.keptGroups(kept, leftovers: item.leftovers ?? []),
                 categories: Dictionary(
                     (item.leftovers ?? []).map { ($0.path, $0.category.rawValue) }, uniquingKeysWith: { first, _ in first }
                 ),
@@ -145,6 +149,26 @@ struct UninstallTaskScreen: View {
                 onTickPath: { viewModel.setLeftover($0, ticked: $1, for: item) }
             ))
         }
+    }
+
+    /// The open guide lists the system files with their reasons, so the kept list does not repeat them.
+    private func shownKept(_ item: AppUninstallItem, _ outcome: AppUninstallOutcome?, _ mode: SystemFilesMode) -> [AppUninstallSkip] {
+        guard let outcome else { return [] }
+        guard mode == .result, viewModel.systemGuides[item.id] != nil else { return outcome.kept }
+        let guided = Set((item.leftovers ?? []).filter { UninstallGroups.kind(of: $0) == .systemFiles }.map(\.path))
+        return outcome.kept.filter { !guided.contains($0.path) }
+    }
+
+    private func systemFiles(_ item: AppUninstallItem, mode: SystemFilesMode) -> SystemFilesSection {
+        SystemFilesSection(
+            appName: item.app.name, mode: mode, guide: viewModel.systemGuides[item.id],
+            actions: SystemFilesActions(
+                onOpenUninstaller: { viewModel.openUninstaller(of: item) },
+                onShowInFinder: { viewModel.showSystemFilesInFinder(of: item) },
+                onShowFile: { viewModel.showSystemFile($0, of: item) },
+                onOpenLoginItems: viewModel.openLoginItemsSettings
+            )
+        )
     }
 
     private func nextStep(_ item: AppUninstallItem, outcome: AppUninstallOutcome?) -> UninstallNextStep {

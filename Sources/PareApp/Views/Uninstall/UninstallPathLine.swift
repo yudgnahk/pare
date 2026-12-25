@@ -7,6 +7,7 @@ struct UninstallPathLine: View {
     let title: String
     let path: String
     let note: String?
+    var noteColor: Color = AppTheme.warning
     var sizeBytes: Int64 = 0
     var showsFinder = false
 
@@ -24,7 +25,7 @@ struct UninstallPathLine: View {
                     if let note {
                         Text(note)
                             .font(scale.rowMeta)
-                            .foregroundStyle(AppTheme.warning)
+                            .foregroundStyle(noteColor)
                             .fixedSize(horizontal: false, vertical: true)
                             .help(note)
                     }

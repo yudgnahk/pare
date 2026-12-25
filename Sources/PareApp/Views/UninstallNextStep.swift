@@ -21,9 +21,6 @@ struct UninstallNextStep: View {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.app.path)])
             }
         }
-        if outcome == nil, item.hasSystemFiles, item.bundleState != .gone {
-            line("Has system files. If it came with an uninstaller, run that first.", color: AppTheme.warning)
-        }
         if canQuit, outcome != nil {
             SecondaryActionButton(title: "Quit and Continue", isEnabled: waitingFor == nil, action: onQuit)
                 .waits(for: waitingFor)

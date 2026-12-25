@@ -49,6 +49,7 @@ struct UninstallAppRow<Details: View>: View {
     let onToggle: () -> Void
     let onChoice: (UninstallChoice) -> Void
     let nextStep: UninstallNextStep
+    let systemFiles: SystemFilesSection
     @ViewBuilder var details: () -> Details
 
     @Environment(\.pareDisplayScale) private var scale
@@ -79,6 +80,7 @@ struct UninstallAppRow<Details: View>: View {
                 trailing
             }
             nextStep
+            systemFiles
             if case .undone(let undone) = state { UninstallUndoLines(undone: undone) }
             if canOpen, isOpen { details() }
         }

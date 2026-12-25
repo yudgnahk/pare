@@ -53,6 +53,8 @@ final class AppManagerViewModel: ObservableObject {
     /// Records the running Undo still has to do; the first is being put back.
     @Published var undoQueue: [UUID] = []
     @Published var isStoppingUninstall = false
+    /// By app ID: the app's system files, read once per leftover check and again when Pare becomes active.
+    @Published var systemGuides: [String: SystemFilesGuide] = [:]
 
     /// Tells the Homebrew tab that its list is out of date.
     var onInstalledAppsChanged: (() -> Void)?
@@ -70,6 +72,10 @@ final class AppManagerViewModel: ObservableObject {
     /// Removed in this task, by app ID: an Undo lists them again before the next check reads `apps`.
     var removedApps: [String: InstalledApp] = [:]
     var stopFlag = UninstallStopFlag()
+    /// By app ID: the system files check whose answer is still wanted.
+    var systemChecks: [String: SystemFilesCheck] = [:]
+    var openUninstallerApp: (URL) -> Void = { NSWorkspace.shared.openApplication(at: $0, configuration: NSWorkspace.OpenConfiguration()) }
+    var revealInFinder: ([URL]) -> Void = { NSWorkspace.shared.activateFileViewerSelecting($0) }
     /// History's restore; the store connects it.
     var restoreRecord: RecordRestorer = { _, _ in .unreadable }
 
@@ -86,6 +92,7 @@ final class AppManagerViewModel: ObservableObject {
     let processQuitter: any BundleProcessQuitting
     let caskRecords: any CaskRecordCleaning
     let homebrewIsBusy: () -> Bool
+    let systemFiles: any SystemFilesInspecting
 
     typealias LeftoverFinder = @Sendable (_ app: InstalledApp, _ otherBundleIDs: Set<String>, _ otherCopyPaths: [String]) -> [AppLeftover]
 
@@ -97,7 +104,8 @@ final class AppManagerViewModel: ObservableObject {
         bundleState: BundleStateReader? = nil,
         processQuitter: any BundleProcessQuitting = BundleProcessQuitter(quitter: ProcessQuitter(signaller: AppProcessSignaller())),
         caskRecords: any CaskRecordCleaning = CaskRecordCleaner(),
-        homebrewIsBusy: @escaping () -> Bool = { HomebrewActivity.shared.isChanging }
+        homebrewIsBusy: @escaping () -> Bool = { HomebrewActivity.shared.isChanging },
+        systemFiles: any SystemFilesInspecting = SystemFilesInspector()
     ) {
         let uninstaller = AppUninstaller()
         self.batchRunner = batchRunner
@@ -108,6 +116,7 @@ final class AppManagerViewModel: ObservableObject {
         self.processQuitter = processQuitter
         self.caskRecords = caskRecords
         self.homebrewIsBusy = homebrewIsBusy
+        self.systemFiles = systemFiles
     }
 
     // MARK: - Computed
@@ -240,6 +249,7 @@ final class AppManagerViewModel: ObservableObject {
         uninstallBatch = batch
         resetUninstallResults()
         resetUninstallUndo()
+        resetSystemFiles()
         uninstallIcons = [:]
         lastUninstall = nil
         uninstallOpenKeys = []
@@ -260,6 +270,7 @@ final class AppManagerViewModel: ObservableObject {
                 }.value
                 guard !Task.isCancelled, let current = uninstallBatch, current.id == batch.id else { return }
                 uninstallBatch = current.receiving(found, forApp: item.id, batchID: batch.id)
+                uninstallBatch?.items.first { $0.id == item.id }.map(checkSystemFiles)
             }
         }
     }
@@ -328,6 +339,7 @@ final class AppManagerViewModel: ObservableObject {
         uninstallBatch.map(openTheOnlyApp)
         findQuittableApps()
         checkHomebrewRecords()
+        recheckSystemFiles()
     }
 
     var hasRefusedApps: Bool {
@@ -359,6 +371,7 @@ final class AppManagerViewModel: ObservableObject {
         uninstallBatch = nil
         resetUninstallResults()
         resetUninstallUndo()
+        resetSystemFiles()
         uninstallIcons = [:]
         uninstallOpenKeys = []
     }
