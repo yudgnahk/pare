@@ -59,6 +59,8 @@ final class ScanDashboardViewModel: ObservableObject {
     @Published private(set) var ownerSections: [OwnerSection] = []
     /// The Smart Scan list: rows grouped by what cleaning costs, narrowed by `ownerFilter`.
     @Published private(set) var cleanSections: [CleanSection] = []
+    /// Project row titles two rows share; only those show their path.
+    private(set) var sharedProjectTitles: Set<String> = []
     @Published private(set) var ownerChips: [OwnerChip] = []
     /// Which chips stand alone and which join `Other`; from the unfiltered rows, once per scan or exclusion.
     @Published private(set) var chipFolding = OwnerChipFolding.empty
@@ -304,6 +306,7 @@ final class ScanDashboardViewModel: ObservableObject {
 
     private func rebuildCleanSections() {
         let visible = ownerFilter.map { id in cleanRows.filter { isRow($0, shownUnder: id) } }
+        sharedProjectTitles = Self.sharedProjectTitles(of: cleanRows)
         cleanSections = CleanListing.sections(rows: visible ?? cleanRows, shownCounts: selection.shownRowCounts)
     }
 

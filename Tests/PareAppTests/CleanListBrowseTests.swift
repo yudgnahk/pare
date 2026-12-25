@@ -557,6 +557,40 @@ final class CleanListBrowseTests: XCTestCase {
                 + "User Caches +\(format(100 * Self.mb))")
     }
 
+    // MARK: - Project row subtitles
+
+    func testAProjectRowShowsOnlyItsActivityOrHoldReason() throws {
+        let vm = loaded()
+        let build = try row(shopNext, in: vm)
+
+        XCTAssertEqual(vm.rowSubtitle(build), "")
+        XCTAssertTrue(vm.rowSubtitle(try row(npm, in: vm)).hasPrefix(FolderRollup.abbreviatePath(
+            try row(npm, in: vm).record.folderPath)), "other categories keep the path")
+
+        markHot(shopNext, in: vm)
+        XCTAssertEqual(vm.rowSubtitle(build), try XCTUnwrap(vm.holdReason(forFolderId: build.id)))
+    }
+
+    func testProjectRowsWithOneTitleShowTheirPaths() throws {
+        let first = Self.home + "/Code/one/api/dist"
+        let second = Self.home + "/Code/two/api/dist"
+        let alone = Self.home + "/Code/solo/dist"
+        let roots = [first, second, alone].map { URL(fileURLWithPath: $0).deletingLastPathComponent().path }
+        let vm = ScanDashboardViewModel()
+        vm.applySnapshotResults(
+            ScanReport(findings: [first, second, alone].map { finding(.projectArtifacts, .safe, $0, 60 * Self.mb) }, summaries: []),
+            owners: OwnerInputs(
+                homeDirectory: URL(fileURLWithPath: Self.home), installedApps: .empty,
+                registeredRoots: [URL(fileURLWithPath: Self.home + "/Code")],
+                probe: SnapshotFixtures.FixtureProjectProbe(gitRoots: Set(roots), markerRoots: [])
+            ))
+
+        XCTAssertEqual(ScanDashboardViewModel.rowTitle(try row(first, in: vm)), "api · dist")
+        XCTAssertEqual(vm.rowSubtitle(try row(first, in: vm)), FolderRollup.abbreviatePath(first))
+        XCTAssertEqual(vm.rowSubtitle(try row(second, in: vm)), FolderRollup.abbreviatePath(second))
+        XCTAssertEqual(vm.rowSubtitle(try row(alone, in: vm)), "")
+    }
+
     // MARK: - Clean sheet copy
 
     func testCleanSelectedWarnsAgainAboutEachTickedOnlyCopy() throws {

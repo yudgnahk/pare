@@ -274,10 +274,17 @@ extension ScanDashboardViewModel {
         return ScanPolicy.isInXcodeArchives(URL(fileURLWithPath: path)) ? "app archive" : "unknown folder"
     }
 
+    nonisolated static func sharedProjectTitles(of rows: [CleanRow]) -> Set<String> {
+        let titles = rows.filter { $0.group == .projects }.map(rowTitle)
+        return Set(Dictionary(grouping: titles, by: { $0 }).filter { $0.value.count > 1 }.keys)
+    }
+
     /// `~/path`, then why an Xcode folder may be the only copy or why the row is held, else its project activity when known.
+    /// A project row leaves the path to its tooltip unless another has the same title.
     func rowSubtitle(_ row: CleanRow) -> String {
+        let showsPath = row.group != .projects || sharedProjectTitles.contains(Self.rowTitle(row))
         let parts = [
-            FolderRollup.abbreviatePath(row.record.folderPath),
+            showsPath ? FolderRollup.abbreviatePath(row.record.folderPath) : nil,
             ScanPolicy.xcodeOnlyCopyNote(forPath: row.record.folderPath)
                 ?? holdReason(forFolderId: row.id) ?? projectActivityText(for: row.owner),
         ]
