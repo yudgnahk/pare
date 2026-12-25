@@ -91,6 +91,30 @@ final class UninstallBatchRunnerTests: XCTestCase {
 
     private func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: path) }
 
+    /// Says "go on" a fixed number of times, then stop.
+    private final class StopAfter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var left: Int
+        init(_ apps: Int) { left = apps }
+
+        func next() -> Bool {
+            lock.withLock {
+                left -= 1
+                return left >= 0
+            }
+        }
+    }
+
+    private func runThree(stoppingAfter count: Int) async throws -> (apps: [InstalledApp], outcomes: [AppUninstallOutcome]) {
+        let apps = try ["One", "Two", "Three"].map { try makeApp($0, bundleID: "com.test.\($0.lowercased())") }
+        let uninstaller = makeUninstaller()
+        let stop = StopAfter(count)
+        let outcomes = await UninstallBatchRunner(uninstaller: uninstaller).run(
+            checkedBatch(apps, uninstaller).requests(installedApps: apps), shouldContinue: { stop.next() }
+        )
+        return (apps, outcomes)
+    }
+
     // MARK: - Tests
 
     func testRunningAppIsRefusedWhileTheOthersAreUninstalled() async throws {
@@ -120,6 +144,35 @@ final class UninstallBatchRunnerTests: XCTestCase {
         XCTAssertEqual(summary.trashedItems, 4)
         XCTAssertEqual(summary.problems, 1)
         XCTAssertTrue(summary.needsReport)
+    }
+
+    func testStoppedBeforeTheFirstAppNothingMoves() async throws {
+        let (apps, outcomes) = try await runThree(stoppingAfter: 0)
+
+        XCTAssertEqual(outcomes.map(\.wasStopped), [true, true, true])
+        XCTAssertEqual(outcomes.map(\.message), Array(repeating: "Stopped before this app. Nothing was removed.", count: 3))
+        XCTAssertEqual(apps.map { exists($0.path) }, [true, true, true])
+        XCTAssertTrue(try store.loadAll().isEmpty, "a stopped app writes no record")
+        XCTAssertEqual(UninstallSummary(outcomes).trashedItems, 0)
+    }
+
+    func testStoppedBetweenAppsTheFirstIsWholeAndTheRestStay() async throws {
+        let (apps, outcomes) = try await runThree(stoppingAfter: 1)
+
+        XCTAssertEqual(outcomes.map(\.isAppRemoved), [true, false, false])
+        XCTAssertEqual(outcomes.map(\.wasStopped), [false, true, true])
+        XCTAssertNil(outcomes[1].refusal)
+        XCTAssertEqual(apps.map { exists($0.path) }, [false, true, true])
+        XCTAssertEqual(try store.loadAll().map(\.profileName), ["Uninstall One"])
+        XCTAssertEqual(outcomes.map(\.app.name), ["One", "Two", "Three"], "every app gets an outcome, in order")
+    }
+
+    func testAStopAfterTheLastAppChangesNothing() async throws {
+        let (apps, outcomes) = try await runThree(stoppingAfter: 3)
+
+        XCTAssertEqual(outcomes.map(\.isAppRemoved), [true, true, true])
+        XCTAssertEqual(outcomes.map(\.wasStopped), [false, false, false])
+        XCTAssertEqual(apps.map { exists($0.path) }, [false, false, false])
     }
 
     func testEveryListedLeftoverThatStaysIsKeptTickedOrNot() async throws {
