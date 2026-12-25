@@ -82,7 +82,7 @@ enum CleanTaskText {
     static let scanAgainForRest = "Scan again to clean the rest."
     static let scanWaitsForReview = "Finish or cancel the clean to scan again."
     static let scanWaitsForClean = "Pare scans again when the clean is done."
-    static let reinstallWithoutCommand = "Reinstall before you work on those projects."
+    static let reinstallWithoutCommand = "Each needs a reinstall."
     static let nothingLeft = "Nothing left to clean."
     static let otherItems = "Other items"
     static let failedTitle = "Cleaning failed"

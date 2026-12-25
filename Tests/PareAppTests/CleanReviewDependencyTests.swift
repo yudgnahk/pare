@@ -52,7 +52,7 @@ final class CleanReviewDependencyTests: XCTestCase {
         )
         XCTAssertEqual(
             reinstallNotes(Fixture.review([folder("atlas/node_modules", 500, command: nil)])),
-            ["1 dependency folder · \(size(500)). Reinstall before you work on those projects."]
+            ["1 dependency folder · \(size(500)). Each needs a reinstall."]
         )
     }
 
