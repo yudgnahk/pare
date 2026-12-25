@@ -42,6 +42,10 @@ enum BrewLeaveText {
     static let showInFinder = "Show in Finder"
     static let cancel = "Cancel"
     static let forceQuit = "Force Quit"
+    static let primarySymbol = "rectangle.portrait.and.arrow.right"
+    static let finderSymbol = "folder"
+    /// Every SF Symbol this type names; a test checks that each one exists.
+    static let symbols = [primarySymbol, finderSymbol]
 
     static func reviewTitle(_ cask: BrewCask) -> String { "Leave Homebrew: \(cask.token)" }
     static func runningTitle(_ cask: BrewCask) -> String { "Leaving Homebrew: \(cask.token)" }
@@ -72,7 +76,7 @@ enum BrewLeaveText {
         TaskFooterModel(
             note: waitingFor.map(TaskBusyText.waiting(for:)),
             primary: TaskAction(
-                title: primaryTitle, symbol: "rectangle.portrait.and.arrow.right", needsClick: true, isEnabled: waitingFor == nil, run: confirm
+                title: primaryTitle, symbol: primarySymbol, needsClick: true, isEnabled: waitingFor == nil, run: confirm
             )
         )
     }
@@ -163,7 +167,7 @@ enum BrewLeaveText {
         let copies = leaving.keptCopies
         guard let line = keptCopyLine(copies) else { return TaskFooterModel() }
         return TaskFooterModel(
-            secondary: [TaskAction(title: showInFinder, symbol: "folder") { show(copies) }], warnings: [line]
+            secondary: [TaskAction(title: showInFinder, symbol: finderSymbol) { show(copies) }], warnings: [line]
         )
     }
 

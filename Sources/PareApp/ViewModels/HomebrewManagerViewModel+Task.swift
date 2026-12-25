@@ -6,6 +6,10 @@ import PareCore
 enum BrewTaskText {
     typealias Pending = HomebrewManagerViewModel.PendingConfirmation
 
+    static let uninstallSymbol = "trash"
+    /// Every SF Symbol this type names; a test checks that each one exists.
+    static let symbols = [uninstallSymbol]
+
     /// Upgrades belong to the updates task and never get a status here.
     static func status(pending: Pending?) -> TaskStatus? {
         guard let pending, pending.action.opensReview, let title = reviewTitle(pending) else { return nil }
@@ -33,7 +37,7 @@ enum BrewTaskText {
         TaskFooterModel(
             note: waitingFor.map(TaskBusyText.waiting(for:)),
             primary: TaskAction(
-                title: text.primaryTitle, symbol: "trash", isDestructive: true,
+                title: text.primaryTitle, symbol: uninstallSymbol, isDestructive: true,
                 isEnabled: canConfirm && waitingFor == nil, run: confirm
             ),
             warnings: text.warnings
