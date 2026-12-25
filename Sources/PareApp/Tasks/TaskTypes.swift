@@ -26,6 +26,8 @@ struct TaskStatus: Equatable, Sendable {
     var needsAnswer = false
     /// A Result with kept or failed items.
     var hasProblems = false
+    /// A Result with a step left for the user, or a check that may still find one; Pare does not quit over it by itself.
+    var needsFollowUp = false
 }
 
 /// A view model whose work shows on a task screen.

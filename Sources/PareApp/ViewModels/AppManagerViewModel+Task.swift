@@ -12,7 +12,8 @@ enum UninstallTaskText {
     static let stoppingNote = "Stopping. Finishes the app it is on."
 
     static func status(
-        batch: UninstallBatch?, state: State, outcomes: [AppUninstallOutcome], records: [UninstallRecord] = []
+        batch: UninstallBatch?, state: State, outcomes: [AppUninstallOutcome], records: [UninstallRecord] = [],
+        systemGuides: [String: SystemFilesGuide] = [:], homebrew: [String: HomebrewRecordStep] = [:]
     ) -> TaskStatus? {
         guard let batch, let phase = phase(of: state) else { return nil }
         var status = TaskStatus(
@@ -20,14 +21,31 @@ enum UninstallTaskText {
             label: title(batch: batch, state: state, outcomes: outcomes, records: records)
         )
         if state == .uninstalling { status.fraction = fraction(batch: batch, outcomes: outcomes) }
-        if phase == .result { status.hasProblems = hasProblems(outcomes: outcomes, records: records) }
+        if phase == .result {
+            let back = appsPutBack(records)
+            status.hasProblems = hasProblems(outcomes: outcomes, records: records)
+            status.needsFollowUp = homebrew.contains { !back.contains($0.key) && $0.value != .removed }
+                || hasSystemFilesLeft(batch, outcomes: outcomes, back: back, guides: systemGuides)
+        }
         return status
     }
 
-    /// An app that is back is no problem; an item an Undo could not put back is one.
+    /// System files are never ticked, so no outcome counts them; without a guide they are still being read.
+    private static func hasSystemFilesLeft(
+        _ batch: UninstallBatch, outcomes: [AppUninstallOutcome], back: Set<String>, guides: [String: SystemFilesGuide]
+    ) -> Bool {
+        batch.items.contains { item in
+            let outcome = outcomes.first { $0.id == item.id }
+            let mode = SystemFilesMode.of(item, outcome: outcome, state: .finished, isBack: back.contains(item.id))
+            return mode == .result && guides[item.id].map(SystemFilesText.needsUser) ?? true
+        }
+    }
+
+    /// An app that is back is no problem; an item an Undo could not put back is one, and so is an Undo that was not recorded.
     private static func hasProblems(outcomes: [AppUninstallOutcome], records: [UninstallRecord]) -> Bool {
         let back = appsPutBack(records)
-        return UninstallUndoSummary(records)?.isComplete == false || outcomes.contains { !$0.isClean && !back.contains($0.id) }
+        let undone = UninstallUndoSummary(records)
+        return undone?.isComplete == false || undone?.recordSaveFailed == true || outcomes.contains { !$0.isClean && !back.contains($0.id) }
     }
 
     static func appsPutBack(_ records: [UninstallRecord]) -> Set<String> {
@@ -105,7 +123,12 @@ extension AppManagerViewModel: TaskFlow {
     /// Built from the sent values: `@Published` sends before the property changes.
     var taskStatus: AnyPublisher<TaskStatus?, Never> {
         $uninstallBatch.combineLatest($uninstallState, $uninstallOutcomes, $uninstallRecords)
-            .map { UninstallTaskText.status(batch: $0, state: $1, outcomes: $2, records: $3) }
+            .combineLatest($systemGuides, $homebrewRecords)
+            .map { task, guides, homebrew in
+                UninstallTaskText.status(
+                    batch: task.0, state: task.1, outcomes: task.2, records: task.3, systemGuides: guides, homebrew: homebrew
+                )
+            }
             .removeDuplicates()
             .eraseToAnyPublisher()
     }

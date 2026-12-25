@@ -140,7 +140,8 @@ to another page at any time; the task waits or runs on, and the sidebar marks Ap
   Maintenance action or a Homebrew operation runs: the button is off and the footer reads `Waiting for “Cleaning”.` While an
   uninstall runs, those wait in the same way. Checked again at the moment of confirming (`busyCheck`).
 - **Quit.** ⌘Q or a logout during the run is cancelled; the window goes to Apps and asks: "Pare is still moving files",
-  `Keep Working` or `Quit When Done`. The second quits after a Result without problems; otherwise Pare stays open and says so
+  `Keep Working` or `Quit When Done`. The second quits after a Result that leaves nothing to do; with kept items, system files
+  still there or running, or a Homebrew record not yet gone (or still being asked about), Pare stays open and says so
   ([task-screens.md](../architecture/task-screens.md#quitting-during-a-task)). Closing the window does not stop the run; a new window shows it.
 
 ### Ways out of a refusal

@@ -181,6 +181,10 @@ looked at again and whether Clean the Rest is offered. The action bar's button a
 - The store outlives the window: a closed window does not lose a task, and a new window shows it in its slot.
 - Assignments of an equal value do not publish.
 
+- `TaskStatus.hasProblems` is for kept and failed items and marks the sidebar. `needsFollowUp` is a Result where all went well
+  and the user still has something to do, or a check still runs that may say so. The flow sets both; the quit guard only reads
+  them. The uninstall sets it for system files that are there or still run, and for a Homebrew record that is not gone.
+
 ## The shell
 
 - `DetailRouteHost` keeps the page mounted under a route: invisible, no hit testing, hidden from VoiceOver, and
@@ -247,8 +251,8 @@ window goes to the task's destination and `TaskCenter.quitQuestion` (`QuitQuesti
 
 - **Homebrew** (`HomebrewQuitGuard`): SIGINT, then a wait, then the outcome. A held app blocks every quit, also Quit Anyway.
 - **Quit When Done** changes no engine. The move to Result ends the app one turn later, when the undo record is saved and
-  the flow has done its follow-up. Only a Result without problems does: with kept or failed items, an undo record that was not
-  saved, or no Result at all, Pare stays open and an error notice "Pare did not quit." leads to the page.
+  the flow has done its follow-up. Only a Result that leaves nothing to read or do does: with kept or failed items, an undo
+  record that was not saved, a step left for the user (`TaskStatus.needsFollowUp`) or no Result at all, Pare stays open and an error notice "Pare did not quit." leads to the page.
 - **Every quit is asked again.** After a stop or a Result the guard calls `NSApp.terminate` and answers it like any other, so
   what started meanwhile gets its own question.
 - **An unanswered question** goes with its reason and quits nothing. A second ⌘Q shows the open question again and answers

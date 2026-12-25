@@ -198,6 +198,8 @@ Copy any small app to `~/Library/Application Support/Pare/leaving/test/0/` and o
   still in Applications and `brew list --cask` still has it.
 - A clean of several GB: ⌘Q, **Quit When Done**. Pare quits by itself when the clean ends; reopened, History lists the clean. Again with a
   file of it held open by `tail -f`: Pare stays open, says "Pare did not quit." and `Show` leads to the Result.
+- An uninstall of an app with a file in `/Library/LaunchDaemons`, or of one that Homebrew installed: ⌘Q, **Quit When Done**. Pare stays
+  open with "Pare did not quit.", and the Result still shows the steps for the system files or "Homebrew still lists this app."
 - Windows, during a clean: close the window (⌘W) and press ⌘Q; minimise it and quit from the Dock; hide Pare (⌘H) and quit from the Dock.
   Each time one window comes up with the question, and only one.
 - Logout, during a clean: macOS says Pare interrupted the logout, and the question is there. Nothing is lost, and a second logout after the

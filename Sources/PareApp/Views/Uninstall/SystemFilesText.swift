@@ -83,6 +83,11 @@ enum SystemFilesText {
         return [uninstall, finder, restart].compactMap { $0 }
     }
 
+    /// A file is still there, or one that is gone still runs until the Mac restarts.
+    static func needsUser(_ guide: SystemFilesGuide) -> Bool {
+        guide.needsRestart || guide.items.contains { !guide.gone.contains($0.path) }
+    }
+
     /// The switch in System Settings only matters while a file is still there.
     static func offersLoginItems(_ guide: SystemFilesGuide) -> Bool {
         guide.items.contains { !guide.gone.contains($0.path) }

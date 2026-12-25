@@ -171,10 +171,10 @@ final class TaskQuitGuard {
         return running.kind == host?.kind && running.destination == host?.destination
     }
 
-    /// Only a Result without problems ends the app: the others are read on that screen and nowhere else.
+    /// Only a Result that leaves nothing to read or do ends the app: the others are on that screen and nowhere else.
     private func quitAfter(_ host: QuitQuestion.Host) {
         let status = tasks.statuses[host.destination].flatMap { $0.kind == host.kind ? $0 : nil }
-        guard let status, status.phase == .result, !status.hasProblems else {
+        guard let status, status.phase == .result, !status.hasProblems, !status.needsFollowUp else {
             tasks.show(.stayedOpen(for: status?.label) { [weak tasks] in
                 tasks?.reveal(host.destination)
                 tasks?.dismissNotice()
