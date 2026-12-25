@@ -186,41 +186,12 @@ struct HomebrewManagerView: View {
                 }
 
             if viewModel.selectedTab == .formulae {
-                formulaSortMenu
-            }
-        }
-    }
-
-    private var formulaSortMenu: some View {
-        Menu {
-            ForEach(HomebrewManagerViewModel.FormulaSortField.allCases, id: \.self) { field in
-                Button {
-                    viewModel.toggleFormulaSort(field)
-                } label: {
-                    if viewModel.formulaSortField == field {
-                        Label(
-                            "\(field.rawValue) \(viewModel.formulaSortAscending ? "↑" : "↓")",
-                            systemImage: viewModel.formulaSortAscending ? "arrow.up" : "arrow.down"
-                        )
-                    } else {
-                        Text(field.rawValue)
-                    }
+                SortMenu(selected: viewModel.formulaSortField, isAscending: viewModel.formulaSortAscending) {
+                    viewModel.toggleFormulaSort($0)
                 }
+                .help("Sort formulae by name, size, or install date")
             }
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "arrow.up.arrow.down")
-                Text("Sort: \(viewModel.formulaSortField.rawValue)")
-            }
-            .font(scale.caption)
-            .foregroundStyle(AppTheme.textSecondary)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .background(AppTheme.Fill.subtle, in: RoundedRectangle(cornerRadius: AppTheme.Radius.chip, style: .continuous))
         }
-        .menuStyle(.borderlessButton)
-        .fixedSize()
-        .help("Sort formulae by name, size, or install date")
     }
 
     private func tabLabel(_ tab: HomebrewManagerViewModel.Tab) -> String {

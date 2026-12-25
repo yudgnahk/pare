@@ -116,40 +116,9 @@ struct AppManagerView: View {
 
             Spacer(minLength: 8)
 
-            sortMenu
+            SortMenu(selected: viewModel.sortField, isAscending: viewModel.sortAscending) { viewModel.toggleSort($0) }
         }
         .frame(maxWidth: .infinity, minHeight: scale.space(36), alignment: .leading)
-    }
-
-    private var sortMenu: some View {
-        Menu {
-            ForEach(AppManagerViewModel.SortField.allCases, id: \.self) { field in
-                Button {
-                    viewModel.toggleSort(field)
-                } label: {
-                    if viewModel.sortField == field {
-                        Label(
-                            "\(field.rawValue) \(viewModel.sortAscending ? "↑" : "↓")",
-                            systemImage: viewModel.sortAscending ? "arrow.up" : "arrow.down"
-                        )
-                    } else {
-                        Text(field.rawValue)
-                    }
-                }
-            }
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "arrow.up.arrow.down")
-                Text("Sort: \(viewModel.sortField.rawValue)")
-            }
-            .font(scale.caption)
-            .foregroundStyle(AppTheme.textSecondary)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .background(AppTheme.Fill.subtle, in: RoundedRectangle(cornerRadius: AppTheme.Radius.chip, style: .continuous))
-        }
-        .menuStyle(.borderlessButton)
-        .fixedSize()
     }
 
     // MARK: - Metrics Row
