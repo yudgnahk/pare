@@ -67,4 +67,43 @@ final class CleanupCoordinatorTests: XCTestCase {
 
         await fulfillment(of: [first, second], timeout: 10)
     }
+
+    /// A screen tells its own clean from the other screen's by these two values.
+    func testEveryStartedCleanNamesItsOwnerAndCountsUp() async throws {
+        let files = try ["first.bin", "second.bin"].map { try fixture.makeFile(named: $0) }
+        let coordinator = CleanupCoordinator(engine: fixture.makeEngine())
+        var seen: [String] = []
+        // `@Published` sends before the change, so the state is read from the sent value only.
+        let watch = coordinator.$state.sink { [unowned coordinator] state in
+            if state == .cleaning { seen.append("\(coordinator.owner?.rawValue ?? "none") \(coordinator.cleanSerial)") }
+        }
+        defer { watch.cancel() }
+        XCTAssertNil(coordinator.owner)
+        XCTAssertEqual(coordinator.cleanSerial, 0)
+
+        coordinator.confirm(.selected, findings: [makeFinding(path: files[0].path)])
+        coordinator.confirm(.diskReview, findings: [makeFinding(path: files[1].path)])
+        XCTAssertEqual(coordinator.cleanSerial, 1, "A refused clean is not counted")
+        XCTAssertEqual(coordinator.owner, .selected)
+        await waitForCleanupToFinish(coordinator)
+
+        coordinator.confirm(.diskReview, findings: [makeFinding(path: files[1].path)])
+        await waitForCleanupToFinish(coordinator)
+
+        XCTAssertEqual(seen, ["selected 1", "diskReview 2"], "The owner is known when the clean shows")
+        XCTAssertEqual(coordinator.owner, .diskReview, "It stays with the result")
+        coordinator.dismissResult()
+        XCTAssertEqual(coordinator.cleanSerial, 2)
+    }
+
+    func testARefusedCleanChangesNeitherOwnerNorCount() {
+        let coordinator = CleanupCoordinator(engine: fixture.makeEngine())
+        coordinator.busyCheck = { "Uninstalling 1 of 2" }
+
+        coordinator.confirm(.selected, findings: [makeFinding(path: fixture.cacheDirectory.appending(path: "none.bin").path)])
+
+        XCTAssertNil(coordinator.owner)
+        XCTAssertEqual(coordinator.cleanSerial, 0)
+        XCTAssertEqual(coordinator.state, .idle)
+    }
 }

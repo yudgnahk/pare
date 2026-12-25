@@ -38,6 +38,10 @@ final class CleanupCoordinator: ObservableObject {
 
     /// What the last Undo left behind, for the banner.
     @Published private(set) var undoReport: RestoreReport?
+    /// Who asked for the clean that runs or ran last; set before `state`, so no feed sees a clean without its owner.
+    @Published private(set) var owner: PendingCleanup?
+    /// Goes up with every clean that starts; a screen keeps the number to know the result and the Undo are still its own.
+    @Published private(set) var cleanSerial = 0
 
     /// Run after every cleanup or undo; each screen sharing this coordinator registers one.
     private var completionHandlers: [() -> Void] = []
@@ -104,6 +108,8 @@ final class CleanupCoordinator: ObservableObject {
     func confirm(_ kind: PendingCleanup, findings: [ScanFinding]) {
         // Checked again here: a task may have started while the confirmation was open.
         guard !isCleaning, !isUndoing, busyCheck() == nil else { return }
+        cleanSerial += 1
+        owner = kind
         pending = nil
         state = .cleaning
         lastResult = nil
@@ -156,7 +162,11 @@ final class CleanupCoordinator: ObservableObject {
 
     #if DEBUG
     /// Lets the snapshot renderer show result states without touching the filesystem.
-    func applySnapshotState(_ snapshot: CleanupState, outcome: CleanupOutcome? = nil, undo: CleanupTransaction? = nil) {
+    func applySnapshotState(
+        _ snapshot: CleanupState, outcome: CleanupOutcome? = nil, undo: CleanupTransaction? = nil,
+        owner: PendingCleanup? = nil
+    ) {
+        if let owner { self.owner = owner }
         state = snapshot
         undoTransaction = undo
         lastOutcome = outcome
