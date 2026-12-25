@@ -12,7 +12,7 @@ enum SnapshotFixtures {
     private static let mb: Int64 = 1_048_576
 
     static var scanReport: ScanReport {
-        let findings = rows.map { row in
+        report(of: rows.map { row in
             ScanFinding(
                 category: row.category,
                 riskLevel: row.risk,
@@ -22,7 +22,10 @@ enum SnapshotFixtures {
                 lastUsed: Date().addingTimeInterval(-86_400 * 21),
                 confidence: 0.9
             )
-        } + diagnosticFindings
+        } + diagnosticFindings)
+    }
+
+    static func report(of findings: [ScanFinding]) -> ScanReport {
         let grouped = Dictionary(grouping: findings, by: \.category)
         let summaries = grouped.map { category, items in
             ScanCategorySummary(
@@ -61,8 +64,8 @@ enum SnapshotFixtures {
     private static let diagnosticFindings: [ScanFinding] = [
         ScanFinding(
             category: .diagnostics, riskLevel: .advanced,
-            reason: "4.1 GB of swap in use — close memory-heavy apps or restart to release it",
-            path: root + "/private/var/vm", sizeBytes: 4 * gb + 100 * mb, lastUsed: nil, confidence: 1,
+            reason: "4.5 GB of swap in use — close memory-heavy apps or restart to release it",
+            path: root + "/private/var/vm", sizeBytes: 4_608 << 20, lastUsed: nil, confidence: 1,
             annotations: [.explainOnly(action: "Restart Chrome")]
         ),
         ScanFinding(
@@ -86,7 +89,7 @@ enum SnapshotFixtures {
         Row(category: .developerPackageCaches, risk: .safe, path: "/Library/Caches/Homebrew", bytes: 1 * gb + 310 * mb),
         Row(category: .developerBuildArtifacts, risk: .safe, path: "/Library/Developer/Xcode/DerivedData", bytes: 6 * gb + 640 * mb),
         Row(category: .developerSimulatorCaches, risk: .safe, path: "/Library/Developer/CoreSimulator/Caches", bytes: 1 * gb + 900 * mb),
-        Row(category: .browserCaches, risk: .safe, path: "/Library/Caches/Google/Chrome/Default/Cache", bytes: 1 * gb + 120 * mb),
+        Row(category: .browserCaches, risk: .review, path: "/Library/Caches/Google/Chrome/Default/Cache", bytes: 1 * gb + 120 * mb),
         Row(category: .browserCaches, risk: .review, path: "/Library/Application Support/Google/Chrome/Default/Local Storage", bytes: 380 * mb),
         Row(category: .userCaches, risk: .safe, path: "/Library/Caches/com.spotify.client", bytes: 890 * mb),
         Row(category: .userCaches, risk: .safe, path: "/Library/Caches/com.tinyspeck.slackmacgap", bytes: 540 * mb),
@@ -141,7 +144,8 @@ enum SnapshotFixtures {
             cleanup: CleanupCoordinator(
                 engine: inertEngine(store: store), router: CleanupRouter(homeDirectory: URL(fileURLWithPath: home))
             ),
-            history: HistoryViewModel(store: store, engine: inertEngine(store: store))
+            history: HistoryViewModel(store: store, engine: inertEngine(store: store)),
+            homebrew: makeHomebrewModel()
         )
     }
 
@@ -158,8 +162,42 @@ enum SnapshotFixtures {
     }
 
     static let cleanupOutcome = CleanupOutcome(
-        totals: .init(permanent: .init(count: 6, bytes: 9 * gb), trash: .init(count: 3, bytes: 3 * gb))
+        totals: .init(permanent: .init(count: 6, bytes: 9 * gb), trash: .init(count: 3, bytes: 3 * gb)),
+        skippedCount: 6,
+        skipLines: [
+            SkipReasonLine(
+                text: "2 of 6 items skipped: quit Chrome first.", count: 2,
+                items: [.init(path: home + "/Library/Caches/Google/Chrome/Default/Cache"),
+                        .init(path: home + "/Library/Caches/Google/Chrome/Default/Code Cache")]
+            )
+        ] + skippedGroups.map(SkipReasonLine.init(group:))
     )
+
+    private static let skippedGroups = [
+        CleanupSkipGroup(reason: .inUse, count: 1, items: [
+            .init(path: home + "/Library/Caches/com.example.player", detail: "tail (pid 4312)"),
+        ]),
+        CleanupSkipGroup(reason: .tooRecent, count: 1, items: [.init(path: home + "/Library/Logs/app.log")]),
+        CleanupSkipGroup(reason: .userFiles, count: 2, items: [
+            .init(path: home + "/Library/Caches/com.example.notes"),
+            .init(path: home + "/Projects/shop/venv", detail: UserWorkInFolder.sourceCheckout.reason),
+        ]),
+    ]
+
+    static func places(in record: CleanupTransaction) -> [CleanupItem: TrashedItemPlace] {
+        HistoryViewModel.places(in: [record]) { $0.trashedPath == trash + "/gone" ? .gone : .inTrash }
+    }
+
+    static var partlyRestoredTransaction: CleanupTransaction { historyTransactions()[0] }
+
+    static let partialRestoreReport = RestoreReport(result: RestoreResult(
+        restored: [home + "/Library/Developer/Xcode/DerivedData"],
+        failed: [
+            RestoreFailure(path: home + "/Library/Caches/com.apple.dt.Xcode", reason: .replaced),
+            RestoreFailure(path: home + "/Library/Caches/com.example.gone", reason: .notInTrash),
+        ],
+        record: partlyRestoredTransaction, recordSaveError: nil
+    ))
 
     static func historyTransactions() -> [CleanupTransaction] {
         let day: TimeInterval = 86_400
@@ -169,9 +207,14 @@ enum SnapshotFixtures {
                 profileName: "all",
                 isDryRun: false,
                 items: [
-                    CleanupItem(originalPath: home + "/Library/Developer/Xcode/DerivedData", trashedPath: trash + "/x", sizeBytes: 5 * gb, reason: "Build artifacts", riskLevel: .safe),
-                    CleanupItem(originalPath: home + "/.npm/_cacache", trashedPath: nil, sizeBytes: 2 * gb, reason: "Package cache", riskLevel: .safe, route: .permanent)
-                ]
+                    CleanupItem(originalPath: home + "/Library/Developer/Xcode/DerivedData", trashedPath: trash + "/x", sizeBytes: 5 * gb, reason: "Build artifacts", riskLevel: .safe).restored(at: Date()),
+                    CleanupItem(originalPath: home + "/.npm/_cacache", trashedPath: nil, sizeBytes: 2 * gb, reason: "Package cache", riskLevel: .safe, route: .permanent),
+                    CleanupItem(originalPath: home + "/Library/Caches/com.apple.dt.Xcode", trashedPath: trash + "/y", sizeBytes: gb, reason: "App cache", riskLevel: .safe),
+                    CleanupItem(originalPath: home + "/Library/Caches/com.example.gone", trashedPath: trash + "/gone", sizeBytes: 300 * mb, reason: "App cache", riskLevel: .safe)
+                ] + ["com.example.maps", "com.example.mail"].map { name in
+                    CleanupItem(originalPath: home + "/Library/Caches/" + name, trashedPath: trash + "/" + name, sizeBytes: 90 * mb, reason: "App cache", riskLevel: .safe)
+                },
+                skipped: skippedGroups
             ),
             CleanupTransaction(
                 timestamp: Date().addingTimeInterval(-day * 9),

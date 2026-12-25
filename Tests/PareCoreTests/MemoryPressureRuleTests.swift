@@ -124,14 +124,14 @@ final class MemoryPressureRuleTests: XCTestCase {
 
     func testLowDiskWithHighSwapAddsWarning() async throws {
         try write("JetsamEvent-1.ips", date: nil, largest: "Google Chrome", reason: "vm-compressor-space-shortage", age: 3600)
-        let highSwap = SwapUsageRule.minimumReportedSwapBytes + 1
-        let lowDisk = MemoryPressureRule.lowDiskWarningBytes - 1
+        let highSwap = HeavySwap.limitBytes
+        let lowDisk = LowDisk.limitBytes - 1
 
         let warned = await rule(swap: highSwap, freeDisk: lowDisk).customScan(environment: .current()) ?? []
-        let plentyOfDisk = await rule(swap: highSwap, freeDisk: MemoryPressureRule.lowDiskWarningBytes).customScan(environment: .current()) ?? []
-        let lowSwap = await rule(swap: 0, freeDisk: lowDisk).customScan(environment: .current()) ?? []
+        let plentyOfDisk = await rule(swap: highSwap, freeDisk: LowDisk.limitBytes).customScan(environment: .current()) ?? []
+        let lowSwap = await rule(swap: highSwap - 1, freeDisk: lowDisk).customScan(environment: .current()) ?? []
 
-        XCTAssertTrue(warned.first?.reason.contains("Low disk space coincides with high swap use") == true, "\(warned.map(\.reason))")
+        XCTAssertTrue(warned.first?.reason.contains("Low disk and heavy swap") == true, "\(warned.map(\.reason))")
         XCTAssertFalse(plentyOfDisk.first?.reason.contains("Low disk") ?? true)
         XCTAssertFalse(lowSwap.first?.reason.contains("Low disk") ?? true)
     }

@@ -31,7 +31,7 @@ struct UninstallSelectionBar: View {
     }
 
     static func title(count: Int, bytes: Int64) -> String {
-        "\(count) selected · \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))"
+        "\(count) selected · \(ScanReportPresenter.formatExactBytes(bytes))"
     }
 }
 

@@ -1,8 +1,6 @@
 import Foundation
 
-/// Go's build cache (`GOCACHE`) and module cache (`GOMODCACHE`) as whole folders, report-only.
-/// Both are a working set Go manages itself, so findings are `.advanced`: shown with their size,
-/// excluded from reclaimable totals, and hard-blocked by `CleanupEngine`.
+/// Go's build and module caches, report-only: a working set that Go manages itself.
 public struct GoCachesRule: ScanRule {
     public let id = "go-caches"
     public let title = "Go Build & Module Caches"
@@ -10,6 +8,7 @@ public struct GoCachesRule: ScanRule {
     public let category: ScanCategory = .developerPackageCaches
     public let riskLevel: RiskLevel = .advanced
     public let confidence: Double = 0.95
+    public let startsEarly = true
 
     /// Go deletes build-cache entries unused for this many days on its own.
     public static let buildCacheSelfTrimDays = 5
@@ -24,6 +23,11 @@ public struct GoCachesRule: ScanRule {
 
     public func targetDirectories(environment: ScanEnvironment) -> [URL] { [] }
     public func include(fileURL: URL, resourceValues: URLResourceValues) -> Bool { false }
+
+    /// `ScanPolicy` protects these folders in every rule's checks.
+    public func prepare(environment: ScanEnvironment) async {
+        await locations.resolveIfNeeded()
+    }
 
     public func customScan(environment: ScanEnvironment) async -> [ScanFinding]? {
         let home = environment.homeDirectory

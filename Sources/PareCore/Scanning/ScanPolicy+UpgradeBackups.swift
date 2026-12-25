@@ -5,7 +5,7 @@ import Foundation
 extension ScanPolicy {
 
     /// Backups younger than this may still be the user's rollback plan.
-    public static let upgradeBackupMinAgeSeconds: TimeInterval = 30 * 24 * 60 * 60
+    public static let upgradeBackupMinAgeSeconds: TimeInterval = 30 * .day
 
     /// Whole name tokens marking a backup; any token starting with `migrat` also counts.
     static let upgradeBackupNameTokens: Set<String> = ["backup", "backups", "bak", "upgrade", "upgrades", "schema"]

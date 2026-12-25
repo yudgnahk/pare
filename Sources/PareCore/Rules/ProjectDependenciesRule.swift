@@ -1,8 +1,7 @@
 import Foundation
 
-/// Offers `node_modules` / `venv` / `.venv` / `.bundle` of projects idle longer than the disk-pressure
-/// tier allows, for review only. Every condition lives in `ScanPolicy.isReclaimableProjectDependency`,
-/// which `CleanupEngine` re-checks; a reinstall is needed before the project builds again.
+/// `node_modules`, `venv`, `.venv` and `.bundle` of idle projects, for review: the project then needs a reinstall.
+/// Every condition is in `ScanPolicy.isReclaimableProjectDependency`, which `CleanupEngine` re-checks.
 public struct ProjectDependenciesRule: ScanRule {
     public let id = "project-dependencies"
     public let title = "Dependencies of Inactive Projects"
@@ -10,6 +9,7 @@ public struct ProjectDependenciesRule: ScanRule {
     public let category: ScanCategory = .projectArtifacts
     public let riskLevel: RiskLevel = .review
     public let confidence: Double = 0.8
+    public let startsEarly = true
 
     /// Same depth as `ProjectArtifactsRule`.
     static let maxDepth = 8
@@ -66,7 +66,7 @@ public struct ProjectDependenciesRule: ScanRule {
         var walk = WalkBudget(entriesLeft: entryBudget, deadline: now().addingTimeInterval(timeBudget), now: now)
         var candidates: [URL] = []
         for root in roots where !Task.isCancelled && !walk.isExhausted {
-            collectDependencyFolders(in: root, depth: 0, budget: &walk, into: &candidates)
+            collectDependencyFolders(in: root, depth: 0, listings: environment.listings, budget: &walk, into: &candidates)
         }
         var reported = Set<String>()
         // Activity walks share the walk's deadline; candidates left unchecked are never offered.
@@ -83,6 +83,8 @@ public struct ProjectDependenciesRule: ScanRule {
                 if now() >= walk.deadline { activityCut = true }
                 return nil
             }
+            // Cleanup always refuses these, so a row would be a dead end.
+            guard !ScanPolicy.holdsKnownDependencyCheckout(url) else { return nil }
             // A deadline-cut size is still reported, flagged as a lower bound.
             let sized = environment.sizeIndex.directorySizeResult(url: url)
             guard sized.bytes >= minimumBytes || !sized.isComplete else { return nil }
@@ -125,9 +127,11 @@ public struct ProjectDependenciesRule: ScanRule {
     }
 
     /// Dependency folders below `directory`, never descending into them, `.git`, or build output.
-    private func collectDependencyFolders(in directory: URL, depth: Int, budget: inout WalkBudget, into found: inout [URL]) {
+    private func collectDependencyFolders(
+        in directory: URL, depth: Int, listings: DirectoryListingIndex, budget: inout WalkBudget, into found: inout [URL]
+    ) {
         guard depth < Self.maxDepth, !Task.isCancelled, !budget.isExhausted,
-              let listing = DirectoryListing.contents(of: directory) else { return }
+              let listing = listings.contents(of: directory) else { return }
         for child in listing.entries {
             guard budget.spend(), !Task.isCancelled else { return }
             guard child.kind == .directory else { continue }
@@ -137,14 +141,14 @@ public struct ProjectDependenciesRule: ScanRule {
                 found.append(entry)
             } else if !lower.hasPrefix("."), !ScanPolicy.projectLocalArtifactDirectoryNames.contains(lower),
                       !ScanPolicy.isInsideLibraryOrAppBundle(entry) {
-                collectDependencyFolders(in: entry, depth: depth + 1, budget: &budget, into: &found)
+                collectDependencyFolders(in: entry, depth: depth + 1, listings: listings, budget: &budget, into: &found)
             }
         }
     }
 
     private func reasonText(for url: URL, inactiveSince activity: Date, tier: DiskPressureTier, now: Date) -> String {
-        let days = max(0, Int((now.timeIntervalSince(activity) / (24 * 60 * 60)).rounded()))
-        let threshold = Int(ScanPolicy.projectDependencyInactivitySeconds(for: tier) / (24 * 60 * 60))
+        let days = max(0, Int((now.timeIntervalSince(activity) / .day).rounded()))
+        let threshold = Int(ScanPolicy.projectDependencyInactivitySeconds(for: tier) / .day)
         let pressure: String
         switch tier {
         case .comfortable: pressure = "\(threshold)-day threshold"

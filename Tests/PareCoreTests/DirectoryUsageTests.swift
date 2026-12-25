@@ -96,20 +96,20 @@ final class DirectoryUsageTests: XCTestCase {
         XCTAssertEqual(crossing.allocatedBytes, FileSystemUtils.directorySize(url: tempDir))
     }
 
-    /// Production's prefetched `isVolume` must not flag plain folders, or it would under-count them.
-    func testPrefetchedVolumeFlagKeepsPlainFoldersInTheTotal() throws {
+    /// The file system's mount status must not flag plain folders, or it would under-count them.
+    func testMountStatusKeepsPlainFoldersInTheTotal() throws {
         try FileManager.default.createDirectory(
             at: tempDir.appendingPathComponent("nested/deeper"), withIntermediateDirectories: true
         )
         try writeFile(named: "nested/a.bin", byteCount: 1024)
         try writeFile(named: "nested/deeper/b.bin", byteCount: 4096)
 
-        let prefetched = FileSystemUtils.directoryUsage(url: tempDir, mountPoints: .prefetchedVolumeFlag)
-        let crossing = FileSystemUtils.directoryUsage(url: tempDir)
+        let usage = FileSystemUtils.directoryUsage(url: tempDir)
 
-        XCTAssertEqual(prefetched.itemCount, 2)
-        XCTAssertEqual(prefetched.allocatedBytes, crossing.allocatedBytes)
-        XCTAssertFalse(prefetched.isPartial)
+        let files = ["nested/a.bin", "nested/deeper/b.bin"].map { tempDir.appendingPathComponent($0) }
+        XCTAssertEqual(usage.itemCount, 2)
+        XCTAssertEqual(usage.allocatedBytes, files.map(FileSystemUtils.fileSize(url:)).reduce(0, +))
+        XCTAssertFalse(usage.isPartial)
     }
 
     /// Cancellation is checked before the first entry, so a cancelled walk counts nothing.
@@ -130,5 +130,15 @@ final class DirectoryUsageTests: XCTestCase {
     func testIsVolumeRootDistinguishesRootFromPlainFolder() {
         XCTAssertTrue(FileSystemUtils.isVolumeRoot(URL(fileURLWithPath: "/")))
         XCTAssertFalse(FileSystemUtils.isVolumeRoot(tempDir))
+    }
+
+    /// `/.nofollow` lists the disk root again, so sizing it counted the whole disk twice.
+    func testOnlyTheTwoAliasesInTheDiskRootLeadBackToIt() {
+        let cases: [(path: String, isAlias: Bool)] = [
+            ("/.nofollow/", true), ("/.resolve", true), ("/.vol", false), ("/Users", false), ("/Users/k/.nofollow", false),
+        ]
+        for testCase in cases {
+            XCTAssertEqual(FileSystemUtils.isRootAlias(URL(fileURLWithPath: testCase.path)), testCase.isAlias, testCase.path)
+        }
     }
 }

@@ -8,22 +8,7 @@ public struct FileSystemTraversal: FileTraversing {
     }
 
     public func collectFilesReportingErrors(in directories: [URL]) async -> TraversalResult {
-        await withTaskGroup(of: TraversalResult.self) { group in
-            for directory in directories {
-                guard !Task.isCancelled else { break }
-                group.addTask {
-                    await self.collect(in: directory)
-                }
-            }
-
-            var allFiles: [ScannedFile] = []
-            var unreadable: Set<String> = []
-            for await result in group {
-                allFiles.append(contentsOf: result.files)
-                unreadable.formUnion(result.unreadablePaths)
-            }
-            return TraversalResult(files: allFiles, unreadablePaths: unreadable)
-        }
+        await TraversalResult.merging(directories) { await self.collect(in: $0) }
     }
 
     /// Direct single-directory traversal — no task group involved.
@@ -36,9 +21,7 @@ public struct FileSystemTraversal: FileTraversing {
         await collect(in: directory)
     }
 
-    /// Collects permission-error paths reported by the directory enumerator.
-    /// The handler runs synchronously on the enumerating thread, so plain
-    /// accumulation behind a reference box is safe.
+    /// Collects unreadable paths; unlocked because the enumerator calls its handler on the enumerating thread.
     private final class UnreadablePathBox: @unchecked Sendable {
         var paths: Set<String> = []
     }
@@ -50,8 +33,7 @@ public struct FileSystemTraversal: FileTraversing {
             return TraversalResult(files: [])
         }
 
-        // Existing-but-unreadable root (typical Full Disk Access gap) — report it
-        // instead of silently returning nothing (R1.3).
+        // An existing but unreadable root usually means no Full Disk Access, so it is reported, not skipped.
         guard fileManager.isReadableFile(atPath: directory.path) else {
             return TraversalResult(files: [], unreadablePaths: [directory.path])
         }
@@ -73,7 +55,6 @@ public struct FileSystemTraversal: FileTraversing {
             includingPropertiesForKeys: Array(keys),
             options: [.skipsHiddenFiles, .skipsPackageDescendants],
             errorHandler: { url, _ in
-                // Record permission-denied entries instead of dropping them silently (R1.3).
                 unreadableBox.paths.insert(url.path)
                 return true
             }
@@ -85,7 +66,6 @@ public struct FileSystemTraversal: FileTraversing {
         var checkedCount = 0
 
         while let item = enumerator.nextObject() as? URL {
-            // Check cancellation periodically to allow the scan to be aborted.
             checkedCount += 1
             if checkedCount % 200 == 0, Task.isCancelled {
                 break

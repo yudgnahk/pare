@@ -1,5 +1,19 @@
 import Foundation
 
+/// What the user must agree to before an action runs.
+public struct MaintenanceConfirmation: Sendable, Equatable {
+    public let message: String
+    public let button: String
+    /// Exact command, shown below the message; nil when naming it would not help.
+    public let command: String?
+
+    public init(message: String, button: String, command: String? = nil) {
+        self.message = message
+        self.button = button
+        self.command = command
+    }
+}
+
 /// Metadata for a single one-shot maintenance action.
 /// No closures — execution lives in `MaintenanceRunner`.
 public struct MaintenanceAction: Identifiable, Sendable, Equatable {
@@ -12,8 +26,8 @@ public struct MaintenanceAction: Identifiable, Sendable, Equatable {
     /// Rough wall-clock estimate shown as a hint to the user.
     public let estimatedSeconds: Int
     public let requiresSudo: Bool
-    /// Exact command shown in a confirmation before running; nil runs without asking.
-    public let confirmationCommand: String?
+    /// Asked before running; nil runs at once.
+    public let confirmation: MaintenanceConfirmation?
 
     public init(
         id: String,
@@ -23,7 +37,7 @@ public struct MaintenanceAction: Identifiable, Sendable, Equatable {
         systemImage: String,
         estimatedSeconds: Int,
         requiresSudo: Bool = false,
-        confirmationCommand: String? = nil
+        confirmation: MaintenanceConfirmation? = nil
     ) {
         self.id = id
         self.title = title
@@ -32,33 +46,24 @@ public struct MaintenanceAction: Identifiable, Sendable, Equatable {
         self.systemImage = systemImage
         self.estimatedSeconds = estimatedSeconds
         self.requiresSudo = requiresSudo
-        self.confirmationCommand = confirmationCommand
+        self.confirmation = confirmation
     }
 
     public var isDocker: Bool { id.hasPrefix("docker-") }
 }
 
-/// Static catalog of all available maintenance actions.
-/// Docker actions (ids prefixed `docker-`) are hidden unless a local-socket Docker daemon answers.
-/// No `docker builder prune`: a `builder` alias in config.json reroutes it to any plugin.
-/// No Launch Services rebuild: it drops VPN tunnels and forces a Spotlight reindex.
+/// Every maintenance action; `docker-` ones stay hidden unless a local-socket Docker daemon answers.
+// No `docker builder prune`: a `builder` alias in config.json reroutes it to any plugin.
+// No Launch Services rebuild: it drops VPN tunnels and forces a Spotlight reindex.
 public enum MaintenanceCatalog {
-    public static let flushDNS = MaintenanceAction(
-        id: "flush-dns",
-        title: "Flush DNS Cache",
-        description: "Clears the directory service cache.",
-        detail: "Clears the per-user lookup cache. The system resolver needs admin rights and is untouched.",
-        systemImage: "network.badge.shield.half.filled",
-        estimatedSeconds: 2
-    )
-
     public static let restartFinder = MaintenanceAction(
         id: "restart-finder",
         title: "Restart Finder",
         description: "Fixes frozen icons and sidebar glitches.",
         detail: "Kills and relaunches Finder.",
         systemImage: "macwindow.badge.plus",
-        estimatedSeconds: 3
+        estimatedSeconds: 3,
+        confirmation: MaintenanceConfirmation(message: "Stops any copy in progress.", button: "Restart")
     )
 
     public static let vacuumDatabases = MaintenanceAction(
@@ -70,14 +75,21 @@ public enum MaintenanceCatalog {
         estimatedSeconds: 20
     )
 
+    /// Everything `docker system prune -f` deletes; the card and the confirmation must both name all of it.
+    static let dockerPruneScope = "stopped containers, unused networks, dangling images and build cache"
+
     public static let dockerPrune = MaintenanceAction(
         id: "docker-prune",
         title: "Docker System Prune",
-        description: "Removes stopped containers and dangling images; volumes stay.",
-        detail: "Runs `docker system prune -f` only: stopped containers, unused networks, dangling images, and dangling build cache. Never uses --volumes — named volumes and database data are left intact. Does not delete Docker.raw.",
+        description: "Deletes \(dockerPruneScope). Volumes stay.",
+        detail: "Runs `docker system prune -f` only, never with --volumes. Does not delete Docker.raw.",
         systemImage: "shippingbox.and.arrow.backward",
         estimatedSeconds: 30,
-        confirmationCommand: dockerCommand(MaintenanceRunner.dockerSystemPruneArguments)
+        confirmation: MaintenanceConfirmation(
+            message: "Deletes \(dockerPruneScope) for good. Volumes stay.",
+            button: "Run",
+            command: dockerCommand(MaintenanceRunner.dockerSystemPruneArguments)
+        )
     )
 
     /// Built from the runner's argument constants so the confirmation cannot drift from what runs.
@@ -87,7 +99,6 @@ public enum MaintenanceCatalog {
 
     /// All actions, including Docker ones; callers filter on availability.
     public static let all: [MaintenanceAction] = [
-        flushDNS,
         restartFinder,
         vacuumDatabases,
         dockerPrune,

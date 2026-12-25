@@ -2,9 +2,7 @@ import SwiftUI
 import AppKit
 import PareCore
 
-/// Composes the Disk Analyzer screen: header summary, filter bar, breadcrumb, the
-/// table/inspector split (inspector collapses below `inspectorCollapseWidth`), the
-/// review tray, the cleanup confirmation sheet and the result banner.
+/// The Disk Analyzer screen; the inspector collapses below `inspectorCollapseWidth`.
 struct DiskAnalyzerView: View {
     @ObservedObject var viewModel: DiskAnalyzerViewModel
     /// Lets the inspector's "Run Smart Scan" action reach `ScanDashboardViewModel` without this
@@ -78,13 +76,11 @@ struct DiskAnalyzerView: View {
         }
     }
 
-    private var headerSubtitle: String {
-        guard let url = viewModel.currentURL else {
-            return "See what's taking up space, folder by folder."
-        }
-        guard let level = viewModel.level else { return url.path }
-        let unaccounted = viewModel.volumeAccounting.map { " \u{00B7} Unaccounted \(viewModel.formattedBytes($0.unaccountedBytes))" } ?? ""
-        return "\(url.path) \u{00B7} \(levelSummary(level))\(unaccounted)"
+    private var headerSubtitle: String? {
+        guard let location = viewModel.currentLocation else { return nil }
+        // While measuring, `level` still belongs to the previous folder.
+        guard !viewModel.isLoading, let level = viewModel.level else { return location }
+        return levelSummary(level)
     }
 
     private func levelSummary(_ level: DiskLevelLoader.Level) -> String {
@@ -127,10 +123,11 @@ struct DiskAnalyzerView: View {
             StatusBanner(kind: .progress, title: CleanupProgressText.undoing)
 
         case .undone(let restoredCount, let failedCount):
-            StatusBanner(
-                kind: failedCount > 0 ? .error : .warning,
+            UndoneBanner(
                 title: CleanupProgressText.undone(restored: restoredCount, failed: failedCount),
-                icon: "arrow.uturn.backward.circle.fill",
+                detail: viewModel.undoReport?.detail,
+                hasFailures: failedCount > 0,
+                onRetry: viewModel.canUndo ? { viewModel.undoLastCleanup() } : nil,
                 onDismiss: { viewModel.dismissCleanupResult() }
             )
 
@@ -191,7 +188,8 @@ struct DiskAnalyzerView: View {
     private var loadingBody: some View {
         LoadingStateView(
             message: "Measuring folders…",
-            detail: viewModel.loadingProgress.map { "\($0.scanned) of \($0.total) items" }
+            detail: viewModel.loadingProgress.map { "\($0.scanned) of \($0.total) items" },
+            onCancel: { viewModel.cancelMeasuring() }
         )
     }
 
@@ -200,13 +198,14 @@ struct DiskAnalyzerView: View {
     private var emptyBody: some View {
         EmptyStateView(
             icon: "externaldrive.fill",
-            title: "Pick a folder to explore",
-            message: "Measures one folder level at a time.",
+            message: "See what's taking up space, folder by folder.",
             maxTextWidth: 400,
             tint: DestinationStyle.tint(for: .disk),
-            actionTitle: "Choose Folder…",
-            actionIcon: "folder",
-            action: { viewModel.chooseDirectory() }
+            actions: [
+                .init(title: "Home Folder", icon: "house") { viewModel.openHomeFolder() },
+                .init(title: viewModel.startupDiskName, icon: "internaldrive") { viewModel.openStartupDisk() },
+                .init(title: "Choose Folder…", icon: "folder") { viewModel.chooseDirectory() },
+            ]
         )
     }
 
@@ -257,6 +256,7 @@ struct DiskAnalyzerView: View {
                     onReviewAndClean: { viewModel.requestReviewCleanup() },
                     onRemove: { viewModel.removeFromReview(path: $0.path) },
                     isCleaning: viewModel.cleanupIsBusy,
+                    leftOutNote: viewModel.reviewTrayLeftOutNote,
                     blockedReason: viewModel.reviewCleanupBlockedReason
                 )
             }
@@ -270,10 +270,7 @@ struct DiskAnalyzerView: View {
         if viewModel.visibleEntries.isEmpty {
             EmptyStateView(
                 icon: "line.3.horizontal.decrease.circle",
-                title: hasActiveFilter ? "No matches" : "Empty folder",
-                message: hasActiveFilter
-                    ? "No items match the current search and filters."
-                    : "This folder has no items to show."
+                message: hasActiveFilter ? "No matches" : "Empty folder"
             )
         } else {
             DiskAnalyzerTable(
@@ -282,6 +279,8 @@ struct DiskAnalyzerView: View {
                 selection: $viewModel.selection,
                 sortOrder: $viewModel.sortOrder,
                 kindStyle: DiskKindStyle.style(for:),
+                // The details pane names the kind, and both don't fit the default window.
+                showsKind: !showsInspector,
                 onOpen: { viewModel.open($0) },
                 onReveal: { viewModel.revealInFinder($0.url) },
                 onCopyPath: copyPath,
@@ -320,10 +319,8 @@ struct DiskAnalyzerView: View {
 
     private var reviewCleanupConfig: CleanConfirmationSheet.Config {
         DiskReviewTrayConfirmation.config(
-            count: viewModel.reviewTrayCount,
-            totals: viewModel.reviewCleanupTotals,
-            reviewRiskCount: viewModel.reviewTrayReviewRiskCount,
-            paths: viewModel.reviewTrayFindings.map(\.path)
+            findings: viewModel.reviewTrayFindings,
+            totals: viewModel.reviewCleanupTotals
         )
     }
 }

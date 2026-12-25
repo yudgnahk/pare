@@ -6,31 +6,19 @@ import PareCore
 struct ScanDashboardView: View {
     @ObservedObject var viewModel: ScanDashboardViewModel
     @ObservedObject var volume: VolumeUsageModel
-    @StateObject private var exclusionListViewModel = ExclusionListViewModel()
+    @ObservedObject var exclusions: ExclusionListViewModel
     @Environment(\.pareDisplayScale) private var scale
     @State private var showSettings = false
     @State private var showProjectPaths = false
     @State private var resultsAppeared = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// Calm hero when idle or first-time scan; rich results after success.
-    private var showsHero: Bool {
-        switch viewModel.state {
-        case .idle:
-            return true
-        case .scanning:
-            return viewModel.summaries.isEmpty
-        case .success:
-            return false
-        }
-    }
-
     var body: some View {
         ZStack {
             // Background comes from the shell; keep transparent fill for transitions.
             Color.clear
 
-            if showsHero {
+            if viewModel.screen == .start {
                 HeroScanView(viewModel: viewModel, volume: volume, onOpenSettings: openExclusions)
                 .transition(.opacity.combined(with: .scale(scale: 0.98)))
             } else {
@@ -57,7 +45,15 @@ struct ScanDashboardView: View {
             )
         }
         .sheet(isPresented: $showSettings) {
-            ExclusionListView(viewModel: exclusionListViewModel)
+            ExclusionListView(viewModel: exclusions)
+        }
+        // An alert, because the row can be far below a banner at the top.
+        .alert("Exclusion not saved", isPresented: Binding(
+            get: { viewModel.exclusionError != nil }, set: { if !$0 { viewModel.exclusionError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(viewModel.exclusionError ?? "")
         }
         .sheet(isPresented: $showProjectPaths) {
             ProjectScanPathsView()
@@ -76,23 +72,13 @@ struct ScanDashboardView: View {
             // Single lazy stack — nested LazyVStacks inside a VStack defeat laziness
             // and measure every expanded folder row up front (main-thread scroll lag).
             LazyVStack(spacing: AppTheme.Spacing.xl, pinnedViews: []) {
+                // Kept in one stack with the rows, so the card stays put when the new results arrive.
                 cleanupStatusBanner
-                ScanSummaryHero(
-                    viewModel: viewModel,
-                    volume: volume,
-                    onManageExclusions: openExclusions,
-                    onManageProjectPaths: { showProjectPaths = true }
-                )
-                .modifier(RevealOnAppear(appeared: resultsAppeared, index: 0))
-                DiagnosticsBlock(lines: DiagnosticLine.lines(from: viewModel.latestFindingsSnapshot)) { action in
-                    DiagnosticActionPerformer(reveal: { viewModel.revealInFinder(path: $0) }).perform(action)
+                if viewModel.screen == .afterClean {
+                    updatingResultsRow
+                } else {
+                    resultCards
                 }
-                permissionCoachingSection
-                scanWarningsSection
-                deviceBackupsSection
-                categoryBrowser
-                    .modifier(RevealOnAppear(appeared: resultsAppeared, index: 1))
-                toolShareSection
             }
             .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
             .padding(.top, AppTheme.Spacing.pageVertical)
@@ -101,7 +87,7 @@ struct ScanDashboardView: View {
             .frame(maxWidth: .infinity)
         }
         .overlay(alignment: .bottom) {
-            if viewModel.state == .success || !viewModel.summaries.isEmpty {
+            if viewModel.screen == .results {
                 CleanActionBar(viewModel: viewModel)
                     .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
                     .padding(.bottom, AppTheme.Spacing.lg)
@@ -115,12 +101,47 @@ struct ScanDashboardView: View {
         .onChange(of: viewModel.state) { _ in volume.refresh() }
     }
 
+    @ViewBuilder
+    private var resultCards: some View {
+        ScanSummaryHero(
+            viewModel: viewModel,
+            volume: volume,
+            onManageExclusions: openExclusions,
+            onManageProjectPaths: { showProjectPaths = true }
+        )
+        .modifier(RevealOnAppear(appeared: resultsAppeared, index: 0))
+        DiagnosticsBlock(lines: DiagnosticLine.lines(from: viewModel.latestFindingsSnapshot)) { action in
+            DiagnosticActionPerformer(reveal: { viewModel.revealInFinder(path: $0) }).perform(action)
+        }
+        permissionCoachingSection
+        scanWarningsSection
+        deviceBackupsSection
+        categoryBrowser
+            .modifier(RevealOnAppear(appeared: resultsAppeared, index: 1))
+    }
+
+    /// Under the result card while the rows are gone: the rescan, or a way to start it again.
+    private var updatingResultsRow: some View {
+        HStack(spacing: 10) {
+            if viewModel.isScanning {
+                ProgressView().controlSize(.small)
+                Text("Updating results…")
+                SecondaryActionButton(title: "Cancel", systemImage: "xmark") { viewModel.cancelScan() }
+            } else {
+                Text("Scan again to see what is left.")
+                SecondaryActionButton(title: "Scan", systemImage: "sparkles") { viewModel.runScan() }
+            }
+        }
+        .font(scale.body)
+        .foregroundStyle(AppTheme.textSecondary)
+        .frame(maxWidth: .infinity)
+    }
+
     private func openExclusions() {
-        exclusionListViewModel.load()
+        exclusions.load()
         showSettings = true
     }
 
-    /// Scan warnings — rule failures and unreadable locations (R1.2/R1.3).
     @ViewBuilder
     private var scanWarningsSection: some View {
         if !viewModel.scanWarnings.isEmpty {
@@ -194,7 +215,6 @@ struct ScanDashboardView: View {
                 canUndo: viewModel.canUndo,
                 onUndo: { viewModel.undoLastCleanup() },
                 onOpenTrash: { TrashOpener().openTrash() },
-                skipExplanation: viewModel.cleanup.resultExplanation,
                 historySaveFailed: viewModel.cleanup.transactionSaveError != nil,
                 reclaim: viewModel.cleanup.lastReclaim,
                 onDismiss: { viewModel.dismissCleanupResult() }
@@ -205,10 +225,11 @@ struct ScanDashboardView: View {
             StatusBanner(kind: .progress, title: CleanupProgressText.undoing)
 
         case .undone(let restoredCount, let failedCount):
-            StatusBanner(
-                kind: failedCount > 0 ? .error : .warning,
+            UndoneBanner(
                 title: CleanupProgressText.undone(restored: restoredCount, failed: failedCount),
-                icon: "arrow.uturn.backward.circle.fill",
+                detail: viewModel.cleanup.undoReport?.detail,
+                hasFailures: failedCount > 0,
+                onRetry: viewModel.canUndo ? { viewModel.undoLastCleanup() } : nil,
                 onDismiss: { viewModel.dismissCleanupResult() }
             )
 
@@ -247,19 +268,13 @@ struct ScanDashboardView: View {
                 } else {
                     CategoryBrowserList(viewModel: viewModel)
                 }
-            }
-        }
-    }
 
-    // MARK: - Tool share (donut)
-
-    @ViewBuilder
-    private var toolShareSection: some View {
-        if !viewModel.perToolRollups.isEmpty {
-            if viewModel.isOwnerViewEnabled {
-                ToolShareChart(rollups: viewModel.perToolRollups, formatBytes: viewModel.formattedBytes, countLabel: "groups")
-            } else {
-                ToolShareChart(rollups: viewModel.perToolRollups, formatBytes: viewModel.formattedBytes)
+                if let growth = viewModel.growthSinceLastScan {
+                    Text(growth)
+                        .font(scale.caption)
+                        .foregroundStyle(AppTheme.textTertiary)
+                        .lineLimit(2)
+                }
             }
         }
     }

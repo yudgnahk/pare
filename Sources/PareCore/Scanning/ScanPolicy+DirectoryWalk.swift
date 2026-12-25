@@ -4,13 +4,24 @@ import Foundation
 
 extension ScanPolicy {
 
-    /// Entry/time budgets for the walk under a directory finding.
     public static let directorySensitiveWalkEntryBudget = 10_000
     public static let directorySensitiveWalkTimeBudget: TimeInterval = 2.0
 
     /// Budgets for `sourceNamedCachePaths`: about five times a real 45,000-entry Cargo source cache, walked in under 5 s.
     public static let sourceNamedCacheWalkEntryBudget = 250_000
     public static let sourceNamedCacheWalkTimeBudget: TimeInterval = 30.0
+
+    /// Budgets for proven project folders and old pnpm stores: six times the largest of 130 real ones (39,000 entries).
+    public static let provenFolderWalkEntryBudget = 250_000
+    public static let provenFolderWalkTimeBudget: TimeInterval = 30.0
+
+    /// Budgets for one device backup, which holds a file per photo and message attachment.
+    public static let deviceBackupWalkEntryBudget = 1_000_000
+    public static let deviceBackupWalkTimeBudget: TimeInterval = 120.0
+
+    /// Budgets for `isRebuildableBrowserCache` folders: five times a real 50,600-entry Chrome cache.
+    public static let browserCacheWalkEntryBudget = 250_000
+    public static let browserCacheWalkTimeBudget: TimeInterval = 30.0
 
     /// Budgets for a proven old app copy: six times the largest of 30 real apps (7,700 entries).
     public static let oldAppCopyWalkEntryBudget = 50_000
@@ -38,7 +49,11 @@ extension ScanPolicy {
     ]
 
     /// Caches full of other people's source, where a name like `keychain.rs` or `session.o` says nothing about user data.
-    public static let sourceNamedCachePaths: [String] = packageDownloadCachePaths + ["Library/Developer/Xcode/DerivedData"]
+    /// The ones added here stay on the Trash route.
+    public static let sourceNamedCachePaths: [String] = packageDownloadCachePaths + [
+        xcodeDerivedDataPath,
+        ".m2/repository",
+    ] + poetryDownloadFolderNames.map { "Library/Caches/pypoetry/" + $0 }
 
     /// Lowercased names of real browser and shell stores, refused even inside a source-named cache.
     static let userStoreFileNames: Set<String> = [
@@ -54,9 +69,12 @@ extension ScanPolicy {
         ".mysql_history", ".sqlite_history",
         // AI tool prompts
         "history.jsonl",
+        // Exported by browsers and scripts. `session.json` and `login.json` stay out: pages and translations use them.
+        "cookies.txt", "cookies.json",
     ]
 
-    static let keychainFileExtensions: Set<String> = ["keychain", "keychain-db"]
+    /// `session`: a signed-in Telegram client.
+    static let userStoreFileExtensions: Set<String> = ["keychain", "keychain-db", "session"]
 
     private static let sourceNamedCacheComponents: [[String]] = sourceNamedCachePaths.map {
         $0.lowercased().split(separator: "/").map(String.init)
@@ -75,8 +93,9 @@ extension ScanPolicy {
     public enum DirectorySensitiveContent: Sendable, Equatable {
         /// No marker found within budget.
         case clear
-        /// A descendant path matched a sensitive or app-state marker.
         case found
+        /// Work of the user's own that no tool can bring back.
+        case userWork(UserWorkInFolder)
         /// Entry or time budget ran out before the tree was fully checked — treat as unsafe.
         case budgetExhausted
         /// The folder, or with `refusesReadErrors` anything inside it, could not be read — treat as unsafe.
@@ -89,37 +108,58 @@ extension ScanPolicy {
         let matchesExactStoreNames: Bool
         let entryBudget: Int
         let timeBudget: TimeInterval
+        /// The relaxed name check must see everything, app and other packages included; so must a raised limit.
+        var skipsPackages = false
 
         static let standard = WalkRules(matchesExactStoreNames: false, entryBudget: directorySensitiveWalkEntryBudget,
-                                        timeBudget: directorySensitiveWalkTimeBudget)
+                                        timeBudget: directorySensitiveWalkTimeBudget, skipsPackages: true)
+        /// Cache entries have hashed names, so the full name markers stay on.
+        static let browserCache = WalkRules(matchesExactStoreNames: false, entryBudget: browserCacheWalkEntryBudget,
+                                            timeBudget: browserCacheWalkTimeBudget)
         static let sourceNamedCache = WalkRules(matchesExactStoreNames: true, entryBudget: sourceNamedCacheWalkEntryBudget,
                                                 timeBudget: sourceNamedCacheWalkTimeBudget)
         static let oldAppCopy = WalkRules(matchesExactStoreNames: true, entryBudget: oldAppCopyWalkEntryBudget,
                                           timeBudget: oldAppCopyWalkTimeBudget)
+        static let provenFolder = WalkRules(matchesExactStoreNames: true, entryBudget: provenFolderWalkEntryBudget,
+                                            timeBudget: provenFolderWalkTimeBudget)
+        static let xcodeArchive = provenFolder
+        static let deviceBackup = WalkRules(matchesExactStoreNames: true, entryBudget: deviceBackupWalkEntryBudget,
+                                            timeBudget: deviceBackupWalkTimeBudget)
+
+        /// A gate's proof first, then the exact location; anything else gets the standard rules.
+        static func rules(for root: URL, home: URL, proof: FolderProof?) -> WalkRules {
+            switch proof {
+            case .oldAppCopy: return .oldAppCopy
+            case .projectDependency, .projectArtifact, .oldPnpmStore: return .provenFolder
+            case nil: break
+            }
+            if isSourceNamedCache(root, home: home) { return .sourceNamedCache }
+            if isRebuildableBrowserCache(root, home: home) { return .browserCache }
+            // Shipped apps and dSYMs are named after source, e.g. `LoginKit.framework.dSYM`.
+            if isXcodeArchive(root, home: home) { return .xcodeArchive }
+            return isDeviceBackupFolder(root, home: home) ? .deviceBackup : .standard
+        }
     }
 
-    /// Walks `root` (no symlink following) looking for sensitive/app-state markers, a Go cache or a VM bundle.
-    /// In a source-named cache under `home`, only exact user-store names count and the budgets are larger.
-    /// `isProvenOldAppCopy` does the same for an app bundle; pass true only after `oldAppCopyRefusal` returned nil.
-    /// `refusesReadErrors` is for permanent deletes, which would stop half-way at a subfolder they cannot read.
+    /// Looks under `root`, never through symlinks, for sensitive names, a Go cache or a VM bundle.
+    /// Known caches, Xcode archives, device backups and a `proof` (pass it only right after its gate) relax the
+    /// names to exact user stores; `refusesReadErrors` stops a permanent delete from ending half-way.
     public static func directorySensitiveContent(
         under root: URL,
         home: URL = FileManager.default.homeDirectoryForCurrentUser,
         entryBudget: Int? = nil,
         timeBudget: TimeInterval? = nil,
         refusesReadErrors: Bool = false,
-        isProvenOldAppCopy: Bool = false,
+        proof: FolderProof? = nil,
         now: () -> Date = Date.init
     ) -> DirectorySensitiveContent {
-        let rules: WalkRules = isProvenOldAppCopy ? .oldAppCopy
-            : isSourceNamedCache(root, home: home) ? .sourceNamedCache : .standard
+        let rules = WalkRules.rules(for: root, home: home, proof: proof)
         let keys: [URLResourceKey] = [.isSymbolicLinkKey, .isDirectoryKey]
         var hasReadError = false
         guard let enumerator = FileManager.default.enumerator(
             at: root,
             includingPropertiesForKeys: keys,
-            // The relaxed name check and a permanent delete must see everything, app and other packages included.
-            options: rules.matchesExactStoreNames || refusesReadErrors ? [] : [.skipsPackageDescendants],
+            options: rules.skipsPackages && !refusesReadErrors ? [.skipsPackageDescendants] : [],
             errorHandler: { _, _ in
                 hasReadError = true
                 return !refusesReadErrors
@@ -137,28 +177,31 @@ extension ScanPolicy {
                 return .budgetExhausted
             }
             let values = try? entry.resourceValues(forKeys: Set(keys))
-            if holdsProtectedName(entry, isDirectory: values?.isDirectory == true, rules: rules) {
+            let isLink = values?.isSymbolicLink == true
+            if let work = userWork(at: entry, proof: proof) {
+                return .userWork(work)
+            }
+            if holdsProtectedName(entry, isFile: values?.isDirectory != true && !isLink, rules: rules) {
                 return .found
             }
-            if values?.isSymbolicLink == true {
+            if isLink {
                 enumerator.skipDescendants()
             }
         }
         return refusesReadErrors && hasReadError ? .unreadable : .clear
     }
 
-    private static func holdsProtectedName(_ entry: URL, isDirectory: Bool, rules: WalkRules) -> Bool {
+    private static func holdsProtectedName(_ entry: URL, isFile: Bool, rules: WalkRules) -> Bool {
         let hasSensitiveName = rules.matchesExactStoreNames
-            ? isUserStoreFile(entry, isDirectory: isDirectory) : containsSensitiveDataMarker(entry)
+            ? isFile && isUserStoreFile(entry) : containsSensitiveDataMarker(entry)
         return hasSensitiveName || containsAppStateSensitiveMarker(entry)
             || isGoBuildCacheRoot(entry) || marksGoCacheLayout(entry)
             || isVMBundleComponent(entry.lastPathComponent.lowercased())
     }
 
-    /// Files only: `history` and `cookies` are also ordinary package folder names.
-    private static func isUserStoreFile(_ entry: URL, isDirectory: Bool) -> Bool {
-        guard !isDirectory else { return false }
-        return userStoreFileNames.contains(entry.lastPathComponent.lowercased())
-            || keychainFileExtensions.contains(entry.pathExtension.lowercased())
+    /// For real files only: `history` and `cookies` are also package folders, and links to them in pnpm's layout.
+    private static func isUserStoreFile(_ entry: URL) -> Bool {
+        userStoreFileNames.contains(entry.lastPathComponent.lowercased())
+            || userStoreFileExtensions.contains(entry.pathExtension.lowercased())
     }
 }

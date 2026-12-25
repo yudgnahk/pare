@@ -1,10 +1,15 @@
 import Foundation
-import AppKit
 
 /// Errors raised while detaching a cask from Homebrew without deleting the app.
 public enum CaskLeaveError: Error, LocalizedError, Equatable {
     case cannotKeepApp(token: String)
     case appsRunning([String])
+    /// The user chose not to force quit these.
+    case forceQuitDeclined([String])
+    /// Survived the force quit, or opened again.
+    case stillOpen([String])
+    /// Homebrew would end this app with a signal; it can be another copy.
+    case quitFirst(String)
     case stageFailed(path: String, message: String)
     case uninstallFailed(message: String)
     case restoreFailed(path: String, message: String)
@@ -15,7 +20,11 @@ public enum CaskLeaveError: Error, LocalizedError, Equatable {
             return "Pare can't find everything \(token) installed, so leaving Homebrew could delete it. Nothing was changed."
         case .appsRunning(let names):
             let list = names.joined(separator: ", ")
-            return "Quit \(list) before leaving Homebrew, or choose Force Quit."
+            return "Quit \(list) before leaving Homebrew, or let Pare quit it."
+        case .forceQuitDeclined(let names), .stillOpen(let names):
+            return "\(names.joined(separator: ", ")) \(names.count == 1 ? "is" : "are") still open. Nothing was changed."
+        case .quitFirst(let name):
+            return "Quit \(name) first."
         case .stageFailed(let path, let message):
             return "Could not stage \(path): \(message)"
         case .uninstallFailed(let message):
@@ -26,10 +35,8 @@ public enum CaskLeaveError: Error, LocalizedError, Equatable {
     }
 }
 
-/// Result of a successful leave operation.
 public struct CaskLeaveResult: Sendable, Equatable {
     public let token: String
-    /// Absolute paths of `.app` bundles that were preserved on disk.
     public let preservedAppPaths: [String]
     public let messages: [String]
 
@@ -40,13 +47,7 @@ public struct CaskLeaveResult: Sendable, Equatable {
     }
 }
 
-/// Detaches a Homebrew cask while keeping its installed application(s).
-///
-/// Inverse of `brew install --cask --adopt`:
-/// 1. Stage each installed `.app` aside
-/// 2. `brew uninstall --cask <token>` (never `--zap`)
-/// 3. Restore the app(s) to their original paths
-///
+/// Detaches a cask but keeps its apps: stage them, `brew uninstall --cask` (never `--zap`), restore them.
 /// Refuses unless every app of the cask was found, because `brew uninstall` deletes what is not staged.
 public struct CaskLeaveHomebrew {
 
@@ -55,33 +56,37 @@ public struct CaskLeaveHomebrew {
         "\(NSHomeDirectory())/Applications"
     ]
 
+    /// macOS empties the temporary folder; after a crash this may hold the only copy of an app.
+    public static let stagingFolder = PareStorage.homeDirectory.appending(path: "leaving", directoryHint: .isDirectory)
+
     public typealias UninstallRunner = @Sendable (String) async throws -> Void
-    public typealias RunningAppsProvider = @Sendable () -> [String]
+    /// Gets the names of the apps that did not quit; true only when the user agrees to lose their unsaved changes.
+    public typealias ForceQuitPrompt = @Sendable ([String]) async -> Bool
+    public typealias Sleep = @Sendable (UInt64) async throws -> Void
 
     private let applicationSearchPaths: [String]
     private let fileManager: FileManager
     private let uninstall: UninstallRunner
-    private let runningAppPaths: RunningAppsProvider
+    let runningApps: any RunningAppsProviding
+    let quitter: any OpenAppQuitting
+    let sleep: Sleep
     private let stagingParent: URL
 
     /// Production initializer — uses `BrewRunner` and `NSWorkspace`.
     public init(
         applicationSearchPaths: [String] = CaskLeaveHomebrew.defaultApplicationSearchPaths,
-        fileManager: FileManager = .default
+        fileManager: FileManager = .default,
+        quitter: any OpenAppQuitting
     ) {
         self.applicationSearchPaths = applicationSearchPaths
         self.fileManager = fileManager
-        // macOS empties the temporary folder; after a crash this may hold the only copy of an app.
-        self.stagingParent = fileManager.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/Pare/leaving", isDirectory: true)
+        self.stagingParent = Self.stagingFolder
         self.uninstall = { token in
             _ = try await BrewRunner.shared.run(["uninstall", "--cask", token])
         }
-        self.runningAppPaths = {
-            NSWorkspace.shared.runningApplications.compactMap { app in
-                app.bundleURL?.path
-            }
-        }
+        self.runningApps = WorkspaceRunningAppsProvider()
+        self.quitter = quitter
+        self.sleep = { try await Task.sleep(nanoseconds: $0) }
     }
 
     /// Testable initializer with injectable dependencies.
@@ -89,18 +94,21 @@ public struct CaskLeaveHomebrew {
         applicationSearchPaths: [String],
         fileManager: FileManager,
         uninstall: @escaping UninstallRunner,
-        runningAppPaths: @escaping RunningAppsProvider
+        runningApps: any RunningAppsProviding,
+        quitter: any OpenAppQuitting,
+        sleep: @escaping Sleep = { try await Task.sleep(nanoseconds: $0) }
     ) {
         self.applicationSearchPaths = applicationSearchPaths
         self.fileManager = fileManager
         self.stagingParent = fileManager.temporaryDirectory
         self.uninstall = uninstall
-        self.runningAppPaths = runningAppPaths
+        self.runningApps = runningApps
+        self.quitter = quitter
+        self.sleep = sleep
     }
 
     // MARK: - Path helpers (pure / testable)
 
-    /// Resolves absolute paths for cask app artifacts under the search roots.
     public static func resolveInstalledAppPaths(
         appNames: [String],
         searchPaths: [String],
@@ -121,7 +129,14 @@ public struct CaskLeaveHomebrew {
         return found
     }
 
-    /// Whether any resolved app path is currently running.
+    /// Apps a crash or a failed restore left in the staging folder, which has one folder per cask and one in it per app.
+    public static func strandedApps(in folder: URL = stagingFolder) -> [URL] {
+        let list = { (url: URL) in (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)) ?? [] }
+        return list(folder).flatMap(list).flatMap(list)
+            .filter { $0.pathExtension == "app" }
+            .sorted { $0.path < $1.path }
+    }
+
     public static func runningApps(
         among appPaths: [URL],
         runningPaths: [String]
@@ -222,41 +237,22 @@ public struct CaskLeaveHomebrew {
 
     // MARK: - Leave
 
-    /// Detach `cask` from Homebrew while preserving installed apps.
-    ///
-    /// - Parameters:
-    ///   - cask: Cask inventory row.
-    ///   - forceQuitRunning: When true, terminates running apps that match staged paths before leave.
-    ///   - onProgress: Human-readable log lines for the operation sheet.
+    /// Detaches `cask` from Homebrew; `quitRunning` asks its open apps to quit first, otherwise they refuse it.
     public func leave(
         cask: BrewCask,
-        forceQuitRunning: Bool = false,
+        quitRunning: Bool = false,
+        confirmForceQuit: @escaping ForceQuitPrompt = { _ in false },
         onProgress: @escaping @Sendable (String) -> Void = { _ in }
     ) async throws -> CaskLeaveResult {
         var messages: [String] = []
 
         let appPaths = try appsToKeep(of: cask)
 
-        let running = Self.runningApps(
-            among: appPaths,
-            runningPaths: runningAppPaths()
-        )
-        if !running.isEmpty {
-            if forceQuitRunning {
-                onProgress("Force-quitting: \(running.joined(separator: ", "))…")
-                await Self.quitApps(at: appPaths)
-                // Re-check after quit attempt.
-                let stillRunning = Self.runningApps(
-                    among: appPaths,
-                    runningPaths: runningAppPaths()
-                )
-                if !stillRunning.isEmpty {
-                    throw CaskLeaveError.appsRunning(stillRunning)
-                }
-                messages.append("Force-quit: \(running.joined(separator: ", "))")
-            } else {
-                throw CaskLeaveError.appsRunning(running)
-            }
+        if quitRunning {
+            messages += try await quitOpenApps(at: appPaths, confirmForceQuit: confirmForceQuit, onProgress: onProgress)
+        } else {
+            let running = Self.runningApps(among: appPaths, runningPaths: runningApps.runningApps().compactMap { $0.bundleURL?.path })
+            guard running.isEmpty else { throw CaskLeaveError.appsRunning(running) }
         }
 
         let stagingRoot = stagingParent
@@ -278,6 +274,17 @@ public struct CaskLeaveHomebrew {
         for pair in pairs {
             onProgress("Staged \(pair.original.lastPathComponent)")
             messages.append("Staged \(pair.original.path)")
+        }
+
+        guard !Task.isCancelled else {
+            try? fileManager.removeItem(at: stagingRoot)
+            throw CancellationError()
+        }
+
+        // Opened while Pare copied, or another copy: nothing has moved yet, so only the copies go.
+        if cask.sendsSignals, let app = cask.appToQuit(among: runningApps.runningApps()) {
+            try? fileManager.removeItem(at: stagingRoot)
+            throw CaskLeaveError.quitFirst(app.name)
         }
 
         onProgress("Running brew uninstall --cask \(cask.token) (no zap)…")
@@ -321,25 +328,5 @@ public struct CaskLeaveHomebrew {
             preservedAppPaths: preserved,
             messages: messages
         )
-    }
-
-    // MARK: - Private
-
-    @MainActor
-    private static func quitApps(at paths: [URL]) async {
-        let targets = Set(paths.map { $0.standardizedFileURL.path })
-        let apps = NSWorkspace.shared.runningApplications.filter { app in
-            guard let path = app.bundleURL?.standardizedFileURL.path else { return false }
-            return targets.contains(path)
-        }
-        for app in apps {
-            app.terminate()
-        }
-        // Brief wait for graceful quit.
-        try? await Task.sleep(nanoseconds: 800_000_000)
-        for app in apps where !app.isTerminated {
-            app.forceTerminate()
-        }
-        try? await Task.sleep(nanoseconds: 300_000_000)
     }
 }

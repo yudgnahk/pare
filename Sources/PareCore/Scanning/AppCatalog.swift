@@ -2,9 +2,7 @@ import Foundation
 
 /// A single app entry in the bundled `app-catalog.json`.
 public struct AppCatalogEntry: Decodable, Sendable {
-    /// Unique identifier used in rule logic.
     public let id: String
-    /// Human-readable name shown in the UI.
     public let displayName: String
     /// Logical grouping (e.g. "ai"). Matches the filter key used by rules.
     public let category: String
@@ -44,7 +42,6 @@ public struct AppCatalog: Decodable, Sendable {
         return catalog
     }()
 
-    /// Returns all entries matching the given category string.
     public func entries(forCategory category: String) -> [AppCatalogEntry] {
         entries.filter { $0.category == category }
     }

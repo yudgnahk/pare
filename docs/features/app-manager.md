@@ -5,16 +5,17 @@ updates. Code: `Sources/PareCore/AppManager/`, `StaleAppVersionRule`.
 
 ## Discovery and metadata
 
-- Depth-1 walk of `/Applications`, `/System/Applications` and `~/Applications`, plus an
-  `NSMetadataQuery` for app bundles elsewhere (e.g. Setapp).
+- `/Applications`, `/System/Applications` and `~/Applications` are walked three levels deep (`AppFolderWalk`: Setapp, Adobe),
+  never into a bundle or a linked folder, plus an `NSMetadataQuery` for app bundles elsewhere. A link is hidden when its target is listed.
+- A name without a visible character falls back to the next one, then the file name (`AppDisplayName`).
 - Size uses `totalFileAllocatedSizeKey` over the whole bundle (`kMDItemFSSize` is single-file only).
-- Last used is `kMDItemLastUsedDate`; missing means "Never". MAS apps have `Contents/_MASReceipt/receipt`.
-- Apps under `/System/` are SIP-protected (`ScanPolicy.isSystemApp`): shown, never removable.
+- Last used is `kMDItemLastUsedDate`; missing shows "—". MAS apps have `Contents/_MASReceipt/receipt`.
+- Apps under `/System/` are SIP-protected (`ScanPolicy.isSystemApp`): hidden until "Show system apps", never removable.
 
 ## Uninstall leftovers
 
-Everything goes to the Trash (`FileManager.trashItem`). Leftovers are keyed by bundle ID; matches by
-name or updater suffix are weaker, so they are listed with a reason and never preselected:
+Everything goes to the Trash. Leftovers are keyed by bundle ID, on dot boundaries (`ScanPolicy+AppLeftovers.swift`); matches
+by name or updater suffix are weaker, so they are listed with a reason and never preselected:
 
 | Location | Pattern |
 |---|---|
@@ -24,6 +25,7 @@ name or updater suffix are weaker, so they are listed with a reason and never pr
 | `~/Library/Cookies` | `{bundleID}.binarycookies` |
 | `~/Library/Saved Application State` | `{bundleID}.savedState/` |
 | `~/Library/LaunchAgents`, `/Library/LaunchAgents`, `/Library/LaunchDaemons` | `*{bundleID}*.plist` |
+| `/Library/PrivilegedHelperTools` | `{bundleID}`, `{bundleID}.*` or named in the app's `SMPrivilegedExecutables`: shown only |
 | `~/Library/Group Containers` | `*.{bundleID}/`, listed separately, never preselected |
 | `~/Library/Application Support`, `Caches`, `Logs` | `{app name}/`, exact spelling, never preselected |
 | `~/Library/Caches` | `{bundleID}.ShipIt/`, `{app name}-updater/`, never preselected |
@@ -37,6 +39,31 @@ check for every name match.
 
 Group Containers are shared across an app suite (`ScanPolicy.isGroupContainer`), so they get a
 "Shared Data" warning: remove only when uninstalling every related app.
+
+### What is offered, shown only, or left out
+
+- Exact names can be preselected. `<id>.*` names never are, and they are left out when a longer installed bundle ID claims
+  them (Chrome and Chrome Canary).
+- IDs with fewer than three parts, and `com.apple.*` outside `/System`, match exact names only (`allowsDerivedLeftovers`).
+- While another installed copy has the same bundle ID (`AppUninstaller.otherCopies`), every leftover is shown only and only
+  the app itself moves.
+- Symlinks are never offered.
+- Shown only: excluded paths, `/Library/LaunchAgents` and `/Library/LaunchDaemons`, and anything that is or holds a
+  never-clean location or Docker's VM disk. Containers, Group Containers and Application Support folders are also searched
+  for VM bundles (`ScanPolicy.scanForVMBundle`, 20k entries); one too large or unreadable to finish is shown only, with that
+  reason.
+
+### Checks at uninstall
+
+All of the above is checked again right before the move.
+
+- The whole uninstall is refused when the app runs, anything inside the bundle is open, the exclusion list can't be read,
+  there is no open-file listing, or the undo record can't be written first.
+- A leftover with anything open at or under it is skipped; the rest still go.
+- User launch agents are unloaded from `gui/<uid>` first (`LaunchctlAgentUnloader`, 5 s). If that fails, the plist stays. The
+  open-file listing is taken again once after an unload.
+- The `CleanupTransaction` is written before the first move and after each one (`UninstallHistory`). A failed save shows
+  "Undo could not be fully saved".
 
 ## Uninstall choices
 
@@ -54,18 +81,46 @@ One sheet handles one or several apps (`UninstallBatch`, `UninstallBatchRunner`,
 - The result says "N items kept" and lists every leftover that stayed, ticked or not, with its reason. The sheet then
   stays open. "Try Again" checks leftovers again and keeps the ticks.
 
+### Ways out of a refusal
+
+- **Needs an administrator** (`AppBundleState`): the bundle or its folder isn't writable. Pare never asks for a password; the user moves
+  the app in Finder. When Pare becomes active again and the app is gone, `cleanLeftovers(ofRemoved:)` runs the same leftover
+  checks, with the names read when the app was listed. A missing disk or linked folder is not "gone", and a copy found elsewhere keeps the data.
+  When the list of installed apps can't be read (Spotlight off or still indexing), nothing moves.
+- **Quit and Continue** (`BundleProcessQuitter`): asks only the app's own processes in that bundle, the app first, then what it left.
+  `BundleProcessOwner` climbs the parents of each one up to launchd; a program that something else started, for example a `python3` job
+  in Terminal that runs from Xcode.app, gets no signal, the app is not asked to quit either, and the sheet names it.
+  Each one is re-checked right before the signal, never forced, and the whole uninstall is checked again after it.
+- **Suite folders**: only the app moves. A folder left empty stays, because Undo puts the app back there; the result names it.
+
+### Homebrew
+
+After a removal, "Remove From Homebrew" runs `brew uninstall --cask` (`CaskRecordCleaner`) only when the install receipt proves the
+cask had nothing but apps, all of them gone, and no launch items to delete. The list and the disk are read again right before it.
+Otherwise the line points to the Homebrew tab. An app restored later works, but Homebrew no longer updates it.
+
 Homebrew-managed apps are detected from the caskroom receipt (`HomebrewCaskroom`).
 
 ## Stale app versions — `StaleAppVersionRule`
 
 Groups bundles in `/Applications` and `~/Applications` by `CFBundleIdentifier` and reports every copy whose build number is
-below the newest. A copy is `.safe` when `ScanPolicy.oldAppCopyRefusal` finds a complete copy that is newer by both version
-numbers and nothing runs from the old one. The newer copy must also be proven to run on this Mac: minimum macOS, CPU
-type and an intact signature. Otherwise it is `.advanced` (report only) with the reason, and cleanup refuses it. Apple's apps
-always stay report-only: keeping an older Xcode next to a new one is often intentional. Bundles without an ID, equal or missing
-build numbers, symlinks and `/System/Applications` are skipped. See `docs/architecture/cleanup-safety.md`.
+below the newest. A copy is `.safe` when `ScanPolicy.oldAppCopyRefusal` has no objection; otherwise it is `.advanced`, so it is
+never counted or tickable, and says why it is kept. The predicate needs all of:
+
+- A real bundle, no symlink, not Apple's: keeping an older Xcode next to a new one is often intentional.
+- `CFBundleVersion` and `CFBundleShortVersionString` both plain numbers and both lower than those of another real copy.
+- That copy is proven to work here (`NewerAppCopyCheck`; unknown = no): every minimum macOS it names is met, an arm64 or
+  x86_64 slice runs on this CPU (Intel on Apple silicon only with Rosetta installed), `codesign --verify --deep --strict`
+  passes within 30 s, and a downloaded copy has the user's approval to open.
+- That copy is not a beta by name, unless the old one is too (`isPreviewAppName`).
+- Nothing runs from the old copy, and no command link or launch agent leads into it.
+
+`CleanupEngine` sends every `.app` in those two folders through the same predicate, whatever its label, always to the Trash.
 
 ## Update checks — `OutdatedChecker`
 
 Sparkle (`SUFeedURL` appcast) and Mac App Store (iTunes lookup, batches of 25) run in parallel with a
-network timeout. The app is never launched to check.
+network timeout. The app is never launched to check. Feeds may name the version in the enclosure or in elements; a build is compared with
+`CFBundleVersion`, a bare version with the short version. Items on a channel or for another macOS are skipped. A store answer counts only
+when it is the Mac app (`kind: "mac-software"`, not the iPhone app with the same ID) and its minimum macOS is met. The check always ends
+with "N of M apps could be checked".

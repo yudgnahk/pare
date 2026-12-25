@@ -166,13 +166,13 @@ final class ExclusionListTests: XCTestCase {
         XCTAssertTrue(list.entries.isEmpty)
     }
 
-    func testExclusionStoreAddEntryConvenienceMethod() throws {
+    func testExclusionStoreAddEntriesKeepsEarlierOnes() throws {
         let tmpFile = URL(fileURLWithPath: "/private/tmp/exclusion-add-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: tmpFile) }
 
         let store = ExclusionStore(fileURL: tmpFile)
-        try store.addEntry(ExclusionEntry(path: "/Users/test/a"))
-        try store.addEntry(ExclusionEntry(path: "/Users/test/b"))
+        try store.addEntries([ExclusionEntry(path: "/Users/test/a")])
+        try store.addEntries([ExclusionEntry(path: "/Users/test/b")])
 
         let list = try store.load()
         XCTAssertEqual(list.entries.count, 2)
@@ -184,7 +184,7 @@ final class ExclusionListTests: XCTestCase {
 
         let store = ExclusionStore(fileURL: tmpFile)
         let entry = ExclusionEntry(path: "/Users/test/removable")
-        try store.addEntry(entry)
+        try store.addEntries([entry])
         try store.removeEntry(id: entry.id)
 
         let list = try store.load()
@@ -230,6 +230,34 @@ final class ExclusionListTests: XCTestCase {
         XCTAssertEqual(report.findings.count, 1)
         XCTAssertEqual(report.findings.first?.path, includedFile.url.path)
         XCTAssertEqual(report.findings.first?.sizeBytes, 1000)
+    }
+
+    func testAWholeFolderHoldingAnExcludedPathIsNotOfferedForCleaning() async {
+        struct FolderRule: ScanRule {
+            let id = "folders"
+            let title = "Folders"
+            let reason = "Test"
+            let category: ScanCategory = .userCaches
+            let riskLevel: RiskLevel = .safe
+            let confidence: Double = 1.0
+            func targetDirectories(environment: ScanEnvironment) -> [URL] { [] }
+            func include(fileURL: URL, resourceValues: URLResourceValues) -> Bool { false }
+            func customScan(environment: ScanEnvironment) async -> [ScanFinding]? {
+                [("safe", RiskLevel.safe), ("review", .review), ("sizeonly", .advanced), ("plain", .safe)].map { name, risk in
+                    ScanFinding(category: category, riskLevel: risk, reason: reason, path: "/Users/test/\(name)",
+                                sizeBytes: 1, lastUsed: nil, confidence: 1)
+                }
+            }
+        }
+        let exclusions = ExclusionList(entries: ["safe", "review", "sizeonly"].map {
+            ExclusionEntry(path: "/Users/test/\($0)/keep/file", matchType: .exact)
+        })
+
+        let report = await ScanRunner(
+            environment: ScanEnvironment(homeDirectory: URL(fileURLWithPath: "/Users/test")), exclusionList: exclusions
+        ).run(rules: [FolderRule()])
+
+        XCTAssertEqual(Set(report.findings.map(\.path)), ["/Users/test/sizeonly", "/Users/test/plain"])
     }
 }
 
@@ -632,14 +660,6 @@ final class PathSafetyTests: XCTestCase {
             URL(fileURLWithPath: "/Users/t/.cache/opencode")))
         XCTAssertFalse(ScanPolicy.isReconstructibleCachePath(
             URL(fileURLWithPath: "/Users/t/Documents/project")))
-    }
-
-    func testIsWrongPlatformPathCoversNativeDirs() {
-        let dir = URL(fileURLWithPath: "/Users/t/.vscode/extensions/pkg/win32")
-        XCTAssertTrue(ScanPolicy.isWrongPlatformPath(dir))
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        let exe = URL(fileURLWithPath: "\(home)/Downloads/Setup.exe")
-        XCTAssertTrue(ScanPolicy.isWrongPlatformPath(exe))
     }
 }
 

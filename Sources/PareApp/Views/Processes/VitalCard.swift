@@ -96,7 +96,7 @@ struct SystemVitalsPanel: View {
 
     @ViewBuilder
     private var secondRow: some View {
-        VitalCard(title: "Free space", value: volume.map { ScanReportPresenter.formatBytes($0.availableBytes) } ?? "—",
+        VitalCard(title: "Free space", value: volume?.availableText ?? "—",
                   detail: volume.map { "of " + ScanReportPresenter.formatBytes($0.totalBytes) })
         VitalCard(title: "Network", value: Self.rate(vitals?.networkInBytesPerSecond, arrow: "↓"),
                   detail: vitals?.networkOutBytesPerSecond.map { Self.rate($0, arrow: "↑") + (vitals?.networkInterface.map { " · " + $0 } ?? "") },
@@ -125,8 +125,9 @@ struct SystemVitalsPanel: View {
 
     static func rate(_ value: Double?, arrow: String) -> String {
         guard let value, value.isFinite else { return "—" }
-        let bytes = value >= Double(UInt64.max) ? UInt64.max : UInt64(max(0, value))
-        return arrow + " " + ProcessFormat.memory(bytes) + "/s"
+        let bytes = value >= Double(Int64.max) ? Int64.max : Int64(max(0, value))
+        // Network rates count in thousands, unlike memory; the formatter spells zero as "Zero KB".
+        return arrow + " " + (bytes == 0 ? "0 KB" : ScanReportPresenter.formatBytes(bytes)) + "/s"
     }
 
     static func temperature(_ vitals: SystemVitalsReading?) -> String {

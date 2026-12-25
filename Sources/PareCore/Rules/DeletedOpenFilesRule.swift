@@ -1,8 +1,7 @@
 import Foundation
 
-/// Files deleted while a process still has them open keep their space until that process exits.
-/// One `lsof +L1` run, deduplicated by device and inode, summed per holding command. Explain-only:
-/// the space comes back by restarting the holder, never by deleting anything.
+/// Deleted files keep their space while a process holds them open.
+/// Explain-only: restarting the holder frees it, deleting anything does not.
 public struct DeletedOpenFilesRule: ScanRule {
     public let id = "deleted-open-files"
     public let title = "Deleted Files Still Open"
@@ -13,9 +12,6 @@ public struct DeletedOpenFilesRule: ScanRule {
 
     /// Holders keeping less than this are noise (every process maps a few small deleted caches).
     public static let minimumReportedBytes: Int64 = 10 * 1024 * 1024
-    static let lsofPath = "/usr/sbin/lsof"
-    /// Listing every process takes about a second; past this the detector reports nothing.
-    static let timeoutSeconds: TimeInterval = 10
 
     /// Returns `lsof +L1 -F` output, or nil when lsof is unavailable, failed or timed out.
     public typealias Listing = @Sendable () async -> String?
@@ -28,8 +24,8 @@ public struct DeletedOpenFilesRule: ScanRule {
     public init(listing: Listing? = nil, executablePath: @escaping ExecutablePath = ProcessPolicy.executablePath(pid:)) {
         self.executablePath = executablePath
         self.listing = listing ?? {
-            await ToolCommandRunner(timeoutSeconds: Self.timeoutSeconds).capture(
-                executable: URL(fileURLWithPath: Self.lsofPath),
+            await ToolCommandRunner(timeoutSeconds: Lsof.timeoutSeconds).capture(
+                executable: URL(fileURLWithPath: Lsof.executablePath),
                 arguments: ["+L1", "-n", "-P", "-w", "-FpcDisn"]
             )
         }
@@ -104,7 +100,7 @@ public struct DeletedOpenFilesRule: ScanRule {
         // An unknown path counts as an app, so the holder is still named and offered.
         let isSystem = !paths.isEmpty && paths.allSatisfy(ProcessPolicy.isSystemExecutable(path:))
         let name = paths.lazy.compactMap(ProcessPolicy.appDisplayName(path:)).first ?? command
-        let size = ByteCountFormatter.string(fromByteCount: holder.bytes, countStyle: .file)
+        let size = ScanReportPresenter.formatBytes(holder.bytes)
         let shared = otherCommands.isEmpty ? "" : " (also held by \(otherCommands.joined(separator: ", ")))"
         let identity = DeletedFilesHolder(command: command, displayName: name, pids: pids, isSystem: isSystem)
         return ScanFinding(
@@ -139,10 +135,9 @@ public struct DeletedOpenFilesRule: ScanRule {
             files.append(OpenDeletedFile(pid: pid, command: command, key: key, size: size, path: name))
         }
 
-        for line in output.split(whereSeparator: \.isNewline) {
-            guard let tag = line.first else { continue }
-            let value = String(line.dropFirst())
-            switch tag {
+        for field in Lsof.fields(in: output) {
+            let value = String(field.value)
+            switch field.tag {
             case "p":
                 flush()
                 pid = Int32(value)

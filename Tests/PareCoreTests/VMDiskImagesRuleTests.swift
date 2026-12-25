@@ -537,12 +537,12 @@ final class VMDiskImagesRuleTests: XCTestCase {
     }
 
     func testRelativeAndHomeEnvironmentValuesAreIgnored() {
-        XCTAssertNil(VMDiskRoots.declaredPath("lima-home", home: home))
-        XCTAssertNil(VMDiskRoots.declaredPath("~/.lima", home: home))
-        XCTAssertNil(VMDiskRoots.declaredPath(home.path, home: home))
-        XCTAssertNil(VMDiskRoots.declaredPath("/", home: home))
-        XCTAssertNil(VMDiskRoots.declaredPath(nil, home: home))
-        XCTAssertNotNil(VMDiskRoots.declaredPath("/Volumes/VMs/lima", home: home))
+        XCTAssertNil(ScanPolicy.declaredPath("lima-home", home: home))
+        XCTAssertNil(ScanPolicy.declaredPath("~/.lima", home: home))
+        XCTAssertNil(ScanPolicy.declaredPath(home.path, home: home))
+        XCTAssertNil(ScanPolicy.declaredPath("/", home: home))
+        XCTAssertNil(ScanPolicy.declaredPath(nil, home: home))
+        XCTAssertNotNil(ScanPolicy.declaredPath("/Volumes/VMs/lima", home: home))
     }
 
     // MARK: - Safety and registration

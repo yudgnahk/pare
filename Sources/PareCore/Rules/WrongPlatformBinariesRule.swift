@@ -1,16 +1,7 @@
 import Foundation
 
-/// Detects binaries and installers built for non-macOS platforms that are completely
-/// inert on macOS and are **safe** to remove (cannot execute or install on Mac).
-///
-/// **Downloads** — `.exe`, `.msi`, `.dll`, `.deb`, `.rpm`, `.AppImage` files found
-/// at the top level of `~/Downloads`. These are Windows/Linux installers or libraries
-/// that cannot run natively on macOS.
-///
-/// **Multi-platform native trees** — whole `win32/`, `linux/`, `win32-x64/`, etc.
-/// directories inside package managers, editor extensions, JetBrains plugins, and
-/// similar tool caches. Only the macOS/`darwin` variant is loaded at runtime; the
-/// other platform trees are dead weight (often tens to hundreds of MB per package).
+/// Windows and Linux files that cannot run on macOS: installers at the top of ~/Downloads, and whole
+/// `win32/`, `linux/`, … folders in editor and IDE trees, which load only the macOS variant.
 public struct WrongPlatformBinariesRule: ScanRule {
     public let id = "wrong-platform-binaries"
     public let title = "Non-macOS Platform Binaries"

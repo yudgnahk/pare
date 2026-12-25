@@ -1,10 +1,6 @@
 import Foundation
 
-/// Presentation helpers shared by the CLI and the app's view models.
-///
-/// One home for the report-shaping logic that was previously duplicated:
-/// largest-items ordering, large-file category groups, byte formatting
-/// (consistent units, KB through TB), and risk tags.
+/// Report ordering, byte formatting and risk tags shared by the CLI and the app.
 public enum ScanReportPresenter {
     /// Large findings for one category, SAFE first then REVIEW, each size-sorted.
     public struct LargeFileGroup: Sendable {
@@ -13,9 +9,7 @@ public enum ScanReportPresenter {
         public let files: [ScanFinding]
     }
 
-    /// Top-N reclaimable findings by size, then display order SAFE group →
-    /// REVIEW group (each still size-sorted) so both risk tiers appear when
-    /// they make the cut. ADVANCED findings are never included.
+    /// The `limit` largest reclaimable findings, `.safe` ones first.
     public static func largestItems(from findings: [ScanFinding], limit: Int) -> [ScanFinding] {
         let reclaimable = findings.filter { $0.riskLevel != .advanced }
         let top = reclaimable.sorted { $0.sizeBytes > $1.sizeBytes }.prefix(limit)
@@ -24,9 +18,7 @@ public enum ScanReportPresenter {
         return Array(safe + review)
     }
 
-    /// Findings over `ScanPolicy.largeFileThresholdBytes`, grouped by category
-    /// (largest category first). Within each group: SAFE first, then REVIEW,
-    /// each by size.
+    /// Large findings by category, largest category first and `.safe` before `.review` inside each.
     public static func largeFileGroups(from findings: [ScanFinding]) -> [LargeFileGroup] {
         let largeFindings = findings.filter { ScanPolicy.isLargeFile($0.sizeBytes) }
         let grouped = Dictionary(grouping: largeFindings, by: \.category)
@@ -42,11 +34,26 @@ public enum ScanReportPresenter {
             .sorted { $0.totalBytes > $1.totalBytes }
     }
 
-    /// Formats byte counts with consistent units (KB/MB/GB/TB, file style).
+    /// Formats disk and network byte counts with consistent units (KB/MB/GB/TB, 1 GB = 1000³, as Finder).
     public static func formatBytes(_ bytes: Int64) -> String {
+        format(bytes, style: .file)
+    }
+
+    /// Same as `formatBytes` from 1 KB up; smaller sizes read "512 bytes" instead of "1 KB".
+    public static func formatExactBytes(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+
+    /// Formats RAM, swap and process memory (1 GB = 1024³, as Activity Monitor), so a 16 GB Mac reads 16 GB.
+    public static func formatMemory(_ bytes: Int64) -> String {
+        // The formatter spells zero as "Zero KB".
+        bytes == 0 ? "0 KB" : format(bytes, style: .memory)
+    }
+
+    private static func format(_ bytes: Int64, style: ByteCountFormatter.CountStyle) -> String {
         let formatter = ByteCountFormatter()
         formatter.allowedUnits = [.useKB, .useMB, .useGB, .useTB]
-        formatter.countStyle = .file
+        formatter.countStyle = style
         return formatter.string(fromByteCount: bytes)
     }
 
@@ -56,9 +63,12 @@ public enum ScanReportPresenter {
         return bytes > 0 ? "≥ " + formatBytes(bytes) : "size unknown"
     }
 
-    /// A reclaimable total, prefixed "at least" when any finding in it is a lower bound.
-    public static func formatTotal(bytes: Int64, isPartial: Bool) -> String {
-        (isPartial ? "at least " : "") + formatBytes(bytes)
+    /// `12,345`, with English separators like the text around it.
+    static func formatCount(_ value: Int) -> String {
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "en_US")
+        formatter.numberStyle = .decimal
+        return formatter.string(from: NSNumber(value: value)) ?? String(value)
     }
 
     /// Bracketed risk tag for terminal/report output, e.g. `[SAFE]`.

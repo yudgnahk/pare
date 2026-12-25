@@ -21,14 +21,13 @@ struct OwnerInputs: Sendable {
     }
 }
 
-/// Owner-derived scan output: the relabeled aggregate, sections, clean-list rows, donut feed and owner cache.
+/// Owner-derived scan output: the relabeled aggregate, sections, clean-list rows and owner cache.
 struct OwnerResults: Sendable {
     let aggregate: FolderAggregate
     let sections: [OwnerSection]
     /// Empty when owners are off; the legacy category list is shown instead.
     let cleanRows: [CleanRow]
     let ownerByFolderPath: [String: FolderOwner]
-    let toolRollups: [ToolRollup]
 }
 
 /// Replays owners resolved at scan finish, so an exclusion never resolves again.
@@ -79,16 +78,16 @@ extension ScanDashboardViewModel {
         return OwnerResolver(homeDirectory: inputs.homeDirectory, installedApps: inputs.installedApps, projects: projects)
     }
 
-    /// A nil resolver keeps legacy labels and the per-finding donut.
+    /// A nil resolver keeps legacy labels. `home` anchors the browser cache folders.
     nonisolated static func ownerResults(
         aggregate: FolderAggregate,
         findings: [ScanFinding],
-        resolver: (any OwnerResolving)?
+        resolver: (any OwnerResolving)?,
+        home: URL = FileManager.default.homeDirectoryForCurrentUser
     ) -> OwnerResults {
         guard let resolver else {
             return OwnerResults(
-                aggregate: aggregate, sections: [], cleanRows: [], ownerByFolderPath: [:],
-                toolRollups: FolderRollup.makeToolRollups(from: findings)
+                aggregate: aggregate, sections: [], cleanRows: [], ownerByFolderPath: [:]
             )
         }
         let (sections, byId) = OwnerGrouping.build(aggregate: aggregate, resolver: resolver)
@@ -107,9 +106,11 @@ extension ScanDashboardViewModel {
         return OwnerResults(
             aggregate: FolderRollup.relabelingTools(aggregate, ownerByFolderId: byId),
             sections: sections,
-            cleanRows: CleanListing.rows(records: records, owners: rowOwners),
-            ownerByFolderPath: byPath,
-            toolRollups: FolderRollup.makeToolRollups(owners: byId, records: aggregate.recordsByFolderId)
+            cleanRows: CleanListing.rows(
+                records: records, owners: rowOwners,
+                rebuildableIds: CleanListing.rebuildableBrowserIds(in: aggregate, home: home)
+            ),
+            ownerByFolderPath: byPath
         )
     }
 
@@ -126,11 +127,6 @@ extension ScanDashboardViewModel {
     // MARK: - Browser state
 
     var isOwnerViewEnabled: Bool { SmartScanFeatures.ownerView }
-
-    /// Reads the safe rows only, so a hand-ticked review row never flips the group checkbox.
-    func ownerGroupSelectionState(_ group: OwnerGroup) -> CategorySelectState {
-        selection.selectionState(of: group.safeFolderIds)
-    }
 
     /// Activity line for a project owner; nil until project activity is known.
     func projectActivityText(for owner: FolderOwner) -> String? {

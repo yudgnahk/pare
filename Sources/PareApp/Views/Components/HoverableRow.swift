@@ -1,8 +1,6 @@
 import SwiftUI
 
-/// Shared hover chrome for list rows: horizontal/vertical padding, rounded
-/// hover highlight, and `onHover` tracking that writes into the row's own
-/// `@State` binding so the row can also fade action buttons in/out.
+/// Shared hover look of list rows; the row owns the state so it can fade its buttons too.
 struct HoverableRowModifier: ViewModifier {
     @Binding var isHovered: Bool
     var verticalPadding: CGFloat

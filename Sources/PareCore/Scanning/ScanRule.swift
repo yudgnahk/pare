@@ -10,18 +10,19 @@ public protocol ScanRule: Sendable {
     var riskLevel: RiskLevel { get }
     var confidence: Double { get }
 
+    /// True for rules that take seconds: they start first, so none of them is still running alone at the end.
+    var startsEarly: Bool { get }
+
+    /// Runs before any rule of a scan: rules run side by side, so state other rules read must be ready by then.
+    func prepare(environment: ScanEnvironment) async
+
     func targetDirectories(environment: ScanEnvironment) -> [URL]
     func include(fileURL: URL, resourceValues: URLResourceValues) -> Bool
 
-    /// Rules that need directory-level reasoning (e.g. comparing versions across
-    /// sibling directories) can override this to produce findings directly.
-    /// When a non-nil value is returned, `targetDirectories` and `include` are
-    /// NOT called by `ScanRunner` for this rule.
+    /// Findings for rules that compare folders; a non-nil result replaces `targetDirectories` and `include`.
     func customScan(environment: ScanEnvironment) async -> [ScanFinding]?
 
-    /// Throwing variant invoked by `ScanRunner` (R1.2). Rules whose scan can fail
-    /// meaningfully override this so "rule failed" is distinguishable from
-    /// "rule found nothing" — failures surface as `ScanReport.ruleFailures`.
+    /// Throwing variant for rules that can fail, so a failure does not look like "found nothing".
     func customScanThrowing(environment: ScanEnvironment) async throws -> [ScanFinding]?
 
     /// Invoked by `ScanRunner`. Rules that can stop early (e.g. a time budget) override this
@@ -41,6 +42,10 @@ public struct ScanRuleResult: Sendable {
 }
 
 public extension ScanRule {
+    var startsEarly: Bool { false }
+
+    func prepare(environment: ScanEnvironment) async {}
+
     /// Default: use the standard per-file traversal path.
     func customScan(environment: ScanEnvironment) async -> [ScanFinding]? { nil }
 
@@ -58,17 +63,11 @@ public extension ScanRule {
 public struct ScanEnvironment: Sendable {
     public let homeDirectory: URL
     public let tempDirectory: URL
-    /// Memoized directory sizing shared by all rules within one scan.
-    /// `ScanRunner.run` swaps in a fresh index per run via `withFreshSizeIndex()`
-    /// so sizes are never reused across scans.
+    /// Folder sizes shared by all rules of one scan and never reused by the next.
     public let sizeIndex: DirectorySizeIndex
-    /// Machine-wide application directories scanned by app-level rules.
-    ///
-    /// Injectable because a hardcoded absolute `/Applications` escapes an injected
-    /// fake home and scans the real machine — which made integration tests depend on
-    /// whatever the host had installed (CI runners ship several Xcode versions, so
-    /// `StaleAppVersionRule` legitimately reported them and the suite failed there).
-    /// Rules must take system roots from here, never from a literal.
+    /// Folder listings shared by all rules within one scan; fresh per run, like `sizeIndex`.
+    public let listings = DirectoryListingIndex()
+    /// System application folders, injected because a literal `/Applications` would let tests scan the real Mac.
     public let systemApplicationDirectories: [URL]
     /// Machine-wide folders of command-line tools, whose symlinks can point into an old version.
     public let systemCommandDirectories: [URL]
@@ -120,7 +119,6 @@ public struct ScanEnvironment: Sendable {
     }
 }
 
-/// Traversal output including the locations that could not be read (R1.3).
 public struct TraversalResult: Sendable {
     public let files: [ScannedFile]
     /// Paths (files or directories) skipped because of permission/read errors.
@@ -135,13 +133,10 @@ public struct TraversalResult: Sendable {
 public protocol FileTraversing: Sendable {
     func collectFiles(in directories: [URL]) async -> [ScannedFile]
 
-/// Like `collectFiles`, but also reports unreadable locations so callers can
-    /// distinguish "empty" from "not allowed to look" (R1.3 / Full Disk Access).
+/// Like `collectFiles`, but tells an empty folder from one it was not allowed to read.
     func collectFilesReportingErrors(in directories: [URL]) async -> TraversalResult
 
-    /// Single-directory variant. Implementations that fan out over a task group
-    /// in the array overload should provide a direct path here so per-directory
-    /// callers (e.g. `CachedFileTraversal`) don't pay for a one-child group.
+    /// Single-folder variant, so callers with one folder don't pay for a task group.
     func collectFiles(in directory: URL) async -> [ScannedFile]
 
     /// Single-directory variant of `collectFilesReportingErrors` — same

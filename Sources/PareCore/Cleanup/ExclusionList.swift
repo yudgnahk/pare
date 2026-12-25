@@ -91,7 +91,6 @@ public struct ExclusionList: Codable, Sendable {
         entries.append(entry)
     }
 
-    /// Removes all entries whose `id` matches.
     public mutating func remove(id: UUID) {
         entries.removeAll { $0.id == id }
     }
@@ -109,16 +108,7 @@ public final class ExclusionStore: Sendable {
     private let fileURL: URL
 
     public init(fileURL: URL? = nil) {
-        if let fileURL {
-            self.fileURL = fileURL
-        } else {
-            let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-                ?? FileManager.default.homeDirectoryForCurrentUser
-                    .appending(path: "Library/Application Support")
-            self.fileURL = appSupport
-                .appending(path: "Pare")
-                .appending(path: "exclusions.json")
-        }
+        self.fileURL = fileURL ?? PareStorage.directory(fallback: .home).appending(path: "exclusions.json")
     }
 
     // MARK: Read
@@ -149,11 +139,6 @@ public final class ExclusionStore: Sendable {
 
     // MARK: Convenience mutators
 
-    /// Loads, adds `entry`, and saves.
-    public func addEntry(_ entry: ExclusionEntry) throws {
-        try addEntries([entry])
-    }
-
     /// Loads, adds every entry, and saves once.
     public func addEntries(_ entries: [ExclusionEntry]) throws {
         var list = try load()
@@ -161,7 +146,6 @@ public final class ExclusionStore: Sendable {
         try save(list)
     }
 
-    /// Loads, removes the entry with the given `id`, and saves.
     public func removeEntry(id: UUID) throws {
         var list = try load()
         list.remove(id: id)

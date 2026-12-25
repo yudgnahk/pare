@@ -1,13 +1,13 @@
 # Safe Care: design note
 
-Status: proposal, no code. Roadmap: Product backlog, "Safe Care". It changes what a single click
-deletes, so every open question below is Kelvin's call before any build.
+Status: proposal, no code, after 1.0. It changes what a single click deletes, so every open question below is the owner's
+call before any build.
 
 ## Goal
 
 A user who does not want to read categories gets a safe cleanup in at most three clicks:
-scan, confirm, done. It never touches `.review` or `.advanced` items, and everything goes to the
-Trash with Undo, exactly like today.
+scan, confirm, done. It never touches `.review` or `.advanced` items, and takes the same routes as Quick Clean: listed
+rebuildable caches are deleted for good, the rest goes to the Trash with Undo.
 
 ## How it differs from what ships
 
@@ -26,8 +26,8 @@ Trash with Undo, exactly like today.
 2. **Scanning.** The existing hero progress. Nothing to decide.
 3. **Confirm sheet.** Reuses `CleanConfirmationSheet` with the Quick Clean config: estimated space,
    item count, held-back hot items, the Spotlight warning when it applies. One optional checkbox,
-   off by default: "Also run light maintenance". Click 2: "Move to Trash".
-4. **Result.** The existing done banner (space moved to Trash, Undo, "empty the Trash" hint), plus the
+   off by default: "Also run light maintenance". Click 2: the sheet's clean button.
+4. **Result.** The existing result card (space freed, moved to Trash, Undo), plus the
    maintenance lines if that box was ticked. Click 3: "Done", or nothing.
 
 If the scan finds nothing safe, step 3 is replaced by "Nothing safe to clean" and a link to the
@@ -37,8 +37,7 @@ full results. If Full Disk Access is missing, the FDA card shows first and Safe 
 
 Only actions that delete nothing and need no admin rights:
 
-- Clear the directory service cache (today's Flush DNS action).
-- Nothing else by default. Restart Finder interrupts the user; database vacuum needs apps quit; Docker
+- None today. Restart Finder interrupts the user; database vacuum needs apps quit; Docker
   prune deletes permanently and stays a separate, confirmed action.
 
 ## Rules it must keep
@@ -48,7 +47,7 @@ Only actions that delete nothing and need no admin rights:
 - No auto-run, no schedule in the free app (scheduling is Pro and still needs a confirm step).
 - History records it as a normal cleanup; Undo works the same.
 
-## Open questions for Kelvin
+## Open questions for the owner
 
 1. Is Safe Care a new button, or a rename of Quick Clean with the scan built in? A second button adds
    a choice; a rename changes a flow testers already know.

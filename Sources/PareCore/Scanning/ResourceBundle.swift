@@ -1,9 +1,6 @@
 import Foundation
 
-/// Locates PareCore's SPM resource bundle, returning `nil` instead of trapping.
-///
-/// `Bundle.module` calls `fatalError` when packaging misplaces the bundle, which
-/// turns a degradable missing-resource case into a crash mid-scan.
+/// PareCore's resource bundle, or nil: `Bundle.module` would crash the scan when packaging misplaced it.
 enum ResourceBundle {
     private final class Token {}
 

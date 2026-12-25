@@ -13,6 +13,6 @@ final class DestinationShortcutsTests: XCTestCase {
 
     func testTooltipNamesTheShortcut() {
         XCTAssertEqual(AppDestination.smartScan.sidebarHelp, "Smart Scan (⌘1)")
-        XCTAssertEqual(AppDestination.settings.sidebarHelp, "Settings")
+        XCTAssertEqual(AppDestination.settings.sidebarHelp, "Settings (⌘,)")
     }
 }

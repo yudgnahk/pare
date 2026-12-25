@@ -7,6 +7,7 @@ public struct TemporaryFilesRule: ScanRule {
     public let category: ScanCategory = .temporaryFiles
     public let riskLevel: RiskLevel = .safe
     public let confidence: Double = 0.9
+    public let startsEarly = true
     public init() {}
 
     public func targetDirectories(environment: ScanEnvironment) -> [URL] {

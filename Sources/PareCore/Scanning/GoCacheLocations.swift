@@ -50,7 +50,10 @@ public final class GoCacheLocations: @unchecked Sendable {
     @discardableResult
     public func resolveIfNeeded() async -> GoCachePaths {
         if let cached = lock.withLock({ resolved ? paths : nil }) { return cached }
-        let queried = Self.parse(await query())
+        let output = await query()
+        // A cancelled query says nothing about go, so the next caller asks again.
+        guard output != nil || !Task.isCancelled else { return lock.withLock { paths } }
+        let queried = Self.parse(output)
         let parsed = GoCachePaths(build: queried.build, module: queried.module, declared: declared)
         lock.withLock {
             paths = parsed

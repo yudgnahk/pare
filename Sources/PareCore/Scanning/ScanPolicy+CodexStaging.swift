@@ -17,7 +17,7 @@ extension ScanPolicy {
     static let codexStagingNeverPrefixes = ["marketplace-backup-"]
 
     /// A staging folder untouched this long was abandoned by an interrupted install or upgrade.
-    public static let codexStagingMinAgeSeconds: TimeInterval = 30 * 24 * 60 * 60
+    public static let codexStagingMinAgeSeconds: TimeInterval = 30 * .day
 
     public static func isCodexStagingEntryName(_ name: String) -> Bool {
         !codexStagingNeverPrefixes.contains { name.hasPrefix($0) }
@@ -46,9 +46,7 @@ extension ScanPolicy {
         return nil
     }
 
-    /// Scan- and cleanup-time gate (the caller also checks that Codex and ChatGPT are not running):
-    /// a direct child of a staging root, a staging prefix and not a backup, a physical path, and
-    /// last written more than `codexStagingMinAgeSeconds` ago.
+    /// Scan and cleanup gate; the caller also checks that Codex and ChatGPT are not running.
     public static func isReclaimableCodexStagingEntry(_ url: URL, now: Date = Date()) -> Bool {
         guard isCodexStagingEntryName(url.lastPathComponent), isCodexStagingEntryLocation(url),
               !hasSymbolicLinkComponent(atPath: url.path),

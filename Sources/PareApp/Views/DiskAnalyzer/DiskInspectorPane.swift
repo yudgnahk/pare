@@ -42,7 +42,7 @@ struct DiskInspectorPane: View {
             Image(systemName: "sidebar.right")
                 .font(scale.font(22))
                 .foregroundStyle(AppTheme.textTertiary)
-            Text("Select an item to see details.")
+            Text("Select an item")
                 .font(scale.caption)
                 .foregroundStyle(AppTheme.textSecondary)
                 .multilineTextAlignment(.center)
@@ -79,12 +79,12 @@ struct DiskInspectorPane: View {
         VStack(alignment: .leading, spacing: 10) {
             detailRow("Items", entry.isSeparateVolume ? "—" : (entry.isDirectory ? "\(entry.itemCount)" : "1"))
             detailRow("Kind", entry.kind.label)
-            detailRow("Modified", formattedDate(entry.modified))
-            detailRow("Created", formattedDate(entry.creationDate))
+            detailRow("Modified", AppDateFormat.day(entry.modified))
+            detailRow("Created", AppDateFormat.day(entry.creationDate))
             if entry.isSeparateVolume {
-                reasonText("This is a separate volume. Open it to measure its size.")
+                reasonText("Separate volume. Open it to measure its size.")
             } else if entry.hasPartialSize {
-                reasonText("Some items could not be read. The size shown is partial.")
+                reasonText("Partial size: some items could not be read.")
             }
             detailRow("Location", entry.url.deletingLastPathComponent().path, wraps: true)
         }
@@ -106,16 +106,11 @@ struct DiskInspectorPane: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func formattedDate(_ date: Date?) -> String {
-        guard let date else { return "—" }
-        return date.formatted(date: .abbreviated, time: .omitted)
-    }
-
     // MARK: - Actions
 
     private func actions(_ entry: DiskEntry) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            SecondaryActionButton(title: "Reveal in Finder", systemImage: "arrow.right.circle") {
+            SecondaryActionButton(title: "Show in Finder", systemImage: "arrow.right.circle") {
                 onReveal(entry)
             }
             SecondaryActionButton(title: "Copy Path", systemImage: "doc.on.doc") {
@@ -135,7 +130,7 @@ struct DiskInspectorPane: View {
             }
         case .insideFinding(let finding):
             VStack(alignment: .leading, spacing: 8) {
-                reasonText("Covered by a larger \(finding.category.rawValue) finding at \(finding.path).")
+                reasonText("Part of a larger finding: \(finding.path)")
                 // The parent finding is what gets added, not the selected item — say so explicitly.
                 SecondaryActionButton(
                     title: "Add \"\(URL(fileURLWithPath: finding.path).lastPathComponent)\" (\(formatBytes(finding.sizeBytes))) to Review",
@@ -145,8 +140,10 @@ struct DiskInspectorPane: View {
                     onAddToReview(entry)
                 }
             }
+        case .holdsOnlyCopies:
+            reasonText(OnlyCopyText.insideFolder)
         case .notCandidate:
-            reasonText("This item isn't part of any Smart Scan finding.")
+            reasonText(DiskReviewText.notChecked(path: entry.url.path))
         case .noScan:
             SecondaryActionButton(title: "Run Smart Scan", systemImage: "sparkle.magnifyingglass", role: .accent) {
                 onRunSmartScan()

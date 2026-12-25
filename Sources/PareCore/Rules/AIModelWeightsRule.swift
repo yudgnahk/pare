@@ -39,25 +39,19 @@ public struct AIModelWeightsRule: ScanRule {
     public func targetDirectories(environment: ScanEnvironment) -> [URL] { [] }
     public func include(fileURL: URL, resourceValues: URLResourceValues) -> Bool { false }
 
-    private struct Candidate {
-        let url: URL
-        let bytes: Int64
-        let isComplete: Bool
-        let headline: String
-        let action: String
-    }
-
     public func customScan(environment scan: ScanEnvironment) async -> [ScanFinding]? {
         let home = scan.homeDirectory
         var seen = Set<String>()
-        var candidates: [Candidate] = []
+        var candidates: [ExplainOnlyCandidate] = []
         func add(_ url: URL, bytes: Int64, complete: Bool, headline: String, action: String) {
             guard bytes >= minimumBytes, seen.insert(url.resolvingSymlinksInPath().standardizedFileURL.path).inserted else { return }
-            candidates.append(Candidate(url: url, bytes: bytes, isComplete: complete, headline: headline, action: action))
+            candidates.append(ExplainOnlyCandidate(
+                url: url, bytes: bytes, headline: headline, action: action, isSizeComplete: complete
+            ))
         }
 
         for hub in huggingFaceHubs(home: home) where !Task.isCancelled {
-            for model in Self.directories(in: hub) where model.lastPathComponent.hasPrefix("models--") {
+            for model in FileSystemUtils.realSubdirectories(of: hub) where model.lastPathComponent.hasPrefix("models--") {
                 let sized = scan.sizeIndex.directorySizeResult(url: model)
                 add(model, bytes: sized.bytes, complete: sized.isComplete,
                     headline: "Hugging Face model \"\(Self.huggingFaceName(model.lastPathComponent))\"",
@@ -75,59 +69,33 @@ public struct AIModelWeightsRule: ScanRule {
             add(folder, bytes: bytes, complete: true, headline: "Model files of \"\(owner)\"", action: Self.appAction)
         }
 
-        let sorted = candidates.sorted { ($0.bytes, $1.url.path) > ($1.bytes, $0.url.path) }
-        let shown = sorted.prefix(Self.maxFindings)
-        let hidden = sorted.count - shown.count
-        return shown.enumerated().map { index, entry in
-            let more = hidden > 0 && index == shown.count - 1 ? " (+\(hidden) more)" : ""
-            return ScanFinding(
-                category: category,
-                riskLevel: riskLevel,
-                reason: "\(entry.headline)\(more) — \(entry.action)",
-                path: entry.url.path,
-                sizeBytes: entry.bytes,
-                lastUsed: nil,
-                confidence: confidence,
-                annotations: [.explainOnly(action: entry.action)],
-                isSizeComplete: entry.isComplete
-            )
-        }
+        return ExplainOnlyFindings.largest(candidates, limit: Self.maxFindings, rule: self)
     }
 
     /// `HF_HUB_CACHE`, `HF_HOME/hub`, `XDG_CACHE_HOME/huggingface/hub` and the default, absolute values only.
     func huggingFaceHubs(home: URL) -> [URL] {
         [
-            absolute("HF_HUB_CACHE"),
-            absolute("HF_HOME")?.appending(path: "hub"),
-            absolute("XDG_CACHE_HOME")?.appending(path: "huggingface/hub"),
+            declared("HF_HUB_CACHE", home: home),
+            declared("HF_HOME", home: home)?.appending(path: "hub"),
+            declared("XDG_CACHE_HOME", home: home)?.appending(path: "huggingface/hub"),
             home.appending(path: ".cache/huggingface/hub"),
         ].compactMap { $0 }
     }
 
     func ollamaStores(home: URL) -> [URL] {
-        [absolute("OLLAMA_MODELS"), home.appending(path: ".ollama/models")]
+        [declared("OLLAMA_MODELS", home: home), home.appending(path: ".ollama/models")]
             .compactMap { $0 }
             .filter { FileManager.default.fileExists(atPath: $0.path) }
     }
 
-    private func absolute(_ key: String) -> URL? {
-        guard let value = environment[key]?.trimmingCharacters(in: .whitespacesAndNewlines),
-              value.hasPrefix("/"), value.count > 1 else { return nil }
-        return URL(fileURLWithPath: value)
+    /// Hugging Face and Ollama accept any folder, `/models` and home included, and nothing here can be deleted.
+    private func declared(_ key: String, home: URL) -> URL? {
+        ScanPolicy.declaredPath(environment[key], home: home, acceptsAnyFolder: true)
     }
 
     /// `models--org--name` → `org/name`.
     static func huggingFaceName(_ folder: String) -> String {
         folder.dropFirst("models--".count).components(separatedBy: "--").joined(separator: "/")
-    }
-
-    static func directories(in url: URL) -> [URL] {
-        let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey]
-        let children = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: keys)) ?? []
-        return children.filter {
-            let values = try? $0.resourceValues(forKeys: Set(keys))
-            return values?.isDirectory == true && values?.isSymbolicLink != true
-        }
     }
 
     /// Folders holding weight files of at least `weightFileMinimumBytes`, with those files' total; a bounded walk.

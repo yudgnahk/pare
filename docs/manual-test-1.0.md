@@ -1,7 +1,7 @@
 # Manual test script — Pare 1.0 candidate
 
 Replaces the script in the #79 PR body. Run it on the ad-hoc **DMG** build from the release page
-(for example `Pare-1.0.0-rc.3-adhoc.dmg`), installed in `/Applications`. Do not use `make run-app`:
+(for example `Pare-1.0.0-rc.7-adhoc.dmg`), installed in `/Applications`. Do not use `make run-app`:
 it signs differently and skips Gatekeeper.
 
 Record for each step: pass/fail, scan time, Pare's memory, finding count, and a screenshot of anything odd.
@@ -28,20 +28,22 @@ Record for each step: pass/fail, scan time, Pare's memory, finding count, and a 
 **0. Gatekeeper on a fresh user account.** Create a new standard user (System Settings → Users &
 Groups), log in, and download the DMG **with a browser** (a copied file has no quarantine flag and
 skips Gatekeeper). Check `xattr -p com.apple.quarantine ~/Downloads/Pare-*.dmg` prints a value, then
-`shasum -a 256 -c SHA256SUMS`. Drag Pare to Applications and open it.
+`shasum -a 256 --ignore-missing -c SHA256SUMS`. Drag Pare to Applications and open it.
 *Expected:* macOS blocks it ("can't verify"); **Done** → System Settings → Privacy & Security →
 **Open Anyway** → password → **Open**. Pare launches without crashing. Next launch opens directly.
 Repeat steps 1–2 here, then return to the main account for the rest.
 
 **1. Full Disk Access.** Before granting it, run Smart Scan.
-*Expected:* the Full Disk Access card appears. Then System Settings → Privacy & Security → Full Disk
+*Expected:* the Full Disk Access card appears, with "Turn on Pare, then reopen it.", **Open System Settings** and Dismiss, and no
+Rescan before the first scan. Settings shows the same button. Then System Settings → Privacy & Security → Full Disk
 Access: remove any old Pare entry (**−**), add `/Applications/Pare.app`, turn it on, quit and reopen
 Pare. The card is gone after a rescan and protected Library locations show up.
 
 **2. Smart Scan.** Run Scan; watch Pare in Activity Monitor.
-*Expected:* a warm scan takes about 5–8 s on an idle Mac (10–20 s when busy) and memory stays under
-about 250 MB. Results show in categories (App caches, Developer tools, …), all collapsed; diagnostics
-sit under the hero; no Largest items card. A scan that stops early says so.
+*Expected:* a warm scan takes about 12–15 s on a Mac with large Go, Node and browser caches (less with
+few developer tools, up to 20 s when busy) and memory stays under about 250 MB. Results show in categories (App caches, Developer tools, …), all collapsed; diagnostics
+sit under the hero; no Largest items card. The big number says "selected", with at most one line under it
+("… more to review"). A scan that stops early says so. Rescan, then Cancel: the previous results and ticks stay.
 
 **3. Rescan sees changes (#116).** Add a 10 MB file to the test cache folder and Rescan; then delete
 it and Rescan again.
@@ -60,23 +62,25 @@ items and diagnostics can't be ticked.
 confirmation sheet doesn't include it. Idle-project dependency folders (`node_modules`, `.venv`) are
 Review, never pre-ticked, and a project whose only recent git activity is a `git fetch` counts as idle.
 
-**6. Quick Clean smoke test (#101).** Make sure `com.example.pare-test` is listed as Safe, then open
+**6. Quick Clean smoke test (#101).** Step 3 made the test folder look recently written, so age it again with
+`touch -t 202610010000 ~/Library/Caches/com.example.pare-test/blob.bin ~/Library/Caches/com.example.pare-test` and Rescan.
+Then make sure `com.example.pare-test` is listed as Safe, then open
 the menu next to **Clean …** → **Quick Clean**, read the sheet and confirm. The sheet shows what frees
-space now and what moves to the Trash; a line with nothing in it is left out.
+space now and what moves to the Trash, then one line per category with its size; a line with nothing in it is left out.
 *Expected:* the test folder goes to the Trash (it is not on the permanent list); the result card shows
-the space freed and **Undo**. The card does **not** say "Couldn't check open files".
+the space freed and **Undo**, with "Updating results…" below it and no old rows. Cancel there keeps the
+card and its Undo. The card does **not** say "couldn't check if in use".
 `log show --last 15m --predicate 'subsystem == "Pare" AND category == "cleanup"' | grep -c 'snapshot unavailable'`
 prints `0`. **Undo** puts the folder back.
 
 **7. Refused items show a reason.** Run `tail -f ~/Library/Caches/com.example.pare-test/blob.bin`
 in Terminal and leave it running. Rescan, then Quick Clean again.
-*Expected:* the card says 1 item (or more) was skipped by the safety check, and the folder stays.
-The Smart Scan card shows only the count. To see the reason: Disk Analyzer → `~/Library/Caches` →
-right-click the test folder → **Add to Review** → **Review & Clean** → confirm. The banner reads
-"Skipped: in use by tail: …". Stop `tail` afterwards.
+*Expected:* the folder is still listed as Safe (not "came back"), and it stays. The card says
+"1 item skipped: in use."; click the line to see the folder and `tail`. Other reasons have their own
+line. If something else was cleaned, History shows the same lines on that record. Stop `tail` afterwards.
 
 **8. Never offered for Quick Clean (#104, #105, #118).** With Chrome (or Edge/Brave/Arc) used for a
-while, expand Site data.
+while, expand Site data. Browser disk caches are under App caches & logs, as Review.
 *Expected:* `Service Worker` folders appear only as Review and stay in place after Quick Clean.
 Nothing under `~/Library/Mobile Documents` (iCloud Drive) is listed. OpenCode data, Google identity
 caches and the Docker VM disk (if present) can never be ticked.
@@ -90,27 +94,53 @@ processes (for example anything under `/usr/libexec`) have a greyed-out checkbox
 the reason ("Can't quit: Part of macOS.", "Can't quit: This is Pare."). With Paseo running, agents
 show their project and "Open in Paseo"; their checkbox is greyed out ("Close it in Paseo.").
 
-**10. Maintenance → Flush DNS (#119).** Run it.
-*Expected:* no password prompt and no error. The log shows "Clearing directory service cache…",
-then "Directory cache cleared. The system resolver needs admin rights and was not flushed."
+**10. Maintenance → Vacuum SQLite Databases.** Open Mail and Safari, then run it. Quit Safari only and
+run it again. Quit both and run it once more.
+*Expected:* first "Nothing done" with "Skipped Mail and Safari: still open."; then "Partly done" with
+"Skipped Mail: still open."; then "Done". (On a Mac that never used Mail, only Safari is named.)
+
+Then run Restart Finder. *Expected:* it asks first ("Stops any copy in progress."); Return cancels.
 
 **11. History.** Open History after steps 6–7.
 *Expected:* each real cleanup from this session is listed with its items; none carries a
 **DRY RUN** tag (dry runs are no longer recorded). Expand the step 6 entry: **Restore** on an item
-puts it back if it is still in the Trash. Export as JSON and CSV both save a file.
+puts it back if it is still in the Trash. Empty the Trash and put a folder with the same name in it: the row then
+says "Not in Trash" and that folder stays. Export as JSON and CSV both save a file.
 
 **12. Homebrew and App Manager.** Homebrew: preview `brew cleanup` (don't run it on your main Mac).
 App Manager: uninstall a small throwaway app only.
 *Expected:* the cleanup preview lists exactly what it will delete, and a run can be stopped.
+On a spare Mac, upgrade a large cask and press Stop right after the log says "Removing App": the sheet does not say
+"Upgraded", names the missing app, and its `brew reinstall --cask --force …` command brings the app back.
 Uninstall lets you untick each leftover; `<bundle-id>.*` items aren't pre-ticked; system
 LaunchAgents/LaunchDaemons are report-only; a running app is refused; a leftover held open by
 `tail -f` is skipped with "In use by tail"; History lists the uninstall and Undo restores it.
+Also: a running app offers "Quit and Continue". Run a program from inside that app's bundle in Terminal at the same time: the sheet
+says "… is using …. Quit … first.", and both the program and the app keep running. An App Store or pkg app says "Needs an administrator", and after moving it to the
+Trash in Finder the sheet asks "Clean leftovers of …?" and offers "Clean Leftovers", also when other apps in the sheet still need an administrator (while Spotlight still indexes it says it can't tell, and moves nothing); a small cask offers "Remove From Homebrew" and `brew list --cask` no longer has it.
+Update: `brew install --cask` an app, then Check Updates in Apps. On a row marked "brew" with an update, **Update** either says
+"Homebrew has no newer version of … yet." and the row stays, or opens the Upgrade sheet with "Homebrew may quit open apps." After an
+upgrade the row shows the new version; "Upgraded" never appears while the version is still the old one.
+Move the app of another small cask from `/Applications` to `~/Applications` and open it there. Homebrew → Casks calls it orphaned;
+**Clean up** then says "Quit … first." and the app stays open.
+Open an editor installed as a small cask and type without saving. Homebrew → Casks → Leave Homebrew, tick "Quit the app if it is running": after
+10 s Pare says it "didn't quit". Return cancels, and the app and your text are still there. Again with **Force Quit**: the app closes, stays in
+Applications, and `brew list --cask` no longer has it.
+Copy any small app to `~/Library/Application Support/Pare/leaving/test/0/` and open Pare: it says it still has a copy, and
+**Show in Finder** selects it. Delete the `test` folder and reopen Pare: no message.
 
 **13. Opened from Finder; Disk Analyzer and Settings in light and dark.** Quit Pare, open it from
 Applications and Scan. Switch appearance and visit every tab.
 *Expected:* uv cache and Go caches (report-only) appear as they do from Terminal. Disk Analyzer only
-adds items a Smart Scan finding covers, and every delete goes through a confirmation and the Trash.
+adds items a Smart Scan finding covers, and every delete asks first. Listed caches
+(npm, Homebrew and similar) are deleted for good, as in Smart Scan; the rest goes to the Trash.
+Disk Analyzer opens with Home Folder, Macintosh HD (your disk's name) and Choose Folder…. Open the disk: the total is close to
+the used space (not twice it), and other disks are listed without a size. Press Refresh, then Cancel: the measured list is back.
+Select a video in Movies: "Pare only cleans what Smart Scan checked. Show in Finder to remove it yourself."; select System: only the first sentence.
 No screen crashes or shows clipped text in either appearance.
+⌘, opens the Settings page from any tab. Open Excluded paths → Manage…: ⌘, only beeps, and Esc closes the sheet. Esc closes Project scan paths too.
+After a scan, add a folder with listed caches (for example `~/.npm`) in Excluded paths → **Add Folder…** (⇧⌘. shows hidden folders):
+Smart Scan drops its rows and the total at once. Remove it again; the next scan lists it.
 
 **14. Maintenance → Docker (#130, #141).** Needs Docker Desktop. Before you start, quit Docker
 Desktop and Forget docker in Settings → Developer tools if it is confirmed.
@@ -118,8 +148,9 @@ Desktop and Forget docker in Settings → Developer tools if it is confirmed.
 - Start Docker Desktop and wait until it says it is running. Settings → Developer tools: docker reads
   "Not confirmed"; click **Confirm**, and it reads "Confirmed". Open another tab, then Maintenance
   again. *Expected:* the Docker System Prune card appears.
-- Click **Run** on it. *Expected:* the dialog says "Runs `docker system prune -f` on Docker context
-  `desktop-linux`. …" (your current context, as `docker context show` prints it). Return cancels;
+- Click **Run** on it. *Expected:* the dialog says "Deletes stopped containers, unused networks, dangling
+  images and build cache for good. Volumes stay.", then "Runs `docker system prune -f` on Docker context
+  `desktop-linux`." (your current context, as `docker context show` prints it). Return cancels;
   click **Cancel**. Nothing is pruned.
 - Quit Docker Desktop, open another tab, then Maintenance again. *Expected:* the Docker card is gone,
   with no error and no delay for the other cards.

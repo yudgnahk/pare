@@ -43,7 +43,7 @@ public struct StaleDotFoldersRule: ScanRule {
         guard let children = try? FileManager.default.contentsOfDirectory(at: home, includingPropertiesForKeys: keys)
         else { return [] }
         let reference = now()
-        var candidates: [(url: URL, bytes: Int64, complete: Bool, newest: Date, days: Int)] = []
+        var candidates: [ExplainOnlyCandidate] = []
         for folder in children.sorted(by: { $0.path < $1.path }) where !Task.isCancelled {
             let name = folder.lastPathComponent
             guard name.hasPrefix("."), !Self.excludedNames.contains(name.lowercased()),
@@ -52,31 +52,16 @@ public struct StaleDotFoldersRule: ScanRule {
                   !ScanPolicy.isNeverCleanPath(folder),
                   !ScanPolicy.holdsNeverCleanLocation(folder, home: home),
                   let newest = Self.newestWrite(in: folder) else { continue }
-            let days = Int(reference.timeIntervalSince(newest) / 86_400)
+            let days = Int(reference.timeIntervalSince(newest) / .day)
             guard days > Self.minimumIdleDays else { continue }
             let sized = environment.sizeIndex.directorySizeResult(url: folder)
             guard sized.bytes >= minimumBytes else { continue }
-            candidates.append((folder, sized.bytes, sized.isComplete, newest, days))
+            candidates.append(ExplainOnlyCandidate(
+                url: folder, bytes: sized.bytes, lastUsed: newest, headline: "~/\(name) untouched for \(days) days",
+                action: Self.action(for: "~/\(name)"), isSizeComplete: sized.isComplete
+            ))
         }
-        let sorted = candidates.sorted { ($0.bytes, $1.url.path) > ($1.bytes, $0.url.path) }
-        let shown = sorted.prefix(Self.maxFindings)
-        let hidden = sorted.count - shown.count
-        return shown.enumerated().map { index, entry in
-            let more = hidden > 0 && index == shown.count - 1 ? " (+\(hidden) more)" : ""
-            let name = entry.url.lastPathComponent
-            let action = Self.action(for: "~/\(name)")
-            return ScanFinding(
-                category: category,
-                riskLevel: riskLevel,
-                reason: "~/\(name) untouched for \(entry.days) days\(more) — \(action)",
-                path: entry.url.path,
-                sizeBytes: entry.bytes,
-                lastUsed: entry.newest,
-                confidence: confidence,
-                annotations: [.explainOnly(action: action)],
-                isSizeComplete: entry.complete
-            )
-        }
+        return ExplainOnlyFindings.largest(candidates, limit: Self.maxFindings, rule: self)
     }
 
     /// Newest modification date of `folder` and its entries to `activityDepth`; nil when unreadable or over budget.

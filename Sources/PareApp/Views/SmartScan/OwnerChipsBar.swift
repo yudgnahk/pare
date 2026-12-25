@@ -9,18 +9,30 @@ struct OwnerChipsBar: View {
     var body: some View {
         let active = viewModel.ownerFilter
         let more = viewModel.moreChips
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                chipButton(id: nil, title: "All", bytes: viewModel.allChipBytes, icon: nil, isOn: active == nil)
-                ForEach(viewModel.primaryChips) { chip in
-                    chipButton(id: chip.id, title: chip.title, bytes: chip.bytes, icon: chip, isOn: active == chip.id)
-                }
-                if !more.isEmpty {
-                    moreMenu(more, active: more.first { $0.id == active })
+        let shown = more.contains { $0.id == active } ? Self.moreId : active ?? Self.allId
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    chipButton(id: nil, title: "All", bytes: viewModel.allChipBytes, icon: nil, isOn: active == nil)
+                        .id(Self.allId)
+                    ForEach(viewModel.primaryChips) { chip in
+                        chipButton(id: chip.id, title: chip.title, bytes: chip.bytes, icon: chip, isOn: active == chip.id)
+                            .id(chip.id)
+                    }
+                    if !more.isEmpty {
+                        moreMenu(more, active: more.first { $0.id == active })
+                            .id(Self.moreId)
+                    }
                 }
             }
+            // In a narrow window the active chip can sit past the edge.
+            .onAppear { proxy.scrollTo(shown) }
+            .onChange(of: shown) { proxy.scrollTo($0) }
         }
     }
+
+    private static let allId = "chips|all"
+    private static let moreId = "chips|more"
 
     private func chipButton(id: String?, title: String, bytes: Int64, icon: OwnerChip?, isOn: Bool) -> some View {
         Button { viewModel.setOwnerFilter(id) } label: {

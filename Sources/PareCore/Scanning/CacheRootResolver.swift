@@ -34,15 +34,8 @@ public struct ResolvedCacheRoot: Sendable, Equatable {
     }
 }
 
-/// Resolves the cache roots a tool descriptor should be checked against:
-/// the platform cache directory, the XDG cache root, and (via validation helpers)
-/// tool-reported or environment-configured locations.
-///
-/// Discovery is intentionally **broader than cleanup authorization** — a resolved
-/// root only ever produces findings; it never grants Trash cleanup by itself.
-///
-/// All inputs are injectable so tests never consult the real user's home,
-/// Foundation directories, or process environment.
+/// Finds the cache roots to check for a tool.
+/// A resolved root only produces findings; it never allows cleanup by itself.
 public struct CacheRootResolver: Sendable {
     /// Maximum accepted length for a tool-reported path (defensive bound).
     static let maxToolReportedPathLength = 1024
@@ -84,28 +77,22 @@ public struct CacheRootResolver: Sendable {
         return resolved
     }
 
-    /// The XDG cache root per the XDG Base Directory specification:
-    /// `XDG_CACHE_HOME` when set to a non-empty **absolute** path, else `<home>/.cache`.
-    /// Relative values are ignored as the spec requires; dangerous absolute values
-    /// (e.g. `/`) also fall back to the default.
+    /// `XDG_CACHE_HOME`, or `<home>/.cache` when it is unset, relative (as the spec requires) or dangerous.
     public func xdgCacheRoot(homeDirectory: URL) -> URL {
         let fallback = homeDirectory.appending(path: ".cache")
-        guard let override = environmentVariables["XDG_CACHE_HOME"]?
-            .trimmingCharacters(in: .whitespacesAndNewlines),
-            !override.isEmpty,
-            override.hasPrefix("/")
-        else { return fallback }
+        // `isDangerousRoot` judges the resolved folder, so a short path that links elsewhere stays usable.
+        guard let declared = ScanPolicy.declaredPath(
+            environmentVariables["XDG_CACHE_HOME"], home: homeDirectory, acceptsAnyFolder: true
+        ) else { return fallback }
 
-        let url = Self.canonicalURL(URL(fileURLWithPath: override))
+        let url = Self.canonicalURL(declared)
         guard !Self.isDangerousRoot(url, homeDirectory: homeDirectory) else { return fallback }
         return url
     }
 
     // MARK: - Validation helpers
 
-    /// Validates raw tool/environment-supplied path text (e.g. `uv cache dir` stdout).
-    /// Returns a canonical URL, or nil for empty, relative, multi-line, NUL-containing,
-    /// over-long, or dangerous values. Non-fatal by design: bad output is simply ignored.
+    /// A canonical URL from a tool's or variable's path text, or nil when it is malformed or dangerous.
     public static func validatedToolReportedPath(_ raw: String, homeDirectory: URL) -> URL? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty,
@@ -121,22 +108,15 @@ public struct CacheRootResolver: Sendable {
         return url
     }
 
-    /// Standardizes the path (removes `.` / `..` / trailing slashes) and, for paths
-    /// that exist, resolves symlinks so two spellings of one physical directory
-    /// deduplicate. Non-existent paths keep their standardized form — we never
-    /// follow a symlink we could not verify.
+    /// Standardizes the path and resolves symlinks if it exists, so two spellings of one folder match.
     public static func canonicalURL(_ url: URL) -> URL {
         let standardized = url.standardizedFileURL
         guard FileManager.default.fileExists(atPath: standardized.path) else { return standardized }
         return standardized.resolvingSymlinksInPath()
     }
 
-    /// Rejects roots whose contents must never be treated as cache storage:
-    /// `/`, any direct child of `/` (`/System`, `/tmp`, `/Users`, `/Volumes`, …),
-    /// well-known system prefixes, the bare home directory, and bare `~/Library`.
-    ///
-    /// Both the standardized and symlink-resolved spellings are checked so macOS's
-    /// `/var → /private/var` indirection cannot smuggle a dangerous root through.
+    /// True for roots that must never count as cache storage: `/` and its children, system folders, home, ~/Library.
+    /// Both spellings are checked, so macOS's `/var → /private/var` link cannot hide one.
     public static func isDangerousRoot(_ url: URL, homeDirectory: URL) -> Bool {
         let standardized = url.standardizedFileURL
         // "/" has 1 path component; a direct child of "/" has 2 — both are dangerous roots.

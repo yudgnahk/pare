@@ -11,7 +11,7 @@ public struct MemoryPressureRule: ScanRule {
     public let confidence: Double = 0.85
 
     /// Only events this recent are worth mentioning.
-    public static let recentEventWindowSeconds: TimeInterval = 7 * 24 * 60 * 60
+    public static let recentEventWindowSeconds: TimeInterval = 7 * .day
     /// Bounds the work: reports in the window are read newest first until this many bytes (~180 real reports).
     /// A count cap would let frequent single-app reports hide an older system-wide shortage.
     public static let maxBytesInspected: Int64 = 64 * 1024 * 1024
@@ -19,8 +19,6 @@ public struct MemoryPressureRule: ScanRule {
     public static let maxReportBytes = 8 * 1024 * 1024
     /// Apple silicon page size, used when a report omits it.
     public static let defaultPageSize: Int64 = 16_384
-    /// Below this much free disk, high swap use is worth a warning: swap needs disk to grow.
-    public static let lowDiskWarningBytes: Int64 = 10 * 1024 * 1024 * 1024
 
     private let reportDirectories: [URL]?
     private let swapUsedBytes: @Sendable () async -> Int64?
@@ -37,7 +35,7 @@ public struct MemoryPressureRule: ScanRule {
         inspectedBytesBudget: Int64 = MemoryPressureRule.maxBytesInspected
     ) {
         self.reportDirectories = reportDirectories
-        self.swapUsedBytes = swapUsedBytes ?? { await SwapUsageRule.currentUsedBytes() }
+        self.swapUsedBytes = swapUsedBytes ?? { SwapUsage.currentUsedBytes() }
         self.freeDiskBytes = freeDiskBytes ?? Self.homeVolumeFreeBytes
         self.now = now
         self.inspectedBytesBudget = inspectedBytesBudget
@@ -105,20 +103,21 @@ public struct MemoryPressureRule: ScanRule {
         return (Array(within), within.count < reports.count)
     }
 
+    /// Swap needs disk to grow, so the two together are worth a warning.
     private func lowDiskWithHighSwapWarning() async -> String? {
-        guard let swap = await swapUsedBytes(), swap > SwapUsageRule.minimumReportedSwapBytes,
-              let free = freeDiskBytes(), free < Self.lowDiskWarningBytes else { return nil }
-        return "Low disk space coincides with high swap use; free disk so swap can grow."
+        guard let swap = await swapUsedBytes(), HeavySwap.isReached(swap),
+              let free = freeDiskBytes(), LowDisk.isReached(freeBytes: free) else { return nil }
+        return "Low disk and heavy swap: free up disk space."
     }
 
     private func finding(for event: JetsamEvent, at url: URL, shortageCount: Int, isCountFloor: Bool, warning: String?) -> ScanFinding {
         let largest = event.largestProcess ?? "an unknown process"
-        let largestSize = event.topProcesses.first { $0.name == largest }.map { " (\(Self.memory($0.residentBytes)))" } ?? ""
+        let largestSize = event.topProcesses.first { $0.name == largest }.map { " (\(ScanReportPresenter.formatMemory($0.residentBytes)))" } ?? ""
         let when = event.date.map { DateFormatter.localizedString(from: $0, dateStyle: .medium, timeStyle: .short) } ?? "a recent day"
         var sentences = ["Ran out of memory on \(when); largest process was \(largest)\(largestSize)."]
         let others = event.topProcesses.filter { $0.name != largest }
         if !others.isEmpty {
-            sentences.append("Other large processes: \(others.map { "\($0.name) (\(Self.memory($0.residentBytes)))" }.joined(separator: ", ")).")
+            sentences.append("Also large: \(others.map { "\($0.name) (\(ScanReportPresenter.formatMemory($0.residentBytes)))" }.joined(separator: ", ")).")
         }
         if isCountFloor {
             sentences.append("At least \(shortageCount) memory \(shortageCount == 1 ? "shortage" : "shortages") in the last 7 days.")
@@ -138,14 +137,8 @@ public struct MemoryPressureRule: ScanRule {
         )
     }
 
-    private static func memory(_ bytes: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .memory)
-    }
-
     private static let homeVolumeFreeBytes: @Sendable () -> Int64? = {
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        let values = try? home.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-        return values?.volumeAvailableCapacityForImportantUsage
+        SystemVolumeFreeSpace().freeSpace(forVolumeContaining: FileManager.default.homeDirectoryForCurrentUser)?.bestKnownBytes
     }
 }
 

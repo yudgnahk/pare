@@ -44,14 +44,14 @@ final class DiagnosticLinesTests: XCTestCase {
 
     func testMemoryPressureHeadlineKeepsShortageCountAndSwapWarning() {
         let reason = "Ran out of memory on Dec 1, 2026 at 9:00; largest process was Xcode (2 GB)."
-            + " Other large processes: Safari (1 GB). 3 memory shortages in the last 7 days."
-            + " Low disk space coincides with high swap use; free disk so swap can grow."
+            + " Also large: Safari (1 GB). 3 memory shortages in the last 7 days."
+            + " Low disk and heavy swap: free up disk space."
         let headline = DiagnosticLine.lines(from: [finding(reason: reason)])[0].headline
 
         XCTAssertTrue(headline.contains("largest process was Xcode (2 GB)"), headline)
-        XCTAssertTrue(headline.contains("Other large processes: Safari (1 GB)"), headline)
+        XCTAssertTrue(headline.contains("Also large: Safari (1 GB)"), headline)
         XCTAssertTrue(headline.contains("3 memory shortages in the last 7 days"), headline)
-        XCTAssertTrue(headline.hasSuffix("free disk so swap can grow"), headline)
+        XCTAssertTrue(headline.hasSuffix("free up disk space"), headline)
     }
 
     func testLineCarriesTheRulesButton() {

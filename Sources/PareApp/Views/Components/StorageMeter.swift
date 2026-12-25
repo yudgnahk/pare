@@ -9,11 +9,10 @@ struct StorageMeter: View {
 
     @Environment(\.pareDisplayScale) private var scale
 
-    /// Below this share of free space the meter turns apricot.
     static let lowSpaceThreshold = 0.10
 
     private var isLow: Bool {
-        usage.totalBytes > 0 && Double(usage.availableBytes) / Double(usage.totalBytes) < Self.lowSpaceThreshold
+        usage.availableFraction.map { $0 < Self.lowSpaceThreshold } ?? false
     }
 
     var body: some View {
@@ -32,14 +31,16 @@ struct StorageMeter: View {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule().fill(AppTheme.Fill.control)
-                    Capsule()
-                        .fill(isLow ? AnyShapeStyle(AppTheme.warm) : AnyShapeStyle(AppTheme.barGradient))
-                        .frame(width: max(6, geo.size.width * usage.usedFraction))
+                    if let usedFraction = usage.usedFraction {
+                        Capsule()
+                            .fill(isLow ? AnyShapeStyle(AppTheme.warm) : AnyShapeStyle(AppTheme.barGradient))
+                            .frame(width: max(6, geo.size.width * usedFraction))
+                    }
                 }
             }
             .frame(height: 6)
 
-            Text("\(ScanReportPresenter.formatBytes(usage.availableBytes)) available of \(ScanReportPresenter.formatBytes(usage.totalBytes))")
+            Text("\(usage.availableText) available of \(ScanReportPresenter.formatBytes(usage.totalBytes))")
                 .font(scale.font(11, weight: .medium))
                 .monospacedDigit()
                 .foregroundStyle(isLow ? AppTheme.warmText : AppTheme.textSecondary)
@@ -62,7 +63,8 @@ struct StorageMeter: View {
     }
 
     private var warnsOfSwapPressure: Bool {
-        header?.warnsOfSwapPressure(freeBytes: usage.availableBytes) ?? false
+        guard let header, let freeBytes = usage.availableBytes else { return false }
+        return header.warnsOfSwapPressure(freeBytes: freeBytes)
     }
 }
 

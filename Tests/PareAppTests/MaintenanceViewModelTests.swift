@@ -30,27 +30,49 @@ final class MaintenanceViewModelTests: XCTestCase {
         XCTAssertTrue(stub.executables.isEmpty)
     }
 
-    func testConfirmPendingStartsTheRun() {
+    func testConfirmStartsTheRun() {
         let viewModel = MaintenanceViewModel(runner: MaintenanceRunner(processRunner: RecordingProcessRunner()))
 
         viewModel.requestRun(MaintenanceCatalog.dockerPrune)
-        viewModel.confirmPending()
+        viewModel.confirm(MaintenanceCatalog.dockerPrune)
 
         XCTAssertNil(viewModel.pendingConfirmation)
         XCTAssertNotEqual(viewModel.state(for: MaintenanceCatalog.dockerPrune), .idle)
     }
 
-    func testNonDockerRequestRunsWithoutConfirmation() async throws {
+    func testRestartFinderAsksFirst() async throws {
         let stub = RecordingProcessRunner()
         let viewModel = MaintenanceViewModel(runner: MaintenanceRunner(processRunner: stub))
 
-        viewModel.requestRun(MaintenanceCatalog.flushDNS)
+        viewModel.requestRun(MaintenanceCatalog.restartFinder)
+        try await Task.sleep(nanoseconds: 100_000_000)
 
-        XCTAssertNil(viewModel.pendingConfirmation)
+        XCTAssertEqual(viewModel.pendingConfirmation, MaintenanceCatalog.restartFinder)
+        XCTAssertEqual(viewModel.confirmationMessage(for: MaintenanceCatalog.restartFinder), "Stops any copy in progress.")
+        XCTAssertTrue(stub.executables.isEmpty)
+
+        viewModel.confirm(MaintenanceCatalog.restartFinder)
         for _ in 0..<40 where stub.executables.isEmpty {
             try await Task.sleep(nanoseconds: 50_000_000)
         }
-        XCTAssertEqual(stub.executables, ["/usr/bin/dscacheutil"])
+        XCTAssertEqual(stub.executables, ["/usr/bin/killall"])
+    }
+
+    func testRunThatFoundNothingEndsAsNothingDone() async throws {
+        let home = FileManager.default.temporaryDirectory.appending(path: "pare-maintenance-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let stub = RecordingProcessRunner()
+        let viewModel = MaintenanceViewModel(runner: MaintenanceRunner(processRunner: stub, homeDirectory: home))
+
+        viewModel.requestRun(MaintenanceCatalog.vacuumDatabases)
+        XCTAssertNil(viewModel.pendingConfirmation)
+        for _ in 0..<40 where viewModel.state(for: MaintenanceCatalog.vacuumDatabases).isRunning {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+
+        XCTAssertEqual(viewModel.state(for: MaintenanceCatalog.vacuumDatabases), .nothingDone("No databases found."))
+        XCTAssertTrue(stub.executables.isEmpty)
     }
 
     func testDockerActionsHiddenWhileDockerIsNotRunning() async throws {
@@ -107,10 +129,10 @@ final class MaintenanceViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.visibleActions.filter(\.isDocker).count, 1)
         XCTAssertEqual(viewModel.visibleActions.count, MaintenanceCatalog.all.count)
         XCTAssertTrue(viewModel.confirmationMessage(for: MaintenanceCatalog.dockerPrune).contains("desktop-linux"))
-        XCTAssertFalse(viewModel.confirmationMessage(for: MaintenanceCatalog.flushDNS).contains("desktop-linux"))
+        XCTAssertFalse(viewModel.confirmationMessage(for: MaintenanceCatalog.restartFinder).contains("desktop-linux"))
 
         viewModel.requestRun(MaintenanceCatalog.dockerPrune)
-        viewModel.confirmPending()
+        viewModel.confirm(MaintenanceCatalog.dockerPrune)
         for _ in 0..<40 where stub.executables.isEmpty {
             try await Task.sleep(nanoseconds: 50_000_000)
         }

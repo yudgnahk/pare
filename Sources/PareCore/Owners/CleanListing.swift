@@ -73,13 +73,27 @@ public enum CleanListing {
         }
     }
 
+    /// Browser folders whose every member is a cache the browser rebuilds; one site-data member keeps a folder out.
+    public static func rebuildableBrowserIds(in aggregate: FolderAggregate, home: URL) -> Set<String> {
+        let ids = aggregate.recordsByFolderId.filter { $0.value.category == .browserCaches }.keys
+        return Set(ids.filter { id in
+            let members = aggregate.pathsByFolderId[id] ?? []
+            return !members.isEmpty && members.allSatisfy {
+                ScanPolicy.isRebuildableBrowserCache(URL(fileURLWithPath: $0), home: home)
+            }
+        })
+    }
+
     /// One row per record that has a clean category; a record with no owner is `Other`.
-    public static func rows(records: [FolderRecord], owners: [String: FolderOwner]) -> [CleanRow] {
+    public static func rows(
+        records: [FolderRecord], owners: [String: FolderOwner], rebuildableIds: Set<String> = []
+    ) -> [CleanRow] {
         records.compactMap { record in
             let owner = owners[record.id] ?? .other
-            return CleanCategory.classify(category: record.category, risk: record.riskLevel, owner: owner).map {
-                CleanRow(record: record, owner: owner, group: $0)
-            }
+            return CleanCategory.classify(
+                category: record.category, risk: record.riskLevel, owner: owner,
+                isRebuildableCache: rebuildableIds.contains(record.id)
+            ).map { CleanRow(record: record, owner: owner, group: $0) }
         }
     }
 

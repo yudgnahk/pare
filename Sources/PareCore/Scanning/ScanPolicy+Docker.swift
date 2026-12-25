@@ -1,7 +1,7 @@
 import Foundation
 
-// MARK: - Docker safety policy (R1.7 split)
-// See docs/features/docker-safety.md — Docker.raw / the vms tree is never a cache.
+// MARK: - Docker safety policy
+// Docker.raw and the vms tree are never a cache: see docs/features/docker-safety.md.
 
 extension ScanPolicy {
 
@@ -18,18 +18,14 @@ extension ScanPolicy {
         "/library/group containers/group.com.docker/log",
     ]
 
-    /// Docker VM disk area — detect-only. Contains images, containers, build cache, AND volumes
-    /// (e.g. Postgres data). Never delete via filesystem; never treat as normal cache.
-    /// Prefer `isDockerNeverDeletePath` over matching these markers for cleanup.
+    /// Docker's VM disk, which holds volumes too (e.g. Postgres data); for cleanup use `isDockerNeverDeletePath`.
     public static let developerDockerAdvancedPathMarkers: [String] = [
         "/library/containers/com.docker.docker/data/vms/0/data/docker.raw",
         "/library/containers/com.docker.docker/data/vms/0/data/",
         "/library/containers/com.docker.docker/data/vms/",
     ]
 
-    /// `true` for Docker Desktop VM disk paths (`Docker.raw` and the `vms/…/data` tree).
-    /// These must never be moved to Trash by Pare — reclaim space only via Docker CLI
-    /// (`docker system prune`) **without** `--volumes`.
+    /// True for Docker's VM disk, which Pare never trashes: only `docker system prune` without `--volumes` may shrink it.
     public static func isDockerNeverDeletePath(_ url: URL) -> Bool {
         let path = url.path.lowercased()
         // Entire VM disk payload (not daemon logs under Data/log).

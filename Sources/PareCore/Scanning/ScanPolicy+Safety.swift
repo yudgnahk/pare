@@ -1,6 +1,6 @@
 import Foundation
 
-// MARK: - Path safety predicates (R1.7 split — data lives in +Markers)
+// MARK: - Path safety predicates
 
 extension ScanPolicy {
 
@@ -25,9 +25,7 @@ extension ScanPolicy {
         return containsAnyMarker(path, reconstructibleCachePathMarkers, wholeComponents: true)
     }
 
-    /// True when the path contains a credential/user-data marker (bookmarks, history,
-    /// login, session, cookies, keychain). Rules must use this — never a private,
-    /// divergent copy of the marker list (R1.4).
+    /// True for a credential or user-data name; rules must use this, never their own marker list.
     public static func containsSensitiveDataMarker(_ url: URL) -> Bool {
         let path = url.path.lowercased()
         return containsAnyMarker(path, sensitiveDataMarkers)
@@ -47,9 +45,14 @@ extension ScanPolicy {
         }
     }
 
-    /// Returns `true` for installer files sitting inside `~/Downloads` or `~/Desktop`. ZIP files
-    /// are included so that installer ZIPs found by `InstallerFileRule` (which performs binary
-    /// verification at scan time) can be cleaned by `CleanupEngine` after user confirmation.
+    /// The gates both developer "review required" rules apply after their own marker check.
+    static func passesDeveloperReviewGates(_ url: URL, resourceValues: URLResourceValues, category: ScanCategory) -> Bool {
+        matchesPersonaPath(url, allowedMarkers: developerReviewPathMarkers)
+            && !containsAnyMarker(url.path.lowercased(), developerReviewExclusionMarkers)
+            && passesMinimumAge(for: resourceValues, minimumAgeSeconds: defaultMinimumAgeSeconds(for: category))
+    }
+
+    /// True for installer files in Downloads or Desktop; ZIPs pass because `InstallerFileRule` checked their contents.
     public static func isInstallerFile(_ url: URL) -> Bool {
         let ext = url.pathExtension.lowercased()
         guard installerExtensions.contains(ext) || ext == "zip" else { return false }
@@ -71,9 +74,7 @@ extension ScanPolicy {
         projectDependencyDirectoryNames.contains(name.lowercased())
     }
 
-    /// Returns `true` when the URL's last path component is a known build-artifact directory name.
-    /// NOTE: name-only match — for cleanup decisions use `isReclaimableProjectArtifact`,
-    /// which additionally requires project-root evidence (fail-closed).
+    /// Name-only match; for cleanup use `isReclaimableProjectArtifact`, which also needs project evidence.
     public static func isProjectArtifact(_ url: URL) -> Bool {
         projectArtifactDirectoryNames.contains(url.lastPathComponent.lowercased())
     }
@@ -98,12 +99,8 @@ extension ScanPolicy {
         return markers.contains { fileExists(parent + "/" + $0) }
     }
 
-    /// Cleanup-time gate for project build artifacts. Fail-closed: a bare directory
-    /// named `build`/`dist`/`target` anywhere on disk is NOT enough — the path must be
-    /// under a registered project scan root, or an ancestor directory must contain a
-    /// project marker (`.git`, `package.json`, `Cargo.toml`, …).
-    /// The user's home directory itself is never accepted as project-root evidence
-    /// (dotfile repos must not turn all of `~` into a cleanable project).
+    /// Cleanup gate for build artifacts: the path must be under a registered root or a folder with a project marker.
+    /// The name alone never passes, and the home folder is never evidence: a dotfile repo would unlock all of `~`.
     public static func isReclaimableProjectArtifact(
         _ url: URL,
         registeredRootPaths: [String],
@@ -186,8 +183,7 @@ extension ScanPolicy {
     ) -> Bool {
         // Tool-managed working sets beat every allow-marker below.
         if isNeverCleanPath(url) { return false }
-        // Parity with isLowImpactPath (R1.6): search-index stores must never pass
-        // the persona gate either — deleting them forces a costly reindex.
+        // Search indexes must not pass this gate either: deleting them forces a costly reindex.
         if isSearchIndexSensitivePath(url) { return false }
 
         let path = url.path.lowercased()
@@ -248,11 +244,8 @@ extension ScanPolicy {
         return url.path.lowercased().hasPrefix("\(home)/library/group containers/")
     }
 
-    /// Exact path-component containment: `true` when `candidate` equals `root` or
-    /// is a descendant of it. Comparison is component-wise (case-insensitive, like
-    /// the other policy checks), so a root of `…/.cache/uv` matches
-    /// `…/.cache/uv/archive-v0` but never `…/.cache/uvicorn` or `…/.cache/uv-backup`.
-    /// New cache policies must use this instead of substring `path.contains` matching.
+    /// True when `candidate` is `root` or below it, compared by component, so `.cache/uv` never matches
+    /// `.cache/uvicorn`; new cache policies must use this, never `path.contains`.
     public static func isEqualToOrDescendant(candidate: URL, root: URL) -> Bool {
         isEqualToOrDescendant(candidate: candidate, root: root, caseSensitive: false)
     }

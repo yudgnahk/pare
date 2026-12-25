@@ -48,7 +48,7 @@ public struct ICloudStuckUploadsRule: ScanRule {
     }
 
     private func finding(for backlog: ICloudUploadBacklog, home: URL) -> ScanFinding {
-        let size = ByteCountFormatter.string(fromByteCount: backlog.totalBytes, countStyle: .file)
+        let size = ScanReportPresenter.formatExactBytes(backlog.totalBytes)
         let items = backlog.itemCount == 1 ? "1 item" : "\(backlog.itemCount) items"
         let days = Int(backlog.oldestPendingHours / 24)
         let folders = backlog.topLevelFolders

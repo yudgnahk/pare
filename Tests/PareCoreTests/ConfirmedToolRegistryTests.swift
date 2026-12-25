@@ -361,6 +361,7 @@ final class ConfirmedToolRegistryTests: XCTestCase {
         XCTAssertNil(launch, "a planted Keychain item must not make git run as go")
         XCTAssertNil(output)
         XCTAssertEqual(state, .rejected(path: link.path, reason: .notThisTool))
+        XCTAssertEqual(ToolRejection.notThisTool.message(for: .go), "Not the real go")
     }
 
     func testNameCheckLooksAtTheResolvedFileNotTheLinkName() throws {

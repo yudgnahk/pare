@@ -5,7 +5,7 @@ import Foundation
 public final class GoModuleCacheSizeStore: @unchecked Sendable {
     public static let shared = GoModuleCacheSizeStore()
     /// A stored size is measured again after this long, even when the fingerprint still matches.
-    public static let maxAge: TimeInterval = 24 * 3600
+    public static let maxAge: TimeInterval = .day
 
     struct Entry: Codable, Equatable {
         let bytes: Int64
@@ -33,7 +33,6 @@ public final class GoModuleCacheSizeStore: @unchecked Sendable {
         return entry.bytes
     }
 
-    /// Records a complete size measured just now.
     public func remember(_ bytes: Int64, for root: URL) {
         let key = root.standardizedFileURL.path
         let entry = Entry(bytes: bytes, measuredAt: now(), fingerprint: Self.fingerprint(of: root))
@@ -90,8 +89,6 @@ public final class GoModuleCacheSizeStore: @unchecked Sendable {
     }
 
     private static func defaultURL() -> URL {
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        return appSupport.appendingPathComponent("Pare/go-module-cache-size.json")
+        PareStorage.directory(fallback: .temporary).appending(path: "go-module-cache-size.json")
     }
 }

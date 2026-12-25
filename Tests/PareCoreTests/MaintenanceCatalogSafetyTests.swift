@@ -52,15 +52,20 @@ final class MaintenanceCatalogSafetyTests: XCTestCase {
         XCTAssertTrue(stub.invocations.isEmpty)
     }
 
-    func testOnlyDockerActionsRequireConfirmation() {
-        let docker = MaintenanceCatalog.all.filter(\.isDocker)
-        XCTAssertEqual(docker.map(\.id), ["docker-prune"])
-        for action in MaintenanceCatalog.all {
-            if action.isDocker {
-                XCTAssertNotNil(action.confirmationCommand, action.id)
-            } else {
-                XCTAssertNil(action.confirmationCommand, action.id)
+    /// Vacuum is the only action that cannot interrupt or delete anything.
+    func testEveryActionButVacuumAsksFirst() {
+        XCTAssertEqual(MaintenanceCatalog.all.map(\.id), ["restart-finder", "vacuum-databases", "docker-prune"])
+        XCTAssertEqual(MaintenanceCatalog.all.filter { $0.confirmation == nil }.map(\.id), ["vacuum-databases"])
+        XCTAssertEqual(MaintenanceCatalog.all.filter { $0.confirmation?.command != nil }.map(\.id), ["docker-prune"])
+    }
+
+    func testDockerTextNamesEverythingItDeletes() throws {
+        let action = MaintenanceCatalog.dockerPrune
+        for text in [action.description, try XCTUnwrap(action.confirmation?.message)] {
+            for deleted in ["stopped containers", "unused networks", "dangling images", "build cache"] {
+                XCTAssertTrue(text.contains(deleted), "\(deleted) missing from: \(text)")
             }
+            XCTAssertTrue(text.contains("Volumes stay."), text)
         }
     }
 
@@ -73,7 +78,7 @@ final class MaintenanceCatalogSafetyTests: XCTestCase {
         let endpoint = await runner.localDockerEndpoint()
 
         for action in MaintenanceCatalog.all {
-            XCTAssertFalse(action.confirmationCommand?.contains("builder") == true, action.id)
+            XCTAssertFalse(action.confirmation?.command?.contains("builder") == true, action.id)
         }
         for id in ["docker-builder-prune-7d", "docker-builder-prune-1d"] {
             let removed = MaintenanceAction(id: id, title: id, description: "", systemImage: "cube", estimatedSeconds: 1)
@@ -99,7 +104,7 @@ final class MaintenanceCatalogSafetyTests: XCTestCase {
             let invocation = try XCTUnwrap(stub.invocations.dropFirst(before).first, action.id)
             XCTAssertEqual(invocation.executablePath, fixture.docker)
             XCTAssertEqual(
-                action.confirmationCommand,
+                action.confirmation?.command,
                 (["docker"] + invocation.arguments).joined(separator: " "),
                 action.id
             )
@@ -180,6 +185,25 @@ final class MaintenanceCatalogSafetyTests: XCTestCase {
             let endpoint = await runner.localDockerEndpoint()
             XCTAssertNil(endpoint, host)
             XCTAssertEqual(probe.calls.map { $0.arguments.first }, ["context"], host)
+        }
+    }
+
+    func testPruneThatRemovedNothingIsNotDone() async throws {
+        let fixture = try ConfirmedDockerFixture()
+        let nothing = MaintenanceOutcome.nothingDone("Docker had nothing to remove.")
+        let cases: [(lines: [String], outcome: MaintenanceOutcome)] = [
+            (["Total reclaimed space: 0B"], nothing),
+            (["Deleted Networks:", "app_default", "", "Total reclaimed space: 0B"], .done),
+            (["Deleted Containers:", "3f2a", "", "Total reclaimed space: 12MB"], .done),
+            (["some other wording"], .done),
+        ]
+        for testCase in cases {
+            let stub = StubProcessRunner(lines: testCase.lines.map { .stdout($0) })
+            let runner = MaintenanceRunner(processRunner: stub, toolRegistry: fixture.registry, boundedRunner: StubBoundedRunner.context())
+            let endpoint = await runner.localDockerEndpoint()
+            var last: MaintenanceEvent?
+            for try await event in runner.run(action: MaintenanceCatalog.dockerPrune, docker: endpoint) { last = event }
+            XCTAssertEqual(last, .finished(testCase.outcome), testCase.lines.joined(separator: "|"))
         }
     }
 

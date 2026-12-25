@@ -1,24 +1,8 @@
 import Foundation
 
-/// Detects project-**local** build/cache directories (`.cache`, `target`, `.parcel-cache`, …)
-/// inside project roots discovered automatically by Spotlight (via `ProjectRootDiscovery`)
-/// **plus** any manually configured scan paths (`ProjectScanPathStore`).
-///
-/// This is the single project-artifact rule (the Phase 5 path-only `ProjectArtifactRule`
-/// was unregistered and removed in R0.5 — both rules registered together double-counted
-/// every artifact). Manual paths are folded in here so users who configured them keep
-/// their coverage.
-///
-/// Walk strategy:
-///   - Descend up to 8 levels below each confirmed root.
-///   - Treat a directory whose last component matches a **local** artifact name as a finding
-///     (`.cache`, `target`, `__pycache__`, …). **Not** dependency trees (`node_modules`, `.venv`).
-///   - Prune descent into matched artifact directories.
-///   - Dependency dirs are skipped entirely (not reclaimable).
-///   - Hidden directories that are NOT known artifact names are skipped.
-///   - Apply a 7-day age gate for all artifact types.
-///   - `dist/` and `build/` are flagged `.review`; everything else is `.safe`.
-///   - `build`/`dist`/`target` are only reported when git ignores them and tracks nothing inside.
+/// Build and cache folders inside discovered and manually added project roots.
+/// Dependency folders belong to `ProjectDependenciesRule`; `build`, `dist` and `target` are reported only
+/// when git ignores them and tracks nothing inside.
 public struct ProjectArtifactsRule: ScanRule {
     public let id = "project-artifacts-v2"
     public let title = "Project Local Build Caches"
@@ -26,6 +10,7 @@ public struct ProjectArtifactsRule: ScanRule {
     public let category: ScanCategory = .projectArtifacts
     public let riskLevel: RiskLevel = .safe
     public let confidence: Double = 0.93
+    public let startsEarly = true
 
     /// Wall-clock cap on walking project roots; past it the rule returns what it has found so far.
     public static let defaultTimeBudget: TimeInterval = 60
@@ -74,7 +59,6 @@ public struct ProjectArtifactsRule: ScanRule {
         let discoveryRan = await discovery.discoverIfNeeded()
         let discoveryTimedOut = discoveryRan ? await discovery.lastDiscoveryTimedOut : false
         let discovered = await discovery.confirmedRoots()
-        // Fold in manually configured scan paths (Phase 5 store), deduplicated by path.
         var seen = Set<String>()
         let roots = Self.droppingCoveredRoots((discovered + pathStore.paths.map { URL(fileURLWithPath: $0) })
             .filter { !ScanPolicy.isHomeOrAncestor($0, home: environment.homeDirectory) }
@@ -93,7 +77,7 @@ public struct ProjectArtifactsRule: ScanRule {
                 depth: 0,
                 maxDepth: Self.walkMaxDepth,
                 minAge: minAge,
-                sizeIndex: environment.sizeIndex,
+                environment: environment,
                 budget: budget,
                 rootIndex: index,
                 findings: &findings,
@@ -117,10 +101,7 @@ public struct ProjectArtifactsRule: ScanRule {
             }
         }
 
-        var notices: [String] = []
-        if statuses.values.contains(.gitTooOld) {
-            notices.append("Git is older than 2.45, so build folders can't be checked and aren't listed. Update the Command Line Tools.")
-        }
+        var notices = Self.gitNotices(for: statuses)
         if discoveryTimedOut {
             notices.append("Project discovery timed out; some projects may be missing.")
         }
@@ -134,6 +115,22 @@ public struct ProjectArtifactsRule: ScanRule {
             findings: findings,
             incompleteMessage: notices.isEmpty ? nil : notices.joined(separator: " ")
         )
+    }
+
+    /// Cancelled scans are discarded. A `.refused` folder is left out of every scan, so reporting it would block the growth baseline for good.
+    private static func gitNotices(for statuses: [String: GitArtifactStatus]) -> [String] {
+        guard !Task.isCancelled else { return [] }
+        var notices: [String] = []
+        if statuses.values.contains(.gitTooOld) {
+            notices.append("Git is older than 2.45, so build folders can't be checked and aren't listed. Update the Command Line Tools.")
+        }
+        let unchecked = statuses.values.filter { $0 == .failed }.count
+        if unchecked > 0 {
+            notices.append(unchecked == 1
+                ? "Git couldn't check 1 build folder, so it isn't listed."
+                : "Git couldn't check \(unchecked) build folders, so they aren't listed.")
+        }
+        return notices
     }
 
     /// Drops roots the walk of another root already reaches, so nested projects are not walked twice.
@@ -190,7 +187,7 @@ public struct ProjectArtifactsRule: ScanRule {
         depth: Int,
         maxDepth: Int,
         minAge: TimeInterval?,
-        sizeIndex: DirectorySizeIndex,
+        environment: ScanEnvironment,
         budget: WalkBudget,
         rootIndex: Int,
         findings: inout [ScanFinding],
@@ -199,7 +196,7 @@ public struct ProjectArtifactsRule: ScanRule {
         guard depth < maxDepth else { return true }
         guard !Task.isCancelled, !budget.isExhausted else { return false }
 
-        guard let listing = DirectoryListing.contents(of: directory) else { return true }
+        guard let listing = environment.listings.contents(of: directory) else { return true }
 
         for entry in listing.entries where entry.kind == .directory {
             guard !Task.isCancelled else { return false }
@@ -207,10 +204,6 @@ public struct ProjectArtifactsRule: ScanRule {
             let lower = name.lowercased()
             let item = listing.url(of: entry)
 
-            // A Go cache under any name: never an artifact, never walked (its modules carry their own go.mod).
-            if ScanPolicy.isGoCacheLayout(item) {
-                continue
-            }
             // Never treat dependency trees as free space (node_modules, .venv, …).
             // Skip entirely — not reclaimable and no need to walk inside.
             if ScanPolicy.isProjectDependencyDirectory(lower) {
@@ -239,18 +232,20 @@ public struct ProjectArtifactsRule: ScanRule {
                 }
                 guard !budget.isExhausted else { return false }
                 if let finding = makeFinding(url: item, lowercasedName: lower,
-                                             lastUsed: values.contentModificationDate, sizeIndex: sizeIndex) {
+                                             lastUsed: values.contentModificationDate, sizeIndex: environment.sizeIndex) {
                     findings.append(finding)
                 }
                 // Do not recurse into matched artifact directories.
             } else if !name.hasPrefix(".") {
+                // A Go cache under any name is never walked: its modules carry their own go.mod.
+                if Self.isGoCache(item, listings: environment.listings) { continue }
                 // Recurse into visible directories; skip hidden dirs that aren't artifacts.
                 let completed = await walk(
                     directory: item,
                     depth: depth + 1,
                     maxDepth: maxDepth,
                     minAge: minAge,
-                    sizeIndex: sizeIndex,
+                    environment: environment,
                     budget: budget,
                     rootIndex: rootIndex,
                     findings: &findings,
@@ -260,6 +255,14 @@ public struct ProjectArtifactsRule: ScanRule {
             }
         }
         return true
+    }
+
+    /// The listing the walk needs anyway rules out nearly every folder without a lookup of its own.
+    private static func isGoCache(_ folder: URL, listings: DirectoryListingIndex) -> Bool {
+        let mayBe = listings.contents(of: folder)?.entries.contains {
+            ScanPolicy.goCacheLayoutEntryNames.contains($0.name.lowercased())
+        } ?? true
+        return mayBe && ScanPolicy.isGoCacheLayout(folder)
     }
 
     private func makeFinding(url: URL, lowercasedName: String, lastUsed: Date?, sizeIndex: DirectorySizeIndex) -> ScanFinding? {

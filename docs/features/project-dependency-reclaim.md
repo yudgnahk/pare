@@ -1,7 +1,11 @@
 # Project dependency reclaim
 
 `ProjectDependenciesRule` offers `node_modules`, `venv`, `.venv` and `.bundle` of idle projects as
-`.review` findings. CLAUDE.md describes the rule; this page keeps the reasons behind it.
+`.review` findings (developer profile). It walks confirmed and manual project roots to depth 8, within an entry and a time
+budget, for a dependency folder beside a matching lockfile.
+
+`ScanPolicy.isReclaimableProjectDependency` decides, in the scan and again in `CleanupEngine`. The engine then adds git
+evidence, an open-file check on the whole project, and refuses when it has no open-file listing.
 
 ## Why
 
@@ -16,8 +20,8 @@ because removing one breaks the project until a reinstall, so they return only b
   a lockfile; manifest-only adds no bytes and is the one case where a reinstall can drift.
 - **Project activity, never the folder's own mtime.** The folder mtime is the install date:
   `serena/.venv` was 461 days old in a project touched 51 days ago. Activity is the newest of the git
-  markers (`index`, `logs/HEAD`, `FETCH_HEAD`) and every file edit under the project, skipping
-  dependency and build folders. A walk that runs out of budget counts as active.
+  markers (`index`, `logs/HEAD`) and every file edit under the project, skipping dependency and build
+  folders. `FETCH_HEAD` does not count: IDEs fetch in the background. A walk that runs out of budget counts as active.
 - **Git markers follow worktrees and enclosing repos.** In a worktree `.git` is a file, so activity
   follows `gitdir:`. Nested projects without their own `.git` use the enclosing repo's markers, so an
   active monorepo protects all its sub-projects.
@@ -29,6 +33,13 @@ because removing one breaks the project until a reinstall, so they return only b
   `actions-runner/externals/node20/lib/node_modules`) carry their own dependency folders.
 - **Git evidence at cleanup.** A tracked or unignored folder may be vendored on purpose, so only
   ignored-and-untracked or not-in-a-repo folders are trashed.
+- **Package file names don't count as sign-in data.** Most `node_modules` folders hold a `session.js` or `login.html`, so
+  after the gates above only exact store names refuse a folder (`cleanup-safety.md`, step 10).
+- **A nested `.git` keeps the folder.** Editable git dependencies are cloned into `<venv>/src/<name>` and edited there,
+  and a reinstall brings back the remote commit, not the edits. Of 148 real dependency folders none held a `.git`:
+  npm, pnpm and uv install without one. Bundler's git gems do keep one, so such a `.bundle` is not offered.
+- **The 30 s activity budget covers activity checks only.** Time spent checking contents or moving folders does not
+  count, or a long batch would refuse its last folders.
 - **Pare never writes into a user's project.** A venv with no manifest or lockfile is not
   reported (fail closed); there is no "Save package list" export (maintainer, 2026-10-13).
 - **In-use check on the whole project.** A dev server's cwd sits in the project, not in the

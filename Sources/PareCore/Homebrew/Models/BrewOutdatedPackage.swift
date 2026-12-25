@@ -9,6 +9,8 @@ public struct BrewOutdatedPackage: Identifiable, Sendable {
     public let isAutoUpdate: Bool
     public let isFormula: Bool
 
+    public var target: BrewTarget { BrewTarget(token: name, isFormula: isFormula) }
+
     public init(
         name: String,
         installedVersions: [String],

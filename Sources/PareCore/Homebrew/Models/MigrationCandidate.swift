@@ -8,7 +8,6 @@ public struct MigrationCandidate: Identifiable, Sendable {
     public let bundleID: String?
     public let currentPath: String
 
-    /// The recommended command to adopt this app under Homebrew management.
     public var adoptCommand: String { "brew install --cask --adopt \(caskToken)" }
 
     public init(

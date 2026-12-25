@@ -44,11 +44,6 @@ struct HeroScanView: View {
 
     private var headlineBlock: some View {
         VStack(spacing: 10) {
-            Text(viewModel.isScanning ? "SMART SCAN IN PROGRESS" : "SMART SCAN")
-                .font(scale.eyebrow)
-                .tracking(1.1)
-                .foregroundStyle(AppTheme.accentText)
-
             Text(headline)
                 .font(scale.heroTitle)
                 .foregroundStyle(AppTheme.textPrimary)
@@ -131,8 +126,7 @@ struct HeroScanView: View {
                     FullDiskAccessCard(
                         style: .fullDiskAccess,
                         onOpenSettings: { viewModel.openFullDiskAccessSettings() },
-                        onDismiss: { viewModel.dismissFullDiskAccessBanner() },
-                        onRescan: { viewModel.runScan(forceRescan: true) }
+                        onDismiss: { viewModel.dismissFullDiskAccessBanner() }
                     )
                     .frame(maxWidth: 560)
                 }
@@ -144,11 +138,11 @@ struct HeroScanView: View {
     private var diskLegend: some View {
         if let usage = volume.usage {
             HStack(spacing: 18) {
-                LegendDot(color: AppTheme.accentBright, label: "used", value: viewModel.formattedBytes(usage.usedBytes))
+                LegendDot(color: AppTheme.accentBright, label: "used", value: usage.usedText)
                 LegendDot(
                     color: isLowOnSpace(usage) ? AppTheme.warm : AppTheme.Fill.selected,
                     label: isLowOnSpace(usage) ? "available · running low" : "available",
-                    value: viewModel.formattedBytes(usage.availableBytes)
+                    value: usage.availableText
                 )
                 Text(usage.name)
                     .font(scale.font(12, weight: .medium))
@@ -158,12 +152,11 @@ struct HeroScanView: View {
     }
 
     private func isLowOnSpace(_ usage: VolumeUsage) -> Bool {
-        usage.totalBytes > 0 && Double(usage.availableBytes) / Double(usage.totalBytes) < StorageMeter.lowSpaceThreshold
+        usage.availableFraction.map { $0 < StorageMeter.lowSpaceThreshold } ?? false
     }
 
     private var trustChips: some View {
         HStack(spacing: 8) {
-            TrustChip(icon: "checkmark.shield.fill", text: "Risk-labelled findings")
             TrustChip(icon: "trash.fill", text: "Only rebuildable caches are deleted")
             TrustChip(icon: "arrow.uturn.backward", text: "Undo from the Trash")
         }
@@ -193,9 +186,6 @@ struct HeroScanView: View {
     }
 
     private var subheadline: String {
-        if viewModel.isFinalizingScan {
-            return "Grouping findings by folder and app."
-        }
         if viewModel.isScanning {
             return "Nothing is touched while scanning."
         }

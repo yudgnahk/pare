@@ -1,59 +1,109 @@
 # Homebrew Manager
 
-Lists formulae and casks, upgrades, uninstalls, migrates manually installed apps to Homebrew, detaches
+Lists formulae and casks, upgrades, uninstalls, adopts manually installed apps into Homebrew, detaches
 casks, and runs `brew cleanup`. Code: `Sources/PareCore/Homebrew/`.
 
 ## Running `brew`
 
 - GUI apps don't have `/opt/homebrew/bin` on `PATH`, so `BrewRunner` checks `/opt/homebrew/bin/brew`
   then `/usr/local/bin/brew`. No `uname`/`sysctl` needed.
-- Every call sets `HOMEBREW_NO_AUTO_UPDATE=1` and `HOME`.
+- Every call sets `HOME`, `HOMEBREW_NO_AUTO_UPDATE=1` and `HOMEBREW_NO_AUTOREMOVE=1`, so brew never removes formulae the
+  preview did not show.
 - stdout and stderr are read concurrently: `brew info --json=v2 --installed` exceeds the 64 KB pipe
   buffer and deadlocks a sequential read.
+
+## Stop and quit
+
+- Stop sends SIGINT to brew's process group, as Ctrl-C does. SIGTERM would leave its downloads and
+  installers running. The sheet then reads Homebrew again and says what was done.
+- Homebrew does **not** undo a stopped cask upgrade: its rollback does not run on Ctrl-C, and can fail by itself.
+  The app can then be missing, with the old version left in `Caskroom/<token>/<version>.upgrading`. The sheet names
+  such an app and gives `brew reinstall --cask --force <token>` (`CaskRepair`); the Casks row keeps saying so until it is run.
+  Stopped while Homebrew still copies the old app, the app is whole, so the sheet says only that the upgrade did not finish.
+  A cask that had no app before the upgrade gets no command; the sheet points to Clean up.
+- `HomebrewActivity` knows every running brew process. Quitting while one changes something asks first,
+  then waits for it to stop (`HomebrewQuitGuard`). If it does not stop, Pare says so before quitting.
+  During Leave Homebrew Pare holds the only copy of the app, so there it refuses to quit until the app is back.
+
+## Refresh
+
+Refresh runs `brew update` (3-minute limit, can be stopped), then reloads. Opening the screen never does.
+When the update fails, the old list stays and a banner gives its date (`BrewCatalogUpdater`).
 
 ## Inventory and outdated
 
 - One `brew info --json=v2 --installed` call. Formulae default to user-requested only
   (`installed_on_request`), with a toggle for dependencies.
-- Outdated uses `brew outdated --json=v2 --greedy` so self-updating casks (`auto_updates: true`) stay
-  visible, badged "(auto)". Pinned packages are never offered.
+- Outdated uses `brew outdated --json=v2 --greedy`. That output has no `auto_updates`, so the flag comes
+  from the inventory call. A cask missing there counts as self-updating. Pinned packages are never offered.
 
 ## Upgrade policy
 
-- **Upgrade All runs plain `brew upgrade`, not `--greedy`.** Upgrading a self-updating cask swaps the
-  bundle under a running app and can break its session. "Self-updating too" (`--greedy`) is opt-in
-  behind a confirmation. Upgrade All counts only what plain `brew upgrade` touches.
-- Uninstall never passes `--zap`.
+- **Upgrade All names every package it upgrades** (`brew upgrade --formula a b`, `brew upgrade --cask c`),
+  so the count, the commands and the report are one set. Plain `brew upgrade` also takes some self-updating casks.
+- Upgrading a formula also upgrades outdated formulae related to it. The sheet says so before, the result names them after.
+- Self-updating casks are listed apart, badged "auto", with their own "Upgrade These".
+- brew exits 0 even when it upgraded nothing, so the result comes from reading Homebrew again (`BrewBatchReport`).
+  A cask also needs its apps on disk and no new upgrade leftovers, because Homebrew calls a missing app "not outdated".
+  Its app must also be a new file (`CaskAppsOnDisk`); when it is the old one, the report says "Homebrew has no newer version of … yet."
+- **Update in the Apps tab** goes the same way for an app Homebrew installed. It finds the cask by the app's path and asks
+  `brew outdated` first, because an app's own feed can be ahead of Homebrew. With nothing newer it runs nothing, says so with the date
+  of Homebrew's list, and the row keeps its update. Otherwise it opens the same confirmation and report as this tab.
+- Uninstall never passes `--zap`. The sheet says it skips the Trash and can't be undone, and warns when it may quit open apps.
 
 ## Review before mutations
 
-Every mutating action, single row or bulk, opens a review sheet first: operation, packages, command,
-and the restart warning for self-updating casks. Bulk runs go one item at a time and keep a
-success/failure summary. Selection survives filtering and clears only when the inventory refreshes.
+Every mutating action, single row or bulk, here or from Apps, opens a review sheet first: operation, packages, command,
+and a warning that Homebrew may quit open apps. When a cask needs a password, the sheet offers the command
+for Terminal, naming only what is left to do. Selection survives filtering and clears only when the inventory refreshes.
 
 ## Last Used
 
-Casks show `kMDItemLastUsedDate` of the matched app: "Never" when missing, "Orphaned" when no app is
+Casks show `kMDItemLastUsedDate` of the matched app: "—" when unknown, "Orphaned" when no app is
 matched. Formulae have no Last Used on purpose: Homebrew keeps no reliable execution history, and Pare
 does not guess from shell history or file dates.
 
-## Migrate to Homebrew
+## Adopt
 
-`MigrationAdvisor` matches installed apps against `https://formulae.brew.sh/api/cask.json` (24-hour
-disk cache) by artifact app name, then by bundle IDs in `uninstall[].quit`, skipping apps Homebrew
-already manages. Migration runs `brew install --cask --adopt <token>`, which takes over the existing
-app without reinstalling it.
+`MigrationAdvisor` reads `https://formulae.brew.sh/api/cask.json` (24-hour disk cache), and `AdoptableCasks`
+picks the one cask that installs an app to that exact path. Bundle IDs only narrow those casks: others list
+an app's ID just to quit it. Variants (`@beta`, `@esr`), App Store apps, casks that install more than apps,
+and apps two casks fit are not offered.
+
+Adopting needs Homebrew 7.0.13 (`BrewVersion`): before it, an install that failed after the app step, for example on a
+command link, deleted the adopted app for good. With an older or unreadable version the sheet says "Update Homebrew first."
+
+Before the sheet can run, `AdoptChecker` asks the local Homebrew (`brew info`, no download) for the version
+and shows one line per app. Adopting runs `brew install --cask --adopt <token>`. For a self-updating cask
+Homebrew does not compare versions, so a later upgrade may replace the app; for others it refuses a different version. When such a cask names no bundle ID
+of the app's maker, the sheet says "Matched by name only."
 
 ## Leave Homebrew
 
 The inverse of adopt: stop Homebrew managing a cask but keep the app, so a terminal
-`brew upgrade --greedy` can't replace it. `CaskLeaveHomebrew` refuses while the app runs (or
-force-quits after confirmation), stages the `.app` aside, runs `brew uninstall --cask` (never `--zap`)
-and puts the app back. `brew uninstall` deletes for good whatever was not staged, so it refuses unless apps are
+`brew upgrade --greedy` can't replace it. `CaskLeaveHomebrew` refuses while the app runs, or
+with "Quit the app if it is running" quits it first (see below), stages the `.app` aside, runs `brew uninstall --cask` (never `--zap`)
+and puts the app back. `brew uninstall` also follows the cask's own steps: it can quit apps by
+bundle ID and remove launch agents or login items, and the sheet says so for such a cask. It deletes for good whatever was not staged, so it refuses unless apps are
 all the cask installed (`BrewCaskApps`), every one is found at the path Homebrew reports, and the install receipt
 (`INSTALL_RECEIPT.json`, which `brew uninstall` follows) names the same apps and deletes nothing else; the button is
-hidden otherwise. "Orphaned" needs the same receipt match, and Clean up looks for the app once more right before it runs. Apps are staged in `~/Library/Application Support/Pare/leaving`,
-and a copy that can't be put back stays there. Per cask only, never bulk.
+hidden otherwise. "Orphaned" needs the same receipt match, and Clean up looks for the app once more right before it runs.
+`BrewCask.removesOnlyRecord` alone decides whether only the record goes, for the Homebrew sheet and for Apps
+(`CaskRecordCleaner`): a cask that deletes launch items or sends a signal does more. A login item may go with the record; both places say so. `brew uninstall` also quits by
+bundle ID, wherever that app is, so both refuse with "Quit X first." while a match runs, checked right before the command.
+Leave Homebrew does the same for a cask that sends signals; the app has not moved by then, so only the staged copy goes.
+While any changing brew command runs, Restore and Undo refuse `.app` items ("Homebrew is busy."), because `brew uninstall`
+would delete an app that came back.
+Apps are staged in `~/Library/Application Support/Pare/leaving`,
+and a copy that can't be put back stays there. While one is there, each start names it and offers Show in Finder
+(`StrandedAppNotice`); Pare never moves or deletes it by itself. Per cask only, never bulk.
+
+**Quitting the app** (`CaskLeaveHomebrew+Quit.swift`) ends before anything is staged. `BundleProcessQuitter` (`OpenAppQuitting`)
+asks the open app itself, not its background helpers, with a normal Quit and never SIGTERM, and waits up to 10 s. If the app is
+still open, for example at "Save changes?", a dialog over the operation sheet asks to force quit it; Cancel is the default.
+Only a process that was asked, has the same pid and start time and still runs from that bundle is forced. An app opened again
+since, or one that survives, stops the leave with "X is still open. Nothing was changed.", and one Pare may not quit (started from
+Terminal, or Paseo) with "Quit X first." Stop, or quitting Pare, ends the wait and counts as Cancel.
 
 ## `brew cleanup`
 

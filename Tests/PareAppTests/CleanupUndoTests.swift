@@ -61,21 +61,80 @@ final class CleanupUndoTests: XCTestCase {
     }
 
     func testSecondUndoRetriesOnlyWhatFailed() async throws {
-        let files = try ["kept.bin", "emptied.bin"].map { try fixture.makeFile(named: $0) }
+        let files = try ["kept.bin", "remade.bin"].map { try fixture.makeFile(named: $0) }
         let coordinator = fixture.makeRoutedCoordinator()
         coordinator.confirm(.selected, findings: files.map { finding($0) })
         await waitForCleanupToFinish(coordinator)
-        let emptied = try XCTUnwrap(
-            coordinator.lastResult?.succeeded.first { $0.originalPath == files[1].path }?.trashedPath
-        )
-        try FileManager.default.removeItem(atPath: emptied)
+        _ = try fixture.makeFile(named: "remade.bin", contents: "new")
 
         await undo(coordinator)
         XCTAssertEqual(coordinator.state, .undone(restoredCount: 1, failedCount: 1))
+        XCTAssertEqual(
+            coordinator.undoReport?.detail, "remade.bin: A new copy is already there. The old one stays in the Trash."
+        )
+        XCTAssertEqual(try String(contentsOf: files[1], encoding: .utf8), "new")
         XCTAssertTrue(coordinator.canUndo)
 
+        try FileManager.default.removeItem(at: files[1])
         await undo(coordinator)
+        XCTAssertEqual(coordinator.state, .undone(restoredCount: 1, failedCount: 0))
+        XCTAssertNil(coordinator.undoReport?.detail)
+        XCTAssertEqual(try String(contentsOf: files[1], encoding: .utf8), "test")
+        XCTAssertFalse(coordinator.canUndo)
+    }
+
+    func testAnItemGoneFromTheTrashOffersNoRetry() async throws {
+        let file = try fixture.makeFile(named: "emptied.bin")
+        let coordinator = fixture.makeRoutedCoordinator()
+        coordinator.confirm(.selected, findings: [finding(file)])
+        await waitForCleanupToFinish(coordinator)
+        let trashed = try XCTUnwrap(coordinator.lastResult?.succeeded.first?.trashedPath)
+        try FileManager.default.removeItem(atPath: trashed)
+
+        await undo(coordinator)
+
         XCTAssertEqual(coordinator.state, .undone(restoredCount: 0, failedCount: 1))
+        XCTAssertEqual(coordinator.undoReport?.detail, "emptied.bin: No longer in the Trash.")
+        XCTAssertFalse(coordinator.canUndo)
+    }
+
+    /// Undo is given the Trash items only; the rest of the record must survive the marking.
+    func testUndoMarksTheStoredRecordAndKeepsTheRestOfIt() async throws {
+        let cache = try fixture.makePermanentCache()
+        let file = try fixture.makeFile(named: "trashed.bin")
+        let coordinator = fixture.makeRoutedCoordinator()
+        coordinator.confirm(.selected, findings: [finding(cache, .developerPackageCaches), finding(file)])
+        await waitForCleanupToFinish(coordinator)
+
+        await undo(coordinator)
+
+        let record = try XCTUnwrap(fixture.store.loadAll().first)
+        XCTAssertEqual(record.items.count, 2)
+        XCTAssertEqual(record.items.filter { $0.restoredAt != nil }.map(\.originalPath), [file.path])
+        XCTAssertEqual(record.freeBytesBefore, coordinator.lastResult?.transaction?.freeBytesBefore)
+        XCTAssertNil(CleanupUndoPlan.restorable(in: record), "a restored item cannot be restored again")
+    }
+
+    func testReportListsThreeFailuresAndCountsTheRest() {
+        let failures = (1...5).map { RestoreFailure(path: "/a/item\($0)", reason: .replaced) }
+        let record = CleanupTransaction(profileName: "test", isDryRun: false, items: [])
+        let report = RestoreReport(result: RestoreResult(
+            restored: ["/a/ok"], failed: failures, record: record, recordSaveError: "disk full"
+        ))
+
+        XCTAssertEqual(report.title, "Restored 1 of 6 items.")
+        let lines = report.detail?.components(separatedBy: "\n") ?? []
+        XCTAssertEqual(lines.count, 5)
+        XCTAssertEqual(lines.suffix(2), ["2 more in History.", "History could not be saved."])
+    }
+
+    func testARestoredLaunchAgentSaysWhenItStartsAgain() {
+        let paths = ["/a/Library/LaunchAgents/com.acme.plist", "/a/Library/Preferences/com.acme.plist"]
+        let items = paths.map { CleanupItem(originalPath: $0, trashedPath: "/t", sizeBytes: 1, reason: "", riskLevel: .review) }
+        let record = CleanupTransaction(profileName: "Uninstall Acme", isDryRun: false, items: items)
+        let report = RestoreReport(result: RestoreResult(restored: paths, failed: [], record: record, recordSaveError: nil))
+
+        XCTAssertEqual(items.map(report.note(for:)), ["Starts again at your next login.", nil])
     }
 
     func testRecordWithOnlyAnUnfinishedDeleteOffersNoUndo() {

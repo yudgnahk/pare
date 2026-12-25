@@ -3,9 +3,7 @@ import AppKit
 import Combine
 import PareCore
 
-/// Drives one Disk Analyzer level at a time: breadcrumb navigation, the
-/// filter/sort pipeline over `DiskEntry` rows, and a review tray that hands
-/// off to `CleanupCoordinator` (never touches the filesystem directly).
+/// Drives one Disk Analyzer level; its tray cleans only through `CleanupCoordinator`, never the disk directly.
 @MainActor
 final class DiskAnalyzerViewModel: ObservableObject {
 
@@ -27,7 +25,11 @@ final class DiskAnalyzerViewModel: ObservableObject {
 
     /// Findings currently staged for cleanup, keyed by path so re-adding an
     /// already-covered entry never double-counts its bytes.
-    @Published private(set) var reviewFindingsByPath: [String: ScanFinding] = [:]
+    @Published private(set) var reviewFindingsByPath: [String: ScanFinding] = [:] {
+        didSet { if reviewFindingsByPath.isEmpty { leftOutOnlyCopyPaths = [] } }
+    }
+    /// Possible only copies inside folders the user added; the tray says they stay.
+    @Published private(set) var leftOutOnlyCopyPaths: Set<String> = []
     /// Mid-scan findings are stale, and a cleanup would cancel the scan via `rescanAfterCleanup`.
     @Published private(set) var isSmartScanRunning = false
     /// Set only at `/` or the Data volume root: other volumes and unaccounted space, so totals reach used space.
@@ -35,7 +37,11 @@ final class DiskAnalyzerViewModel: ObservableObject {
 
     let coordinator: CleanupCoordinator
 
+    private static let startupDisk = URL(fileURLWithPath: "/")
+
     private var breadcrumb: DiskBreadcrumb?
+    /// Where `level` was measured; nil before the first one and after a clean, when its rows are outdated.
+    private var measuredBreadcrumb: DiskBreadcrumb?
     private let findingsProvider: () -> [ScanFinding]
     private let levelLoader: DiskLevelLoader
     private let containerReader: @Sendable () async -> APFSContainerUsage?
@@ -73,6 +79,7 @@ final class DiskAnalyzerViewModel: ObservableObject {
 
     var cleanupState: CleanupCoordinator.CleanupState { coordinator.state }
     var canUndo: Bool { coordinator.canUndo }
+    var undoReport: RestoreReport? { coordinator.undoReport }
     var cleanupIsBusy: Bool { coordinator.isCleaning || coordinator.isUndoing }
     var cleanupSkippedReasons: [String] { coordinator.lastResult?.skipped.map(\.reason) ?? [] }
     var cleanupSymlinkSkipExplanation: String? { coordinator.symlinkSkipExplanation }
@@ -124,7 +131,14 @@ final class DiskAnalyzerViewModel: ObservableObject {
         )
     }
 
-    var reviewTrayFindings: [ScanFinding] { Array(reviewFindingsByPath.values) }
+    /// Possible only copies first, so their warnings lead.
+    var reviewTrayFindings: [ScanFinding] {
+        let byPath = reviewFindingsByPath.values.sorted { $0.path < $1.path }
+        return byPath.filter(\.mayBeOnlyCopy) + byPath.filter { !$0.mayBeOnlyCopy }
+    }
+    var reviewTrayLeftOutNote: String? {
+        OnlyCopyText.leftOut(leftOutOnlyCopyPaths.filter { reviewFindingsByPath[$0] == nil }.count)
+    }
     var reviewTrayCount: Int { reviewFindingsByPath.count }
     var reviewTrayTotalBytes: Int64 { reviewFindingsByPath.values.reduce(0) { $0 + $1.sizeBytes } }
     var reviewTrayReviewRiskCount: Int {
@@ -134,14 +148,24 @@ final class DiskAnalyzerViewModel: ObservableObject {
     // MARK: - Navigation
 
     func chooseDirectory() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.message = "Choose a directory to analyze"
-        panel.prompt = "Analyze"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let url = FolderPicker.pick(message: "Choose a folder to analyze", prompt: "Analyze") else { return }
         open(root: url)
+    }
+
+    func openHomeFolder() {
+        open(root: FileManager.default.homeDirectoryForCurrentUser)
+    }
+
+    func openStartupDisk() {
+        open(root: Self.startupDisk)
+    }
+
+    /// What Finder calls the startup disk, e.g. "Macintosh HD".
+    var startupDiskName: String { VolumeUsage.name(of: Self.startupDisk) }
+
+    /// Path of the shown folder; the disk's own name instead of "/".
+    var currentLocation: String? {
+        currentURL.map { $0.path == Self.startupDisk.path ? startupDiskName : $0.path }
     }
 
     func open(root url: URL) {
@@ -192,19 +216,21 @@ final class DiskAnalyzerViewModel: ObservableObject {
 
     /// Whether/why `entry` may be added to the review tray, without mutating state.
     func reviewResolution(for entry: DiskEntry) -> DiskReviewResolution {
-        return DiskReviewResolver.resolve(entryPath: entry.url.path, findings: findingsProvider())
+        DiskReviewResolver.resolve(entryPath: entry.url.path, findings: findingsProvider())
     }
 
-    /// Adds the findings covering `entry` to the tray; `.notCandidate`/`.noScan` add nothing.
+    /// Adds the findings covering `entry` to the tray, except possible only copies below it.
     @discardableResult
     func addToReview(_ entry: DiskEntry) -> DiskReviewResolution {
         let resolution = reviewResolution(for: entry)
         switch resolution {
         case .covered(let findings):
             merge(findings)
+            leftOutOnlyCopyPaths.formUnion(
+                DiskReviewResolver.onlyCopiesLeftOut(entryPath: entry.url.path, findings: findingsProvider()))
         case .insideFinding(let finding):
             merge([finding])
-        case .notCandidate, .noScan:
+        case .holdsOnlyCopies, .notCandidate, .noScan:
             break
         }
         return resolution
@@ -223,7 +249,6 @@ final class DiskAnalyzerViewModel: ObservableObject {
         isSmartScanRunning ? "Wait for Smart Scan to finish before cleaning." : nil
     }
 
-    /// Opens the confirmation sheet for the tray's contents.
     func requestReviewCleanup() {
         guard !reviewFindingsByPath.isEmpty, !cleanupIsBusy, !isSmartScanRunning else { return }
         let latestByPath = Dictionary(findingsProvider().map { ($0.path, $0) }, uniquingKeysWith: { _, latest in latest })
@@ -240,15 +265,26 @@ final class DiskAnalyzerViewModel: ObservableObject {
             return
         }
         let latestByPath = Dictionary(findingsProvider().map { ($0.path, $0) }, uniquingKeysWith: { _, latest in latest })
-        let current = reviewTrayFindings.compactMap { latestByPath[$0.path] }
-            .filter { $0.riskLevel != .advanced }
-        reviewFindingsByPath = Dictionary(current.map { ($0.path, $0) }, uniquingKeysWith: { _, latest in latest })
+        let warned = Set(reviewTrayFindings.filter(\.mayBeOnlyCopy).map(\.path))
+        let latest = reviewTrayFindings.compactMap { latestByPath[$0.path] }.filter { $0.riskLevel != .advanced }
+        // One that became a possible only copy since the sheet opened stays in the tray, now with its warning.
+        let current = latest.filter { !$0.mayBeOnlyCopy || warned.contains($0.path) }
+        reviewFindingsByPath = Dictionary(latest.map { ($0.path, $0) }, uniquingKeysWith: { _, latest in latest })
         guard !current.isEmpty else {
             coordinator.cancelPending()
             return
         }
         coordinator.confirm(.diskReview, findings: current)
     }
+
+    #if DEBUG
+    /// Snapshot renderer only: the measuring state, with no walk behind it.
+    func applySnapshotMeasuring(_ url: URL, progress: DiskLevelLoader.Progress) {
+        show(DiskBreadcrumb(root: url, current: url))
+        isLoading = true
+        loadingProgress = progress
+    }
+    #endif
 
     // MARK: - Private
 
@@ -275,46 +311,75 @@ final class DiskAnalyzerViewModel: ObservableObject {
         volumeAccounting = VolumeAccounting.reconcile(container: container, measuredBytes: level.totalBytes, root: root)
     }
 
+    /// Stops measuring and goes back to the last measured folder, or to the start page.
+    func cancelMeasuring() {
+        guard isLoading else { return }
+        loadTask?.cancel()
+        loadGeneration = UUID()
+        isLoading = false
+        loadingProgress = nil
+        show(measuredBreadcrumb)
+        guard let measuredBreadcrumb, let level else {
+            level = nil
+            return
+        }
+        let generation = loadGeneration
+        loadTask = Task { await updateVolumeAccounting(for: measuredBreadcrumb.current, level: level, generation: generation) }
+    }
+
+    private func show(_ breadcrumb: DiskBreadcrumb?) {
+        self.breadcrumb = breadcrumb
+        rootURL = breadcrumb?.root
+        currentURL = breadcrumb?.current
+        crumbs = (breadcrumb?.crumbs ?? []).map { crumb in
+            guard crumb.url.path == Self.startupDisk.path else { return crumb }
+            return DiskBreadcrumb.Crumb(id: crumb.id, url: crumb.url, name: startupDiskName)
+        }
+    }
+
     private func loadLevel(breadcrumb: DiskBreadcrumb) {
         loadGeneration = UUID()
         let generation = loadGeneration
-        self.breadcrumb = breadcrumb
-        rootURL = breadcrumb.root
-        currentURL = breadcrumb.current
-        crumbs = breadcrumb.crumbs
+        show(breadcrumb)
         isLoading = true
         loadingProgress = nil
         errorMessage = nil
         volumeAccounting = nil
 
         loadTask?.cancel()
-        loadTask = Task {
-            do {
-                let level = try await levelLoader.load(directory: breadcrumb.current) { progress in
-                    Task { @MainActor in
-                        guard self.loadGeneration == generation else { return }
-                        self.loadingProgress = progress
-                    }
-                }
-                guard !Task.isCancelled, generation == loadGeneration else { return }
-                self.level = level
-                isLoading = false
-                loadingProgress = nil
-                await updateVolumeAccounting(for: breadcrumb.current, level: level, generation: generation)
-            } catch is CancellationError {
-                // Superseded by a newer navigation; drop silently.
-            } catch {
-                guard generation == loadGeneration else { return }
-                isLoading = false
-                loadingProgress = nil
-                errorMessage = "Could not read \(breadcrumb.current.path): \(error.localizedDescription)"
+        loadTask = Task { await measure(breadcrumb, generation: generation) }
+    }
+
+    private func measure(_ breadcrumb: DiskBreadcrumb, generation: UUID) async {
+        do {
+            let level = try await levelLoader.load(directory: breadcrumb.current) { progress in
+                Task { @MainActor in self.showProgress(progress, generation: generation) }
             }
+            guard !Task.isCancelled, generation == loadGeneration else { return }
+            self.level = level
+            measuredBreadcrumb = breadcrumb
+            isLoading = false
+            loadingProgress = nil
+            await updateVolumeAccounting(for: breadcrumb.current, level: level, generation: generation)
+        } catch is CancellationError {
+            // Superseded by a newer navigation; drop silently.
+        } catch {
+            guard generation == loadGeneration else { return }
+            isLoading = false
+            loadingProgress = nil
+            errorMessage = "Could not read \(breadcrumb.current.path): \(error.localizedDescription)"
         }
+    }
+
+    private func showProgress(_ progress: DiskLevelLoader.Progress, generation: UUID) {
+        guard loadGeneration == generation else { return }
+        loadingProgress = progress
     }
 
     /// Clears the tray and re-walks the current level so it reflects what cleanup just moved.
     private func handleCleanupCompleted() {
         selection = []
+        measuredBreadcrumb = nil
         let succeededPaths = Set(coordinator.lastResult?.succeeded.map(\.originalPath) ?? [])
         reviewFindingsByPath = reviewFindingsByPath.filter { !succeededPaths.contains($0.key) }
         let latestPaths = Set(findingsProvider().map(\.path))

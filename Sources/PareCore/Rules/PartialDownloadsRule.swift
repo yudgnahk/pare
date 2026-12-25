@@ -32,26 +32,19 @@ public struct PartialDownloadsRule: ScanRule {
     public func targetDirectories(environment: ScanEnvironment) -> [URL] { [] }
     public func include(fileURL: URL, resourceValues: URLResourceValues) -> Bool { false }
 
-    private struct Candidate {
-        let url: URL
-        let bytes: Int64
-        let isComplete: Bool
-        let lastWrite: Date
-        let headline: String
-        let action: String
-    }
-
     public func customScan(environment: ScanEnvironment) async -> [ScanFinding]? {
         let home = environment.homeDirectory
         let reference = now()
-        var candidates: [Candidate] = []
+        var candidates: [ExplainOnlyCandidate] = []
         func consider(_ url: URL, headline: (Int) -> String, action: String) {
             guard let lastWrite = Self.lastWrite(of: url) else { return }
-            let days = Int(reference.timeIntervalSince(lastWrite) / 86_400)
+            let days = Int(reference.timeIntervalSince(lastWrite) / .day)
             guard days >= Self.minimumIdleDays else { return }
             guard let sized = Self.size(of: url, environment: environment), sized.bytes >= minimumBytes else { return }
-            candidates.append(Candidate(url: url, bytes: sized.bytes, isComplete: sized.isComplete,
-                                        lastWrite: lastWrite, headline: headline(days), action: action))
+            candidates.append(ExplainOnlyCandidate(
+                url: url, bytes: sized.bytes, lastUsed: lastWrite,
+                headline: headline(days), action: action, isSizeComplete: sized.isComplete
+            ))
         }
 
         let downloads = home.appending(path: "Downloads")
@@ -69,23 +62,7 @@ public struct PartialDownloadsRule: ScanRule {
             consider(docker, headline: { "Docker Desktop update stuck for \($0) days" }, action: Self.dockerAction)
         }
 
-        let sorted = candidates.sorted { ($0.bytes, $1.url.path) > ($1.bytes, $0.url.path) }
-        let shown = sorted.prefix(Self.maxFindings)
-        let hidden = sorted.count - shown.count
-        return shown.enumerated().map { index, entry in
-            let more = hidden > 0 && index == shown.count - 1 ? " (+\(hidden) more)" : ""
-            return ScanFinding(
-                category: category,
-                riskLevel: riskLevel,
-                reason: "\(entry.headline)\(more) — \(entry.action)",
-                path: entry.url.path,
-                sizeBytes: entry.bytes,
-                lastUsed: entry.lastWrite,
-                confidence: confidence,
-                annotations: [.explainOnly(action: entry.action)],
-                isSizeComplete: entry.isComplete
-            )
-        }
+        return ExplainOnlyFindings.largest(candidates, limit: Self.maxFindings, rule: self)
     }
 
     /// Allocated size of a file, or the indexed size of a bundle or folder.

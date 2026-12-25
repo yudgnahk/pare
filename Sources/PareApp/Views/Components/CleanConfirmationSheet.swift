@@ -1,10 +1,7 @@
+import PareCore
 import SwiftUI
 
-/// Parameterized, appearance-adaptive clean confirmation sheet.
-///
-/// One component replaces the three ~85%-identical sheets (Quick Clean,
-/// Deep Clean, Clean Selected): icon header, optional warning banner,
-/// info-line list, and Cancel / confirm footer.
+/// The one confirmation sheet for Quick Clean, Deep Clean and Clean Selected.
 struct CleanConfirmationSheet: View {
     struct InfoLine: Identifiable {
         let id = UUID()
@@ -13,13 +10,13 @@ struct CleanConfirmationSheet: View {
         let text: String
     }
 
-    struct Size {
-        var minWidth: CGFloat = 400
-        var idealWidth: CGFloat = 440
-        var maxWidth: CGFloat = AppTheme.Sheet.standardWidth
-        var minHeight: CGFloat = 300
-        var idealHeight: CGFloat = 340
-        var maxHeight: CGFloat = AppTheme.Sheet.operationHeight
+    struct CategoryLine: Identifiable {
+        let id: CleanCategory
+        let icon: String
+        let color: Color
+        let title: String
+        let note: String?
+        let sizeText: String
     }
 
     struct Config {
@@ -28,14 +25,15 @@ struct CleanConfirmationSheet: View {
         var subtitleColor: Color = AppTheme.textSecondary
         var headerIcon: String
         var headerTint: Color
-        /// Prominent tinted warning banner above the info lines (Deep Clean).
+        /// Prominent tinted warning banner above the info lines (Disk Analyzer tray).
         var warningText: String? = nil
         var infoLines: [InfoLine]
+        /// What the clean takes, by category; empty for the Disk Analyzer tray.
+        var categories: [CategoryLine] = []
         var confirmTitle: String = "Move to Trash"
         var confirmIcon: String = "trash"
         var confirmTint: Color = AppTheme.success
         var confirmForeground: Color = AppTheme.onAccent
-        var size = Size()
     }
 
     let config: Config
@@ -58,6 +56,8 @@ struct CleanConfirmationSheet: View {
                         }
 
                         infoList
+
+                        if !config.categories.isEmpty { categoryList }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -67,13 +67,10 @@ struct CleanConfirmationSheet: View {
             }
             .padding(28)
         }
+        // No ideal height: the sheet is as tall as its lines, and scrolls past the maximum.
         .frame(
-            minWidth: config.size.minWidth,
-            idealWidth: config.size.idealWidth,
-            maxWidth: config.size.maxWidth,
-            minHeight: config.size.minHeight,
-            idealHeight: config.size.idealHeight,
-            maxHeight: config.size.maxHeight
+            minWidth: 420, idealWidth: AppTheme.Sheet.narrowWidth, maxWidth: AppTheme.Sheet.standardWidth,
+            minHeight: 280, maxHeight: AppTheme.Sheet.confirmMaxHeight
         )
     }
 
@@ -111,6 +108,7 @@ struct CleanConfirmationSheet: View {
                 .foregroundStyle(AppTheme.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(AppTheme.Spacing.cardCompact)
         .background(
             AppTheme.review.opacity(0.12),
@@ -124,11 +122,39 @@ struct CleanConfirmationSheet: View {
                 infoRow(line)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(AppTheme.Spacing.lg)
         .background(
             AppTheme.Fill.subtle,
             in: RoundedRectangle(cornerRadius: AppTheme.Spacing.cardCompact, style: .continuous)
         )
+    }
+
+    private var categoryList: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(config.categories) { line in
+                HStack(spacing: 10) {
+                    Image(systemName: line.icon)
+                        .foregroundStyle(line.color)
+                        .font(scale.font(13, weight: .semibold))
+                        .frame(width: 20)
+                    Text(line.title)
+                        .foregroundStyle(AppTheme.textPrimary)
+                    if let note = line.note {
+                        Text(note)
+                            .foregroundStyle(AppTheme.warning)
+                    }
+                    Spacer(minLength: 8)
+                    Text(line.sizeText)
+                        .monospacedDigit()
+                        .foregroundStyle(AppTheme.textSecondary)
+                }
+                .font(scale.caption)
+                .lineLimit(1)
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .padding(.horizontal, AppTheme.Spacing.lg)
     }
 
     private func infoRow(_ line: InfoLine) -> some View {
@@ -216,18 +242,9 @@ struct CleanConfirmationSheet_Previews: PreviewProvider {
                     subtitleColor: AppTheme.review,
                     headerIcon: "bolt.fill",
                     headerTint: AppTheme.review,
-                    warningText: "Includes Review items. Check them first.",
                     infoLines: CleanConfirmationSheet.InfoLine.routeLines(for: mixed),
                     confirmTint: AppTheme.review,
-                    confirmForeground: AppTheme.onAccent,
-                    size: .init(
-                        minWidth: 420,
-                        idealWidth: 480,
-                        maxWidth: AppTheme.Sheet.wideWidth,
-                        minHeight: 380,
-                        idealHeight: 420,
-                        maxHeight: 560
-                    )
+                    confirmForeground: AppTheme.onAccent
                 )
                 .confirming(mixed),
                 onCancel: {},

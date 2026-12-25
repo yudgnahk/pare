@@ -4,25 +4,6 @@ import XCTest
 /// The disk header's secondary line: purgeable space, swap and APFS local snapshots next to free space.
 final class DiskHeaderTests: XCTestCase {
 
-    private let mib: Int64 = 1024 * 1024
-
-    func testSwapUsageParser() {
-        let cases: [(name: String, output: String, used: Int64?)] = [
-            ("sysctl -n format", "total = 2048.00M  used = 1031.25M  free = 1016.75M  (encrypted)", Int64(1031.25 * 1024 * 1024)),
-            ("with key prefix", "vm.swapusage: total = 8192.00M  used = 6656.00M  free = 1536.00M  (encrypted)", 6656 * mib),
-            ("gigabytes", "total = 10.00G  used = 6.50G  free = 3.50G  (encrypted)", Int64(6.5 * 1024 * 1024 * 1024)),
-            ("kilobytes", "total = 1024.00K  used = 512.00K  free = 512.00K", 512 * 1024),
-            ("no swap in use", "total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)", 0),
-            ("comma decimal locale", "total = 8192,00M  used = 4908,88M  free = 3283,12M  (encrypted)", Int64((4908.88 * 1024 * 1024).rounded())),
-            ("garbage", "sysctl: unknown oid 'vm.swapusage'", nil),
-            ("empty", "", nil),
-            ("unknown unit", "total = 1.00X  used = 1.00X  free = 0.00X", nil),
-        ]
-        for testCase in cases {
-            XCTAssertEqual(SwapUsageParser.usedBytes(fromSysctlOutput: testCase.output), testCase.used, testCase.name)
-        }
-    }
-
     func testLocalSnapshotCountParser() {
         let listing = """
         Snapshots for disk /:
@@ -66,15 +47,16 @@ final class DiskHeaderTests: XCTestCase {
     }
 
     func testDetailLineHidesNilAndZeroParts() {
-        func format(_ bytes: Int64) -> String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
+        let format = ScanReportPresenter.formatBytes
+        let memory = ScanReportPresenter.formatMemory
         let gb: Int64 = 1_000_000_000
         let cases: [(name: String, snapshot: DiskHeaderSnapshot, line: String?)] = [
             ("all parts", DiskHeaderSnapshot(purgeableBytes: 3 * gb, swapUsedBytes: 6 * gb, localSnapshotCount: 4),
-             "Purgeable \(format(3 * gb)) · Swap \(format(6 * gb)) · 4 local snapshots"),
+             "Purgeable \(format(3 * gb)) · Swap \(memory(6 * gb)) · 4 local snapshots"),
             ("one snapshot", DiskHeaderSnapshot(purgeableBytes: nil, swapUsedBytes: nil, localSnapshotCount: 1),
              "1 local snapshot"),
             ("zeros hidden", DiskHeaderSnapshot(purgeableBytes: 0, swapUsedBytes: gb, localSnapshotCount: 0),
-             "Swap \(format(gb))"),
+             "Swap \(memory(gb))"),
             ("nothing to show", DiskHeaderSnapshot(purgeableBytes: 0, swapUsedBytes: nil, localSnapshotCount: nil), nil),
         ]
         for testCase in cases {
@@ -88,7 +70,10 @@ final class DiskHeaderTests: XCTestCase {
             ("heavy swap, low disk", 5 * gb, 8 * gb, true),
             ("heavy swap, plenty of disk", 5 * gb, 50 * gb, false),
             ("light swap, low disk", 2 * gb, 8 * gb, false),
-            ("at both thresholds", DiskHeaderSnapshot.swapWarningBytes, DiskHeaderSnapshot.lowFreeSpaceWarningBytes, false),
+            ("just under the swap limit", HeavySwap.limitBytes - 1, 8 * gb, false),
+            ("at the swap limit", HeavySwap.limitBytes, 8 * gb, true),
+            ("at the free-space limit", HeavySwap.limitBytes, LowDisk.limitBytes, false),
+            ("just under the free-space limit", HeavySwap.limitBytes, LowDisk.limitBytes - 1, true),
             ("swap unknown", nil, 1 * gb, false),
         ]
         for testCase in cases {
@@ -99,9 +84,9 @@ final class DiskHeaderTests: XCTestCase {
 
     func testProviderFailsSoftPerPart() async {
         let provider = SystemDiskHeaderProvider(
-            sysctl: { nil },
+            swapUsedBytes: { nil },
             tmutil: { _ in "Snapshots for disk /:\ncom.apple.TimeMachine.2026-10-07-101112.local" },
-            capacity: { _ in (importantUsage: 100, available: 40) }
+            freeSpace: FixedVolumeFreeSpace(reading: VolumeFreeSpace(importantUsageBytes: 100, availableBytes: 40))
         )
 
         let snapshot = await provider.snapshot(volume: URL(fileURLWithPath: "/"))

@@ -440,8 +440,7 @@ final class PermanentCacheDeleteTests: XCTestCase {
         let outcome = await engine.restore(transaction: transaction)
 
         XCTAssertEqual(outcome.restored, [unknown.path])
-        XCTAssertEqual(outcome.failed.map(\.path), [cache.path])
-        XCTAssertEqual(outcome.failed.first?.reason, "Cannot restore — Deleted permanently: \(cache.path)")
+        XCTAssertEqual(outcome.failed, [RestoreFailure(path: cache.path, reason: .deletedForGood)])
         XCTAssertTrue(FileManager.default.fileExists(atPath: unknown.path))
     }
 

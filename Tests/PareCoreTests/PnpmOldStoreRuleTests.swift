@@ -67,6 +67,20 @@ final class PnpmOldStoreRuleTests: XCTestCase {
         XCTAssertGreaterThan(v10.sizeBytes, 0)
     }
 
+    func testAStoreThatInstalledPackagesLinkIntoIsNotOffered() async throws {
+        let old = store.appending(path: "v10")
+        try FileManager.default.createDirectory(at: old.appending(path: "links"), withIntermediateDirectories: true)
+        try backdate(old)
+        let active = store.appending(path: "v11")
+        XCTAssertTrue(ScanPolicy.isReclaimableOldPnpmStore(old, activeStore: active), "an empty links folder holds nothing")
+
+        try FileManager.default.createDirectory(at: old.appending(path: "links/@/tool"), withIntermediateDirectories: true)
+        try backdate(old)
+        let findings = await rule(active: active).customScan(environment: ScanEnvironment(homeDirectory: home)) ?? []
+
+        XCTAssertEqual(findings.map(\.path), [store.appending(path: "v3").path])
+    }
+
     func testNothingWhenTheActiveVersionIsUnknown() async {
         let absent = await rule(active: nil).customScan(environment: ScanEnvironment(homeDirectory: home)) ?? []
         XCTAssertTrue(absent.isEmpty, "pnpm absent or silent: fail closed")
@@ -115,6 +129,19 @@ final class PnpmOldStoreRuleTests: XCTestCase {
                            "a pnpm pinned through corepack wrote to \(shardParent)/ yesterday")
             try backdate(shard)
             XCTAssertTrue(ScanPolicy.isReclaimableOldPnpmStore(old, activeStore: active), "\(shardParent): idle again")
+        }
+    }
+
+    func testAnOldStoreWhoseIndexDatabaseWasWrittenRecentlyIsKept() throws {
+        let active = store.appending(path: "v11")
+        let old = store.appending(path: "v10")
+        for name in ["index.db", "index.db-wal"] {
+            let index = old.appending(path: name)
+            try Data("x".utf8).write(to: index)
+            try backdate(old)
+            XCTAssertFalse(ScanPolicy.isReclaimableOldPnpmStore(old, activeStore: active), name)
+            try backdate(index)
+            XCTAssertTrue(ScanPolicy.isReclaimableOldPnpmStore(old, activeStore: active), "\(name): idle again")
         }
     }
 

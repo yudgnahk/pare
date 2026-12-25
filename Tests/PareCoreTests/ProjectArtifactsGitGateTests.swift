@@ -6,7 +6,7 @@ final class ProjectArtifactsGitGateTests: XCTestCase {
 
     private static let allStatuses: [GitArtifactStatus?] = [
         .ignoredUntracked, .notIgnored, .containsTrackedFiles,
-        .notInRepository, .gitUnavailable, .gitTooOld, .failed, nil,
+        .notInRepository, .gitUnavailable, .gitTooOld, .refused, .failed, nil,
     ]
 
     private var tmp: URL!
@@ -73,11 +73,30 @@ final class ProjectArtifactsGitGateTests: XCTestCase {
         try makeArtifacts(["build", "dist"])
 
         let old = try await scanResult(with: StubGitInspector(status: .gitTooOld))
-        let failed = try await scanResult(with: StubGitInspector(status: .failed))
 
         XCTAssertTrue(old.findings.isEmpty)
         XCTAssertTrue(try XCTUnwrap(old.incompleteMessage).contains("2.45"))
-        XCTAssertNil(failed.incompleteMessage, "other git failures keep their existing handling")
+    }
+
+    func testFoldersGitCouldNotCheckMakeTheScanIncomplete() async throws {
+        try makeArtifacts(["build"])
+        let one = try await scanResult(with: StubGitInspector(status: .failed))
+        try makeArtifacts(["dist", ".cache"])
+        let two = try await scanResult(with: StubGitInspector(status: .failed))
+
+        XCTAssertEqual(one.incompleteMessage, "Git couldn't check 1 build folder, so it isn't listed.")
+        XCTAssertEqual(two.incompleteMessage, "Git couldn't check 2 build folders, so they aren't listed.")
+        XCTAssertEqual(two.findings.map { URL(fileURLWithPath: $0.path).lastPathComponent }, [".cache"])
+    }
+
+    /// `.refused` is the same in every scan, so a notice would keep the scan from ever being the growth baseline.
+    func testAnswersThatAreNotFailuresKeepTheScanComplete() async throws {
+        try makeArtifacts(["build"])
+
+        for status in Self.allStatuses where status != .failed && status != .gitTooOld {
+            let result = try await scanResult(with: StubGitInspector(status: status))
+            XCTAssertNil(result.incompleteMessage, String(describing: status))
+        }
     }
 
     func testInspectorCalledOnceWithGatedCandidatesOnly() async throws {

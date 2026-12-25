@@ -2,7 +2,6 @@ import Foundation
 
 // MARK: - ProcessResult
 
-/// Captured output of a completed subprocess run.
 public struct ProcessResult: Sendable, Equatable {
     public let standardOutput: String
     public let standardError: String
@@ -22,7 +21,6 @@ public enum ProcessOutputLine: Sendable, Equatable {
     case stdout(String)
     case stderr(String)
 
-    /// The line text regardless of stream.
     public var text: String {
         switch self {
         case .stdout(let line), .stderr(let line):
@@ -54,25 +52,16 @@ public enum ProcessRunnerError: Error, LocalizedError, Sendable {
 
 // MARK: - ProcessRunning
 
-/// Injection seam for subprocess execution.
-///
-/// Production code uses `SystemProcessRunner` (the real `Foundation.Process`
-/// implementation). Tests substitute a stub so `BrewRunner`, `MaintenanceRunner`,
-/// and `BrewOutdatedChecker` can be exercised without spawning real processes.
+/// Injection seam for subprocesses, so tests spawn none.
 public protocol ProcessRunning: Sendable {
-    /// Runs the executable to completion and returns captured stdout/stderr plus
-    /// the exit code. Throws only when the process cannot be launched; non-zero
-    /// exits are reported via `ProcessResult.exitCode`.
+    /// Runs to completion; throws only when the launch fails, a non-zero exit is in `ProcessResult.exitCode`.
     func run(
         executablePath: String,
         arguments: [String],
         environment: [String: String]?
     ) async throws -> ProcessResult
 
-    /// Streams output lines as they arrive, tagged by stream. Finishes throwing
-    /// `ProcessRunnerError.nonZeroExit` (with collected stderr) when the process
-    /// exits non-zero, or `ProcessRunnerError.executableNotFound` when the
-    /// executable is missing.
+    /// Streams output lines as they arrive; throws `nonZeroExit` (with stderr) or `executableNotFound`.
     func streamLines(
         executablePath: String,
         arguments: [String],

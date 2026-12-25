@@ -1,0 +1,28 @@
+import SwiftUI
+
+/// The confirmation before Homebrew changes anything, then its log and report; shared by the Homebrew and Apps tabs.
+private struct HomebrewOperationSheets: ViewModifier {
+    @ObservedObject var viewModel: HomebrewManagerViewModel
+    let onDone: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: $viewModel.showOperationSheet, onDismiss: onDone) {
+                BrewOperationSheet(viewModel: viewModel)
+            }
+            .sheet(item: $viewModel.pendingConfirmation) { pending in
+                HomebrewConfirmationSheet(
+                    // Read live: Adopt fills in what Homebrew says while the sheet is open.
+                    pending: viewModel.pendingConfirmation ?? pending,
+                    onCancel: { viewModel.cancelConfirmation() },
+                    onConfirm: { viewModel.confirmPendingOperation() }
+                )
+            }
+    }
+}
+
+extension View {
+    func homebrewOperationSheets(_ viewModel: HomebrewManagerViewModel, onDone: @escaping () -> Void = {}) -> some View {
+        modifier(HomebrewOperationSheets(viewModel: viewModel, onDone: onDone))
+    }
+}

@@ -8,13 +8,16 @@ struct CleanupOutcome: Equatable, Sendable {
     let unfinishedCount: Int
     /// Items left untouched; unfinished deletes are counted apart.
     let skippedCount: Int
+    /// Why they stayed, one line per reason.
+    let skipLines: [SkipReasonLine]
 
     static let empty = CleanupOutcome(totals: .empty)
 
-    init(totals: CleanupRouteTotals, unfinishedCount: Int = 0, skippedCount: Int = 0) {
+    init(totals: CleanupRouteTotals, unfinishedCount: Int = 0, skippedCount: Int = 0, skipLines: [SkipReasonLine] = []) {
         self.totals = totals
         self.unfinishedCount = unfinishedCount
         self.skippedCount = skippedCount
+        self.skipLines = skipLines
     }
 
     init(result: CleanupResult) {
@@ -23,7 +26,8 @@ struct CleanupOutcome: Equatable, Sendable {
             totals: CleanupRouteTotals(items: result.succeeded),
             unfinishedCount: unfinished,
             // The engine lists an unfinished delete under `skipped` too.
-            skippedCount: max(0, result.skipped.count - unfinished)
+            skippedCount: max(0, result.skipped.count - unfinished),
+            skipLines: SkipReasonLine.lines(after: result.skipped)
         )
     }
 

@@ -152,6 +152,37 @@ final class JavaBuildCachesRuleTests: XCTestCase {
         XCTAssertEqual(f?.riskLevel, .review, "Maven local repo should be .review")
     }
 
+    func testMavenRepoWithLocallyInstalledArtifactsIsSizeOnly() async throws {
+        let tmp = makeTempDir()
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let repository = tmp.appending(path: ".m2/repository")
+        try createDirWithContent(at: repository.appending(path: "com/acme/app"))
+        try Data("<metadata/>".utf8).write(to: repository.appending(path: "com/acme/app/maven-metadata-local.xml"))
+
+        let findings = await JavaBuildCachesRule().customScan(environment: ScanEnvironment(homeDirectory: tmp)) ?? []
+
+        XCTAssertEqual(findings.map(\.riskLevel), [.advanced])
+        XCTAssertTrue(findings.allSatisfy { $0.reason.hasPrefix("Size only") })
+        XCTAssertFalse(ScanPolicy.holdsLocalMavenArtifacts(repository, entryBudget: 1), "the look is bounded")
+    }
+
+    func testMavenRepoIsSizeOnlyWhileAVersionHasNoDownloadRecord() async throws {
+        let tmp = makeTempDir()
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let version = tmp.appending(path: ".m2/repository/com/acme/app_3/1.0")
+        try createDirWithContent(at: version)
+        try Data("<project/>".utf8).write(to: version.appending(path: "app_3-1.0.pom"))
+        let environment = ScanEnvironment(homeDirectory: tmp)
+
+        let published = await JavaBuildCachesRule().customScan(environment: environment) ?? []
+        XCTAssertEqual(published.map(\.riskLevel), [.advanced])
+
+        try Data("app_3-1.0.pom>central=\n".utf8).write(to: version.appending(path: "_remote.repositories"))
+        let downloaded = await JavaBuildCachesRule().customScan(environment: environment) ?? []
+        XCTAssertEqual(downloaded.map(\.riskLevel), [.review])
+        XCTAssertEqual(downloaded.first?.reason.contains("sbt publishM2"), true)
+    }
+
     func testGradleWrapperDistsFlagged() async throws {
         let tmp = makeTempDir()
         defer { try? FileManager.default.removeItem(at: tmp) }
@@ -329,10 +360,10 @@ final class ProjectRootDiscoveryTests: XCTestCase {
         XCTAssertTrue(paths.contains("/Users/user/Projects/mylib"))
     }
 
-    /// Regression: SpotlightQueryRunner previously used `[weak self]` with no strong
+    /// Regression: the Spotlight runner previously used `[weak self]` with no strong
     /// retention, so the runner was deallocated immediately, the async continuation
     /// never resumed, and developer/app scans hung forever after `project-artifacts-v2`.
-    func testDiscoverCompletesWithoutHanging() async {
+    func testDiscoverCompletesWithoutHanging() async throws {
         let storeURL = FileManager.default.temporaryDirectory
             .appending(path: "pare_test_\(UUID().uuidString)/project-roots.json")
         defer { try? FileManager.default.removeItem(at: storeURL.deletingLastPathComponent()) }
@@ -354,8 +385,8 @@ final class ProjectRootDiscoveryTests: XCTestCase {
         }
 
         XCTAssertTrue(completed, "discover() hung past 15s — Spotlight continuation likely leaked")
-        let date = await discovery.discoveryDate
-        XCTAssertNotNil(date, "discover() should record lastDiscoveredAt on completion")
+        let saved = try JSONDecoder().decode(ProjectRootsStore.self, from: Data(contentsOf: storeURL))
+        XCTAssertNotNil(saved.lastDiscoveredAt, "discover() should record lastDiscoveredAt on completion")
     }
 }
 
@@ -506,7 +537,7 @@ final class ProjectArtifactsRuleTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suiteName)!
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let manualStore = ProjectScanPathStore(defaults: defaults)
-        manualStore.setAll([tmp.path])
+        manualStore.add(tmp.path)
 
         // Discovery has NO roots — only the manual store points at tmp.
         let discovery = makeIsolatedDiscovery(manual: [], confirmed: [])

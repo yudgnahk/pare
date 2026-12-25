@@ -1,9 +1,6 @@
-import AppKit
 import Foundation
 
-/// Marketplace staging folders left behind by interrupted Codex installs and upgrades. One finding per
-/// abandoned folder (rolled up to one row per root in the UI); nothing is reported while Codex or
-/// ChatGPT runs. Every condition lives in `ScanPolicy.isReclaimableCodexStagingEntry`.
+/// Staging folders left by interrupted Codex installs; nothing is reported while Codex or ChatGPT runs.
 public struct CodexStagingRule: ScanRule {
     public let id = "codex-staging"
     public let title = "Codex Staging Leftovers"
@@ -73,7 +70,7 @@ public enum CodexActivity {
             executable: URL(fileURLWithPath: "/bin/ps"),
             arguments: ["-axco", "comm="]
         )
-        let bundles = NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)
+        let bundles = WorkspaceRunningAppsProvider().runningApps().compactMap(\.bundleIdentifier)
         return isRunning(processNames: processes, bundleIdentifiers: bundles)
     }
 }

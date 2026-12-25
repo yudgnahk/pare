@@ -1,8 +1,7 @@
 import Foundation
 import PareCore
 
-/// Which cleanup confirmation sheet is pending. One value replaces the three
-/// `@Published Bool` sheet flags (quick / deep / selected).
+/// Which cleanup confirmation sheet is pending.
 enum PendingCleanup: String, Identifiable, Equatable {
     case quick
     case deep
@@ -16,9 +15,7 @@ enum PendingCleanup: String, Identifiable, Equatable {
     var isSmartScan: Bool { self != .diskReview }
 }
 
-/// Drives the cleanup lifecycle (confirm → clean → done/undo) against
-/// `CleanupEngine`. One `perform` body replaces the three near-identical
-/// `confirm*Clean` implementations.
+/// Drives one cleanup against `CleanupEngine`: confirm, clean, done, undo.
 @MainActor
 final class CleanupCoordinator: ObservableObject {
     enum CleanupState: Equatable {
@@ -41,12 +38,8 @@ final class CleanupCoordinator: ObservableObject {
     /// One line replacing the skip rows a shared symlinked ancestor (e.g. home) blocked.
     @Published private(set) var symlinkSkipExplanation: String?
 
-    /// Notes for the result card: shared-symlink skips and an unavailable open-file check.
-    var resultExplanation: String? {
-        let unavailable = lastResult?.inUseCheckUnavailable == true ? CleanupResult.inUseCheckUnavailableNote : nil
-        let notes = [symlinkSkipExplanation, unavailable].compactMap { $0 }
-        return notes.isEmpty ? nil : notes.joined(separator: " ")
-    }
+    /// What the last Undo left behind, for the banner.
+    @Published private(set) var undoReport: RestoreReport?
 
     /// Run after every cleanup or undo; each screen sharing this coordinator registers one.
     private var completionHandlers: [() -> Void] = []
@@ -71,6 +64,14 @@ final class CleanupCoordinator: ObservableObject {
     var isUndoing: Bool {
         if case .undoing = state { return true }
         return false
+    }
+
+    /// True while a result card, undo state or error is on screen.
+    var hasResultToShow: Bool {
+        switch state {
+        case .idle, .confirming: return false
+        case .cleaning, .done, .undoing, .undone, .error: return true
+        }
     }
 
     /// Estimated vs measured reclaim for the last real cleanup; nil when nothing was cleaned.
@@ -107,6 +108,7 @@ final class CleanupCoordinator: ObservableObject {
         lastResult = nil
         lastOutcome = nil
         undoTransaction = nil
+        undoReport = nil
         symlinkSkipExplanation = nil
         transactionSaveError = nil
 
@@ -153,8 +155,10 @@ final class CleanupCoordinator: ObservableObject {
 
         Task(priority: .userInitiated) {
             let result = await engine.restore(transaction: tx)
-            undoTransaction = CleanupUndoPlan.remaining(in: tx, failedPaths: Set(result.failed.map { $0.path }))
-            // Undo honesty (R0.7): failed restores must never be presented as success.
+            let retryable = result.failed.filter(\.canRetry).map(\.path)
+            undoTransaction = CleanupUndoPlan.remaining(in: tx, failedPaths: Set(retryable))
+            undoReport = RestoreReport(result: result)
+            // A failed restore must never look like success.
             state = .undone(restoredCount: result.restored.count, failedCount: result.failed.count)
             notifyCompletion()
         }
@@ -166,8 +170,9 @@ final class CleanupCoordinator: ObservableObject {
 
     #if DEBUG
     /// Lets the snapshot renderer show result states without touching the filesystem.
-    func applySnapshotState(_ snapshot: CleanupState, outcome: CleanupOutcome? = nil) {
+    func applySnapshotState(_ snapshot: CleanupState, outcome: CleanupOutcome? = nil, undo: CleanupTransaction? = nil) {
         state = snapshot
+        undoTransaction = undo
         lastOutcome = outcome
     }
     #endif

@@ -42,7 +42,7 @@ public struct AndroidEmulatorImagesRule: ScanRule {
         let headline = "Android emulator \"\(candidate.name)\""
         let action = candidate.isRegistered
             ? "Delete it in Android Studio's Device Manager, or run `avdmanager delete avd -n \(candidate.name)`"
-            : "Not registered with Android Studio (no .ini points at this folder); quit the emulator and delete the folder in Finder if you no longer need it"
+            : "Not registered with Android Studio; quit the emulator, then delete the folder in Finder if you no longer need it"
         return ScanFinding(
             category: category,
             riskLevel: riskLevel,

@@ -1,8 +1,6 @@
 import Foundation
 
-/// Pure filter/sort predicates for the Homebrew manager lists.
-/// Lives next to `BrewBulkPlanning` so PareCore tests can cover list
-/// presentation logic without a PareApp test target.
+/// Filters and sorts the Homebrew lists, without UI so PareCore tests can cover it.
 public enum BrewListFiltering {
 
     public enum FormulaSortField: String, CaseIterable, Sendable {
@@ -11,7 +9,6 @@ public enum BrewListFiltering {
         case installed = "Installed"
     }
 
-    /// Case-insensitive name/description search + configurable sort.
     public static func filterFormulae(
         _ formulae: [BrewFormula],
         search: String,
@@ -79,8 +76,7 @@ public enum BrewListFiltering {
         }
     }
 
-    /// Outdated packages that `brew upgrade` (non-greedy) will touch.
-    /// Self-updating casks are excluded — they update themselves.
+    /// Outdated packages without the casks that update themselves.
     public static func brewManagedOutdated(
         _ packages: [BrewOutdatedPackage]
     ) -> [BrewOutdatedPackage] {

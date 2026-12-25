@@ -1,10 +1,8 @@
 import SwiftUI
 import PareCore
 
-/// Tile swatch and symbol for a Disk Analyzer `DiskKind`.
-///
-/// Folder uses `accentDeep` (plain `accent`'s dark-mode seafoam is too light for a white
-/// glyph, ~2:1); every other kind reuses a `CategoryStyle` hue so the palette stays one system.
+/// Tile swatch and symbol for a `DiskKind`.
+// Folder uses `accentDeep`: plain `accent` in dark mode gives a white glyph only ~2:1 contrast.
 enum DiskKindStyle {
     // MARK: - Swatch (light/dark tile fill)
 

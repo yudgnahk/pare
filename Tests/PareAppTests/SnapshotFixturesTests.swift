@@ -9,7 +9,7 @@ final class SnapshotFixturesTests: XCTestCase {
     private let fakeRoot = SnapshotFixtures.root + "/"
 
     func testScanFindingsLiveUnderTheFakeRoot() {
-        let paths = SnapshotFixtures.scanReport.findings.map(\.path)
+        let paths = (SnapshotFixtures.scanReport.findings + SnapshotFixtures.onlyCopyReport.findings).map(\.path)
 
         XCTAssertFalse(paths.isEmpty)
         for path in paths {

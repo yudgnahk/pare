@@ -11,6 +11,9 @@ struct FullDiskAccessCard: View {
         case permissionsUpdatedNeedsRescan
     }
 
+    static let openSettingsTitle = "Open System Settings"
+    static let steps = "Turn on Pare, then reopen it."
+
     let style: Style
     var onOpenSettings: (() -> Void)?
     var onDismiss: (() -> Void)?
@@ -70,7 +73,7 @@ struct FullDiskAccessCard: View {
     private var actionButtonViews: some View {
         if showsOpenSettings, let onOpenSettings {
             SecondaryActionButton(
-                title: "Open Settings",
+                title: Self.openSettingsTitle,
                 systemImage: "lock.shield",
                 role: .accent,
                 action: onOpenSettings
@@ -91,7 +94,7 @@ struct FullDiskAccessCard: View {
         case .fullDiskAccess:
             return "Full Disk Access recommended"
         case .emptyScan(let missing):
-            return missing ? "Scan looks empty — check permissions" : "Nothing reclaimable right now"
+            return missing ? "Scan looks empty" : "Nothing reclaimable right now"
         case .permissionsUpdatedNeedsRescan:
             return "Permissions updated — rescan"
         }
@@ -100,10 +103,10 @@ struct FullDiskAccessCard: View {
     private var detail: String {
         switch style {
         case .fullDiskAccess:
-            return "Without it, Pare misses many caches and developer folders."
+            return "Without it, Pare misses many caches and developer folders. \(Self.steps)"
         case .emptyScan(let missing):
             if missing {
-                return "Found ~0. Full Disk Access is probably off."
+                return "Full Disk Access is probably off. \(Self.steps)"
             }
             return "No safe items found; project paths in Settings can find more."
         case .permissionsUpdatedNeedsRescan:

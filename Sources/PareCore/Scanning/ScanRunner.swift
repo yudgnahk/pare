@@ -44,36 +44,45 @@ public struct ScanRunner: Sendable {
             effectiveTraversal = traversal
         }
 
-        var tagged: [(ruleIndex: Int, finding: ScanFinding)] = []
-        var ruleFailures: [ScanRuleFailure] = []
-        var incompleteRules: [ScanIncompleteRule] = []
-        var unreadable: Set<String> = []
-        let total = rules.count
         // Fresh per-scan size index: rules sizing overlapping trees share one
         // walk per directory within this run, but never across runs.
         let runEnvironment = environment.withFreshSizeIndex()
-
-        for (index, rule) in rules.enumerated() {
-            guard !Task.isCancelled else { break }
-            let outcome = await runRule(
-                rule,
-                environment: runEnvironment,
-                traversal: effectiveTraversal
-            )
-            tagged.append(contentsOf: outcome.findings.map { (ruleIndex: index, finding: $0) })
-            if let failure = outcome.failure {
-                ruleFailures.append(failure)
-            }
-            if let incomplete = outcome.incomplete {
-                incompleteRules.append(incomplete)
-            }
-            unreadable.formUnion(outcome.unreadablePaths)
-            onProgress?(index + 1, total, rule.title)
-        }
+        let outcomes = await outcomes(
+            of: rules, environment: runEnvironment, traversal: effectiveTraversal, onProgress: onProgress
+        )
 
         // Persist the mtime index once per scan (stores only mark it dirty).
         await cache?.flush()
+        return report(from: outcomes)
+    }
 
+    /// Custom scans run side by side; rules that need file listings run here one at a time. Results are in rule order.
+    private func outcomes(
+        of rules: [any ScanRule],
+        environment: ScanEnvironment,
+        traversal: any FileTraversing,
+        onProgress: ProgressHandler?
+    ) async -> [(ruleIndex: Int, outcome: RuleOutcome)] {
+        for rule in rules where !Task.isCancelled { await rule.prepare(environment: environment) }
+        let lanes = RuleLanes(rules: rules, environment: environment)
+        var landed: [Int: RuleOutcome] = [:]
+        await withTaskCancellationHandler {
+            for await (index, scanned) in lanes.outcomes {
+                guard !Task.isCancelled else { break }
+                landed[index] = await outcome(of: rules[index], scanned: scanned, environment: environment, traversal: traversal)
+                onProgress?(landed.count, rules.count, rules[index].title)
+            }
+            await lanes.waitUntilIdle()
+        } onCancel: {
+            lanes.cancel()
+        }
+        return landed.sorted { $0.key < $1.key }.map { (ruleIndex: $0.key, outcome: $0.value) }
+    }
+
+    private func report(from outcomes: [(ruleIndex: Int, outcome: RuleOutcome)]) -> ScanReport {
+        let tagged = outcomes.flatMap { ruleIndex, outcome in
+            outcome.findings.map { (ruleIndex: ruleIndex, finding: $0) }
+        }
         // Rules overlap (same folder, or a folder and files inside it); totals must count each path once.
         let findings = FindingDeduplicator.deduplicate(tagged)
         var grouped: [ScanCategory: (Int64, Int)] = [:]
@@ -97,9 +106,9 @@ public struct ScanRunner: Sendable {
         return ScanReport(
             findings: finalFindings,
             summaries: summaries,
-            ruleFailures: ruleFailures,
-            unreadableLocations: unreadable.sorted(),
-            incompleteRules: incompleteRules
+            ruleFailures: outcomes.compactMap(\.outcome.failure),
+            unreadableLocations: Set(outcomes.flatMap(\.outcome.unreadablePaths)).sorted(),
+            incompleteRules: outcomes.compactMap(\.outcome.incomplete)
         )
     }
 
@@ -115,32 +124,34 @@ public struct ScanRunner: Sendable {
         var incomplete: ScanIncompleteRule? = nil
     }
 
-    private func runRule(
+    private func outcome(
+        of rule: any ScanRule,
+        scanned: RuleLanes.Outcome,
+        environment: ScanEnvironment,
+        traversal: any FileTraversing
+    ) async -> RuleOutcome {
+        switch scanned {
+        case .finished(let result):
+            return RuleOutcome(
+                findings: result.findings.filter { !isHeldByExclusion($0) },
+                incomplete: result.incompleteMessage.map {
+                    ScanIncompleteRule(ruleID: rule.id, ruleTitle: rule.title, message: $0)
+                }
+            )
+        case .failed(let message):
+            // A throwing rule is reported as failed, never as "found nothing".
+            return RuleOutcome(failure: ScanRuleFailure(ruleID: rule.id, ruleTitle: rule.title, message: message))
+        case .needsTraversal:
+            return await traverse(rule, environment: environment, traversal: traversal)
+        }
+    }
+
+    private func traverse(
         _ rule: any ScanRule,
         environment: ScanEnvironment,
         traversal: any FileTraversing
     ) async -> RuleOutcome {
         var outcome = RuleOutcome()
-
-        do {
-            if let result = try await rule.customScanResult(environment: environment) {
-                outcome.findings = result.findings.filter { !exclusionList.isExcluded($0.path) }
-                outcome.incomplete = result.incompleteMessage.map {
-                    ScanIncompleteRule(ruleID: rule.id, ruleTitle: rule.title, message: $0)
-                }
-                return outcome
-            }
-        } catch {
-            // R1.2: a throwing rule is a failed rule — report it, never mask it
-            // as "found nothing".
-            outcome.failure = ScanRuleFailure(
-                ruleID: rule.id,
-                ruleTitle: rule.title,
-                message: error.localizedDescription
-            )
-            return outcome
-        }
-
         let directories = rule.targetDirectories(environment: environment)
         let result = await traversal.collectFilesReportingErrors(in: directories)
         outcome.unreadablePaths = result.unreadablePaths
@@ -163,6 +174,12 @@ public struct ScanRunner: Sendable {
         }
 
         return outcome
+    }
+
+    /// Cleanup never takes a folder that holds an excluded path, so it is not offered; size-only rows are never cleaned.
+    private func isHeldByExclusion(_ finding: ScanFinding) -> Bool {
+        finding.riskLevel == .advanced
+            ? exclusionList.isExcluded(finding.path) : exclusionList.blocksRemoval(of: finding.path)
     }
 
     /// Category summaries and `totalReclaimableBytes` only include cleanable findings.

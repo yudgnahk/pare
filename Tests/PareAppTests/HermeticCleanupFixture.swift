@@ -14,6 +14,7 @@ struct HermeticCleanupFixture {
     let homeDirectory: URL
     let store: CleanupTransactionStore
 
+    /// `name` is part of every path, so it must not contain a `ScanPolicy.sensitiveDataMarkers` word such as "history".
     init(name: String) throws {
         root = URL(fileURLWithPath: "/private/tmp/\(name)-\(UUID().uuidString)")
         cacheDirectory = root.appending(path: "Library/Caches/com.pare.test")
@@ -50,16 +51,24 @@ struct HermeticCleanupFixture {
             projectRootsProvider: { [] },
             exclusionsProvider: { .empty },
             now: { .distantFuture },
-            trashItem: { url in
-                let destination = trash.appending(path: "\(UUID().uuidString)-\(url.lastPathComponent)")
-                try FileManager.default.moveItem(at: url, to: destination)
-                return destination
-            },
+            trashItem: { try Self.moveToFakeTrash($0, trash) },
             openFiles: NothingOpenProvider(),
             runningApps: NothingRunningProvider(),
             permanentDeletion: PermanentCacheDeletion(mountPoints: { [] }),
             homeDirectory: homeDirectory
         )
+    }
+
+    /// A freed name goes to the next item, as in the macOS Trash.
+    private static func moveToFakeTrash(_ url: URL, _ trash: URL) throws -> URL {
+        var destination = trash.appending(path: url.lastPathComponent)
+        var copy = 2
+        while EntryPresence(path: destination.path) == .present {
+            destination = trash.appending(path: "\(url.lastPathComponent) \(copy)")
+            copy += 1
+        }
+        try FileManager.default.moveItem(at: url, to: destination)
+        return destination
     }
 
     func remove() {

@@ -367,7 +367,8 @@ final class CleanupRestoreIntegrationTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: file2.path))
 
         // Restore.
-        let (restored, skipped) = await engine.restore(transaction: tx)
+        let outcome = await engine.restore(transaction: tx)
+        let (restored, skipped) = (outcome.restored, outcome.failed)
 
         XCTAssertEqual(restored.count, cleanResult.succeeded.count,
                        "All cleaned files should be restorable")
@@ -470,7 +471,8 @@ final class CleanupRestoreIntegrationTests: XCTestCase {
                         reason: "test", riskLevel: .safe)
         ])
         let engine = CleanupEngineFixture.make(store: makeStore())
-        let (restored, skipped) = await engine.restore(transaction: tx)
+        let outcome = await engine.restore(transaction: tx)
+        let (restored, skipped) = (outcome.restored, outcome.failed)
 
         XCTAssertTrue(restored.isEmpty, "Dry-run transaction should not restore anything")
         XCTAssertEqual(skipped.count, 1)

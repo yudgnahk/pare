@@ -34,10 +34,10 @@ extension ScanPolicy {
     }
 
     /// An older store written this recently may still serve a project pinned to an older pnpm through corepack.
-    public static let pnpmStoreRecentWriteSeconds: TimeInterval = 14 * 24 * 60 * 60
+    public static let pnpmStoreRecentWriteSeconds: TimeInterval = 14 * .day
 
-    /// A store version strictly older than the active one, in the same store root, as a real folder, and not
-    /// written recently. Nil `activeStore` (pnpm absent or silent) fails closed.
+    /// A store version strictly older than the active one, in the same store root, as a real folder, with no installed
+    /// packages and not written recently. Nil `activeStore` (pnpm absent or silent) fails closed.
     public static func isReclaimableOldPnpmStore(_ url: URL, activeStore: URL?, now: Date = Date()) -> Bool {
         guard let activeStore,
               let active = pnpmStoreVersion(activeStore.lastPathComponent),
@@ -47,10 +47,18 @@ extension ScanPolicy {
               !hasSymbolicLinkComponent(atPath: url.path),
               let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
               values.isDirectory == true, values.isSymbolicLink != true else { return false }
-        return !isRecentlyWrittenPnpmStore(url, now: now)
+        return !holdsInstalledPnpmPackages(url) && !isRecentlyWrittenPnpmStore(url, now: now)
     }
 
-    /// The folder, its `index/` and `files/`, and their shard folders (which change when pnpm adds a package).
+    /// Global tools, and projects on the global virtual store, link into `links/` and run from there.
+    public static func holdsInstalledPnpmPackages(_ store: URL) -> Bool {
+        !isMissingOrEmptyFolder(store.appending(path: "links"))
+    }
+
+    /// Store v11 keeps its index in a database; writes land in the `-wal` file first.
+    private static let pnpmStoreIndexFileNames = ["index.db", "index.db-wal"]
+
+    /// The folder, its index and `files/`, and their shard folders (which change when pnpm adds a package).
     /// An unreadable date counts as recent.
     static func isRecentlyWrittenPnpmStore(_ url: URL, now: Date) -> Bool {
         let cutoff = now.addingTimeInterval(-pnpmStoreRecentWriteSeconds)
@@ -59,7 +67,9 @@ extension ScanPolicy {
         let shards = shardParents.flatMap { parent in
             (try? FileManager.default.contentsOfDirectory(at: parent, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
         }
-        return ([url] + shardParents + shards).contains { entry in
+        let indexFiles = pnpmStoreIndexFileNames.map { url.appending(path: $0) }
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
+        return ([url] + indexFiles + shardParents + shards).contains { entry in
             guard let written = try? entry.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate else {
                 return true
             }

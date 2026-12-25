@@ -4,12 +4,24 @@ import SwiftUI
 struct LoadingStateView: View {
     let message: String
     var detail: String? = nil
+    var onCancel: (() -> Void)? = nil
 
     @Environment(\.pareDisplayScale) private var scale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var spinning = false
 
     var body: some View {
+        VStack(spacing: 14) {
+            status
+            if let onCancel {
+                SecondaryActionButton(title: "Cancel", systemImage: "xmark", action: onCancel)
+                    .keyboardShortcut(.cancelAction)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var status: some View {
         VStack(spacing: 14) {
             ZStack {
                 Circle()
@@ -33,7 +45,6 @@ struct LoadingStateView: View {
                     .foregroundStyle(AppTheme.textSecondary)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear { spinning = true }
         .accessibilityElement(children: .combine)
     }

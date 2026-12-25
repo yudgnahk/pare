@@ -1,15 +1,7 @@
 import Foundation
 
-/// Docker Desktop **log** coverage only.
-///
-/// Safe-to-delete paths (daemon / UI logs — not the VM disk):
-///   - `~/Library/Containers/com.docker.docker/Data/log/`
-///   - `~/Library/Group Containers/group.com.docker/log/`
-///
-/// The VM disk under `…/data/vms/` (including `Docker.raw`) is **never scanned as a finding**.
-/// It is not a normal cache; it holds images, containers, build cache, and volumes.
-/// CleanupEngine still path-blocks that tree via `ScanPolicy.isDockerNeverDeletePath`.
-/// Users reclaim space with Maintenance → Docker System Prune (`docker system prune -f`, no `--volumes`).
+/// Docker Desktop logs only.
+/// Never the VM disk under `data/vms/`: it holds images and volumes, and only `docker system prune` may shrink it.
 public struct DockerStorageRule: ScanRule {
     public let id = "docker-storage"
     public let title = "Docker Desktop Logs"

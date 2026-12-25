@@ -1,14 +1,7 @@
 import Combine
 import Foundation
 
-/// App-level owner of every screen's view model.
-///
-/// Screens previously created their own `@StateObject` view models, and the
-/// shell stamped `.id(selection)` on the detail pane — so every tab switch
-/// destroyed the outgoing screen's state and re-ran its inventory scans.
-/// Owning the models here keeps loaded lists, selections, and in-flight
-/// operations alive across navigation. Construction is cheap: no model starts
-/// scanning until its screen appears.
+/// Owns every screen's view model, so lists, selections and running operations survive tab switches.
 @MainActor
 final class AppModelStore: ObservableObject {
     /// One coordinator for Smart Scan and the Disk Analyzer: one busy guard, and each refreshes after the other cleans.
@@ -16,11 +9,13 @@ final class AppModelStore: ObservableObject {
     let scan: ScanDashboardViewModel
     let history: HistoryViewModel
     let apps = AppManagerViewModel()
-    let homebrew = HomebrewManagerViewModel()
+    let homebrew: HomebrewManagerViewModel
     let maintenance = MaintenanceViewModel()
     let processes: ProcessMonitorViewModel
     /// Shared by the sidebar meter and Smart Scan so every disk readout agrees.
     let volume = VolumeUsageModel()
+    /// One list behind both Excluded Paths sheets; a folder added there leaves the results at once.
+    lazy var exclusions = ExclusionListViewModel(onAdded: { [weak scan] in scan?.applyExclusions(of: $0) })
     lazy var disk = DiskAnalyzerViewModel(
         findingsProvider: { [scan] in scan.latestFindingsSnapshot },
         smartScanRunning: scan.$state.map { $0 == .scanning }.eraseToAnyPublisher(),
@@ -28,12 +23,25 @@ final class AppModelStore: ObservableObject {
     )
 
     /// Injectable so the DEBUG snapshot renderer can run on an engine that never touches real files.
-    init(cleanup: CleanupCoordinator? = nil, history: HistoryViewModel? = nil, processes: ProcessMonitorViewModel? = nil) {
+    init(
+        cleanup: CleanupCoordinator? = nil, history: HistoryViewModel? = nil,
+        processes: ProcessMonitorViewModel? = nil, homebrew: HomebrewManagerViewModel? = nil
+    ) {
         let cleanup = cleanup ?? CleanupCoordinator()
         self.cleanup = cleanup
+        self.homebrew = homebrew ?? HomebrewManagerViewModel()
         self.processes = processes ?? ProcessMonitorViewModel()
         self.scan = ScanDashboardViewModel(cleanup: cleanup)
         self.history = history ?? HistoryViewModel()
-        cleanup.addCompletionHandler { [volume] in volume.refresh() }
+        apps.homebrew = self.homebrew
+        apps.onInstalledAppsChanged = { [weak homebrew = self.homebrew] in homebrew?.markStale() }
+        self.homebrew.onInstalledAppsChanged = { [weak apps] in apps?.markStale() }
+        cleanup.addCompletionHandler { [volume, apps, history = self.history] in
+            // A clean can remove an old app copy, and Undo can bring one back.
+            apps.markStale()
+            volume.refresh()
+            // An open History would otherwise offer Restore on rows from before this clean or Undo.
+            history.load()
+        }
     }
 }

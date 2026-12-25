@@ -13,6 +13,8 @@ struct DiskReviewTray: View {
     let onReviewAndClean: () -> Void
     var onRemove: (ScanFinding) -> Void = { _ in }
     var isCleaning = false
+    /// Possible only copies the user's folders hold but the tray does not.
+    var leftOutNote: String?
     /// Non-nil disables Review & Clean and explains why in its tooltip.
     var blockedReason: String?
 
@@ -20,8 +22,17 @@ struct DiskReviewTray: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            if !findings.isEmpty {
+            if !onlyCopies.isEmpty {
+                onlyCopyList
+            }
+            if !otherFindings.isEmpty {
                 findingChips
+            }
+            if let leftOutNote {
+                Text(leftOutNote)
+                    .font(scale.caption)
+                    .foregroundStyle(AppTheme.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             actionBar
         }
@@ -33,19 +44,44 @@ struct DiskReviewTray: View {
         }
     }
 
+    private static let visibleOnlyCopies = 3
+
+    private var onlyCopies: [ScanFinding] { findings.filter(\.mayBeOnlyCopy) }
+    private var otherFindings: [ScanFinding] { findings.filter { !$0.mayBeOnlyCopy } }
+
+    /// One line each, so no warning hides past the edge of the chip row.
+    @ViewBuilder
+    private var onlyCopyList: some View {
+        let list = VStack(alignment: .leading, spacing: 6) {
+            ForEach(onlyCopies, id: \.path, content: findingChip)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        if onlyCopies.count > Self.visibleOnlyCopies {
+            ScrollView { list }.frame(height: 84)
+        } else {
+            list
+        }
+    }
+
     private var findingChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(findings, id: \.path) { finding in
-                    findingChip(finding)
-                }
+                ForEach(otherFindings, id: \.path, content: findingChip)
             }
         }
     }
 
     private func findingChip(_ finding: ScanFinding) -> some View {
-        HStack(spacing: 6) {
-            Text(URL(fileURLWithPath: finding.path).lastPathComponent)
+        let warning = finding.onlyCopyWarning
+        let title = warning ?? URL(fileURLWithPath: finding.path).lastPathComponent
+        return HStack(spacing: 6) {
+            if warning != nil {
+                Image(systemName: "exclamationmark.shield")
+                    .font(scale.font(11, weight: .semibold))
+                    .foregroundStyle(AppTheme.review)
+                    .accessibilityHidden(true)
+            }
+            Text(title)
                 .font(scale.font(11, weight: .medium))
                 .lineLimit(1)
                 .help(finding.path)
@@ -57,11 +93,11 @@ struct DiskReviewTray: View {
             .buttonStyle(.plain)
             .disabled(isCleaning)
             .help("Remove from Review")
-            .accessibilityLabel("Remove \(URL(fileURLWithPath: finding.path).lastPathComponent) from Review")
+            .accessibilityLabel("Remove \(title) from Review")
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
-        .background(AppTheme.Fill.subtle, in: Capsule())
+        .background(warning == nil ? AppTheme.Fill.subtle : AppTheme.review.opacity(0.12), in: Capsule())
     }
 
     private var actionBar: some View {
@@ -99,41 +135,29 @@ struct DiskReviewTray: View {
         let itemWord = count == 1 ? "item" : "items"
         var text = "Review: \(count) \(itemWord) · \(formatBytes(totalBytes))"
         if reviewRiskCount > 0 {
-            text += " · \(reviewRiskCount) review-risk"
+            text += " · \(reviewRiskCount) Review"
         }
         return text
     }
 }
 
-/// Builds the confirmation sheet config for the review tray's contents.
 enum DiskReviewTrayConfirmation {
-    static func config(
-        count: Int,
-        totals: CleanupRouteTotals,
-        reviewRiskCount: Int,
-        paths: [String]
-    ) -> CleanConfirmationSheet.Config {
-        let itemWord = count == 1 ? "Smart Scan finding" : "Smart Scan findings"
-        var infoLines = CleanConfirmationSheet.InfoLine.routeLines(for: totals)
+    static func config(findings: [ScanFinding], totals: CleanupRouteTotals) -> CleanConfirmationSheet.Config {
+        let itemWord = findings.count == 1 ? "finding" : "findings"
+        let reviewRiskCount = findings.filter { $0.riskLevel == .review }.count
+        var infoLines = CleanConfirmationSheet.InfoLine.onlyCopyLines(for: findings)
+            + CleanConfirmationSheet.InfoLine.routeLines(for: totals)
         infoLines.append(.init(
             icon: "folder",
             color: AppTheme.accent,
             text: "Each finding is cleaned whole, unselected parts too."
         ))
         let hasReviewRisk = reviewRiskCount > 0
-        if hasReviewRisk {
-            infoLines.append(
-                .init(
-                    icon: "exclamationmark.triangle",
-                    color: AppTheme.review,
-                    text: "\(reviewRiskCount) review-risk \(reviewRiskCount == 1 ? "item" : "items") included."
-                )
-            )
-        }
-        if paths.isEmpty {
+        if findings.isEmpty {
             infoLines.append(.init(icon: "exclamationmark.triangle", color: AppTheme.warning, text: "Not in the latest scan; skipped."))
         }
-        infoLines.append(contentsOf: paths.sorted().map { path in
+        // The warning lines above already name the possible only copies.
+        infoLines.append(contentsOf: findings.filter { !$0.mayBeOnlyCopy }.map(\.path).sorted().map { path in
             .init(
                 icon: "doc.text",
                 color: AppTheme.textSecondary,
@@ -143,11 +167,11 @@ enum DiskReviewTrayConfirmation {
 
         return CleanConfirmationSheet.Config(
             title: "Review & Clean",
-            subtitle: "\(count) \(itemWord) selected",
+            subtitle: "\(findings.count) \(itemWord)",
             headerIcon: "tray.and.arrow.down.fill",
             headerTint: hasReviewRisk ? AppTheme.review : AppTheme.accent,
             warningText: hasReviewRisk
-                ? "Includes Review items."
+                ? "Includes \(reviewRiskCount) Review \(reviewRiskCount == 1 ? "item" : "items")."
                 : nil,
             infoLines: infoLines,
             confirmTint: hasReviewRisk ? AppTheme.review : AppTheme.success

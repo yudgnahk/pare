@@ -2,7 +2,6 @@ import Foundation
 
 // MARK: - CleanupResult
 
-/// Summary of a completed cleanup run.
 public struct CleanupResult: Sendable {
     /// Items moved to the Trash or, per `CleanupItem.route`, deleted permanently (or dry-run candidates).
     public let succeeded: [CleanupItem]
@@ -16,9 +15,6 @@ public struct CleanupResult: Sendable {
     /// True when the open-file check could not run for this batch: only running apps' caches, cached
     /// databases, partial downloads and project dependency folders were held back.
     public let inUseCheckUnavailable: Bool
-
-    public static let inUseCheckUnavailableNote =
-        "Couldn't check open files, so app caches, databases, downloads and dependency folders were held back."
 
     init(
         succeeded: [CleanupItem],
@@ -41,18 +37,8 @@ public struct CleanupResult: Sendable {
 
 // MARK: - CleanupEngine
 
-/// Moves selected `ScanFinding` items to the Trash, records a `CleanupTransaction`,
-/// and supports dry-run mode and undo/restore. With `deletesCachesPermanently`, items that
-/// `ScanPolicy.deletionRoute` routes `.permanent` are removed for good instead.
-///
-/// Safety rules applied to every finding before deletion:
-/// 1. Docker VM disk paths (`Docker.raw` / `…/data/vms/…`) are always blocked — never Trash them;
-///    they hold images, containers, **and volumes**. Reclaim only via Docker CLI without `--volumes`.
-/// 2. `ADVANCED`-risk findings are always blocked — they require app-native prune flows.
-/// 3. The path must pass `ScanPolicy.isLowImpactPath` OR persona markers —
-///    whichever gate the matching rule used originally.  We re-verify here as a belt-and-suspenders check.
-/// 4. The file must exist on disk.
-/// 5. The minimum age threshold from `ScanPolicy.defaultMinimumAgeSeconds` must still be satisfied.
+/// Moves findings to the Trash with an undo record; only `ScanPolicy.deletionRoute` may route one `.permanent`.
+/// Every path is re-checked against `ScanPolicy` here, because a finding can be stale or mislabelled.
 public actor CleanupEngine {
     private let store: CleanupTransactionStore
     /// Supplies the registered project scan roots (Spotlight-discovered + manual) used by
@@ -84,7 +70,7 @@ public actor CleanupEngine {
     private let runningApps: any RunningAppsProviding
     /// Measures volume free space around real runs so the UI can show what the disk actually gained.
     private let freeSpace: any VolumeFreeSpaceProviding
-    /// Running executables for the old-version gates; taken at most once per run.
+    /// Running executables: one list per run for the old-version gates, a fresh one per DerivedData item.
     private let runningExecutables: any RunningExecutablesProviding
     /// Codex staging folders are only cleanable while Codex and ChatGPT are not running. Injectable.
     private let isCodexRunning: @Sendable () async -> Bool
@@ -191,9 +177,7 @@ public actor CleanupEngine {
 
     // MARK: - Quick Clean (safe-risk only)
 
-    /// Moves all `.safe`-risk findings to Trash. Skips `.review` and `.advanced` findings.
-    /// Returns a `CleanupResult` and persists a `CleanupTransaction`.
-    /// `deletesCachesPermanently`: see `clean(findings:profileName:dryRun:deletesCachesPermanently:)`.
+    /// Cleans only the `.safe` findings.
     public func quickClean(
         findings: [ScanFinding],
         profileName: String,
@@ -209,11 +193,8 @@ public actor CleanupEngine {
 
     // MARK: - Deep Clean (safe + review-risk)
 
-    /// Moves both `.safe` and `.review`-risk findings to Trash.
-    /// `.advanced` findings are still always blocked.
-    ///
-    /// Callers **must** present an explicit user-facing warning before invoking this method
-    /// — the `confirmed` parameter acts as an API-level assertion that the warning was shown.
+    /// Cleans `.safe` and `.review` findings, except possible only copies: those need their own tick.
+    /// `confirmed` asserts that the caller showed the user an explicit warning.
     public func deepClean(
         findings: [ScanFinding],
         profileName: String,
@@ -224,7 +205,7 @@ public actor CleanupEngine {
         guard confirmed else {
             return CleanupResult(succeeded: [], skipped: [], transaction: nil)
         }
-        let candidates = findings.filter { $0.riskLevel == .safe || $0.riskLevel == .review }
+        let candidates = findings.filter { ($0.riskLevel == .safe || $0.riskLevel == .review) && !$0.mayBeOnlyCopy }
         return try await clean(
             findings: candidates, reportOnlyHolders: Self.reportOnlyHolderKeys(findings), profileName: profileName,
             dryRun: dryRun, deletesCachesPermanently: deletesCachesPermanently
@@ -233,13 +214,8 @@ public actor CleanupEngine {
 
     // MARK: - Full Clean
 
-    /// Moves the given findings to Trash after applying all safety guards.
-    /// - Parameters:
-    ///   - findings: The findings to clean. `ADVANCED`-risk items are always skipped.
-    ///   - profileName: Name of the scan profile (recorded in the transaction log).
-    ///   - dryRun: When `true`, no files are moved and nothing is persisted.
-    ///   - deletesCachesPermanently: When `true`, items routed `.permanent` are deleted with no undo;
-    ///     callers must have told the user so.
+    /// Cleans the given findings after all safety gates; a dry run moves and saves nothing.
+    /// With `deletesCachesPermanently` some items have no undo, and callers must have told the user so.
     public func clean(
         findings: [ScanFinding],
         profileName: String,
@@ -281,13 +257,10 @@ public actor CleanupEngine {
         guard let exclusions = exclusionsProvider() else { throw CleanupError.exclusionsUnreadable }
         let projectRootPaths = await projectRootsProvider()
         // The .gitignore can change, or files be force-added, between scan and clean.
-        let gitStatuses = await gitInspector.statuses(
-            for: findings.map { URL(fileURLWithPath: $0.path) }.filter {
-                ScanPolicy.requiresGitIgnoreEvidence($0) || ScanPolicy.isProjectDependencyDirectory($0.lastPathComponent)
-            }
-        )
+        let gitStatuses = await gitInspector.cleanupEvidence(for: findings)
         let goCacheRoots = await goCacheLocations.resolveIfNeeded().all
-        let inUse = InUseBatchCheck(openFiles: openFiles, runningApps: runningApps, now: now)
+        let inUse = InUseBatchCheck(
+            openFiles: openFiles, runningApps: runningApps, runningExecutables: runningExecutables, home: homeDirectory, now: now)
         // Checked once per batch, and only when it contains Codex staging paths.
         let codexIdle = findings.contains { ScanPolicy.codexStagingRoot(containing: $0.path) != nil }
             ? !(await isCodexRunning())
@@ -297,21 +270,22 @@ public actor CleanupEngine {
             ? await pnpmActiveStore()
             : nil
 
-        // Durable-undo guarantee: for real runs, the transaction record is written
-        // BEFORE anything is trashed and re-written incrementally during the loop.
-        // If the initial record cannot be persisted, abort — never delete without
-        // a durable undo record.
+        // The undo record is written before anything is trashed; if that fails, nothing is deleted.
         let transactionID = UUID()
         let transactionTimestamp = Date()
+        if !dryRun { store.beginWriting(id: transactionID) }
+        defer { store.endWriting(id: transactionID) }
         var transactionSaveError: String?
         let volumeURL = dryRun ? nil : measurementVolume(for: findings)
         let readingBefore = volumeURL.flatMap { freeSpace.freeSpace(forVolumeContaining: $0) }
         var readingAfter: VolumeFreeSpace?
         var executablesSnapshot: [String]??
-        // Started at the first dependency folder; activity walks past it fail closed.
-        var dependencyActivityDeadline: Date?
+        // Counts activity walks only, or content walks and moves would use up the later folders' share. Past it: refuse.
+        var dependencyActivitySpent: TimeInterval = 0
         // Permanent deletes that failed part-way; `starting` adds the ones about to run.
         var unfinishedDeletions: [CleanupItem] = []
+        // Filled for the last save only, so many skips are not written again at every save.
+        var skipGroups: [CleanupSkipGroup] = []
         // Single files that passed every gate and wait for a full group.
         var pendingFiles: [CleanupItem] = []
 
@@ -325,7 +299,8 @@ public actor CleanupEngine {
                 items: items,
                 freeBytesBefore: bytes.before,
                 freeBytesAfter: bytes.after,
-                unfinishedDeletions: unfinishedDeletions + starting
+                unfinishedDeletions: unfinishedDeletions + starting,
+                skipped: skipGroups
             )
         }
 
@@ -433,7 +408,7 @@ public actor CleanupEngine {
                 continue
             }
 
-            // A stale or mis-tagged `.safe` label on site data or test browsers is never trusted, whichever entry point sent it.
+            // A stale or mis-tagged `.safe` label on site data or a review-required cache is never trusted, whichever entry point sent it.
             if finding.riskLevel == .safe, ScanPolicy.requiresReview(url) {
                 skipped.append(CleanupSkippedItem(path: finding.path, error: .reviewRequired(finding.path)))
                 continue
@@ -450,8 +425,8 @@ public actor CleanupEngine {
             var isProjectDependency = false
             // A version a process runs from must not go when the open-file check cannot see it.
             var isVersionSibling = false
-            // Set only once `oldAppCopyRefusal` found nothing: real apps ship files named like `login.html`.
-            var isProvenOldAppCopy = false
+            // Set only in the branch whose gate just passed: packages and apps ship files named like `login.html`.
+            var provenByGate: ScanPolicy.FolderProof?
 
             if ScanPolicy.isApplicationDirectoryEntry(url, applicationDirectories: applicationDirectories) {
                 // First, so an app named like a backup or a version folder still needs its own proof.
@@ -467,7 +442,12 @@ public actor CleanupEngine {
                     skipped.append(CleanupSkippedItem(path: finding.path, error: error))
                     continue
                 }
-                isProvenOldAppCopy = true
+                provenByGate = .oldAppCopy
+            } else if ScanPolicy.isDeviceBackupGuardedPath(url) {
+                if let rejection = deviceBackupRejection(for: finding) {
+                    skipped.append(CleanupSkippedItem(path: finding.path, error: rejection))
+                    continue
+                }
             } else if ScanPolicy.hasUpgradeBackupSignal(url.lastPathComponent) {
                 // Backup-named paths pass only through the upgrade-backup gate, never the generic allow-lists.
                 if !ScanPolicy.isReclaimableUpgradeBackup(url, now: now()) {
@@ -491,27 +471,36 @@ public actor CleanupEngine {
             } else if ScanPolicy.isPnpmGuardedPath(url) {
                 // Anything in a pnpm store or pnpm home passes only the old-store or wrong-platform check,
                 // never the broad pnpm persona marker.
-                if !ScanPolicy.isReclaimableOldPnpmStore(url, activeStore: activePnpmStore, now: now()),
-                   !ScanPolicy.isCleanableWrongPlatformPath(url) {
-                    skipped.append(CleanupSkippedItem(path: finding.path, error: .unsafePath(finding.path)))
+                if ScanPolicy.isReclaimableOldPnpmStore(url, activeStore: activePnpmStore, now: now()) {
+                    provenByGate = .oldPnpmStore
+                } else if !ScanPolicy.isCleanableWrongPlatformPath(url) {
+                    let error: CleanupError = ScanPolicy.isPnpmStoreVersionPath(url)
+                        && ScanPolicy.holdsInstalledPnpmPackages(url)
+                        ? .versionKept(finding.path, reason: "installed pnpm tools or projects run from this store")
+                        : .unsafePath(finding.path)
+                    skipped.append(CleanupSkippedItem(path: finding.path, error: error))
                     continue
                 }
             } else if ScanPolicy.isProjectDependencyDirectory(url.lastPathComponent) {
                 // Dependency folders pass only their own gate, even under a low-impact or persona path.
                 isProjectDependency = true
-                let activityDeadline = dependencyActivityDeadline
-                    ?? now().addingTimeInterval(ScanPolicy.projectActivityBatchTimeBudget)
-                dependencyActivityDeadline = activityDeadline
-                if !ScanPolicy.isReclaimableProjectDependency(
-                    url, registeredRootPaths: projectRootPaths, tier: dependencyTier(for: url), now: now(),
-                    activityDeadline: activityDeadline, clock: now) {
+                let started = now()
+                let isReclaimable = ScanPolicy.isReclaimableProjectDependency(
+                    url, registeredRootPaths: projectRootPaths, tier: dependencyTier(for: url), now: started,
+                    activityDeadline: started.addingTimeInterval(
+                        ScanPolicy.projectActivityBatchTimeBudget - dependencyActivitySpent),
+                    clock: now)
+                dependencyActivitySpent += now().timeIntervalSince(started)
+                guard isReclaimable else {
                     skipped.append(CleanupSkippedItem(path: finding.path, error: .unsafePath(finding.path)))
                     continue
                 }
                 if !ScanPolicy.gitEvidenceAllows(dependency: url, status: gitStatuses[url.path]) {
-                    skipped.append(CleanupSkippedItem(path: finding.path, error: .notGitIgnored(finding.path)))
+                    let error = Self.gitRejection(of: finding.path, status: gitStatuses[url.path])
+                    skipped.append(CleanupSkippedItem(path: finding.path, error: error))
                     continue
                 }
+                provenByGate = .projectDependency
             } else if codexIdle, ScanPolicy.isReclaimableCodexStagingEntry(url, now: now()) {
                 // Extra allow route: Codex staging leftovers, only while Codex and ChatGPT are not running.
             } else if let rejection = policyRejection(
@@ -526,6 +515,10 @@ public actor CleanupEngine {
                 }
                 skipped.append(CleanupSkippedItem(path: finding.path, error: error))
                 continue
+            } else if finding.category == .projectArtifacts, ScanPolicy.provesProjectArtifact(
+                url, status: gitStatuses[url.path], home: homeDirectory) {
+                // `policyRejection` lets this category through only as a project artifact.
+                provenByGate = .projectArtifact
             }
 
             // Verify the file still exists.
@@ -538,12 +531,16 @@ public actor CleanupEngine {
                 continue
             }
 
-            // Re-verify minimum age for categories that require it.
-            // Wrong-platform binaries/dirs are exempted: a Windows installer in ~/Downloads
-            // or a win32/ native tree is inert on macOS from day zero — age is irrelevant.
-            // Reconstructible package caches use a short floor (active download safety).
+            // Checked before the content walk, which can take seconds, and again by the in-use gate after it.
+            if let holder = await inUse.runningOwnerHolder(forPath: finding.path) {
+                skipped.append(CleanupSkippedItem(path: finding.path, error: .inUse(finding.path, holder: holder)))
+                continue
+            }
+
+            // Wrong-platform files are inert on macOS from day zero, so their age does not matter.
             if !isProjectDependency, !ScanPolicy.isCleanableWrongPlatformPath(url),
-               let minAge = ScanPolicy.minimumAgeSeconds(forCleanupPath: url, category: finding.category) {
+               let minAge = ScanPolicy.minimumAgeSeconds(
+                   forCleanupPath: url, category: finding.category, home: homeDirectory) {
                 if ScanPolicy.isReconstructibleCachePath(url) {
                     // Reconstructible caches have no multi-day age gate (minAge may be 0).
                     if minAge > 0, !ScanPolicy.passesUnusedAge(for: url, minimumAgeSeconds: minAge, now: now()) {
@@ -572,14 +569,18 @@ public actor CleanupEngine {
             // for nested sensitive content (bounded; budget exhausted = refuse).
             let isDirectoryFinding = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
             if isDirectoryFinding {
+                // Without the Trash as a way back, a proof does not relax the names.
+                let proof = route == .trash ? provenByGate : nil
                 switch ScanPolicy.directorySensitiveContent(
-                    under: url, home: homeDirectory,
-                    refusesReadErrors: route == .permanent || isProvenOldAppCopy, isProvenOldAppCopy: isProvenOldAppCopy
+                    under: url, home: homeDirectory, refusesReadErrors: route == .permanent || proof != nil, proof: proof
                 ) {
                 case .clear:
                     break
                 case .found:
                     skipped.append(CleanupSkippedItem(path: finding.path, error: .holdsProtectedContent(finding.path)))
+                    continue
+                case .userWork(let work):
+                    skipped.append(CleanupSkippedItem(path: finding.path, error: .holdsUserWork(finding.path, work)))
                     continue
                 case .budgetExhausted:
                     skipped.append(CleanupSkippedItem(path: finding.path, error: .tooLargeToCheck(finding.path)))
@@ -590,10 +591,9 @@ public actor CleanupEngine {
                 }
             }
 
-            // Last gate before trashing, so the batch's single snapshot is only taken when needed.
-            // A dependency folder is in use when anything inside its project is, e.g. a dev server's cwd.
-            // Without a snapshot: permanent deletes, directories and persona paths fail closed — heuristics cannot
-            // see open files under them (App Support is also covered inside InUseGate itself).
+            // Last gate, so the single snapshot is taken only when needed. A dependency folder is in use when anything
+            // in its project is (a dev server's cwd). Without a snapshot, kinds whose open files the heuristics
+            // cannot see fail closed.
             let inUsePath = isProjectDependency ? url.deletingLastPathComponent().path : finding.path
             let failClosedWithoutSnapshot = isProjectDependency || isVersionSibling
                 || isDirectoryFinding || route == .permanent || isPersonaPath(url)
@@ -627,9 +627,16 @@ public actor CleanupEngine {
                     skipped.append(CleanupSkippedItem(path: finding.path, error: .symbolicLinkBlocked(finding.path)))
                     continue
                 }
+                // The content walk can take minutes, long enough for a new backup to finish.
+                if ScanPolicy.isDeviceBackupGuardedPath(url), let rejection = deviceBackupRejection(for: finding) {
+                    skipped.append(CleanupSkippedItem(path: finding.path, error: rejection))
+                    continue
+                }
                 do {
-                    let trashURL = try trashItem(url)
-                    succeeded.append(CleanupItem(finding: finding, trashedPath: trashURL?.path, route: .trash))
+                    let placement = try TrashedPlacement(moving: url, with: trashItem)
+                    succeeded.append(CleanupItem(
+                        finding: finding, trashedPath: placement.path, trashedIdentity: placement.identity, route: .trash
+                    ))
                 } catch {
                     skipped.append(CleanupSkippedItem(path: finding.path, error: .trashFailed(finding.path, error)))
                     continue
@@ -638,17 +645,14 @@ public actor CleanupEngine {
 
             // Incremental persistence: bound how many trashed items a crash can drop from the record.
             if succeeded.count % Self.incrementalSaveInterval == 0 {
-                do {
-                    try store.save(makeTransaction(succeeded))
-                } catch {
-                    transactionSaveError = error.localizedDescription
-                }
+                saveRecord()
             }
         }
 
         deletePendingFiles(holders: await inUse.holdersFailingClosed(for: pendingFiles.map(\.originalPath)))
 
         readingAfter = volumeURL.flatMap { freeSpace.freeSpace(forVolumeContaining: $0) }
+        skipGroups = CleanupSkipGroup.groups(for: skipped)
         let transaction = makeTransaction(succeeded)
 
         var resultTransaction: CleanupTransaction? = transaction
@@ -679,73 +683,13 @@ public actor CleanupEngine {
 
     // MARK: - Undo / Restore
 
-    /// Restores all items from a previously recorded transaction by moving them
-    /// out of the Trash back to their original locations.
-    ///
-    /// Items that could not be restored are reported in `failed`, each with a reason
-    /// (undo honesty — callers must not present a failed restore as success).
-    public func restore(
-        transaction: CleanupTransaction
-    ) async -> (restored: [String], failed: [(path: String, reason: String)]) {
-        guard !transaction.isDryRun else {
-            return ([], transaction.items.map { ($0.originalPath, "Dry-run transaction — nothing was trashed") })
-        }
-
-        var restored: [String] = []
-        var failed: [(path: String, reason: String)] = []
-
-        for item in transaction.items {
-            do {
-                try restoreFromTrash(item)
-                restored.append(item.originalPath)
-            } catch {
-                failed.append((item.originalPath, error.localizedDescription))
-            }
-        }
-
-        failed += transaction.unfinishedDeletions.map { ($0.originalPath, Self.permanentlyDeletedReason($0)) }
-        return (restored, failed)
-    }
-
-    // MARK: - Single-item restore
-
-    /// Restores one item from the Trash to its original path.
-    /// Throws `CleanupError.restoreFailed` with the underlying reason on failure.
-    public func restoreItem(_ item: CleanupItem) async throws {
-        try restoreFromTrash(item)
-    }
-
-    /// Shared restore primitive — moves one trashed item back to its original path.
-    private func restoreFromTrash(_ item: CleanupItem) throws {
-        guard item.route == .trash else {
-            throw CleanupError.restoreFailed(Self.permanentlyDeletedReason(item))
-        }
-        guard let trashedPath = item.trashedPath else {
-            throw CleanupError.restoreFailed("No Trash location was recorded for \(item.originalPath)")
-        }
-        let trashURL = URL(fileURLWithPath: trashedPath)
-        let destinationURL = URL(fileURLWithPath: item.originalPath)
-
-        guard FileManager.default.fileExists(atPath: trashedPath) else {
-            throw CleanupError.restoreFailed("Trash item no longer exists for \(item.originalPath)")
-        }
-
-        // Create parent directory if needed — a failure here surfaces via the move below.
-        let parentDir = destinationURL.deletingLastPathComponent()
-        try? FileManager.default.createDirectory(at: parentDir, withIntermediateDirectories: true)
-
-        do {
-            try FileManager.default.moveItem(at: trashURL, to: destinationURL)
-        } catch {
-            throw CleanupError.restoreFailed("\(item.originalPath): \(error.localizedDescription)")
-        }
+    /// Moves the record's items back out of the Trash, never overwriting or merging; `failed` says what stayed.
+    /// Pass a transaction reduced to some items to restore only those.
+    public func restore(transaction: CleanupTransaction) async -> RestoreResult {
+        TrashRestorer(store: store).restore(transaction)
     }
 
     // MARK: - Private helpers
-
-    private static func permanentlyDeletedReason(_ item: CleanupItem) -> String {
-        "Deleted permanently: \(item.originalPath)"
-    }
 
     /// Re-verifies the path is still safe by policy. Fail-closed variants: wrong-platform matches only
     /// inside the scanned trees; project artifacts need project-root evidence plus, for gated names, git evidence.
@@ -760,15 +704,31 @@ public actor CleanupEngine {
                 return .unsafePath(finding.path)
             }
             return ScanPolicy.gitEvidenceAllows(artifact: url, status: gitStatuses[url.path])
-                ? nil : .notGitIgnored(finding.path)
+                ? nil : Self.gitRejection(of: finding.path, status: gitStatuses[url.path])
         }()
         // Mandatory for project artifacts: `/tmp/` is low-impact and would otherwise bypass git evidence.
         if finding.category == .projectArtifacts { return projectArtifactRejection }
         if ScanPolicy.isLowImpactPath(url) || isPersonaPath(url)
+            || ScanPolicy.isCleanableXcodeFolder(url, home: homeDirectory)
             || ScanPolicy.isCleanableWrongPlatformPath(url) || ScanPolicy.isInstallerFile(url) {
             return nil
         }
         return projectArtifactRejection
+    }
+
+    /// Blames the `.gitignore` only when git answered; otherwise the user would go and edit a correct one.
+    private static func gitRejection(of path: String, status: GitArtifactStatus?) -> CleanupError {
+        switch status {
+        case .ignoredUntracked, .notIgnored, .containsTrackedFiles, .notInRepository: return .notGitIgnored(path)
+        case .gitUnavailable, .gitTooOld, .refused, .failed, nil: return .gitCheckFailed(path)
+        }
+    }
+
+    /// Read from disk each time: a new backup lands in the same folder, and a newer one can be deleted in Finder.
+    private func deviceBackupRejection(for finding: ScanFinding) -> CleanupError? {
+        guard FileManager.default.fileExists(atPath: finding.path) else { return .fileNotFound(finding.path) }
+        return ScanPolicy.deviceBackupRefusal(for: finding, home: homeDirectory, now: now())
+            .map { .versionKept(finding.path, reason: $0.reason) }
     }
 
     /// Re-read per folder from its own volume, through the same seam the verified-reclaim readings use.

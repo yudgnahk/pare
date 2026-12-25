@@ -1,8 +1,7 @@
 import Foundation
 
-/// Reconstructible package-manager download/extract caches reported as **whole
-/// folders** (one finding per cache root or npx extract), not per-file noise.
-/// Folders holding installed tools (npx, pnpm dlx) are `.review`: a tool can keep the user's data beside its code.
+/// Package-manager download caches, one finding per cache root or npx extract.
+/// Folders with installed tools (npx, pnpm dlx) are `.review`: a tool can keep the user's data beside its code.
 public struct PackageManagerCachesRule: ScanRule {
     public let id = "package-manager-caches"
     public let title = "Package Manager Caches"

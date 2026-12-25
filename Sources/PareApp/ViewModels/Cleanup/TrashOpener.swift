@@ -1,6 +1,5 @@
 import AppKit
 
-/// Opens the user's Trash in Finder.
 @MainActor
 struct TrashOpener {
     static let title = "Open Trash"

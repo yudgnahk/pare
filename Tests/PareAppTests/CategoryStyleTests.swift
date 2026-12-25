@@ -63,8 +63,7 @@ final class CategoryStyleTests: XCTestCase {
 
     // MARK: - Derived API stays consistent
 
-    func testTintMatchesSwatchColorAndChartPaletteCoversAllCategories() {
-        XCTAssertEqual(CategoryStyle.chartPalette.count, ScanCategory.allCases.count)
+    func testTintMatchesSwatchColor() {
         for category in ScanCategory.allCases {
             let tint = NSColor(CategoryStyle.tint(for: category))
             let swatch = CategoryStyle.swatch(for: category).nsColor

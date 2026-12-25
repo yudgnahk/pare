@@ -45,7 +45,7 @@ public struct GrowthSnapshot: Codable, Sendable, Equatable {
             && !finding.annotations.contains { annotation in
                 switch annotation {
                 case .explainOnly, .workingSet, .deletedFilesHolder: return true
-                case .noteAction, .regrew: return false
+                case .noteAction, .regrew, .onlyDeviceBackup, .onlyEncryptedDeviceBackup: return false
                 }
             }
     }
@@ -118,9 +118,7 @@ public struct GrowthSnapshotStore: Sendable {
     public static let retainedCount = 30
 
     public static var defaultDirectory: URL {
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        return appSupport.appending(path: "Pare/growth")
+        PareStorage.directory(fallback: .temporary).appending(path: "growth")
     }
 
     private let directory: URL

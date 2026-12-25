@@ -24,7 +24,7 @@ public struct RegrowthDetector: Sendable {
 
     public func apply(to findings: [ScanFinding]) -> [ScanFinding] {
         let current = now()
-        let cleans = recentCleans(since: current.addingTimeInterval(-Double(Self.regrowthWindowDays) * 86_400))
+        let cleans = recentCleans(since: current.addingTimeInterval(-Double(Self.regrowthWindowDays) * .day))
         guard !cleans.isEmpty else { return findings }
         return findings.map { (finding: ScanFinding) -> ScanFinding in
             guard finding.riskLevel != .advanced,
@@ -41,7 +41,8 @@ public struct RegrowthDetector: Sendable {
     private func recentCleans(since cutoff: Date) -> [String: [(date: Date, bytes: Int64)]] {
         var cleans: [String: [(date: Date, bytes: Int64)]] = [:]
         for transaction in history() where !transaction.isDryRun && transaction.timestamp >= cutoff {
-            for item in transaction.items {
+            // A restored item is at its old place because Pare put it there.
+            for item in transaction.items where !item.wasRestored() {
                 cleans[ScanPolicy.canonicalPathKey(item.originalPath), default: []].append((transaction.timestamp, item.sizeBytes))
             }
         }
@@ -49,8 +50,8 @@ public struct RegrowthDetector: Sendable {
     }
 
     private func demoted(_ finding: ScanFinding, sinceLastClean interval: TimeInterval) -> ScanFinding {
-        let days = max(1, Int((interval / 86_400).rounded(.up)))
-        let size = ByteCountFormatter.string(fromByteCount: finding.sizeBytes, countStyle: .file)
+        let days = max(1, Int((interval / .day).rounded(.up)))
+        let size = ScanReportPresenter.formatExactBytes(finding.sizeBytes)
         return finding.copy(
             riskLevel: .review,
             reason: finding.reason + " — came back to \(size) within \(days) day\(days == 1 ? "" : "s") "

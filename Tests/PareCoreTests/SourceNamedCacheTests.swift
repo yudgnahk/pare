@@ -31,7 +31,8 @@ final class SourceNamedCacheTests: XCTestCase {
             "/Users/u", "/Users/u/.cargo", "/Users/u/.cargo/registry", "/Users/u/.cargo/registry-old",
             "/Users/u/.cargo/registry/src-old", "/Users/u/.cargo/registry/src/../../credentials", "/Users/u/.npm",
             "/Users/u/Library/Caches", "/Users/u/Library/Caches/pnpm-old", "/Users/u/Library/Developer/Xcode",
-            "/Users/u/Library/Application Support/Claude/Cache", "/Users/u/.cache/opencode", "/Users/u/.m2/repository",
+            "/Users/u/Library/Application Support/Claude/Cache", "/Users/u/.cache/opencode", "/Users/u/.m2",
+            "/Users/u/.m2/repository-old",
             "/Users/u/.npm/_npx/0a1b", "/Users/u/Library/Caches/pnpm", "/Users/u/.continue/cache",
             "/Users/u/Documents/.cargo/registry/src", "/Users/other/.cargo/registry/src", "/Users/u2/.npm/_cacache",
         ]

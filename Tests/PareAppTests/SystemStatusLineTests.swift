@@ -22,6 +22,12 @@ final class SystemStatusLineTests: XCTestCase {
         XCTAssertEqual(SystemStatusLine.make(swapping, volume: roomy).text, "Heavy swap: \(ProcessFormat.memory(8 << 30)).")
     }
 
+    func testSwapUsesTheLimitSmartScanUses() {
+        let limit = UInt64(HeavySwap.limitBytes)
+        XCTAssertEqual(SystemStatusLine.make(SystemVitalsReading(swapUsedBytes: limit - 1), volume: roomy).severity, .normal)
+        XCTAssertEqual(SystemStatusLine.make(SystemVitalsReading(swapUsedBytes: limit), volume: roomy).severity, .notice)
+    }
+
     func testLowDiskByBytesOrShare() {
         let tight = VolumeUsage(name: "HD", totalBytes: 228 << 30, availableBytes: 4 << 30)
         XCTAssertEqual(SystemStatusLine.make(nil, volume: tight), SystemStatusLine(text: "Disk space is low.", severity: .warning))
@@ -36,6 +42,8 @@ final class SystemStatusLineTests: XCTestCase {
         XCTAssertEqual(SystemVitalsPanel.percent(31.4), "31%")
         XCTAssertEqual(SystemVitalsPanel.bytes(0), "0 KB")
         XCTAssertEqual(SystemVitalsPanel.rate(0, arrow: "↓"), "↓ 0 KB/s")
+        XCTAssertEqual(SystemVitalsPanel.rate(5_000_000, arrow: "↓"), "↓ 5 MB/s", "network counts in thousands")
+        XCTAssertEqual(SystemVitalsPanel.bytes(16 << 30), "16 GB")
         XCTAssertEqual(SystemVitalsPanel.rate(nil, arrow: "↓"), "—")
         XCTAssertNotEqual(SystemVitalsPanel.rate(1e30, arrow: "↓"), "—", "huge finite rates clamp instead of trapping")
         XCTAssertEqual(SystemVitalsPanel.temperature(SystemVitalsReading(cpuTemperatureCelsius: 54.4)), "54 °C")

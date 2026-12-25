@@ -1,13 +1,7 @@
 import SwiftUI
 import Combine
 
-/// User-controlled text zoom, Chrome-style.
-///
-/// - ⌘ + / ⌘ =  → zoom in
-/// - ⌘ −       → zoom out
-/// - ⌘ 0       → reset to 100%
-///
-/// Multiplies the window-size base scale. Preference is persisted.
+/// The user's persisted text zoom (⌘+ / ⌘− / ⌘0), multiplied into the window-size scale.
 @MainActor
 final class TextZoomController: ObservableObject {
     /// Discrete steps from 85% to 200% (Chrome-like range).

@@ -23,14 +23,8 @@ extension ScanPolicy {
 
     /// HuggingFace roots from `HF_HOME`, `HF_HUB_CACHE` and `XDG_CACHE_HOME`, absolute values only.
     public static func declaredAIDataRoots(environment: [String: String], home: URL) -> [URL] {
-        func absolute(_ key: String, appending suffix: String? = nil) -> URL? {
-            guard let value = environment[key]?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  value.hasPrefix("/") else { return nil }
-            let url = URL(fileURLWithPath: value).standardizedFileURL
-            guard url.pathComponents.count > 2, url.path != home.standardizedFileURL.path else { return nil }
-            return suffix.map { url.appending(path: $0) } ?? url
-        }
-        return [absolute("HF_HOME"), absolute("HF_HUB_CACHE"), absolute("XDG_CACHE_HOME", appending: "huggingface")]
+        func declared(_ key: String) -> URL? { declaredPath(environment[key], home: home) }
+        return [declared("HF_HOME"), declared("HF_HUB_CACHE"), declared("XDG_CACHE_HOME")?.appending(path: "huggingface")]
             .compactMap { $0 }
     }
 

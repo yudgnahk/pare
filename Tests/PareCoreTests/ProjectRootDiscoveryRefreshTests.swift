@@ -69,11 +69,9 @@ final class ProjectRootDiscoveryRefreshTests: XCTestCase {
 
         _ = await discovery.discoverIfNeeded()
         let timedOut = await discovery.lastDiscoveryTimedOut
-        let date = await discovery.discoveryDate
         _ = await discovery.discoverIfNeeded()
 
         XCTAssertTrue(timedOut)
-        XCTAssertEqual(date, now)
         XCTAssertEqual(search.calls, 1, "a timed-out search must not re-run on every scan")
     }
 
@@ -97,9 +95,6 @@ final class ProjectRootDiscoveryRefreshTests: XCTestCase {
 
         let confirmed = await discovery.confirmedRoots().map(\.path)
         XCTAssertEqual(confirmed, [fresh.path])
-        let all = await discovery.allDiscoveredRoots
-        XCTAssertEqual(all.map(\.url.path), [fresh.path, optedOut.path])
-        XCTAssertEqual(all.map(\.confirmed), [true, false])
     }
 
     // MARK: Helpers

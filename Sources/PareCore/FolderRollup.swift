@@ -16,7 +16,7 @@ public struct CategoryFolderRow: Identifiable, Equatable, Sendable {
     /// Worst risk among members (safe < review < advanced).
     public let riskLevel: RiskLevel
     public let isSelectable: Bool
-    /// Tool/app label (same as donut chart) for nested grouping.
+    /// Tool/app label for nested grouping.
     public let toolName: String
     /// True when a member's size stopped at its deadline, so `totalBytes` is a lower bound.
     public let hasPartialSize: Bool
@@ -65,8 +65,6 @@ public struct CategoryToolGroup: Identifiable, Equatable, Sendable {
     /// The group checkbox is live only when it has a safe row to tick.
     public var isSelectable: Bool { !safeFolderIds.isEmpty }
 
-    public var isSafeGroup: Bool { riskLevel == .safe }
-
     public init(
         id: String,
         category: ScanCategory,
@@ -97,12 +95,14 @@ public struct FolderMeta: Equatable, Sendable {
     public let itemCount: Int
     public let bytes: Int64
     public let reviewCount: Int
+    public let reviewBytes: Int64
     public let isSafe: Bool
 
-    public init(itemCount: Int, bytes: Int64, reviewCount: Int, isSafe: Bool) {
+    public init(itemCount: Int, bytes: Int64, reviewCount: Int, reviewBytes: Int64, isSafe: Bool) {
         self.itemCount = itemCount
         self.bytes = bytes
         self.reviewCount = reviewCount
+        self.reviewBytes = reviewBytes
         self.isSafe = isSafe
     }
 }
@@ -147,23 +147,6 @@ public struct FolderAggregate: Sendable {
     public init() {}
 }
 
-/// Per-tool share of reclaimable space (donut chart rows).
-public struct ToolRollup: Identifiable, Equatable, Sendable {
-    public let id: String
-    public let app: String
-    public let totalBytes: Int64
-    public let fileCount: Int
-    public let share: Double
-
-    public init(rollup: AppRollup, total: Int64) {
-        self.id = rollup.app
-        self.app = rollup.app
-        self.totalBytes = rollup.totalBytes
-        self.fileCount = rollup.fileCount
-        self.share = total > 0 ? Double(rollup.totalBytes) / Double(total) : 0
-    }
-}
-
 // MARK: - FolderRollup
 
 /// Pure post-scan aggregation: rolls raw findings up into folder rows, tool groups,
@@ -181,18 +164,17 @@ public enum FolderRollup {
         return path
     }
 
-    /// Collapse only **known deep caches** into one row (npm, browser, Library/Caches).
-    ///
-    /// Project trees are different: a monorepo root like
-    /// `/Users/…/Projects/…/<monorepo>` is **not** reclaimable as a whole just because
-    /// a few child apps have `.next` / `target` / `.cache`. Those claimable folders
-    /// must stay separate rows with their full paths — never merge into the monorepo root.
+    /// Collapses only known deep caches (npm, browser, Library/Caches) into one row.
+    /// Project folders stay separate: a monorepo is not reclaimable because some child apps have a `.next`.
     public static func rollupFolderPath(for path: String) -> String {
         let parts = URL(fileURLWithPath: path).pathComponents.filter { $0 != "/" }
         guard !parts.isEmpty else { return path }
 
         // Codex staging roots: one row per root, however many abandoned folders it holds.
         if let root = ScanPolicy.codexStagingRoot(containing: path) { return root }
+
+        // One row per project, so a recently built one can be held back on its own.
+        if let row = ScanPolicy.xcodeRowPath(containing: path) { return row }
 
         // Package manager / tool cache roots — one row per root, not per blob.
         let singleSegmentRoots = [
@@ -244,9 +226,7 @@ public enum FolderRollup {
             }
         }
 
-        // Project-local reclaimable folders (.next, target, .cache, dist, …):
-        // stop at the artifact segment so each project under a monorepo is its own row.
-        // Example: …/<monorepo>/app-a/.next  →  that path, NOT …/<monorepo>
+        // Stop at the artifact folder, so each project of a monorepo keeps its own row.
         let artifactNames = ScanPolicy.projectLocalArtifactDirectoryNames
         if let i = parts.lastIndex(where: { artifactNames.contains($0.lowercased()) }) {
             return "/" + parts[0...i].joined(separator: "/")
@@ -261,9 +241,7 @@ public enum FolderRollup {
             return "/" + parts[0...i].joined(separator: "/")
         }
 
-        // Default: keep the finding path (or its parent if the leaf looks like a file).
-        // Do **not** apply a shallow depth cap — that merges monorepo children into the root
-        // and falsely presents a large tree as “6 items”.
+        // No depth cap: it would merge a monorepo's children into its root and show one huge "6 items" row.
         let last = parts[parts.count - 1]
         let lastLower = last.lowercased()
         let isArtifactLike = artifactNames.contains(lastLower) || last.hasPrefix(".")
@@ -277,6 +255,7 @@ public enum FolderRollup {
     private struct FolderAccumulator {
         var bytes: Int64 = 0
         var reviewCount: Int = 0
+        var reviewBytes: Int64 = 0
         var paths: [String] = []
         var worstRisk: RiskLevel = .safe
         var hasPartialSize = false
@@ -287,6 +266,7 @@ public enum FolderRollup {
             paths.append(finding.path)
             if finding.riskLevel == .review {
                 reviewCount += 1
+                reviewBytes += finding.sizeBytes
                 worstRisk = .review
             }
         }
@@ -334,6 +314,7 @@ public enum FolderRollup {
                     itemCount: acc.paths.count,
                     bytes: acc.bytes,
                     reviewCount: acc.reviewCount,
+                    reviewBytes: acc.reviewBytes,
                     isSafe: acc.worstRisk == .safe
                 )
                 aggregate.recordsByFolderId[id] = FolderRecord(
@@ -349,9 +330,7 @@ public enum FolderRollup {
                     aggregate.safeFolderIds.insert(id)
                     aggregate.safeFolderIdsByCategory[category, default: []].insert(id)
                 }
-                // Attribute once from the rolled-up folder path (same chart labels).
-                // Majority-vote over every file path was O(files × pattern checks) and
-                // dominated finalize time on large developer caches.
+                // Once per folder: a vote over every file path dominated the finish of large scans.
                 let toolName = ScanReportAnnotator.sourceApp(forPath: folderPath)
                 if index < maxRowsPerCategory {
                     rows.append(
@@ -413,13 +392,5 @@ public enum FolderRollup {
             )
         }
         .sorted { $0.totalBytes != $1.totalBytes ? $0.totalBytes > $1.totalBytes : $0.id < $1.id }
-    }
-
-    public static func makeToolRollups(from findings: [ScanFinding]) -> [ToolRollup] {
-        // Chart is about reclaimable space — exclude advanced (e.g. Docker.raw attribution noise).
-        let reclaimable = findings.filter { $0.riskLevel != .advanced }
-        let rollups = ScanReportAnnotator.appRollups(from: reclaimable)
-        let total = rollups.reduce(0) { $0 + $1.totalBytes }
-        return rollups.map { ToolRollup(rollup: $0, total: total) }
     }
 }

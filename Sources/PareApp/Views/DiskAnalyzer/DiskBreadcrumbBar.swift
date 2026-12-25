@@ -40,15 +40,21 @@ struct DiskBreadcrumbBar: View {
                 .font(scale.font(10, weight: .medium))
                 .foregroundStyle(AppTheme.textTertiary)
         }
-        Button { onSelect(crumb) } label: {
-            Text(crumb.name)
-                .font(scale.caption)
-                .foregroundStyle(isLast ? AppTheme.textPrimary : AppTheme.textSecondary)
-                .lineLimit(1)
+        // Plain text, because a disabled button fades its label.
+        if isLast {
+            crumbLabel(crumb, color: AppTheme.textPrimary)
+        } else {
+            Button { onSelect(crumb) } label: { crumbLabel(crumb, color: AppTheme.textSecondary) }
+                .buttonStyle(.plain)
         }
-        .buttonStyle(.plain)
-        .disabled(isLast)
-        .help(crumb.url.path)
+    }
+
+    private func crumbLabel(_ crumb: DiskBreadcrumb.Crumb, color: Color) -> some View {
+        Text(crumb.name)
+            .font(scale.caption)
+            .foregroundStyle(color)
+            .lineLimit(1)
+            .help(crumb.url.path)
     }
 }
 

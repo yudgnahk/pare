@@ -6,9 +6,8 @@ extension ScanPolicy {
     /// macOS roots that are symlinks into `/private`; Foundation reports both spellings.
     private static let privateAliasRoots = ["/tmp", "/var", "/etc"]
 
-    /// Standardized path with `/tmp`, `/var` and `/etc` spelled under `/private`, purely lexically.
-    /// Firmlinked `/System/Volumes/Data/<root>` spellings become `/<root>` unless `normalizingFirmlinks` is false
-    /// (Disk Analyzer navigation keeps the physical spelling so breadcrumbs stay inside the browsed tree).
+    /// Standardized path with `/tmp`, `/var` and `/etc` under `/private`, without reading the disk.
+    /// Also maps `/System/Volumes/Data/<root>` to `/<root>`, except in the Disk Analyzer, whose breadcrumbs need it.
     public static func canonicalPathURL(_ url: URL, normalizingFirmlinks: Bool = true) -> URL {
         var path = url.standardizedFileURL.path
         if normalizingFirmlinks {
@@ -18,6 +17,18 @@ extension ScanPolicy {
             return URL(fileURLWithPath: "/private" + path)
         }
         return URL(fileURLWithPath: path)
+    }
+
+    /// The absolute path in an environment value, standardized; nil for `/`, one-level paths and home, which hold far
+    /// more than one tool's data. `acceptsAnyFolder` takes everything but `/` and keeps the path as written.
+    static func declaredPath(_ value: String?, home: URL, acceptsAnyFolder: Bool = false) -> URL? {
+        guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+              trimmed.hasPrefix("/"), trimmed.count > 1 else { return nil }
+        let url = URL(fileURLWithPath: trimmed)
+        guard !acceptsAnyFolder else { return url }
+        let standardized = url.standardizedFileURL
+        guard standardized.pathComponents.count > 2, standardized.path != home.standardizedFileURL.path else { return nil }
+        return standardized
     }
 
     /// One lookup key for every spelling of a path: canonical (`/var` → `/private/var`) and lowercased.

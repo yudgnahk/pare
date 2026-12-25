@@ -6,7 +6,7 @@ import PareCore
 extension CleanupRouteTotals {
     /// Nil when nothing is deleted for good.
     var freesNowLine: String? {
-        permanent.isEmpty ? nil : "Frees now: \(Self.size(permanent)) · deleted for good, can't be undone"
+        permanent.isEmpty ? nil : "Deleted for good: \(Self.size(permanent)) · can't be undone"
     }
 
     /// Nil when nothing goes to the Trash.
@@ -14,7 +14,6 @@ extension CleanupRouteTotals {
         trash.isEmpty ? nil : "Moves to Trash: \(Self.size(trash)) · can be undone"
     }
 
-    /// Label of the sheet's confirm button.
     var confirmTitle: String {
         switch kind {
         case .permanentOnly: return "Delete Now"
@@ -112,15 +111,8 @@ extension CleanupOutcome {
             : "\(unfinishedCount) deletes did not finish; parts of them may be gone"
     }
 
-    var skippedLine: String? {
-        guard skippedCount > 0 else { return nil }
-        return "\(skippedCount) item\(skippedCount == 1 ? " was" : "s were") skipped by the safety check"
-    }
-
-    /// The result card's lines under the headline; `skipExplanation` replaces the plain skip count.
-    func detailLines(skipExplanation: String?) -> [String] {
-        [trashLine, unfinishedLine, skippedCount > 0 ? skipExplanation ?? skippedLine : nil].compactMap { $0 }
-    }
+    /// The result card's lines between the headline and the skip reasons.
+    var detailLines: [String] { [trashLine, unfinishedLine].compactMap { $0 } }
 
     /// One-line title for the Disk Analyzer banner.
     func bannerTitle(recordFailed: Bool) -> String {
@@ -152,6 +144,6 @@ enum CleanupProgressText {
 
     static func undone(restored: Int, failed: Int) -> String {
         guard failed > 0 else { return "\(restored) item\(restored == 1 ? "" : "s") restored." }
-        return "Restored \(restored) of \(restored + failed) items. Check the Trash for the rest."
+        return "Restored \(restored) of \(restored + failed) items."
     }
 }

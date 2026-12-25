@@ -7,69 +7,26 @@ import PareCore
 struct ProjectScanPathsView: View {
     @Environment(\.pareDisplayScale) private var scale
     @StateObject private var viewModel = ProjectScanPathsViewModel()
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        ZStack {
-            AppBackgroundView()
-
-            VStack(spacing: 0) {
-                // Header
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Project Scan Paths")
-                            .font(scale.font(20, weight: .bold, design: .rounded))
-                            .foregroundStyle(AppTheme.textPrimary)
-                        Text("Folders Pare scans for build caches.")
-                            .font(scale.font(12, weight: .medium))
-                            .foregroundStyle(AppTheme.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .help("Finds build output (.cache, .next, dist, target, …). node_modules and .venv are offered only for idle projects, as Review.")
-                    }
-                    Spacer()
-                    Button("Done") { dismiss() }
-                        .buttonStyle(.borderless)
-                        .font(scale.font(14, weight: .semibold))
-                        .foregroundStyle(AppTheme.accent)
-                }
-                .padding(.horizontal, 24)
-                .padding(.top, 24)
-                .padding(.bottom, 16)
-
-                // Add button row
-                HStack {
-                    Button(action: viewModel.addPath) {
-                        Label("Add Folder…", systemImage: "folder.badge.plus")
-                            .font(scale.font(13, weight: .semibold))
-                    }
-                    .buttonStyle(.bordered)
-                    Spacer()
-                }
-                .padding(.horizontal, 24)
-                .padding(.bottom, 12)
-
-                Divider().opacity(0.15)
-
-                if viewModel.paths.isEmpty {
-                    EmptyStateView(
-                        icon: "folder.badge.questionmark",
-                        title: "No project paths yet",
-                        message: "Add your ~/Projects folder."
-                    )
-                } else {
-                    ScrollView {
-                        LazyVStack(spacing: 8) {
-                            ForEach(viewModel.paths, id: \.self) { path in
-                                pathRow(path)
-                            }
-                        }
-                        .padding(.horizontal, 24)
-                        .padding(.vertical, 12)
-                    }
-                }
+        PathListSheet(
+            title: "Project Scan Paths",
+            subtitle: "Folders Pare scans for build caches.",
+            subtitleHelp: "Finds build output (.cache, .next, dist, target, …). node_modules and .venv are offered only for idle projects, as Review.",
+            headerAlignment: .top,
+            listVerticalPadding: 12,
+            isEmpty: viewModel.paths.isEmpty,
+            emptyState: EmptyStateView(
+                icon: "folder.badge.questionmark",
+                title: "No project paths yet",
+                message: "Add your ~/Projects folder."
+            ),
+            onAdd: viewModel.addPath
+        ) {
+            ForEach(viewModel.paths, id: \.self) { path in
+                pathRow(path)
             }
         }
-        .frame(width: AppTheme.Sheet.standardWidth, height: AppTheme.Sheet.standardHeight)
     }
 
     private func pathRow(_ path: String) -> some View {
@@ -116,13 +73,7 @@ private final class ProjectScanPathsViewModel: ObservableObject {
     }
 
     func addPath() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.message = "Choose a project folder"
-        panel.prompt = "Add"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let url = FolderPicker.pick(message: "Choose a project folder", prompt: "Add") else { return }
         store.add(url.path)
         paths = store.paths
     }

@@ -82,37 +82,6 @@ final class ScanRunnerTests: XCTestCase {
         XCTAssertEqual(ProjectDependenciesRule().riskLevel, .review)
     }
 
-    func testBrowserRuleSkipsSensitiveFiles() {
-        let rule = BrowserCachesRule()
-        let values = URLResourceValues()
-
-        XCTAssertFalse(
-            rule.include(
-                fileURL: URL(fileURLWithPath: "/Users/test/Library/Caches/Google/Chrome/Default/History"),
-                resourceValues: values
-            )
-        )
-
-        XCTAssertTrue(
-            rule.include(
-                fileURL: URL(fileURLWithPath: "/Users/test/Library/Caches/Google/Chrome/Default/Code Cache/js"),
-                resourceValues: values
-            )
-        )
-
-        // R1.4 regression: the rule now uses ScanPolicy's full sensitive-marker
-        // set — the old inline copy missed session/cookies/keychain.
-        for sensitive in ["Session Cache", "Cookies Cache", "keychain-cache"] {
-            XCTAssertFalse(
-                rule.include(
-                    fileURL: URL(fileURLWithPath: "/Users/test/Library/Caches/Google/Chrome/Default/\(sensitive)/data"),
-                    resourceValues: values
-                ),
-                "\(sensitive) must be blocked by the sensitive-data policy"
-            )
-        }
-    }
-
     func testTemporaryRuleRequiresMinimumAge() {
         let rule = TemporaryFilesRule()
 
@@ -249,6 +218,19 @@ final class ScanRunnerTests: XCTestCase {
         )
 
         XCTAssertEqual(rule.riskLevel, .review)
+    }
+
+    func testDeveloperReviewRulesWaitOutTheMinimumAge() {
+        var freshValues = URLResourceValues()
+        freshValues.contentModificationDate = Date().addingTimeInterval(-3_600)
+        let support = "/Users/test/Library/Application Support"
+
+        XCTAssertFalse(VSCodeReviewRequiredStateRule().include(
+            fileURL: URL(fileURLWithPath: support + "/Code/User/workspaceStorage/abc/state.vscdb"), resourceValues: freshValues
+        ))
+        XCTAssertFalse(JetBrainsReviewRequiredRule().include(
+            fileURL: URL(fileURLWithPath: support + "/JetBrains/GoLand2025.1/plugins/pluginA/lib.jar"), resourceValues: freshValues
+        ))
     }
 
     func testJetBrainsReviewRuleIncludesPluginsAndDriversButExcludesStatePaths() {

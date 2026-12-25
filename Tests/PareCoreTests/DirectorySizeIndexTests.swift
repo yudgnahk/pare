@@ -86,6 +86,24 @@ final class DirectorySizeIndexTests: XCTestCase {
         )
     }
 
+    /// Another rule finishes the same folder while this one runs out of time.
+    func testCutShortSizeNeverReplacesACompleteOne() throws {
+        try writeFile(named: "a.bin", byteCount: 64 * 1024)
+        let folder: URL = tempDir
+        let other = IndexHolder()
+        defer { other.index = nil }
+        let index = DirectorySizeIndex(budgetSeconds: 0, now: {
+            _ = other.index?.directorySize(url: folder)
+            return Date(timeIntervalSinceReferenceDate: 0)
+        })
+        other.index = index
+
+        let complete = DirectorySizeResult(bytes: FileSystemUtils.directorySize(url: folder), isComplete: true)
+        XCTAssertGreaterThan(complete.bytes, 0)
+        XCTAssertEqual(index.directorySizeResult(url: folder), complete)
+        XCTAssertEqual(index.directorySizeResult(url: folder), complete, "later readers get the complete size too")
+    }
+
     // MARK: - ScanEnvironment threading
 
     func testWithFreshSizeIndexSwapsTheIndexOnly() {
@@ -96,4 +114,9 @@ final class DirectorySizeIndexTests: XCTestCase {
         XCTAssertEqual(environment.homeDirectory, next.homeDirectory)
         XCTAssertEqual(environment.tempDirectory, next.tempDirectory)
     }
+}
+
+/// Lets a test clock reach the index that reads it; set once, before the first read.
+private final class IndexHolder: @unchecked Sendable {
+    var index: DirectorySizeIndex?
 }

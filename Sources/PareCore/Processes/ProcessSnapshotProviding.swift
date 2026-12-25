@@ -1,6 +1,5 @@
 import Foundation
 
-/// Source of the current user's processes.
 public protocol ProcessSnapshotProviding: Sendable {
     /// Every live, non-zombie process owned by the current user.
     func listProcesses() throws -> [ProcessRecord]

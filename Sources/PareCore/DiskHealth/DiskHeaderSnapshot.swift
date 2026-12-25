@@ -6,10 +6,6 @@ public struct DiskHeaderSnapshot: Sendable, Equatable {
     public let swapUsedBytes: Int64?
     public let localSnapshotCount: Int?
 
-    /// Heavy swap on a nearly full disk: the system is short of both memory and room to page.
-    public static let swapWarningBytes: Int64 = 4_000_000_000
-    public static let lowFreeSpaceWarningBytes: Int64 = 10_000_000_000
-
     public init(purgeableBytes: Int64?, swapUsedBytes: Int64?, localSnapshotCount: Int?) {
         self.purgeableBytes = purgeableBytes
         self.swapUsedBytes = swapUsedBytes
@@ -25,40 +21,18 @@ public struct DiskHeaderSnapshot: Sendable, Equatable {
     /// "Purgeable 3.2 GB · Swap 6.5 GB · 4 local snapshots", skipping unknown or zero parts.
     public var detailLine: String? {
         var parts: [String] = []
-        if let purgeableBytes, purgeableBytes > 0 { parts.append("Purgeable \(Self.format(purgeableBytes))") }
-        if let swapUsedBytes, swapUsedBytes > 0 { parts.append("Swap \(Self.format(swapUsedBytes))") }
+        if let purgeableBytes, purgeableBytes > 0 { parts.append("Purgeable \(ScanReportPresenter.formatBytes(purgeableBytes))") }
+        if let swapUsedBytes, swapUsedBytes > 0 { parts.append("Swap \(ScanReportPresenter.formatMemory(swapUsedBytes))") }
         if let localSnapshotCount, localSnapshotCount > 0 {
             parts.append("\(localSnapshotCount) local snapshot\(localSnapshotCount == 1 ? "" : "s")")
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
+    /// Heavy swap on a nearly full disk: the system is short of both memory and room to page.
     public func warnsOfSwapPressure(freeBytes: Int64) -> Bool {
         guard let swapUsedBytes else { return false }
-        return swapUsedBytes > Self.swapWarningBytes && freeBytes < Self.lowFreeSpaceWarningBytes
-    }
-
-    private static func format(_ bytes: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
-    }
-}
-
-/// Parses `sysctl vm.swapusage` (`total = 2048.00M  used = 1031.25M  free = 1016.75M  (encrypted)`).
-public enum SwapUsageParser {
-    private static let unitMultipliers: [Character: Double] = ["K": 1024, "M": 1024 * 1024, "G": 1024 * 1024 * 1024, "T": 1024 * 1024 * 1024 * 1024]
-
-    public static func usedBytes(fromSysctlOutput output: String) -> Int64? {
-        guard let range = output.range(of: #"used\s*=\s*[0-9]+([.,][0-9]+)?[A-Za-z]"#, options: .regularExpression) else {
-            return nil
-        }
-        let field = output[range]
-        guard let equals = field.firstIndex(of: "="), let unit = field.last,
-              let multiplier = unitMultipliers[Character(unit.uppercased())] else { return nil }
-        let number = field[field.index(after: equals)..<field.index(before: field.endIndex)]
-            .trimmingCharacters(in: .whitespaces)
-            .replacingOccurrences(of: ",", with: ".")  // comma-decimal locales print `4908,88M`
-        guard let value = Double(number) else { return nil }
-        return Int64((value * multiplier).rounded())
+        return HeavySwap.isReached(swapUsedBytes) && LowDisk.isReached(freeBytes: freeBytes)
     }
 }
 

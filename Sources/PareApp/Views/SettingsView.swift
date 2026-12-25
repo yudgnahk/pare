@@ -3,9 +3,9 @@ import PareCore
 import SwiftUI
 
 struct SettingsView: View {
+    @ObservedObject var exclusions: ExclusionListViewModel
     @EnvironmentObject private var textZoom: TextZoomController
     @Environment(\.pareDisplayScale) private var scale
-    @StateObject private var exclusionVM = ExclusionListViewModel()
     /// Shared FDA state machine (same implementation the scan dashboard uses).
     @StateObject private var permissions = PermissionCoachingModel()
     @StateObject private var developerTools = DeveloperToolsViewModel()
@@ -13,21 +13,18 @@ struct SettingsView: View {
     @State private var showProjectPaths = false
 
     var body: some View {
-        ModuleChrome(
-            destination: .settings,
-            subtitle: "Exclusions, project paths, and display preferences"
-        ) {
+        ModuleChrome(destination: .settings) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     fullDiskAccessCard
 
                     settingsCard(
-                        title: "Scan exclusions",
-                        detail: "Paths Pare should never flag or clean.",
+                        title: "Excluded paths",
+                        detail: "Scans and cleanup skip these.",
                         icon: "eye.slash",
                         actionTitle: "Manage…",
                         action: {
-                            exclusionVM.load()
+                            exclusions.load()
                             showExclusions = true
                         }
                     )
@@ -42,58 +39,9 @@ struct SettingsView: View {
 
                     DeveloperToolsCard(model: developerTools)
 
-                    GlassCard {
-                        VStack(alignment: .leading, spacing: 14) {
-                            Label("Text size", systemImage: "textformat.size")
-                                .font(scale.font(14, weight: .semibold))
-                                .foregroundStyle(AppTheme.textPrimary)
+                    textSizeCard
 
-                            Text("Shortcuts: ⌘+ / ⌘− / ⌘0.")
-                                .font(scale.caption)
-                                .foregroundStyle(AppTheme.textSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
-
-                            HStack(spacing: 12) {
-                                SecondaryActionButton(
-                                    title: "Smaller",
-                                    systemImage: "minus",
-                                    isEnabled: textZoom.canZoomOut
-                                ) {
-                                    textZoom.zoomOut()
-                                }
-
-                                Text(textZoom.percentLabel)
-                                    .font(scale.font(15, weight: .bold, design: .rounded))
-                                    .foregroundStyle(AppTheme.accent)
-                                    .frame(minWidth: 56)
-
-                                SecondaryActionButton(
-                                    title: "Larger",
-                                    systemImage: "plus",
-                                    isEnabled: textZoom.canZoomIn
-                                ) {
-                                    textZoom.zoomIn()
-                                }
-
-                                SecondaryActionButton(title: "Reset") {
-                                    textZoom.reset()
-                                }
-                            }
-                        }
-                    }
-
-                    GlassCard {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("About Pare")
-                                .font(scale.font(14, weight: .semibold))
-                                .foregroundStyle(AppTheme.textPrimary)
-                            if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
-                                Text("Version \(version)")
-                                    .font(scale.caption)
-                                    .foregroundStyle(AppTheme.textSecondary)
-                            }
-                        }
-                    }
+                    aboutCard
                 }
                 .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
                 .padding(.top, AppTheme.Spacing.sm)
@@ -101,7 +49,7 @@ struct SettingsView: View {
             }
         }
         .sheet(isPresented: $showExclusions) {
-            ExclusionListView(viewModel: exclusionVM)
+            ExclusionListView(viewModel: exclusions)
         }
         .sheet(isPresented: $showProjectPaths) {
             ProjectScanPathsView()
@@ -133,7 +81,7 @@ struct SettingsView: View {
                 }
                 Spacer(minLength: 8)
                 SecondaryActionButton(
-                    title: "Open Settings",
+                    title: FullDiskAccessCard.openSettingsTitle,
                     role: .accent
                 ) {
                     permissions.openSystemSettings()
@@ -155,9 +103,62 @@ struct SettingsView: View {
         case .granted:
             return "Granted."
         case .denied:
-            return "Not detected. Grant it, then rescan."
+            return "Not detected. \(FullDiskAccessCard.steps)"
         case .unknown:
-            return "Unclear. If scans look empty, grant it."
+            return "Unclear. If scans look empty, turn on Pare and reopen it."
+        }
+    }
+
+    private var textSizeCard: some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 14) {
+                Label("Text size", systemImage: "textformat.size")
+                    .font(scale.font(14, weight: .semibold))
+                    .foregroundStyle(AppTheme.textPrimary)
+                    .help("⌘+ / ⌘− / ⌘0")
+
+                HStack(spacing: 12) {
+                    SecondaryActionButton(
+                        title: "Smaller",
+                        systemImage: "minus",
+                        isEnabled: textZoom.canZoomOut
+                    ) {
+                        textZoom.zoomOut()
+                    }
+
+                    Text(textZoom.percentLabel)
+                        .font(scale.font(15, weight: .bold, design: .rounded))
+                        .foregroundStyle(AppTheme.accent)
+                        .frame(minWidth: 56)
+
+                    SecondaryActionButton(
+                        title: "Larger",
+                        systemImage: "plus",
+                        isEnabled: textZoom.canZoomIn
+                    ) {
+                        textZoom.zoomIn()
+                    }
+
+                    SecondaryActionButton(title: "Reset") {
+                        textZoom.reset()
+                    }
+                }
+            }
+        }
+    }
+
+    private var aboutCard: some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("About Pare")
+                    .font(scale.font(14, weight: .semibold))
+                    .foregroundStyle(AppTheme.textPrimary)
+                if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+                    Text("Version \(version)")
+                        .font(scale.caption)
+                        .foregroundStyle(AppTheme.textSecondary)
+                }
+            }
         }
     }
 

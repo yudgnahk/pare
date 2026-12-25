@@ -133,36 +133,24 @@ final class DiagnosticsFindingsTests: XCTestCase {
 
     // MARK: - Swap
 
-    func testSwapUsageParsing() {
-        let cases: [(output: String, used: Int64?)] = [
-            ("vm.swapusage: total = 8192.00M  used = 6794.44M  free = 1397.56M  (encrypted)", Int64(6794.44 * 1_048_576)),
-            ("total = 2048.00M  used = 0.00M  free = 2048.00M  (encrypted)", 0),
-            ("vm.swapusage: total = 4.00G  used = 1.50G  free = 2.50G", Int64(1.5 * 1_073_741_824)),
-            ("vm.swapusage: total = 512.00K  used = 256.00K  free = 256.00K", 256 * 1024),
-            ("vm.swapusage: total = 8192,00M  used = 4908,88M  free = 3283,12M  (encrypted)", Int64(4908.88 * 1_048_576)),
-            ("", nil),
-            ("garbage", nil),
-            ("vm.swapusage: total = 8192.00M  used = lots  free = 0M", nil),
-        ]
-        for testCase in cases {
-            XCTAssertEqual(SwapUsageRule.usedBytes(fromSysctlOutput: testCase.output), testCase.used, testCase.output)
-        }
+    func testKernelSwapReadAnswersPlausibly() throws {
+        let swap = try XCTUnwrap(SwapUsage.current())
+
+        XCTAssertLessThanOrEqual(swap.usedBytes, swap.totalBytes)
+        XCTAssertNotNil(SwapUsage.currentUsedBytes())
     }
 
-    func testSwapFindingOnlyAboveThreshold() async throws {
-        let threshold = SwapUsageRule.minimumReportedSwapBytes
-        let below = "vm.swapusage: total = 8192.00M  used = \(threshold / Self.megabyte - 1).00M  free = 1.00M"
-        let above = "vm.swapusage: total = 8192.00M  used = \(threshold / Self.megabyte + 1).00M  free = 1.00M"
-
-        let none = await SwapUsageRule(listing: { below }).customScan(environment: .current()) ?? []
-        let some = await SwapUsageRule(listing: { above }).customScan(environment: .current()) ?? []
-        let unavailable = await SwapUsageRule(listing: { nil }).customScan(environment: .current()) ?? []
+    func testSwapFindingOnlyFromTheSharedLimit() async throws {
+        let none = await SwapUsageRule(usedBytes: { HeavySwap.limitBytes - 1 }).customScan(environment: .current()) ?? []
+        let some = await SwapUsageRule(usedBytes: { HeavySwap.limitBytes }).customScan(environment: .current()) ?? []
+        let unavailable = await SwapUsageRule(usedBytes: { nil }).customScan(environment: .current()) ?? []
 
         XCTAssertTrue(none.isEmpty)
         XCTAssertTrue(unavailable.isEmpty)
         let finding = try XCTUnwrap(some.first)
         XCTAssertEqual(some.count, 1)
         XCTAssertEqual(finding.path, SwapUsageRule.findingPath)
+        XCTAssertEqual(finding.sizeBytes, HeavySwap.limitBytes)
         XCTAssertEqual(finding.category, .diagnostics)
         XCTAssertEqual(finding.riskLevel, .advanced)
         XCTAssertTrue(finding.reason.contains("close memory-heavy apps or restart"), finding.reason)
@@ -172,10 +160,9 @@ final class DiagnosticsFindingsTests: XCTestCase {
     // MARK: - Never reclaimable, never cleanable
 
     func testDiagnosticsExcludedFromReclaimableTotals() async {
-        let swap = "vm.swapusage: total = 8192.00M  used = 6794.44M  free = 1397.56M"
         let rules: [any ScanRule] = [
             DeletedOpenFilesRule(listing: { Self.lsofOutput }),
-            SwapUsageRule(listing: { swap }),
+            SwapUsageRule(usedBytes: { HeavySwap.limitBytes }),
         ]
 
         let report = await ScanRunner(environment: .current()).run(rules: rules)

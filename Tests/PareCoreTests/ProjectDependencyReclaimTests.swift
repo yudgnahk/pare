@@ -380,6 +380,31 @@ final class ProjectDependencyReclaimTests: XCTestCase {
         }
     }
 
+    /// Cleanup refuses a folder with a clone in it, so the scan leaves out the ones it can see cheaply.
+    func testEnvironmentsHoldingAnEditableCloneAreNotOffered() async throws {
+        let cases: [(dependency: String, lockfile: String, clone: String)] = [
+            (".venv", "poetry.lock", "src/mylib"),
+            ("venv", "Pipfile.lock", "src/mylib"),
+            (".bundle", "Gemfile.lock", "ruby/3.4.0/bundler/gems/mylib-0a1b2c3d4e5f"),
+        ]
+        for testCase in cases {
+            let project = try makeProject("clone", lockfile: testCase.lockfile, inactiveDays: 30,
+                                          dependency: testCase.dependency, payloadBytes: 2_000_000)
+            let clone = project.appending(path: "\(testCase.dependency)/\(testCase.clone)")
+            try makeFile(clone.appending(path: "main.txt"), ageDays: 30)
+            let plain = await scan(roots: [root], tier: .critical)
+            XCTAssertEqual(plain.count, 1, "control: \(testCase.dependency)")
+
+            for marker in [".git", ".hg", ".svn", ".bzr"] {
+                try makeFile(clone.appending(path: "\(marker)/x"), ageDays: 30)
+                let withClone = await scan(roots: [root], tier: .critical)
+                XCTAssertEqual(withClone.map(\.path), [], "\(testCase.dependency), \(marker)")
+                try FileManager.default.removeItem(at: clone.appending(path: marker))
+            }
+            try FileManager.default.removeItem(at: project)
+        }
+    }
+
     /// A tracked or unignored `node_modules` may be vendored on purpose; only ignored or repo-less folders pass.
     func testEngineRequiresGitEvidenceForDependencyFolders() async throws {
         let project = try makeProject("vendored", lockfile: "package-lock.json", inactiveDays: 30)
@@ -388,8 +413,10 @@ final class ProjectDependencyReclaimTests: XCTestCase {
                                   sizeBytes: 1024, lastUsed: nil, confidence: 0.8)
         let cases: [(status: GitArtifactStatus?, allowed: Bool)] = [
             (.ignoredUntracked, true), (.notInRepository, true),
-            (.notIgnored, false), (.containsTrackedFiles, false), (.failed, false), (.gitUnavailable, false), (nil, false),
+            (.notIgnored, false), (.containsTrackedFiles, false), (.failed, false), (.refused, false), (.gitUnavailable, false), (nil, false),
         ]
+        // Only these two are git's own word; the rest are "couldn't check".
+        let saidNo: [GitArtifactStatus?] = [.notIgnored, .containsTrackedFiles]
         for testCase in cases {
             let inspector = StubGitInspector(status: testCase.status)
             let result = try await engine(tier: .critical, gitInspector: inspector)
@@ -399,9 +426,9 @@ final class ProjectDependencyReclaimTests: XCTestCase {
             XCTAssertEqual(result.succeeded.count, testCase.allowed ? 1 : 0, "\(String(describing: testCase.status))")
             XCTAssertEqual(ScanPolicy.gitEvidenceAllows(dependency: deps, status: testCase.status), testCase.allowed)
             if !testCase.allowed {
-                guard case .some(.notGitIgnored) = result.skipped.first?.error else {
-                    return XCTFail("expected .notGitIgnored for \(String(describing: testCase.status))")
-                }
+                let expected: CleanupSkipReason = saidNo.contains(testCase.status) ? .notIgnoredByGit : .gitCheckFailed
+                let error = try XCTUnwrap(result.skipped.first?.error)
+                XCTAssertEqual(CleanupSkipReason(error), expected, "\(String(describing: testCase.status))")
             }
         }
     }

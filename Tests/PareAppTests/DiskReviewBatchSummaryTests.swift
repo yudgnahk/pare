@@ -28,7 +28,7 @@ final class DiskReviewBatchSummaryTests: XCTestCase {
         XCTAssertEqual(summary.selectedItemCount, 3)
         XCTAssertEqual(summary.findingPaths, [parentPath])
         XCTAssertEqual(summary.totalBytes, 2_300)
-        XCTAssertEqual(summary.addLabel(formatBytes: formatBytes), "Add 1 finding (2300 B) covering 3 selected items")
+        XCTAssertEqual(summary.addLabel(formatBytes: formatBytes), "Add 1 finding (2300 B) to Review")
         XCTAssertNil(summary.reviewRiskWarning)
     }
 
@@ -41,8 +41,8 @@ final class DiskReviewBatchSummaryTests: XCTestCase {
         XCTAssertEqual(summary.findingCount, 2)
         XCTAssertEqual(summary.totalBytes, 300)
         XCTAssertEqual(summary.reviewRiskCount, 1)
-        XCTAssertEqual(summary.addLabel(formatBytes: formatBytes), "Add 2 findings (300 B) covering 2 selected items")
-        XCTAssertEqual(summary.reviewRiskWarning, "Includes 1 Review-risk finding")
+        XCTAssertEqual(summary.addLabel(formatBytes: formatBytes), "Add 2 findings (300 B) to Review")
+        XCTAssertEqual(summary.reviewRiskWarning, "Includes 1 Review finding")
     }
 
     /// A finding nested inside another staged finding is not double-counted, matching the tray.
@@ -61,7 +61,7 @@ final class DiskReviewBatchSummaryTests: XCTestCase {
         let summary = DiskReviewBatchSummary(resolutions: [.notCandidate, .noScan, .insideFinding(finding)])
 
         XCTAssertEqual(summary.selectedItemCount, 1)
-        XCTAssertEqual(summary.addLabel(formatBytes: formatBytes), "Add 1 finding (10 B) covering 1 selected item")
+        XCTAssertEqual(summary.addLabel(formatBytes: formatBytes), "Add 1 finding (10 B) to Review")
     }
 
     func testPrivateAliasSpellingsCountOnce() {

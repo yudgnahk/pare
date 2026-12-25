@@ -1,5 +1,4 @@
 import Foundation
-import AppKit
 import SwiftUI
 import PareCore
 
@@ -25,53 +24,81 @@ final class AppManagerViewModel: ObservableObject {
     @Published var loadState: LoadState = .idle
     @Published var apps: [InstalledApp] = []
     @Published var searchText: String = ""
-    @Published var hideSystemApps = false
+    @Published var showSystemApps = false
     @Published var showOnlyOutdated = false
     @Published var sortField: SortField = .size
     @Published var sortAscending = false
     @Published var checkingUpdates = false
     /// True after the user has run at least one successful update check this session.
     @Published var hasCheckedUpdates = false
-    /// App IDs currently running an in-app update (Homebrew cask upgrade).
     @Published var updatingAppIDs: Set<String> = []
     @Published var updateFeedback: String?
 
-    // Uninstall flow
     @Published private(set) var selectedAppIDs: Set<String> = []
-    @Published private(set) var uninstallState: UninstallState = .idle
-    @Published private(set) var uninstallBatch: UninstallBatch?
+    @Published var uninstallState: UninstallState = .idle
+    @Published var uninstallBatch: UninstallBatch?
     /// Filled one app at a time while the batch runs.
-    @Published private(set) var uninstallOutcomes: [AppUninstallOutcome] = []
+    @Published var uninstallOutcomes: [AppUninstallOutcome] = []
     @Published private(set) var lastUninstall: UninstallSummary?
     @Published var showUninstallSheet = false
+    /// Refused apps whose own processes Pare may ask to quit.
+    @Published var quittableAppIDs: Set<String> = []
+    /// By app ID, for removed apps that Homebrew installed.
+    @Published var homebrewRecords: [String: HomebrewRecordStep] = [:]
+
+    /// Tells the Homebrew tab that its list is out of date.
+    var onInstalledAppsChanged: (() -> Void)?
+    /// Upgrades the apps Homebrew installed.
+    weak var homebrew: HomebrewManagerViewModel?
+    var needsReload = false
+    /// What the user confirmed; Quit and Continue runs exactly this again.
+    var uninstallRequests: [AppUninstallRequest] = []
 
     // MARK: - Private
 
     private let inventory = AppInventory()
     private let checker = OutdatedChecker()
-    private let uninstaller = AppUninstaller()
     private var scanTask: Task<Void, Never>?
     private var updateCheckTask: Task<Void, Never>?
     private var leftoverTask: Task<Void, Never>?
     private let leftoverFinder: LeftoverFinder
-    private let batchRunner: UninstallBatchRunner
+    let batchRunner: UninstallBatchRunner
+    let bundleState: BundleStateReader
+    let processQuitter: any BundleProcessQuitting
+    let caskRecords: any CaskRecordCleaning
+    let homebrewIsBusy: () -> Bool
 
     typealias LeftoverFinder = @Sendable (_ app: InstalledApp, _ otherBundleIDs: Set<String>, _ otherCopyPaths: [String]) -> [AppLeftover]
 
-    init(leftoverFinder: LeftoverFinder? = nil, batchRunner: UninstallBatchRunner = UninstallBatchRunner()) {
+    typealias BundleStateReader = (InstalledApp) -> AppBundleState
+
+    init(
+        leftoverFinder: LeftoverFinder? = nil,
+        batchRunner: UninstallBatchRunner = UninstallBatchRunner(),
+        bundleState: BundleStateReader? = nil,
+        processQuitter: any BundleProcessQuitting = BundleProcessQuitter(quitter: ProcessQuitter(signaller: AppProcessSignaller())),
+        caskRecords: any CaskRecordCleaning = CaskRecordCleaner(),
+        homebrewIsBusy: @escaping () -> Bool = { HomebrewActivity.shared.isChanging }
+    ) {
         let uninstaller = AppUninstaller()
         self.batchRunner = batchRunner
         self.leftoverFinder = leftoverFinder ?? { app, otherBundleIDs, otherCopyPaths in
             uninstaller.findLeftovers(for: app, otherBundleIDs: otherBundleIDs, otherCopyPaths: otherCopyPaths)
         }
+        self.bundleState = bundleState ?? { uninstaller.bundleState(of: $0) }
+        self.processQuitter = processQuitter
+        self.caskRecords = caskRecords
+        self.homebrewIsBusy = homebrewIsBusy
     }
 
     // MARK: - Computed
 
-    var filteredApps: [InstalledApp] {
-        var result = apps
+    /// Apple's own apps can't be removed, so they stay out until asked for.
+    var listedApps: [InstalledApp] { showSystemApps ? apps : apps.filter { !$0.isSystemApp } }
 
-        if hideSystemApps { result = result.filter { !$0.isSystemApp } }
+    var filteredApps: [InstalledApp] {
+        var result = listedApps
+
         if showOnlyOutdated { result = result.filter { $0.updateInfo?.hasUpdate == true } }
         if !searchText.isEmpty {
             result = result.filter {
@@ -98,15 +125,15 @@ final class AppManagerViewModel: ObservableObject {
         return result
     }
 
-    var totalSizeBytes: Int64 { apps.reduce(0) { $0 + $1.sizeBytes } }
+    var totalSizeBytes: Int64 { listedApps.reduce(0) { $0 + $1.sizeBytes } }
     var outdatedCount: Int { apps.filter { $0.updateInfo?.hasUpdate == true }.count }
-    var updateCheckCount: Int { apps.filter { !$0.isSystemApp && $0.bundleID != nil }.count }
 
     // MARK: - Actions
 
     func loadApps() {
         guard loadState != .loading else { return }
         loadState = .loading
+        needsReload = false
 
         // Snapshot update results so a Refresh does not wipe the "Updates only" list.
         let previous = UpdateInfoMerger.Snapshot(apps: apps)
@@ -117,9 +144,7 @@ final class AppManagerViewModel: ObservableObject {
             guard !Task.isCancelled else { return }
 
             guard !found.isEmpty else {
-                // An empty inventory means the scan itself failed (at minimum
-                // /System/Applications always exists) — surface it instead of
-                // showing a silent empty list.
+                // /System/Applications always exists, so an empty inventory means the scan failed.
                 self.loadState = .error(
                     "No apps found. Check permissions and try again."
                 )
@@ -142,55 +167,6 @@ final class AppManagerViewModel: ObservableObject {
         updateCheckTask = Task {
             await performUpdateCheck()
         }
-    }
-
-    /// Opens the update channel for the app (MAS / Sparkle URL), or runs
-    /// `brew upgrade --cask` when the app is Homebrew-managed.
-    func updateApp(_ app: InstalledApp) {
-        updateFeedback = nil
-
-        // Homebrew casks can be upgraded in-place without leaving Pare.
-        if app.isHomebrewManaged,
-           let token = uninstaller.homebrewCaskToken(for: app) {
-            guard !updatingAppIDs.contains(app.id) else { return }
-            updatingAppIDs.insert(app.id)
-            Task {
-                defer { self.updatingAppIDs.remove(app.id) }
-                do {
-                    _ = try await BrewRunner.shared.run(["upgrade", "--cask", token, "--greedy"])
-                    // Mark as up-to-date locally, then refresh inventory.
-                    if let idx = self.apps.firstIndex(where: { $0.id == app.id }) {
-                        self.apps[idx].updateInfo = nil
-                    }
-                    self.updateFeedback = "Updated \(app.name) via Homebrew"
-                    // Soft refresh so size/version update without clearing the list filter.
-                    let found = await inventory.scan()
-                    let previous = UpdateInfoMerger.Snapshot(apps: self.apps)
-                    self.apps = UpdateInfoMerger.merge(
-                        scanned: found,
-                        previous: previous,
-                        clearing: app
-                    )
-                } catch {
-                    self.updateFeedback = error.localizedDescription
-                }
-            }
-            return
-        }
-
-        // MAS / Sparkle: open the store page or download URL.
-        if let url = app.updateInfo?.updateURL {
-            NSWorkspace.shared.open(url)
-            updateFeedback = app.updateInfo?.channel == .mas
-                ? "Opened Mac App Store for \(app.name)"
-                : "Opened download page for \(app.name)"
-            return
-        }
-
-        // Last resort: reveal the app so the user can open it (many Sparkle apps
-        // check for updates on launch).
-        NSWorkspace.shared.selectFile(app.path, inFileViewerRootedAtPath: "")
-        updateFeedback = "No direct update link — revealed \(app.name) in Finder"
     }
 
     func cancelLoad() {
@@ -238,9 +214,10 @@ final class AppManagerViewModel: ObservableObject {
     private func openUninstallSheet(_ targets: [InstalledApp]) {
         guard uninstallState != .uninstalling else { return }
         let batch = UninstallBatch(apps: targets) { AppUninstaller.linkRefusal(for: $0)?.localizedDescription }
+            .updatingBundleStates(bundleState)
         guard !batch.items.isEmpty else { return }
         uninstallBatch = batch
-        uninstallOutcomes = []
+        resetUninstallResults()
         lastUninstall = nil
         uninstallState = .confirming
         showUninstallSheet = true
@@ -248,12 +225,12 @@ final class AppManagerViewModel: ObservableObject {
     }
 
     /// Sizing and the VM walk can take seconds on a large app, so they run off the main actor.
-    private func checkLeftovers(of batch: UninstallBatch) {
+    func checkLeftovers(of batch: UninstallBatch) {
         leftoverTask?.cancel()
         let installed = apps
         let finder = leftoverFinder
         leftoverTask = Task {
-            for item in batch.items {
+            for item in batch.items where !item.isChecked {
                 let scope = batch.scope(for: item.app, installedApps: installed)
                 let found = await Task.detached(priority: .userInitiated) {
                     finder(item.app, scope.otherBundleIDs, scope.otherCopyPaths)
@@ -293,6 +270,7 @@ final class AppManagerViewModel: ObservableObject {
         guard canConfirmUninstall, let batch = uninstallBatch else { return }
         let requests = batch.requests(installedApps: apps)
         let runner = batchRunner
+        uninstallRequests = requests
         uninstallState = .uninstalling
         Task {
             let outcomes = await runner.run(requests) { [weak self] outcome in
@@ -302,17 +280,20 @@ final class AppManagerViewModel: ObservableObject {
         }
     }
 
-    private func record(_ outcome: AppUninstallOutcome) {
+    func record(_ outcome: AppUninstallOutcome) {
         uninstallOutcomes = uninstallOutcomes + [outcome]
         guard outcome.isAppRemoved else { return }
         apps = apps.filter { $0.path != outcome.app.path }
         selectedAppIDs = selectedAppIDs.subtracting([outcome.id])
+        onInstalledAppsChanged?()
     }
 
-    private func finishUninstall(_ summary: UninstallSummary) {
+    func finishUninstall(_ summary: UninstallSummary) {
         lastUninstall = summary
         uninstallState = .finished
-        if !summary.needsReport { closeUninstallSheet() }
+        guard summary.needsReport || !managedAppsRemoved.isEmpty else { return closeUninstallSheet() }
+        findQuittableApps()
+        checkHomebrewRecords(closesWhenClean: !summary.needsReport)
     }
 
     var hasRefusedApps: Bool {
@@ -323,8 +304,9 @@ final class AppManagerViewModel: ObservableObject {
     func retryRefusedApps() {
         guard hasRefusedApps, let finished = uninstallBatch else { return }
         let batch = finished.retrying(Set(uninstallOutcomes.filter { !$0.isAppRemoved }.map(\.id)))
+            .updatingBundleStates(bundleState)
         uninstallBatch = batch
-        uninstallOutcomes = []
+        resetUninstallResults()
         uninstallState = .confirming
         checkLeftovers(of: batch)
     }
@@ -334,10 +316,27 @@ final class AppManagerViewModel: ObservableObject {
         guard uninstallState != .uninstalling else { return }
         leftoverTask?.cancel()
         leftoverTask = nil
+        dropAppsGoneSinceListed()
         uninstallState = .idle
         showUninstallSheet = false
         uninstallBatch = nil
+        resetUninstallResults()
+    }
+
+    /// Apps the user moved in Finder while the sheet was open leave the list too.
+    private func dropAppsGoneSinceListed() {
+        let gone = Set((uninstallBatch?.items ?? []).filter { $0.bundleState == .gone }.map(\.id))
+        guard apps.contains(where: { gone.contains($0.id) }) else { return }
+        apps = apps.filter { !gone.contains($0.id) }
+        selectedAppIDs = selectedAppIDs.subtracting(gone)
+        onInstalledAppsChanged?()
+    }
+
+    private func resetUninstallResults() {
         uninstallOutcomes = []
+        uninstallRequests = []
+        quittableAppIDs = []
+        homebrewRecords = [:]
     }
 
     #if DEBUG
@@ -346,8 +345,12 @@ final class AppManagerViewModel: ObservableObject {
         apps fixtures: [InstalledApp],
         selected: Set<String>,
         batch: UninstallBatch? = nil,
-        outcomes: [AppUninstallOutcome] = []
+        outcomes: [AppUninstallOutcome] = [],
+        quittable: Set<String> = [],
+        homebrew: [String: HomebrewRecordStep] = [:]
     ) {
+        quittableAppIDs = quittable
+        homebrewRecords = homebrew
         apps = fixtures
         loadState = .loaded
         selectedAppIDs = selected
@@ -363,18 +366,19 @@ final class AppManagerViewModel: ObservableObject {
         guard !apps.isEmpty else { return }
         checkingUpdates = true
         let snapshot = apps
-        let updates = await checker.checkAll(snapshot)
+        let report = await checker.checkAll(snapshot)
         guard !Task.isCancelled else {
             checkingUpdates = false
             return
         }
         apps = apps.map { app in
-            guard let id = app.bundleID, let info = updates[id] else { return app }
+            guard let info = report.updates[app.id] else { return app }
             var updated = app
             updated.updateInfo = info
             return updated
         }
         hasCheckedUpdates = true
         checkingUpdates = false
+        updateFeedback = report.summary
     }
 }

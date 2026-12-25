@@ -15,7 +15,7 @@ designated => identifier "com.yudgnahk.pare" and certificate root = H"5c06…"
 
 ## What it does not fix
 
-- **Gatekeeper.** The app is still not notarized; first launch still needs **Open Anyway** (or `brew trust` for tap users) and `spctl --assess` still says *rejected*.
+- **Gatekeeper.** The app is still not notarized; first launch still needs **Open Anyway**, from the DMG or Homebrew, and `spctl --assess` still says *rejected*.
 - **Trust.** The certificate is not trusted by anyone else's Mac and does not need to be.
 - **The switch itself.** Users coming from an ad-hoc build re-grant Full Disk Access one last time (remove the old entry, add the new app). After that, updates keep the grant.
 

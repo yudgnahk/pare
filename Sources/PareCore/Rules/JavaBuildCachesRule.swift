@@ -1,9 +1,7 @@
 import Foundation
 
-/// Removes caches written by Java/JVM build tools.
-/// Gradle caches and wrapper distributions are `.safe` (always reconstructed from build scripts).
-/// Maven local repository and Ivy2 cache are `.safe` for most users; Maven is tagged `.review`
-/// because some teams publish internal artifacts to the local repo and rely on it offline.
+/// Gradle and Ivy caches (`.safe`) and Maven's local repository (`.review`).
+/// Maven's is size-only while an artifact has no download record: it may exist only on this Mac.
 public struct JavaBuildCachesRule: ScanRule {
     public let id = "java-build-caches"
     public let title = "Java/JVM Build Caches"
@@ -20,12 +18,6 @@ public struct JavaBuildCachesRule: ScanRule {
     public func customScan(environment: ScanEnvironment) async -> [ScanFinding]? {
         let home = environment.homeDirectory
 
-        struct Target {
-            let path: String
-            let risk: RiskLevel
-            let reason: String
-        }
-
         let targets: [Target] = [
             Target(path: ".gradle/caches",
                    risk: .safe,
@@ -33,9 +25,7 @@ public struct JavaBuildCachesRule: ScanRule {
             Target(path: ".gradle/wrapper/dists",
                    risk: .safe,
                    reason: "Gradle wrapper distribution archives (reconstructible)"),
-            Target(path: ".m2/repository",
-                   risk: .review,
-                   reason: "Maven local repository — safe for most users; review if you publish internal artifacts offline"),
+            Self.mavenTarget(home: home),
             Target(path: ".ivy2/cache",
                    risk: .safe,
                    reason: "Ivy/SBT dependency cache (reconstructible)"),
@@ -53,5 +43,21 @@ public struct JavaBuildCachesRule: ScanRule {
             )
         }
         return findings
+    }
+
+    private struct Target {
+        let path: String
+        let risk: RiskLevel
+        let reason: String
+    }
+
+    private static func mavenTarget(home: URL) -> Target {
+        let path = ".m2/repository"
+        guard ScanPolicy.holdsLocalMavenArtifacts(home.appending(path: path)) else {
+            return Target(path: path, risk: .review,
+                          reason: "Maven local repository — review if you publish to it from this Mac (mvn install, sbt publishM2)")
+        }
+        return Target(path: path, risk: .advanced,
+                      reason: "Size only: holds Maven artifacts with no record of a download, which may exist only on this Mac")
     }
 }

@@ -1,8 +1,6 @@
 import Foundation
 
-/// User launch agents that launchd keeps relaunching after they fail. Read-only: one
-/// `launchctl print gui/<uid>` to find services whose last status is non-zero, then one
-/// `launchctl print gui/<uid>/<label>` per candidate, capped. Explain-only; nothing is ever touched.
+/// User launch agents that launchd keeps relaunching after they fail; read-only and explain-only.
 public struct LaunchdRestartLoopRule: ScanRule {
     public let id = "launchd-restart-loops"
     public let title = "Launch Agents in a Restart Loop"
@@ -17,7 +15,6 @@ public struct LaunchdRestartLoopRule: ScanRule {
     public static let maxServicesInspected = 20
     /// Upper bound on the whole detector's time spent in launchctl.
     static let overallBudgetSeconds: TimeInterval = 15
-    static let launchctlPath = "/bin/launchctl"
 
     /// Returns `launchctl print <target>` output, or nil when it failed or timed out.
     public typealias Print = @Sendable (String) async -> String?
@@ -43,7 +40,7 @@ public struct LaunchdRestartLoopRule: ScanRule {
     public init(uid: uid_t = getuid(), print: Print? = nil, now: @escaping @Sendable () -> Date = { Date() }) {
         self.uid = uid
         self.print = print ?? { target in
-            await ToolCommandRunner().capture(executable: URL(fileURLWithPath: Self.launchctlPath), arguments: ["print", target])
+            await ToolCommandRunner().capture(executable: URL(fileURLWithPath: LaunchctlAgentUnloader.launchctlPath), arguments: ["print", target])
         }
         self.now = now
     }
@@ -112,7 +109,7 @@ public struct LaunchdRestartLoopRule: ScanRule {
     // MARK: - Finding
 
     private func finding(for service: Service) -> ScanFinding {
-        let runs = Self.grouped(service.runs ?? 0)
+        let runs = ScanReportPresenter.formatCount(service.runs ?? 0)
         let exit = service.lastSignal.map { "last terminated by signal \($0)" }
             ?? "last exit code \(service.lastExitCode ?? 0)"
         let action = service.plistPath.map { path in
@@ -135,12 +132,5 @@ public struct LaunchdRestartLoopRule: ScanRule {
             confidence: confidence,
             annotations: [.explainOnly(action: action), .noteAction(button)]
         )
-    }
-
-    private static func grouped(_ value: Int) -> String {
-        let formatter = NumberFormatter()
-        formatter.locale = Locale(identifier: "en_US")
-        formatter.numberStyle = .decimal
-        return formatter.string(from: NSNumber(value: value)) ?? String(value)
     }
 }

@@ -27,8 +27,58 @@ extension SnapshotFixtures {
     }
 
     static var uninstallOutcomes: [AppUninstallOutcome] {
-        uninstallApps.prefix(2).map {
-            AppUninstallOutcome(app: $0, status: .refused("Quit \($0.name) before uninstalling it."))
+        let job = AppManagerViewModel.quitProblem(.usedByOthers(["python3"]), app: uninstallApps[0].name)
+        return uninstallApps.prefix(2).enumerated().map { index, app in
+            let refusal = AppUninstallError.appRunning(app.name)
+            let reason = (index == 0 ? job : nil) ?? refusal.localizedDescription
+            return AppUninstallOutcome(app: app, status: .refused(reason), refusal: refusal)
+        }
+    }
+
+    /// Clean Leftovers without a list of installed apps.
+    static var unlistedOutcomes: [AppUninstallOutcome] {
+        uninstallApps.prefix(1).map { app in
+            let refusal = AppUninstallError.appListUnavailable(app.name)
+            return AppUninstallOutcome(app: app, status: .refused(refusal.localizedDescription), refusal: refusal)
+        }
+    }
+
+    /// One app only an administrator can move, one the user already moved in Finder.
+    static var finderUninstallBatch: UninstallBatch {
+        let first = uninstallApps[0].id
+        let batch = uninstallBatch.updatingBundleStates { $0.id == first ? .needsAdministrator : .gone }
+        return batch.items.reduce(batch) { batch, item in
+            batch.receiving(uninstallLeftovers(for: item.app) + [systemHelper(of: item.app)], forApp: item.id, batchID: batch.id)
+        }
+    }
+
+    static var removedOutcomes: [AppUninstallOutcome] {
+        uninstallApps.prefix(2).map { app in
+            AppUninstallOutcome(app: app, status: .finished(AppUninstallResult(
+                trashed: [app.path], skipped: [], failed: [], transactionID: nil, undoSaveError: nil,
+                emptiedFolder: root + "/Applications/\(app.name)"
+            )))
+        }
+    }
+
+    private static func systemHelper(of app: InstalledApp) -> AppLeftover {
+        AppLeftover(
+            path: root + "/Library/PrivilegedHelperTools/\(app.bundleID ?? "").helper", sizeBytes: megabyte,
+            category: .privilegedHelpers, reportOnlyReason: "System file, needs an administrator"
+        )
+    }
+
+    /// The Apps list: a long name, unknown dates and one update.
+    static var listedApps: [InstalledApp] {
+        let updated = UpdateInfo(
+            bundleID: "com.acme.whisper", installedVersion: "210", availableVersion: "214", displayVersion: "2.2", channel: .sparkle
+        )
+        return uninstallApps.enumerated().map { index, app in
+            guard index == 0 else { return app }
+            var changed = app
+            changed.updateInfo = updated
+            changed.isHomebrewManaged = true
+            return changed
         }
     }
 

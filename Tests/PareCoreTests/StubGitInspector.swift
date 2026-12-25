@@ -4,11 +4,14 @@ import Foundation
 /// Answers every directory with one fixed status (nil = no answer) and records each call.
 final class StubGitInspector: GitArtifactInspecting, @unchecked Sendable {
     private let status: GitArtifactStatus?
+    private let statusesByPath: [String: GitArtifactStatus]
     private let lock = NSLock()
     private var recorded: [[String]] = []
 
-    init(status: GitArtifactStatus?) {
+    /// `statusesByPath` answers for single folders; every other folder gets `status`.
+    init(status: GitArtifactStatus?, statusesByPath: [String: GitArtifactStatus] = [:]) {
         self.status = status
+        self.statusesByPath = statusesByPath
     }
 
     var calls: [[String]] {
@@ -21,7 +24,9 @@ final class StubGitInspector: GitArtifactInspecting, @unchecked Sendable {
         lock.lock()
         recorded.append(directories.map(\.path))
         lock.unlock()
-        guard let status else { return [:] }
-        return Dictionary(directories.map { ($0.path, status) }, uniquingKeysWith: { first, _ in first })
+        let answers = directories.compactMap { directory in
+            (statusesByPath[directory.path] ?? status).map { (directory.path, $0) }
+        }
+        return Dictionary(answers, uniquingKeysWith: { first, _ in first })
     }
 }

@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Single source of truth for sidebar destination tile swatches.
 enum DestinationStyle {
     // MARK: - Swatch (light/dark tile fill)
 

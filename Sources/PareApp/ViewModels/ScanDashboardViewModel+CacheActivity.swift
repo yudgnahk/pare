@@ -4,11 +4,15 @@ import PareCore
 // MARK: - Hot cache rows (confirmation copy)
 
 extension ScanDashboardViewModel {
-    var selectedHotCount: Int { selection.selectedHotCount }
+    /// Ticked recent rows; possible only copies and rows with an unknown last write use the same hold.
+    var selectedHotCount: Int {
+        let unknown = cacheActivity.filter { $0.value.activity == .hot && $0.value.newestEntryDate == nil }.keys
+        return selection.selectedHotCount - heldOnlyCopyPaths.union(unknown).filter(selection.isSelected(path:)).count
+    }
 
-    /// Hot cache rows (project builds are counted apart) Quick Clean (safe only) or Deep Clean (safe + review) leaves for their own checkbox.
+    /// Hot cache rows (project builds and possible only copies are counted apart) Quick Clean (safe only) or Deep Clean (safe + review) leaves for their own checkbox.
     func heldOutHotCount(includeReview: Bool) -> Int {
-        selection.hotPaths.subtracting(heldProjectPaths).filter { path in
+        selection.hotPaths.subtracting(heldProjectPaths).subtracting(heldOnlyCopyPaths).filter { path in
             guard let risk = selection.riskLevel(for: path) else { return false }
             return risk == .safe || (includeReview && risk == .review)
         }.count
@@ -19,15 +23,15 @@ extension ScanDashboardViewModel {
         let count = selectedHotCount
         guard count > 0 else { return nil }
         let days = CacheActivityClassifier.defaultHotDays
-        return "\(count) item\(count == 1 ? " was" : "s were") written to in the last \(days) days; "
-            + "\(count == 1 ? "its app" : "their apps") will rebuild \(count == 1 ? "it" : "them")."
+        return "\(count) item\(count == 1 ? "" : "s") written to in the last \(days) days; "
+            + "apps will rebuild \(count == 1 ? "it" : "them")."
     }
 
     /// Shown on Quick/Deep Clean when hot rows are left out.
     func heldOutHotNotice(includeReview: Bool) -> String? {
         let count = heldOutHotCount(includeReview: includeReview)
         guard count > 0 else { return nil }
-        return "\(count) recent cache\(count == 1 ? "" : "s") left out; tick them to include them."
+        return "\(count) recent cache\(count == 1 ? "" : "s") held back; tick to include."
     }
 
     // MARK: Row labels and held members
@@ -52,5 +56,16 @@ extension ScanDashboardViewModel {
     static func heldMembersMenuTitle(count: Int, selected: Bool) -> String {
         let noun = count == 1 ? "1 recent item" : "\(count) recent items"
         return selected ? "Leave Out \(noun)" : "Include \(noun)"
+    }
+
+    func cacheActivityText(path: String) -> String? {
+        cacheActivity[path]?.text(now: Date())
+    }
+
+    /// The most recent write wins; an unknown date only when nothing in the folder has one.
+    nonisolated static func newestLabel(_ labels: [CacheActivityLabel]) -> CacheActivityLabel? {
+        labels.max { lhs, rhs in
+            (lhs.newestEntryDate ?? .distantPast) < (rhs.newestEntryDate ?? .distantPast)
+        }
     }
 }

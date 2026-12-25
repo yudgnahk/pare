@@ -5,12 +5,7 @@ enum CategorySelectState: Equatable {
     case none, partial, all
 }
 
-/// Value-type selection domain for the scan dashboard: selected folder ids +
-/// individual paths, cached totals, tri-state helpers, and browser expansion
-/// state (absorbed from view-local `@State`).
-///
-/// Owned by `ScanDashboardViewModel` as a single `@Published` property so every
-/// mutation publishes exactly once.
+/// Selection state of the scan dashboard; a value type so each mutation publishes exactly once.
 struct ScanSelectionModel {
     /// Folder-level selection (dozens of ids — never tens of thousands of file paths).
     private(set) var selectedFolderIds: Set<String> = []
@@ -20,6 +15,7 @@ struct ScanSelectionModel {
     private(set) var selectedCount: Int = 0
     private(set) var selectedBytes: Int64 = 0
     private(set) var selectedReviewCount: Int = 0
+    private(set) var selectedReviewBytes: Int64 = 0
     /// The part of the selection the engine would delete for good.
     private(set) var selectedPermanent = CleanupRouteTotals.Part.zero
     /// Selected paths that were written to recently, for the confirmation sheet.
@@ -41,7 +37,7 @@ struct ScanSelectionModel {
     }
 
     // Aggregate-derived context (rebuilt per scan / exclusion).
-    private var folderIdByPath: [String: String] = [:]
+    private(set) var folderIdByPath: [String: String] = [:]
     private var metaByFolderId: [String: FolderMeta] = [:]
     private var safeFolderIds: Set<String> = []
     private var safeFolderIdsByCategory: [ScanCategory: Set<String>] = [:]
@@ -55,9 +51,7 @@ struct ScanSelectionModel {
 
     // MARK: - Context lifecycle
 
-    /// Swap in a fresh aggregate. When `resetToSafeSelection` is true the selection
-    /// becomes "all SAFE folders" (post-scan default); otherwise the existing
-    /// selection is intersected with the new context (post-exclusion rebuild).
+    /// Swaps in a fresh aggregate and selects all safe folders, or keeps what is left of the old selection.
     mutating func updateContext(
         aggregate: FolderAggregate,
         findingsByPath: [String: ScanFinding],
@@ -154,21 +148,29 @@ struct ScanSelectionModel {
         safeFolderIdsByCategory[category] ?? []
     }
 
-    /// What a clean of the selection would free inside these folders; same rules as `selectedBytes`.
-    func selectedBytes(inFolders folderIds: Set<String>) -> Int64 {
+    /// What a clean of the selection would take inside these folders; same rules as `selectedCount` and `selectedBytes`.
+    func selectedPart(inFolders folderIds: Set<String>) -> (count: Int, bytes: Int64) {
+        var count = 0
         var bytes: Int64 = 0
         for id in folderIds where selectedFolderIds.contains(id) {
             guard let meta = metaByFolderId[id] else { continue }
-            bytes += meta.bytes
-            for path in hotPathsByFolderId[id] ?? [] { bytes -= pathMetaByPath[path]?.bytes ?? 0 }
+            let hot = (hotPathsByFolderId[id] ?? []).compactMap { pathMetaByPath[$0] }
+            count += meta.itemCount - hot.count
+            bytes += meta.bytes - hot.reduce(0) { $0 + $1.bytes }
         }
         for path in selectedPaths {
             guard let folderId = folderIdByPath[path], folderIds.contains(folderId) else { continue }
             if !hotPaths.contains(path), selectedFolderIds.contains(folderId) { continue }
             guard let meta = pathMetaByPath[path], meta.riskLevel != .advanced else { continue }
+            count += 1
             bytes += meta.bytes
         }
-        return bytes
+        return (count, bytes)
+    }
+
+    /// Whether the next click on a group checkbox clears it: its bulk-tickable safe rows are all ticked, or there are none.
+    func clearsOnToggle(safeFolderIds: Set<String>) -> Bool {
+        bulkFolderIds(safeFolderIds).isSubset(of: selectedFolderIds)
     }
 
     // MARK: - Mutations
@@ -237,6 +239,17 @@ struct ScanSelectionModel {
         recomputeMetrics()
     }
 
+    /// Ticks the safe rows; once they are ticked, or when there are none, clears everything in the group, Review included.
+    mutating func toggleGroup(safeFolderIds: Set<String>, allFolderIds: Set<String>) {
+        if clearsOnToggle(safeFolderIds: safeFolderIds) {
+            selectedFolderIds.subtract(allFolderIds)
+            selectedPaths = selectedPaths.filter { path in !(folderIdByPath[path].map(allFolderIds.contains) ?? false) }
+        } else {
+            selectedFolderIds.formUnion(bulkFolderIds(safeFolderIds))
+        }
+        recomputeMetrics()
+    }
+
     mutating func selectAllSafe() {
         selectedFolderIds = bulkFolderIds(safeFolderIds)
         // Drop individual paths that are already covered by safe folders.
@@ -263,6 +276,7 @@ struct ScanSelectionModel {
         selectedCount = 0
         selectedBytes = 0
         selectedReviewCount = 0
+        selectedReviewBytes = 0
         selectedHotCount = 0
         selectedPermanent = .zero
     }
@@ -289,7 +303,6 @@ struct ScanSelectionModel {
         return hotSelected > 0 ? .partial : .none
     }
 
-    /// Hot paths under one folder row.
     func hotPaths(inFolder folderId: String) -> Set<String> {
         hotPathsByFolderId[folderId] ?? []
     }
@@ -327,17 +340,21 @@ struct ScanSelectionModel {
         var count = 0
         var bytes: Int64 = 0
         var review = 0
+        var reviewBytes: Int64 = 0
         for id in selectedFolderIds {
             guard let meta = metaByFolderId[id] else { continue }
             count += meta.itemCount
             bytes += meta.bytes
             review += meta.reviewCount
+            reviewBytes += meta.reviewBytes
             // Hot members are never covered by their folder.
             for path in hotPathsByFolderId[id] ?? [] {
                 guard let hot = pathMetaByPath[path] else { continue }
                 count -= 1
                 bytes -= hot.bytes
-                if hot.riskLevel == .review { review -= 1 }
+                guard hot.riskLevel == .review else { continue }
+                review -= 1
+                reviewBytes -= hot.bytes
             }
         }
         var hotCount = 0
@@ -347,12 +364,16 @@ struct ScanSelectionModel {
             guard let meta = pathMetaByPath[path], meta.riskLevel != .advanced else { continue }
             count += 1
             bytes += meta.bytes
-            if meta.riskLevel == .review { review += 1 }
+            if meta.riskLevel == .review {
+                review += 1
+                reviewBytes += meta.bytes
+            }
             if hotPaths.contains(path) { hotCount += 1 }
         }
         selectedCount = count
         selectedBytes = bytes
         selectedReviewCount = review
+        selectedReviewBytes = reviewBytes
         selectedHotCount = hotCount
         selectedPermanent = permanentSelection()
     }

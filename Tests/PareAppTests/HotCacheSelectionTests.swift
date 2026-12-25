@@ -301,8 +301,20 @@ final class HotCacheSelectionTests: XCTestCase {
 
         XCTAssertEqual(
             vm.hotSelectionNotice,
-            "1 item was written to in the last 3 days; its app will rebuild it."
+            "1 item written to in the last 3 days; apps will rebuild it."
         )
+    }
+
+    func testARowWithAnUnknownLastWriteStartsUntickedAndIsNotCalledRecent() {
+        let unknown = CacheActivityLabel(activity: .hot, newestEntryDate: nil, isComplete: false)
+        let vm = ScanDashboardViewModel()
+        vm.applySnapshotResults(report, cacheActivity: [solo: unknown])
+
+        XCTAssertFalse(vm.isSelected(path: solo))
+        XCTAssertEqual(vm.cacheActivityText(path: solo), "Last write unknown")
+
+        vm.toggleSelection(path: solo)
+        XCTAssertNil(vm.hotSelectionNotice)
     }
 
     func testQuickCleanLeavesHotRowsOutAndSaysSo() {

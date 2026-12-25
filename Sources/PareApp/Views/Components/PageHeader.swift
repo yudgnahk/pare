@@ -32,6 +32,7 @@ struct PageHeader<Actions: View>: View {
                 titleBlock
                 actionRow
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
         .padding(.top, AppTheme.Spacing.pageVertical)

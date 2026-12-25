@@ -1,16 +1,8 @@
 import Foundation
 
-/// Shared "stat directory → age gate → size → mtime → finding" pipeline for
-/// whole-folder cache rules.
-///
-/// Every rule that reports a directory as a single reclaimable unit must build
-/// its finding here so the exists / minimum-age / non-empty gates cannot drift
-/// between rules (they previously did: three rules shipped gate-free copies).
+/// Builds every whole-folder cache finding, so the exists, age and non-empty gates cannot drift between rules.
 public enum ScanFindingBuilder {
-    /// Builds a whole-folder finding for `url`.
-    ///
-    /// Returns `[]` when the directory is missing, was used more recently than
-    /// `minimumAgeSeconds` allows (see `ScanPolicy.passesUnusedAge`), or is empty.
+    /// A finding for `url`, or `[]` when it is missing, empty or used too recently.
     public static func directoryFindings(
         at url: URL,
         category: ScanCategory,
@@ -44,6 +36,35 @@ public enum ScanFindingBuilder {
             lastUsed: lastUsed,
             confidence: confidence,
             isSizeComplete: sized.isComplete
+        )]
+    }
+
+    /// A finding for app data at `url`, or `[]` when it is missing, empty or used within `minimumAgeSeconds` (nil: no gate).
+    /// Unlike `directoryFindings`, unreadable dates pass here; `CleanupEngine` refuses them where an age applies.
+    static func appDataFindings(
+        at url: URL,
+        rule: some ScanRule,
+        riskLevel: RiskLevel,
+        reason: String,
+        minimumAgeSeconds: TimeInterval?,
+        size: (URL) -> Int64
+    ) -> [ScanFinding] {
+        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+        let sizeBytes = size(url)
+        guard sizeBytes > 0 else { return [] }
+
+        let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .creationDateKey, .contentModificationDateKey])
+        let lastUsed = values.flatMap(ScanPolicy.effectiveAgeDate(from:))
+        if let minimumAgeSeconds, let lastUsed, Date().timeIntervalSince(lastUsed) < minimumAgeSeconds { return [] }
+
+        return [ScanFinding(
+            category: rule.category,
+            riskLevel: riskLevel,
+            reason: reason,
+            path: url.path,
+            sizeBytes: sizeBytes,
+            lastUsed: lastUsed,
+            confidence: rule.confidence
         )]
     }
 }

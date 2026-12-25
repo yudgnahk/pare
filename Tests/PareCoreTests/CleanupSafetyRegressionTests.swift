@@ -174,6 +174,12 @@ final class CleanupSafetyRegressionTests: XCTestCase {
 
     // MARK: - Git-ignore evidence for build/dist/target
 
+    /// "Not ignored" is said only when git answered.
+    private static func skipReason(for status: GitArtifactStatus?) -> CleanupSkipReason {
+        let answers: [GitArtifactStatus?] = [.notIgnored, .containsTrackedFiles, .notInRepository]
+        return answers.contains(status) ? .notIgnoredByGit : .gitCheckFailed
+    }
+
     /// Root evidence alone is not enough: the output must be ignored and untracked at cleanup time.
     func testGatedArtifactWithoutGitIgnoreEvidenceIsSkipped() async throws {
         for status: GitArtifactStatus? in [.notIgnored, .containsTrackedFiles, .gitUnavailable, nil] {
@@ -187,17 +193,15 @@ final class CleanupSafetyRegressionTests: XCTestCase {
             let result = try await engine.clean(findings: [finding(for: build)], profileName: "test")
 
             XCTAssertEqual(result.succeeded.count, 0, String(describing: status))
-            guard case .some(.notGitIgnored(_)) = result.skipped.first?.error else {
-                XCTFail("expected .notGitIgnored for \(String(describing: status)), got \(result.skipped)")
-                continue
-            }
+            let error = try XCTUnwrap(result.skipped.first?.error)
+            XCTAssertEqual(CleanupSkipReason(error), Self.skipReason(for: status), String(describing: status))
             XCTAssertTrue(FileManager.default.fileExists(atPath: build.path))
         }
     }
 
     /// `coverage` is gated like `build`: only an ignored, untracked folder may be trashed.
     func testCoverageWithoutGitIgnoreEvidenceIsSkipped() async throws {
-        let statuses: [GitArtifactStatus?] = [.notIgnored, .containsTrackedFiles, .notInRepository, .gitUnavailable, .failed, nil]
+        let statuses: [GitArtifactStatus?] = [.notIgnored, .containsTrackedFiles, .notInRepository, .gitUnavailable, .refused, .failed, nil]
         for status in statuses {
             let project = root.appending(path: "Documents/proj-\(UUID().uuidString)")
             try FileManager.default.createDirectory(at: project.appending(path: ".git"), withIntermediateDirectories: true)
@@ -207,10 +211,8 @@ final class CleanupSafetyRegressionTests: XCTestCase {
             let result = try await engine.clean(findings: [finding(for: coverage)], profileName: "test", dryRun: true)
 
             XCTAssertEqual(result.succeeded.count, 0, String(describing: status))
-            guard case .some(.notGitIgnored(_)) = result.skipped.first?.error else {
-                XCTFail("expected .notGitIgnored for \(String(describing: status)), got \(result.skipped)")
-                continue
-            }
+            let error = try XCTUnwrap(result.skipped.first?.error)
+            XCTAssertEqual(CleanupSkipReason(error), Self.skipReason(for: status), String(describing: status))
         }
     }
 
@@ -534,31 +536,24 @@ final class CleanupSafetyRegressionTests: XCTestCase {
         )
         let tx = CleanupTransaction(profileName: "test", isDryRun: false, items: [item])
 
-        let (restored, failed) = await engine.restore(transaction: tx)
+        let outcome = await engine.restore(transaction: tx)
 
-        XCTAssertTrue(restored.isEmpty)
-        XCTAssertEqual(failed.count, 1)
-        XCTAssertFalse(failed[0].reason.isEmpty, "restore failure must carry a reason")
+        XCTAssertTrue(outcome.restored.isEmpty)
+        XCTAssertEqual(outcome.failed, [RestoreFailure(path: item.originalPath, reason: .notInTrash)])
+        XCTAssertEqual(outcome.failed.first?.message, "No longer in the Trash.")
     }
 
-    /// Single-item restore throws (with the real reason) instead of returning false.
-    func testRestoreItemThrowsWithoutRecordedTrashPath() async {
-        let engine = makeEngine()
+    func testRestoreFailsWithoutRecordedTrashPath() async {
         let item = CleanupItem(
-            originalPath: root.appending(path: "orphan.bin").path,
-            trashedPath: nil,
-            sizeBytes: 10,
-            reason: "test",
-            riskLevel: .safe
+            originalPath: root.appending(path: "orphan.bin").path, trashedPath: nil,
+            sizeBytes: 10, reason: "test", riskLevel: .safe
         )
 
-        do {
-            try await engine.restoreItem(item)
-            XCTFail("restoreItem must throw when no Trash path was recorded")
-        } catch {
-            XCTAssertTrue(error.localizedDescription.contains("Cannot restore"),
-                          error.localizedDescription)
-        }
+        let outcome = await makeEngine().restore(
+            transaction: CleanupTransaction(profileName: "test", isDryRun: false, items: [item])
+        )
+
+        XCTAssertEqual(outcome.failed, [RestoreFailure(path: item.originalPath, reason: .noTrashLocation)])
     }
 
     // MARK: - R0.3: fail-closed age gates

@@ -34,10 +34,6 @@ extension ScanPolicy {
         "bun.lockb": "bun install", "package-lock.json": "npm ci", "uv.lock": "uv sync",
         "poetry.lock": "poetry install", "Pipfile.lock": "pipenv install", "Gemfile.lock": "bundle install",
     ]
-    /// Manifests whose mtime counts as project activity (never as restore evidence on their own).
-    static let projectActivityManifestNames = [
-        "package.json", "pyproject.toml", "requirements.txt", "setup.py", "Pipfile", "Gemfile",
-    ]
     /// `FETCH_HEAD` is left out: IDE auto-fetch rewrites it, so it says nothing about editing the project.
     static let projectActivityGitMarkers = ["index", "logs/HEAD"]
     /// Entries and seconds the activity walk may spend per project; a project too big to read counts as active.
@@ -58,7 +54,7 @@ extension ScanPolicy {
 
     public static func projectDependencyInactivitySeconds(for tier: DiskPressureTier) -> TimeInterval {
         let days = projectDependencyInactiveDays[tier] ?? projectDependencyInactiveDays[.comfortable] ?? 14
-        return max(TimeInterval(days) * 24 * 60 * 60, projectDependencyMinimumInactiveSeconds)
+        return max(TimeInterval(days) * .day, projectDependencyMinimumInactiveSeconds)
     }
 
     /// The lockfile next to `dependency` that matches its kind, or nil.
@@ -75,10 +71,8 @@ extension ScanPolicy {
         projectDependencyRestoreCommands[lockfile]
     }
 
-    /// Newest mtime among the project's git markers (its own repo, a worktree's `gitdir:`, or the enclosing
-    /// repo) and every file below it, skipping dependency and build folders. Nil when unknown, or when the walk
-    /// runs out of budget, passes the caller's overall `deadline`, or hits an unreadable folder: callers treat
-    /// nil as active.
+    /// Newest mtime among the project's git markers and files, skipping dependency and build folders.
+    /// Nil when unknown, unreadable or out of budget, which callers treat as active.
     public static func projectActivityDate(
         projectRoot: URL,
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
@@ -109,40 +103,40 @@ extension ScanPolicy {
     private static func newestFileModification(
         under root: URL, entryBudget: Int, deadline: Date, now: () -> Date
     ) -> ActivityWalk {
-        let keys: [URLResourceKey] = [.isDirectoryKey, .isRegularFileKey, .contentModificationDateKey]
-        var unreadable = false
-        guard let enumerator = FileManager.default.enumerator(
-            at: root, includingPropertiesForKeys: keys, options: [], errorHandler: { _, _ in
-                unreadable = true
-                return false
-            }
-        ) else { return .gaveUp }
+        let reader = BulkDirectoryReader()
+        var pending = [root.path]
         var newest: Date?
         var visited = 0
-        for case let entry as URL in enumerator {
-            visited += 1
-            if visited > entryBudget || Task.isCancelled
-                || (visited % projectActivityDeadlineCheckInterval == 0 && now() >= deadline) {
-                return .gaveUp
-            }
-            let lower = entry.lastPathComponent.lowercased()
-            guard let values = try? entry.resourceValues(forKeys: Set(keys)) else { return .gaveUp }
-            if values.isDirectory == true {
-                if lower == ".git" || isProjectDependencyDirectory(lower) || projectArtifactDirectoryNames.contains(lower) {
-                    enumerator.skipDescendants()
+        while let folder = pending.popLast() {
+            let outcome = reader.read(path: folder) { entry in
+                visited += 1
+                if visited > entryBudget || Task.isCancelled
+                    || (visited % projectActivityDeadlineCheckInterval == 0 && now() >= deadline) {
+                    return false
                 }
-                continue
+                if entry.kind == .directory {
+                    let name = entry.nameString
+                    if !entry.isMountPoint, !isSkippedByActivityWalk(name.lowercased()) { pending.append(folder + "/" + name) }
+                } else if entry.kind == .regularFile, entry.modificationDate > newest ?? .distantPast,
+                          !projectActivityIgnoredFiles.contains(entry.nameString.lowercased()) {
+                    newest = entry.modificationDate
+                }
+                return true
             }
-            guard values.isRegularFile == true, lower != ".git", lower != ".ds_store",
-                  let modified = values.contentModificationDate else { continue }
-            newest = max(newest ?? modified, modified)
+            guard case .finished(hadErrors: false) = outcome else { return .gaveUp }
         }
-        return unreadable || now() >= deadline ? .gaveUp : .finished(newest)
+        return now() >= deadline ? .gaveUp : .finished(newest)
     }
 
-    /// Cleanup- and scan-time gate. Fail-closed: a dependency name directly under a project inside a confirmed
-    /// root, with a matching lockfile, idle for the tier's threshold. Unknown activity is never idle, and so is
-    /// activity not read before `activityDeadline` (measured on `clock`).
+    private static let projectActivityIgnoredFiles: Set<String> = [".git", ".ds_store"]
+
+    private static func isSkippedByActivityWalk(_ lowercasedName: String) -> Bool {
+        lowercasedName == ".git" || isProjectDependencyDirectory(lowercasedName)
+            || projectArtifactDirectoryNames.contains(lowercasedName)
+    }
+
+    /// Scan and cleanup gate: directly under a project in a confirmed root, matching lockfile, idle for the tier.
+    /// Fails closed: activity that is unknown or not read before `activityDeadline` is never idle.
     public static func isReclaimableProjectDependency(
         _ url: URL,
         registeredRootPaths: [String],
@@ -240,7 +234,7 @@ public enum DiskPressure {
 
     /// Finder's figure (purgeable included) when known, as the free-space header shows it.
     public static func tier(for reading: VolumeFreeSpace?) -> DiskPressureTier {
-        guard let free = reading?.importantUsageBytes ?? reading?.availableBytes,
+        guard let free = reading?.bestKnownBytes,
               let total = reading?.totalBytes else { return .comfortable }
         return ScanPolicy.diskPressureTier(freeBytes: free, totalBytes: total)
     }

@@ -1,8 +1,6 @@
 import Foundation
 
-/// Persists the set of user-configured project root directories folded into
-/// `ProjectArtifactsRule` alongside Spotlight-discovered roots.
-/// Stored as a string array in `UserDefaults` under a fixed key.
+/// The user's own project folders, scanned beside the ones Spotlight finds.
 public struct ProjectScanPathStore: Sendable {
     public static let shared = ProjectScanPathStore()
 
@@ -28,10 +26,6 @@ public struct ProjectScanPathStore: Sendable {
         var current = paths
         current.removeAll { $0 == path }
         defaults.value.set(current, forKey: Self.key)
-    }
-
-    public func setAll(_ newPaths: [String]) {
-        defaults.value.set(newPaths, forKey: Self.key)
     }
 }
 

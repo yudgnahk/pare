@@ -3,9 +3,7 @@ import Foundation
 /// How a tool's cache may be reclaimed. Discovery is always allowed; cleanup
 /// authorization is a separate, narrower decision (discover broadly, clean narrowly).
 public enum CacheCleanupStrategy: Sendable, Equatable {
-    /// Only the tool's own CLI may reclaim this cache (e.g. `uv cache prune`).
-    /// Filesystem deletion / Trash is forbidden — the tool manages locks and
-    /// in-use state that Pare cannot see.
+    /// Only the tool's own command may clean this cache: it manages locks and in-use state Pare cannot see.
     case nativeCommandOnly(conservativeArguments: [String], fullArguments: [String]?)
     /// The exact discovered directory may be moved to Trash via the existing
     /// ScanPolicy gates (legacy whole-folder targets such as `~/.pyenv/cache`).
@@ -26,10 +24,7 @@ public struct ToolCacheCommand: Sendable, Equatable {
     }
 }
 
-/// Describes where a known tool keeps its cache **relative to discovered roots**,
-/// plus how to ask the tool itself and how (if at all) the cache may be cleaned.
-/// Descriptors contain no machine-specific absolute paths — one descriptor covers
-/// platform, XDG, environment-configured, and tool-reported roots on any machine.
+/// Where a tool keeps its cache relative to discovered roots, how to ask it, and how it may be cleaned.
 public struct ToolCacheDescriptor: Sendable {
     public let id: String
     public let displayName: String
@@ -63,9 +58,7 @@ public struct ToolCacheDescriptor: Sendable {
 
     // MARK: - Catalog
 
-    /// uv — cache is XDG-first on modern Homebrew installs (`~/.cache/uv`).
-    /// Cleanup must go through `uv cache prune` / `uv cache clean` (Phase B);
-    /// until then findings are report-only (`.advanced`) and Trash is hard-blocked.
+    /// uv, whose cache is often `~/.cache/uv`; report-only until Pare can run `uv cache prune` itself.
     public static let uv = ToolCacheDescriptor(
         id: "uv",
         displayName: "uv",

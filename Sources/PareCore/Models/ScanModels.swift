@@ -105,6 +105,15 @@ extension ScanFinding {
     }
 }
 
+extension ScanFinding {
+    /// An Xcode archive, a folder in DerivedData that Xcode did not make, or a device's last (encrypted) backup: nothing
+    /// can bring it back, so no bulk clean may take it.
+    public var mayBeOnlyCopy: Bool {
+        annotations.contains(.onlyDeviceBackup) || annotations.contains(.onlyEncryptedDeviceBackup)
+            || ScanPolicy.xcodeOnlyCopyNote(forPath: path) != nil
+    }
+}
+
 public struct ScanCategorySummary: Sendable {
     public let category: ScanCategory
     public let reclaimableBytes: Int64
@@ -117,7 +126,7 @@ public struct ScanCategorySummary: Sendable {
     }
 }
 
-/// A rule whose scan threw — "rule failed" is not "rule found nothing" (R1.2).
+/// A rule whose scan threw, which is not the same as one that found nothing.
 public struct ScanRuleFailure: Sendable {
     public let ruleID: String
     public let ruleTitle: String
@@ -146,10 +155,8 @@ public struct ScanIncompleteRule: Sendable {
 public struct ScanReport: Sendable {
     public let findings: [ScanFinding]
     public let summaries: [ScanCategorySummary]
-    /// Rules that failed during this scan (R1.2). Empty on a fully clean run.
     public let ruleFailures: [ScanRuleFailure]
-    /// Distinct locations the traversal could not read — permission gaps,
-    /// typically missing Full Disk Access (R1.3). Sorted for stable display.
+    /// Locations the scan could not read, typically without Full Disk Access; sorted for a stable display.
     public let unreadableLocations: [String]
     /// Rules that returned partial findings because they stopped early.
     public let incompleteRules: [ScanIncompleteRule]

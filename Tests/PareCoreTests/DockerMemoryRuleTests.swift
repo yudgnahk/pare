@@ -85,7 +85,7 @@ final class DockerMemoryRuleTests: XCTestCase {
     }
 
     func testSwapAtOrBelowTheMinimumOrUnknownIsSilent() async {
-        for swap in [SwapUsageRule.minimumReportedSwapBytes, nil] {
+        for swap in [DockerMemoryRule.minimumSwapBytes, nil] {
             let result = await scan(files: store(Self.defaults), swap: swap)
             XCTAssertTrue(result.findings.isEmpty, String(describing: swap))
             XCTAssertEqual(result.swapCalls, 1)

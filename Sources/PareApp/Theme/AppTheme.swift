@@ -1,9 +1,6 @@
 import SwiftUI
 
-/// Central design tokens for Pare — "Tidewater": calm seafoam with a sunlit apricot accent.
-///
-/// Color source of truth: `docs/brand-guide.html` + `docs/design/ui-wow-audit.md`.
-/// Views must never hardcode colors, radii, or paddings.
+/// Design tokens, documented in `docs/brand-guide.html`; views never hardcode colors, radii or paddings.
 enum AppTheme {
     // MARK: - Adaptive swatches (light/dark pairs; source of truth for semantic colors)
 
@@ -19,7 +16,7 @@ enum AppTheme {
 
         static let textPrimary = ThemeSwatch(light: RGBA(0x14202B), dark: RGBA(0xE4EDF2))
         static let textSecondary = ThemeSwatch(light: RGBA(0x43566A), dark: RGBA(0xA9BCC9))
-        static let textTertiary = ThemeSwatch(light: RGBA(0x53677A), dark: RGBA(0x8499A9))
+        static let textTertiary = ThemeSwatch(light: RGBA(0x53677A), dark: RGBA(0x8FA3B2))
 
         static let accent = ThemeSwatch(light: RGBA(0x17706A), dark: RGBA(0x5CC8BC))
         static let accentDeep = ThemeSwatch(light: RGBA(0x0F5A55), dark: RGBA(0x238C82))
@@ -69,7 +66,6 @@ enum AppTheme {
     static let textPrimary = Swatch.textPrimary.color
     static let textSecondary = Swatch.textSecondary.color
     static let textTertiary = Swatch.textTertiary.color
-    /// Pare seafoam accent
     static let accent = Swatch.accent.color
     /// Accent used as text (buttons, links, active states) rather than a fill.
     static let accentText = Swatch.accent.color
@@ -79,7 +75,6 @@ enum AppTheme {
     static let accentBright = Swatch.accentBright.color
     /// Reclaimable-space accent (arcs, bars, blooms).
     static let warm = Swatch.warm.color
-    /// Reclaimable-space labels.
     static let warmText = Swatch.warmText.color
     static let success = Swatch.success.color
     static let warning = Swatch.warning.color
@@ -134,20 +129,16 @@ enum AppTheme {
     // MARK: - Translucent fills (chips, rows, controls)
 
     enum Fill {
-        /// Resting chip / row background.
         static let subtle = Swatch.fillSubtle.color
         /// Slightly raised control background (capsule chips, pills).
         static let control = Swatch.fillControl.color
-        /// Hover highlight for rows and controls.
         static let hover = Swatch.fillHover.color
-        /// Selected segment / tab background.
         static let selected = Swatch.fillSelected.color
     }
 
     // MARK: - Shadows
 
     enum Shadow {
-        /// Drop shadow under raised cards.
         static let card = Swatch.shadowCard.color
         /// One-pixel top-edge sheen on raised surfaces.
         static let highlight = Swatch.cardHighlight.color
@@ -204,10 +195,8 @@ enum AppTheme {
         static let lg: CGFloat = 16
         static let xl: CGFloat = 24
         static let xxl: CGFloat = 32
-        static let xxxl: CGFloat = 48
         static let pageHorizontal: CGFloat = 28
         static let pageVertical: CGFloat = 22
-        /// Default GlassCard content padding.
         static let card: CGFloat = 18
         /// Dense cards (selection bar, coaching cards).
         static let cardCompact: CGFloat = 14
@@ -242,12 +231,12 @@ enum AppTheme {
         static let narrowWidth: CGFloat = 460
         /// Standard management sheets (exclusions, project paths, bulk confirm).
         static let standardWidth: CGFloat = 520
-        /// Detail-heavy confirmations (uninstall with leftovers, deep clean).
-        static let wideWidth: CGFloat = 560
         /// Streaming operation log sheet.
         static let operationWidth: CGFloat = 620
         static let standardHeight: CGFloat = 420
         static let operationHeight: CGFloat = 480
+        /// Fits under the title bar of the smallest window.
+        static let confirmMaxHeight: CGFloat = 560
     }
 
     // MARK: - Control sizes
@@ -285,7 +274,6 @@ enum AppTheme {
     // MARK: - Breakpoints
 
     enum Breakpoint {
-        static let metricMin: CGFloat = 200
         static let cardMin: CGFloat = 300
     }
 
@@ -302,7 +290,6 @@ enum AppTheme {
 // MARK: - Hex color support
 
 extension Color {
-    /// Creates an opaque sRGB color from a 24-bit `0xRRGGBB` literal.
     init(hex: UInt32) {
         self.init(
             .sRGB,

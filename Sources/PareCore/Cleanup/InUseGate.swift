@@ -1,43 +1,18 @@
-import AppKit
 import Foundation
 import os
 
-/// A running app, for matching `~/Library/Caches/<bundle id>` folders.
-public struct RunningApp: Sendable, Equatable {
-    public let bundleIdentifier: String
-    public let name: String
-
-    public init(bundleIdentifier: String, name: String) {
-        self.bundleIdentifier = bundleIdentifier
-        self.name = name
-    }
-}
-
-public protocol RunningAppsProviding: Sendable {
-    func runningApps() -> [RunningApp]
-}
-
-public struct WorkspaceRunningAppsProvider: RunningAppsProviding {
-    public init() {}
-
-    public func runningApps() -> [RunningApp] {
-        NSWorkspace.shared.runningApplications.compactMap { app in
-            app.bundleIdentifier.map { RunningApp(bundleIdentifier: $0, name: app.localizedName ?? $0) }
-        }
-    }
-}
-
-/// Decides whether a cleanup item is in use by another process.
 public enum InUseGate {
     static let sqliteFileSuffixes = [".db", ".sqlite", ".sqlite3", "-wal", "-shm", "-journal"]
 
     static let unavailableProjectHolder = "the project may be in use (open-file check unavailable)"
     static let unavailableAppSupportHolder = "application data may be in use (open-file check unavailable)"
 
-    /// The holder blocking `path`, or nil. With a snapshot, any open file at or under the path blocks it.
-    /// Without one: incomplete downloads, SQLite under Caches, running-app cache folders, and any
-    /// Application Support path fail closed; callers can also force fail-closed (directories, persona
-    /// paths, project deps, version siblings). Everything else fails open.
+    /// True for a holder that says nobody could check, not who has the item open.
+    static func isUnverified(holder: String) -> Bool { holder.hasSuffix(" unavailable)") }
+
+    /// The holder blocking `path`, or nil; with a snapshot, any open file at or under the path blocks it.
+    /// Without one, partial downloads, cached databases, running apps' caches, Application Support and
+    /// `failClosedWithoutSnapshot` callers fail closed, everything else open.
     public static func holder(
         forPath path: String,
         snapshot: OpenFileSnapshot?,
@@ -63,7 +38,7 @@ public enum InUseGate {
         }
         let cacheFolder = lower[caches.upperBound...].split(separator: "/").first.map(String.init)
         guard let cacheFolder,
-              let app = runningApps().first(where: { $0.bundleIdentifier.lowercased() == cacheFolder }) else { return nil }
+              let app = runningApps().first(where: { $0.bundleIdentifier?.lowercased() == cacheFolder }) else { return nil }
         return "\(app.name) is running (open-file check unavailable)"
     }
 }
@@ -77,6 +52,9 @@ actor InUseBatchCheck {
 
     private let openFiles: any OpenFileSnapshotProviding
     private let runningAppsProvider: any RunningAppsProviding
+    private let runningExecutables: any RunningExecutablesProviding
+    /// Browser folders and DerivedData are recognised only under this home.
+    private let home: URL
     private let log: @Sendable (String) -> Void
     private let now: @Sendable () -> Date
     private let refreshInterval: TimeInterval
@@ -89,12 +67,16 @@ actor InUseBatchCheck {
     init(
         openFiles: any OpenFileSnapshotProviding,
         runningApps: any RunningAppsProviding,
+        runningExecutables: any RunningExecutablesProviding = LibprocRunningExecutablesProvider(),
+        home: URL = FileManager.default.homeDirectoryForCurrentUser,
         now: @escaping @Sendable () -> Date = { Date() },
         refreshInterval: TimeInterval = InUseBatchCheck.snapshotRefreshInterval,
         log: @escaping @Sendable (String) -> Void = { InUseBatchCheck.logger.notice("\($0, privacy: .public)") }
     ) {
         self.openFiles = openFiles
         self.runningAppsProvider = runningApps
+        self.runningExecutables = runningExecutables
+        self.home = home
         self.now = now
         self.refreshInterval = refreshInterval
         self.log = log
@@ -122,6 +104,9 @@ actor InUseBatchCheck {
             snapshot = .some(taken)
             snapshotTakenAt = now()
         }
+        // After the listing, which can take seconds: a browser or Xcode can start meanwhile.
+        if let owner = await runningOwnerHolder(forPath: path) { return owner }
+        if let listing = snapshot ?? nil, let holder = openProfileHolder(forPath: path, snapshot: listing) { return holder }
         return InUseGate.holder(
             forPath: path, snapshot: snapshot ?? nil, failClosedWithoutSnapshot: failClosedWithoutSnapshot
         ) {
@@ -130,5 +115,26 @@ actor InUseBatchCheck {
             apps = current
             return current
         }
+    }
+
+    /// A browser the app list does not show (automation, headless) still has files of its profile open.
+    private func openProfileHolder(forPath path: String, snapshot: OpenFileSnapshot) -> String? {
+        guard let browser = ScanPolicy.browserStore(owning: URL(fileURLWithPath: path), home: home) else { return nil }
+        return ScanPolicy.browserProfileFolders(of: browser, home: home).lazy
+            .compactMap { snapshot.holder(atOrUnder: $0.path) }.first
+            .map { "\($0), which has a \(browser.name) profile open" }
+    }
+
+    /// A running browser or Xcode keeps most of its folders without an open file, so the snapshot alone would let them go.
+    /// Read again for every item: either can start in the middle of a clean.
+    func runningOwnerHolder(forPath path: String) async -> String? {
+        let url = URL(fileURLWithPath: path)
+        if ScanPolicy.isXcodeDerivedData(url, home: home) {
+            let executables = await runningExecutables.runningExecutablePaths()
+            return XcodeActivity.current(runningApps: runningAppsProvider.runningApps(), executables: executables)?.openHolder
+        }
+        guard let browser = ScanPolicy.browserStore(owning: url, home: home) else { return nil }
+        let running = Set(runningAppsProvider.runningApps().compactMap { $0.bundleIdentifier?.lowercased() })
+        return browser.bundleIdentifiers.contains { running.contains($0.lowercased()) } ? browser.openHolder : nil
     }
 }

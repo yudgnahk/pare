@@ -24,6 +24,7 @@ struct PareApp: App {
         .windowResizability(.contentMinSize)
         .defaultSize(width: AppTheme.Window.defaultWidth, height: AppTheme.Window.defaultHeight)
         .commands {
+            SettingsCommand()
             TextZoomCommands(zoom: textZoom)
             DiagnosticsExportCommands(scanViewModel: models.scan)
         }
@@ -35,8 +36,14 @@ private final class PareAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         PareBrandLogo.applyDockIconIfAvailable()
         #if DEBUG
-        _ = SnapshotRenderer.runIfRequested()
+        if SnapshotRenderer.runIfRequested() { return }
         #endif
+        // After launch has ended, so the window is there behind the alert.
+        Task { @MainActor in StrandedAppNotice.showIfNeeded() }
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        HomebrewQuitGuard().reply { sender.reply(toApplicationShouldTerminate: $0) }
     }
 }
 
@@ -50,6 +57,7 @@ struct ContentView: View {
             // Environment (displayScale) is applied inside the reader.
             MainShellView(selection: $selection, models: models)
         }
+        .focusedSceneValue(\.destination, $selection)
     }
 }
 
@@ -67,9 +75,7 @@ struct MainShellView: View {
 
             ZStack {
                 AppBackgroundView()
-                // No `.id(selection)` here: stamping the pane with the selection
-                // destroyed every screen's state on tab switch (the switch below
-                // already gives each destination its own identity).
+                // No `.id(selection)` here: it would destroy a screen's state on every tab switch.
                 detailContent
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -79,17 +85,15 @@ struct MainShellView: View {
         .ignoresSafeArea()
     }
 
-    // Explicitly main-actor isolated: the destination views are @MainActor, and
-    // older Swift toolchains do not infer isolation for a computed property
-    // outside `body` (errors under strict concurrency on the macOS 13/14 CI legs).
+    // Explicit: older toolchains do not infer main-actor isolation outside `body` and fail to compile.
     @MainActor
     @ViewBuilder
     private var detailContent: some View {
         switch selection {
         case .smartScan:
-            ScanDashboardView(viewModel: models.scan, volume: models.volume)
+            ScanDashboardView(viewModel: models.scan, volume: models.volume, exclusions: models.exclusions)
         case .apps:
-            AppManagerView(viewModel: models.apps)
+            AppManagerView(viewModel: models.apps, homebrew: models.homebrew)
         case .homebrew:
             HomebrewManagerView(viewModel: models.homebrew)
         case .disk:
@@ -104,7 +108,7 @@ struct MainShellView: View {
         case .history:
             HistoryView(viewModel: models.history)
         case .settings:
-            SettingsView()
+            SettingsView(exclusions: models.exclusions)
         }
     }
 }

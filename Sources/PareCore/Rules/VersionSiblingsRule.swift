@@ -1,8 +1,7 @@
 import Foundation
 
-/// Old app versions kept side by side (e.g. `releases/0.9.0-…`, `0.10.0-…`, `0.10.1-…`): offered as `.safe`,
-/// keeping the newest two and any version a running process, a command link or a launch agent uses. Only app installs are offered,
-/// never versioned user data (launcher instances, saves); no process snapshot, no findings.
+/// Old side-by-side app versions (`releases/0.9.0-…`), except the newest two and any version in use.
+/// Only app installs, never versioned user data (saves, launcher instances); no process list, no findings.
 public struct VersionSiblingsRule: ScanRule {
     public let id = "version-siblings"
     public let title = "Old App Versions"
@@ -10,6 +9,7 @@ public struct VersionSiblingsRule: ScanRule {
     public let category: ScanCategory = .applications
     public let riskLevel: RiskLevel = .safe
     public let confidence: Double = 0.8
+    public let startsEarly = true
 
     /// Levels below each root whose children are inspected.
     static let maxDepth = 5
@@ -33,7 +33,7 @@ public struct VersionSiblingsRule: ScanRule {
         var budget = Self.entryBudget
         var groups: [[(url: URL, name: VersionedName)]] = []
         for root in Self.roots(home: environment.homeDirectory) where budget > 0 && !Task.isCancelled {
-            collectGroups(in: root, depth: 0, budget: &budget, groups: &groups)
+            collectGroups(in: root, depth: 0, listings: environment.listings, budget: &budget, groups: &groups)
         }
         guard !groups.isEmpty else { return [] }
         // Fail closed: without knowing what runs, no version is offered.
@@ -75,11 +75,12 @@ public struct VersionSiblingsRule: ScanRule {
     private func collectGroups(
         in directory: URL,
         depth: Int,
+        listings: DirectoryListingIndex,
         budget: inout Int,
         groups: inout [[(url: URL, name: VersionedName)]]
     ) {
         guard depth <= Self.maxDepth, budget > 0, !Task.isCancelled else { return }
-        guard let listing = DirectoryListing.contents(of: directory) else { return }
+        guard let listing = listings.contents(of: directory) else { return }
         let isWide = listing.entries.count > Self.fanOutLimit
         // A wide directory only has its versioned names checked, so it costs one `readdir` and no per-entry lookup.
         let listed = Self.realDirectories(
@@ -98,7 +99,7 @@ public struct VersionSiblingsRule: ScanRule {
         guard !isWide else { return }
         let members = Set(found.flatMap { $0.map(\.url.path) })
         for child in children where !members.contains(child.path) {
-            collectGroups(in: child, depth: depth + 1, budget: &budget, groups: &groups)
+            collectGroups(in: child, depth: depth + 1, listings: listings, budget: &budget, groups: &groups)
         }
     }
 

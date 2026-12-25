@@ -89,7 +89,7 @@ final class AndroidEmulatorImagesRuleTests: XCTestCase {
         XCTAssertTrue(finding.reason.hasPrefix("Android emulator \"Orphan\" — "))
         XCTAssertEqual(
             action(finding),
-            "Not registered with Android Studio (no .ini points at this folder); quit the emulator and delete the folder in Finder if you no longer need it"
+            "Not registered with Android Studio; quit the emulator, then delete the folder in Finder if you no longer need it"
         )
     }
 

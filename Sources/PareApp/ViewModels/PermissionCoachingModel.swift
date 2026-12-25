@@ -12,9 +12,7 @@ enum EmptyScanCoachingStyle: Equatable {
     case genuinelyEmpty
 }
 
-/// Shared Full Disk Access state machine: live probe, banner dismissal
-/// persistence, and System Settings deep link. Used by the scan dashboard and
-/// Settings (previously two independent probes/observers).
+/// Full Disk Access state shared by the scan dashboard and Settings.
 @MainActor
 final class PermissionCoachingModel: ObservableObject {
     /// Heuristic Full Disk Access status for coaching banners (live probe).
@@ -31,7 +29,6 @@ final class PermissionCoachingModel: ObservableObject {
     static var snapshotStatusOverride: FullDiskAccessStatus?
     #endif
 
-    /// Re-probe Full Disk Access and update banner visibility.
     func refresh() {
         #if DEBUG
         if let forced = Self.snapshotStatusOverride {

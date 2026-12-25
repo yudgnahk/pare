@@ -1,14 +1,6 @@
 import Foundation
 
-/// Discovers project root directories by running an NSMetadataQuery Spotlight search
-/// for well-known signal files (`ScanPolicy.projectDiscoverySignalNames`) under the user's
-/// home directory.
-///
-/// Discovered roots are persisted to ~/Library/Application Support/Pare/project-roots.json.
-/// All discovered roots are included by default; users can exclude individual roots or add
-/// paths that Spotlight missed.
-///
-/// Thread-safety: actor-isolated. Call from any context.
+/// Finds project roots with Spotlight and saves them; exclusions and manual roots already in the store are kept.
 public actor ProjectRootDiscovery {
     public static let shared = ProjectRootDiscovery()
 
@@ -29,10 +21,10 @@ public actor ProjectRootDiscovery {
     private var inFlight: Task<[URL], Never>?
 
     /// How long discovered roots are trusted before Spotlight is queried again.
-    public static let refreshInterval: TimeInterval = 24 * 3600
+    public static let refreshInterval: TimeInterval = .day
 
     public init(storeURL: URL? = nil) {
-        self.init(storeURL: storeURL, spotlightSearch: { await SpotlightQueryRunner.run() })
+        self.init(storeURL: storeURL, spotlightSearch: { await Self.searchHome() })
     }
 
     init(
@@ -42,18 +34,10 @@ public actor ProjectRootDiscovery {
     ) {
         self.spotlightSearch = spotlightSearch
         self.now = now
-        let defaultURL: URL = {
-            let appSupport = FileManager.default.urls(
-                for: .applicationSupportDirectory, in: .userDomainMask
-            ).first ?? FileManager.default.temporaryDirectory
-            return appSupport.appendingPathComponent("Pare/project-roots.json")
-        }()
-        let resolvedURL = storeURL ?? defaultURL
+        let resolvedURL = storeURL ?? PareStorage.directory(fallback: .temporary).appending(path: "project-roots.json")
         self.storeURL = resolvedURL
 
-        // Load persisted state synchronously during init.
-        // `loadFromDisk` only reads from disk — no actor-isolated mutable state is mutated
-        // by anyone else at this point (actor is not yet accessible externally).
+        // Safe in init: nothing else can reach the actor yet.
         if let data = try? Data(contentsOf: resolvedURL),
            let decoded = try? JSONDecoder().decode(ProjectRootsStore.self, from: data) {
             knownRoots = [:]
@@ -77,24 +61,6 @@ public actor ProjectRootDiscovery {
         let manual = manualRoots.map { URL(fileURLWithPath: $0) }
         return (auto + manual).filter { FileManager.default.fileExists(atPath: $0.path) }
     }
-
-    /// All discovered roots paired with their confirmed state (for UI display).
-    public var allDiscoveredRoots: [(url: URL, confirmed: Bool)] {
-        knownRoots
-            .filter { !Self.isExcludedRoot($0.key) && FileManager.default.fileExists(atPath: $0.key) }
-            .map { (URL(fileURLWithPath: $0.key), $0.value) }
-            .sorted { $0.url.path < $1.url.path }
-    }
-
-    /// Manual additions (separate from discovered roots).
-    public var manualAdditions: [URL] {
-        manualRoots
-            .filter { FileManager.default.fileExists(atPath: $0) }
-            .map { URL(fileURLWithPath: $0) }
-    }
-
-    /// When the last Spotlight scan completed (nil = never run).
-    public var discoveryDate: Date? { lastDiscoveredAt }
 
     /// Runs Spotlight discovery when it never ran, is `refreshInterval` old, is dated in the future,
     /// or was marked stale. Returns whether a discovery ran (or was joined) during this call.
@@ -142,7 +108,6 @@ public actor ProjectRootDiscovery {
                 knownRoots[root.path] = true  // new root defaults to confirmed
             }
         }
-        // Prune roots that no longer exist on disk.
         knownRoots = knownRoots.filter { FileManager.default.fileExists(atPath: $0.key) }
         dropNestedConfirmedRoots()
 
@@ -150,28 +115,6 @@ public actor ProjectRootDiscovery {
         lastDiscoveredAt = now()
         saveToDisk()
         return roots
-    }
-
-    public func confirm(_ url: URL) {
-        knownRoots[url.path] = true
-        saveToDisk()
-    }
-
-    public func exclude(_ url: URL) {
-        knownRoots[url.path] = false
-        saveToDisk()
-    }
-
-    public func addManual(_ url: URL) {
-        let path = url.path
-        guard !manualRoots.contains(path) else { return }
-        manualRoots.append(path)
-        saveToDisk()
-    }
-
-    public func removeManual(_ url: URL) {
-        manualRoots.removeAll { $0 == url.path }
-        saveToDisk()
     }
 
     // MARK: - Deduplication (internal but exposed for tests)
@@ -228,6 +171,23 @@ public actor ProjectRootDiscovery {
         ScanPolicy.isExcludedFromProjectDiscovery(URL(fileURLWithPath: path))
     }
 
+    // MARK: - Spotlight
+
+    /// Maximum time to wait for Spotlight before going on with the hits so far.
+    private static let spotlightTimeoutSeconds: TimeInterval = 10
+
+    private static func searchHome() async -> SpotlightSearchResult {
+        await SpotlightQuery.run(
+            matching: {
+                NSCompoundPredicate(orPredicateWithSubpredicates: ScanPolicy.projectDiscoverySignalNames.map { name in
+                    NSPredicate(format: "%K == %@", NSMetadataItemFSNameKey, name)
+                })
+            },
+            scope: NSMetadataQueryUserHomeScope,
+            timeoutSeconds: spotlightTimeoutSeconds
+        )
+    }
+
     // MARK: - Persistence
 
     private func saveToDisk() {
@@ -241,108 +201,5 @@ public actor ProjectRootDiscovery {
         let dir = storeURL.deletingLastPathComponent()
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try? JSONEncoder().encode(store).write(to: storeURL)
-    }
-}
-
-// MARK: - Spotlight Query Runner
-
-struct SpotlightSearchResult: Sendable {
-    let urls: [URL]
-    /// True when the timeout fired before Spotlight finished gathering.
-    let timedOut: Bool
-}
-
-/// Bridges NSMetadataQuery (requires a RunLoop) to async/await.
-/// Always runs on the main queue.
-///
-/// Lifetime: the runner must stay alive until `finish()` runs. Observer and timeout
-/// callbacks capture `self` strongly so the instance is not deallocated mid-query
-/// (a previous `[weak self]` pattern leaked the async continuation and hung scans forever).
-///
-/// Thread-safety: all mutable state is guarded by `lock`, making the
-/// `@unchecked Sendable` claim sound. The locked `finished` flag guarantees the
-/// completion runs exactly once even if the finish-gathering observer and the
-/// timeout fire concurrently.
-private final class SpotlightQueryRunner: NSObject, @unchecked Sendable {
-    private let query = NSMetadataQuery()
-    private let lock = NSLock()
-    private var completion: ((SpotlightSearchResult) -> Void)?
-    private var observer: NSObjectProtocol?
-    private var finished = false
-    /// Keeps `self` alive from `start` until `finish` even if local refs drop.
-    private var retainUntilFinished: SpotlightQueryRunner?
-
-    /// Maximum time to wait for Spotlight before completing with whatever results we have.
-    private static let timeoutSeconds: TimeInterval = 10
-
-    static func run() async -> SpotlightSearchResult {
-        await withCheckedContinuation { continuation in
-            DispatchQueue.main.async {
-                let runner = SpotlightQueryRunner()
-                runner.start { result in
-                    continuation.resume(returning: result)
-                }
-            }
-        }
-    }
-
-    private func start(completion: @escaping (SpotlightSearchResult) -> Void) {
-        lock.withLock {
-            self.completion = completion
-            // Self-retain until finish() so strong/weak callback mix cannot drop us early.
-            self.retainUntilFinished = self
-        }
-
-        let predicates = ScanPolicy.projectDiscoverySignalNames.map { name in
-            NSPredicate(format: "%K == %@", NSMetadataItemFSNameKey, name)
-        }
-        query.predicate = NSCompoundPredicate(orPredicateWithSubpredicates: predicates)
-        query.searchScopes = [NSMetadataQueryUserHomeScope]
-
-        let observer = NotificationCenter.default.addObserver(
-            forName: .NSMetadataQueryDidFinishGathering,
-            object: query,
-            queue: .main
-        ) { [self] _ in
-            self.finish(timedOut: false)
-        }
-        lock.withLock { self.observer = observer }
-
-        query.start()
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.timeoutSeconds) { [self] in
-            self.finish(timedOut: true)
-        }
-    }
-
-    private func finish(timedOut: Bool) {
-        // Single-completion guarantee: first caller through the locked flag wins.
-        let alreadyFinished: Bool = lock.withLock {
-            if finished { return true }
-            finished = true
-            return false
-        }
-        guard !alreadyFinished else { return }
-
-        query.stop()
-        let observer = lock.withLock { () -> NSObjectProtocol? in
-            defer { self.observer = nil }
-            return self.observer
-        }
-        if let observer {
-            NotificationCenter.default.removeObserver(observer)
-        }
-
-        let items = (0..<query.resultCount).compactMap { query.result(at: $0) as? NSMetadataItem }
-        let urls: [URL] = items.compactMap { item in
-            guard let path = item.value(forAttribute: NSMetadataItemPathKey) as? String else { return nil }
-            return URL(fileURLWithPath: path)
-        }
-        let completion = lock.withLock { () -> ((SpotlightSearchResult) -> Void)? in
-            defer { self.completion = nil }
-            return self.completion
-        }
-        completion?(SpotlightSearchResult(urls: urls, timedOut: timedOut))
-        lock.withLock { retainUntilFinished = nil }
     }
 }

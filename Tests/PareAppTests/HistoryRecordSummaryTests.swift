@@ -63,5 +63,63 @@ final class HistoryRecordSummaryTests: XCTestCase {
         XCTAssertEqual(summary.rows.map(\.status), [.restorable])
         XCTAssertEqual(summary.countText, "1 item")
         XCTAssertEqual(summary.sizeBytes, 10)
+        XCTAssertEqual(summary.skipLines, [])
+    }
+
+    func testRestoredAndGoneItemsOfferNoRestore() throws {
+        let items = [
+            item("/a", trashedPath: "/Trash/a", route: .trash).restored(at: Date()),
+            item("/b", trashedPath: "/Trash/b", route: .trash),
+            item("/c", trashedPath: "/Trash/c", route: .trash),
+        ]
+        let summary = HistoryRecordSummary(
+            transaction: CleanupTransaction(profileName: "all", isDryRun: false, items: items),
+            places: [items[1]: .gone, items[2]: .inTrash]
+        )
+
+        XCTAssertEqual(summary.rows.map(\.status), [.restored, .notInTrash, .restorable])
+        XCTAssertEqual(summary.rows.map(\.status.label), ["Restored", "Not in Trash", nil])
+        XCTAssertEqual(summary.countText, "3 items · 1 restored")
+        XCTAssertFalse(summary.offersRestoreAll, "one item left has its own button")
+    }
+
+    func testAnItemOnAMissingDiskSaysSoAndKeepsItsRestore() {
+        let away = item("/a", trashedPath: "/Volumes/Away/.Trashes/501/a", route: .trash)
+        let summary = HistoryRecordSummary(
+            transaction: CleanupTransaction(profileName: "all", isDryRun: false, items: [away]),
+            places: [away: .diskMissing]
+        )
+
+        XCTAssertEqual(summary.rows.map(\.status.label), ["Disk not connected"])
+        XCTAssertEqual(summary.rows.map(\.status.offersRestore), [true])
+    }
+
+    func testTheJSONExportLeavesSkippedPathsOut() throws {
+        let record = CleanupTransaction(
+            profileName: "all", isDryRun: false, items: [item("/cleaned", trashedPath: "/Trash/x", route: .trash)],
+            skipped: [CleanupSkipGroup(reason: .excluded, count: 1, items: [.init(path: "/private-folder", detail: "tail (pid 9)")])]
+        )
+
+        let data = try HistoryJSON.data(for: [record])
+
+        let text = String(decoding: data, as: UTF8.self)
+        XCTAssertFalse(text.contains("private-folder") || text.contains("tail"), text)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let exported = try decoder.decode([CleanupTransaction].self, from: data)
+        XCTAssertEqual(exported.map(\.id), [record.id])
+        XCTAssertEqual(exported.first?.items, record.items)
+    }
+
+    func testSkipReasonsSurviveTheStore() throws {
+        try store.save(CleanupTransaction(
+            profileName: "all", isDryRun: false, items: [item("/a", trashedPath: "/Trash/a", route: .trash)],
+            skipped: [CleanupSkipGroup(reason: .inUse, count: 1, items: [.init(path: "/b", detail: "tail (pid 9)")])]
+        ))
+
+        let summary = HistoryRecordSummary(transaction: try XCTUnwrap(store.loadAll().first))
+
+        XCTAssertEqual(summary.skipLines.map(\.text), ["1 item skipped: in use."])
+        XCTAssertEqual(summary.skipLines.first?.items, [.init(path: "/b", detail: "tail (pid 9)")])
     }
 }

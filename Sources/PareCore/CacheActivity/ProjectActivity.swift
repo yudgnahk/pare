@@ -16,7 +16,7 @@ public struct ProjectActivityLabel: Sendable, Equatable {
     /// `Active today`, `Idle 1 day` or `Idle N days`; nil while the date is unknown.
     public func text(now: Date) -> String? {
         guard let newestEditDate else { return nil }
-        let days = max(0, Int(now.timeIntervalSince(newestEditDate) / 86_400))
+        let days = max(0, Int(now.timeIntervalSince(newestEditDate) / .day))
         switch days {
         case 0: return "Active today"
         case 1: return "Idle 1 day"

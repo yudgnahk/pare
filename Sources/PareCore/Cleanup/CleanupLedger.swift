@@ -32,10 +32,7 @@ public struct CleanupLedger: Sendable, Equatable {
 
     private static func line(_ label: String, thisMonth: Int64, allTime: Int64) -> String? {
         guard allTime > 0 else { return nil }
-        return "\(label): \(thisMonth > 0 ? format(thisMonth) : "nothing") this month · \(format(allTime)) in total"
-    }
-
-    private static func format(_ bytes: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+        let month = thisMonth > 0 ? ScanReportPresenter.formatExactBytes(thisMonth) : "nothing"
+        return "\(label): \(month) this month · \(ScanReportPresenter.formatExactBytes(allTime)) in total"
     }
 }

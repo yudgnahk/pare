@@ -68,6 +68,9 @@ final class CleanCategoryTests: XCTestCase {
         XCTAssertEqual(classify(.browserCaches, .safe, chrome), .appCaches)
         XCTAssertEqual(classify(.browserCaches, .review, chrome), .siteData)
         XCTAssertEqual(classify(.browserCaches, .review, slack), .siteData)
+        XCTAssertEqual(
+            CleanCategory.classify(category: .browserCaches, risk: .review, owner: chrome, isRebuildableCache: true), .appCaches
+        )
         XCTAssertEqual(classify(.installerFiles, .review, slack), .oldVersions)
         XCTAssertEqual(classify(.logsAndCrashReports, .safe, chrome), .appCaches)
     }
@@ -141,6 +144,28 @@ final class CleanListingTests: XCTestCase {
     func testCategoriesAppearInOrderAndEmptyOnesAreLeftOut() {
         XCTAssertEqual(sections(findings).map(\.group), [.appCaches, .developerTools, .siteData, .sizeOnly])
         XCTAssertEqual(sections([findings[3]]).map(\.group), [.developerTools])
+    }
+
+    /// `BrowserCachesRule` labels every disk cache Review; that alone must not put it beside sign-in data.
+    func testReviewBrowserCachesAreAppCachesUnlessTheFolderHoldsSiteData() {
+        let home = URL(fileURLWithPath: "/Users/u")
+        let data = "/Users/u/Library/Application Support/"
+        let aggregate = FolderRollup.buildAggregate(from: [
+            finding(.browserCaches, .review, "/Users/u/Library/Caches/Google/Chrome/Default/Cache", threshold),
+            finding(.browserCaches, .review, "/Users/u/Library/Caches/com.apple.Safari", threshold),
+            finding(.browserCaches, .review, data + "BraveSoftware/Brave-Browser/Default/GPUCache", threshold),
+            finding(.browserCaches, .review, data + "Google/Chrome/Default/GPUCache", threshold),
+            finding(.browserCaches, .review, data + "Google/Chrome/Default/IndexedDB", threshold),
+        ])
+        let rows = CleanListing.rows(
+            records: Array(aggregate.recordsByFolderId.values), owners: [:],
+            rebuildableIds: CleanListing.rebuildableBrowserIds(in: aggregate, home: home)
+        )
+        let siteData = rows.filter { $0.group == .siteData }.flatMap { aggregate.pathsByFolderId[$0.id] ?? [] }
+
+        XCTAssertTrue(rows.allSatisfy { [.appCaches, .siteData].contains($0.group) })
+        XCTAssertEqual(rows.filter { $0.group == .appCaches }.count, 3)
+        XCTAssertEqual(Set(siteData), [data + "Google/Chrome/Default/GPUCache", data + "Google/Chrome/Default/IndexedDB"])
     }
 
     func testFoldThresholdIsExclusive() throws {

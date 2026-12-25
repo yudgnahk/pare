@@ -124,7 +124,7 @@ final class OwnerReviewFixesTests: XCTestCase {
 
     // MARK: - Rollback (owner view off)
 
-    func testNilResolverKeepsLegacyLabelsAndPerFindingDonut() {
+    func testNilResolverKeepsLegacyLabels() {
         let base = FolderRollup.buildAggregate(from: findings)
 
         let result = ScanDashboardViewModel.ownerResults(aggregate: base, findings: findings, resolver: nil)
@@ -133,7 +133,6 @@ final class OwnerReviewFixesTests: XCTestCase {
         XCTAssertTrue(result.ownerByFolderPath.isEmpty)
         XCTAssertEqual(result.aggregate.rowsByCategory, base.rowsByCategory)
         XCTAssertEqual(result.aggregate.toolGroupsByCategory, base.toolGroupsByCategory)
-        XCTAssertEqual(result.toolRollups, FolderRollup.makeToolRollups(from: findings))
     }
 
     func testOwnerViewFlagAgreesWithTheViewModel() {

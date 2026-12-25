@@ -1,15 +1,10 @@
 import SwiftUI
 import PareCore
 
-/// Single source of truth for category tile swatches, symbols, and ordered chart colors.
-///
-/// The category list ("Browse by category"), finding rows, and the Device Backups card
-/// all consume this palette so tiles never disagree between views. `ScanCategory`
-/// lives in PareCore (no UI dependencies), so the color mapping lives here.
+/// Tile swatches, symbols and chart colors per category, here because PareCore has no UI dependencies.
 enum CategoryStyle {
     // MARK: - Swatch (light/dark tile fill)
 
-    /// Swatch for a scan category's icon tile.
     static func swatch(for category: ScanCategory) -> ThemeSwatch {
         switch category {
         case .userCaches:
@@ -50,7 +45,6 @@ enum CategoryStyle {
 
     // MARK: - Symbol
 
-    /// SF Symbol for a scan category's icon tile.
     static func symbol(for category: ScanCategory) -> String {
         switch category {
         case .userCaches:
@@ -118,15 +112,5 @@ enum CategoryStyle {
     /// Tint for a scan category — kept for callers predating the swatch-based tile API.
     static func tint(for category: ScanCategory) -> Color {
         swatch(for: category).color
-    }
-
-    // MARK: - Ordered chart palette
-
-    /// Ordered palette for index-colored charts (e.g. the tool-share donut), one entry per category.
-    static let chartPalette: [Color] = ScanCategory.allCases.map { swatch(for: $0).color }
-
-    /// Chart color for a slice / legend index (wraps around).
-    static func chartColor(at index: Int) -> Color {
-        chartPalette[index % chartPalette.count]
     }
 }

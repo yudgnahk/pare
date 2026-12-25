@@ -1,17 +1,11 @@
 import Foundation
 
-/// Targets extended browser artifacts not covered by `BrowserCachesRule`:
-///   - **Safe** (auto-cleanable): shader / GPU caches stored in Application Support
-///     (GrShaderCache directories used by Chromium-based browsers).
-///   - **Review**: session restore files, WebSQL databases, IndexedDB stores, and
-///     local storage for Chrome, Edge, Brave, Arc, and Opera.
-///
-/// Uses `customScan` so that findings can carry mixed risk levels and the rule can
-/// skip browsers that are not installed without any traversal overhead.
+/// Chromium shader and GPU caches in Application Support (`.safe`), and site storage (`.review`).
+/// Session files are never offered.
 public struct BrowserExtendedArtifactsRule: ScanRule {
     public let id = "browser-extended-artifacts"
     public let title = "Browser Extended Artifacts"
-    public let reason = "Browser session, storage, or shader cache artifact"
+    public let reason = "Browser site storage or shader cache"
     public let category: ScanCategory = .browserCaches
     public let riskLevel: RiskLevel = .review  // most conservative; individual findings vary
     public let confidence: Double = 0.85
@@ -45,35 +39,36 @@ public struct BrowserExtendedArtifactsRule: ScanRule {
         for (rootRel, browser) in safeRoots {
             let root = home.appending(path: rootRel)
             for (suffix, label) in safeSuffixes {
-                findings += artifactFindings(
+                findings += ScanFindingBuilder.appDataFindings(
                     at: root.appending(path: suffix),
-                    reason: "\(browser) \(label) (regenerated automatically)",
+                    rule: self,
                     riskLevel: .safe,
-                    applyAgeGate: false,
-                    sizeIndex: environment.sizeIndex
+                    reason: "\(browser) \(label) (regenerated automatically)",
+                    minimumAgeSeconds: nil,
+                    size: environment.sizeIndex.directorySize(url:)
                 )
             }
             // Multi-profile: Default, Profile 1, Guest Profile, …
             for profile in Self.chromiumProfileDirs(under: root) {
                 let profileName = profile.lastPathComponent
                 for (suffix, label) in safeProfileSuffixes {
-                    findings += artifactFindings(
+                    findings += ScanFindingBuilder.appDataFindings(
                         at: profile.appending(path: suffix),
-                        reason: "\(browser) \(profileName) \(label)",
+                        rule: self,
                         riskLevel: .safe,
-                        applyAgeGate: false,
-                        sizeIndex: environment.sizeIndex
+                        reason: "\(browser) \(profileName) \(label)",
+                        minimumAgeSeconds: nil,
+                        size: environment.sizeIndex.directorySize(url:)
                     )
                 }
             }
         }
 
-        // -- Session restore, WebSQL, IndexedDB, local storage (.review) --
+        // -- Service workers, WebSQL, IndexedDB, local storage (.review) --
         // Local Storage / IndexedDB can hold site state and auth tokens — never auto-clean.
         let reviewProfileSuffixes: [(String, String)] = [
             // Holds service worker registrations and offline data; deleting it drops web push subscriptions.
             ("Service Worker", "service worker scripts and offline data"),
-            ("Sessions", "session restore"),
             ("databases", "WebSQL databases"),
             ("IndexedDB", "IndexedDB"),
             ("Local Storage", "local storage (may include site logins)"),
@@ -83,12 +78,16 @@ public struct BrowserExtendedArtifactsRule: ScanRule {
             for profile in Self.chromiumProfileDirs(under: root) {
                 let profileName = profile.lastPathComponent
                 for (suffix, label) in reviewProfileSuffixes {
-                    findings += artifactFindings(
-                        at: profile.appending(path: suffix),
-                        reason: "\(browser) \(profileName) \(label)",
+                    let folder = profile.appending(path: suffix)
+                    // The engine takes site storage from the Default profile only; a row it always refuses is no offer.
+                    guard ScanPolicy.isCleanupPersonaPath(folder) else { continue }
+                    findings += ScanFindingBuilder.appDataFindings(
+                        at: folder,
+                        rule: self,
                         riskLevel: .review,
-                        applyAgeGate: true,
-                        sizeIndex: environment.sizeIndex
+                        reason: "\(browser) \(profileName) \(label)",
+                        minimumAgeSeconds: ScanPolicy.defaultCacheMinAgeSeconds,
+                        size: environment.sizeIndex.directorySize(url:)
                     )
                 }
             }
@@ -113,36 +112,5 @@ public struct BrowserExtendedArtifactsRule: ScanRule {
             }
             return ScanPolicy.isChromiumProfileName(url.lastPathComponent)
         }
-    }
-
-    private func artifactFindings(
-        at url: URL,
-        reason: String,
-        riskLevel: RiskLevel,
-        applyAgeGate: Bool,
-        sizeIndex: DirectorySizeIndex
-    ) -> [ScanFinding] {
-        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
-        let size = sizeIndex.directorySize(url: url)
-        guard size > 0 else { return [] }
-
-        let resourceValues = try? url.resourceValues(forKeys: [.isDirectoryKey, .creationDateKey, .contentModificationDateKey])
-        let lastUsed = resourceValues.flatMap(ScanPolicy.effectiveAgeDate)
-
-        if applyAgeGate,
-           let date = lastUsed,
-           Date().timeIntervalSince(date) < ScanPolicy.defaultCacheMinAgeSeconds {
-            return []
-        }
-
-        return [ScanFinding(
-            category: category,
-            riskLevel: riskLevel,
-            reason: reason,
-            path: url.path,
-            sizeBytes: size,
-            lastUsed: lastUsed,
-            confidence: confidence
-        )]
     }
 }

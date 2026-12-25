@@ -7,19 +7,35 @@ import PareCore
 struct VolumeUsage: Equatable, Sendable {
     let name: String
     let totalBytes: Int64
-    let availableBytes: Int64
+    /// Nil when macOS does not say; never shown as 0, which reads as a full disk.
+    let availableBytes: Int64?
 
-    var usedBytes: Int64 { max(totalBytes - availableBytes, 0) }
+    static let fallbackName = "Macintosh HD"
 
-    var usedFraction: Double {
-        guard totalBytes > 0 else { return 0 }
-        return Double(usedBytes) / Double(totalBytes)
+    static func name(of volume: URL) -> String {
+        (try? volume.resourceValues(forKeys: [.volumeLocalizedNameKey]))?.volumeLocalizedName ?? fallbackName
     }
 
-    /// Share of the whole disk that `bytes` represents, clamped to what is actually used.
+    var usedBytes: Int64? { availableBytes.map { max(totalBytes - $0, 0) } }
+
+    var usedFraction: Double? { share(usedBytes) }
+    var availableFraction: Double? { share(availableBytes) }
+
+    var usedText: String { Self.text(usedBytes) }
+    var availableText: String { Self.text(availableBytes) }
+
+    /// Share of the whole disk that `bytes` represents, clamped to what is actually used; 0 when unknown.
     func fraction(of bytes: Int64) -> Double {
-        guard totalBytes > 0 else { return 0 }
-        return Double(min(bytes, usedBytes)) / Double(totalBytes)
+        share(usedBytes.map { min(bytes, $0) }) ?? 0
+    }
+
+    private func share(_ bytes: Int64?) -> Double? {
+        guard let bytes, totalBytes > 0 else { return nil }
+        return Double(bytes) / Double(totalBytes)
+    }
+
+    private static func text(_ bytes: Int64?) -> String {
+        bytes.map { ScanReportPresenter.formatBytes($0) } ?? "—"
     }
 }
 
@@ -36,13 +52,19 @@ final class VolumeUsageModel: ObservableObject {
 
     private let volumeURL: URL
     private let headerProvider: any DiskHeaderProviding
+    private let freeSpace: any VolumeFreeSpaceProviding
     private var headerTask: Task<Void, Never>?
     private var headerRefreshedAt: Date?
     private var observers: Set<AnyCancellable> = []
 
-    init(volumeURL: URL = URL(fileURLWithPath: "/"), headerProvider: any DiskHeaderProviding = SystemDiskHeaderProvider()) {
+    init(
+        volumeURL: URL = URL(fileURLWithPath: "/"),
+        headerProvider: any DiskHeaderProviding = SystemDiskHeaderProvider(),
+        freeSpace: any VolumeFreeSpaceProviding = SystemVolumeFreeSpace()
+    ) {
         self.volumeURL = volumeURL
         self.headerProvider = headerProvider
+        self.freeSpace = freeSpace
         Timer.publish(every: Self.pollInterval, on: .main, in: .common)
             .autoconnect()
             .sink { [weak self] _ in self?.refresh() }
@@ -54,21 +76,12 @@ final class VolumeUsageModel: ObservableObject {
 
     /// Cheap metadata read; safe to call on appear and after scans/cleanups.
     func refresh() {
-        let keys: Set<URLResourceKey> = [
-            .volumeLocalizedNameKey,
-            .volumeTotalCapacityKey,
-            .volumeAvailableCapacityForImportantUsageKey
-        ]
-        guard let values = try? volumeURL.resourceValues(forKeys: keys),
-              let total = values.volumeTotalCapacity else {
+        guard let reading = freeSpace.freeSpace(forVolumeContaining: volumeURL), let total = reading.totalBytes else {
             usage = nil
             return
         }
-        let available = values.volumeAvailableCapacityForImportantUsage ?? 0
         usage = VolumeUsage(
-            name: values.volumeLocalizedName ?? "Macintosh HD",
-            totalBytes: Int64(total),
-            availableBytes: available
+            name: VolumeUsage.name(of: volumeURL), totalBytes: total, availableBytes: reading.importantUsageBytes
         )
         refreshHeader()
     }

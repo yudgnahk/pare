@@ -26,8 +26,6 @@ public struct OwnerGroup: Identifiable, Equatable, Sendable {
     public let safeFolderIds: Set<String>
     public let totalBytes: Int64
     public let hasPartialSize: Bool
-
-    public var isSelectable: Bool { !safeFolderIds.isEmpty }
 }
 
 public struct OwnerSection: Identifiable, Equatable, Sendable {

@@ -1,23 +1,13 @@
 import Foundation
 
-/// Incremental scan cache. Persists a directory → mtime index so that directories whose
-/// contents haven't changed since the last scan can be skipped on subsequent runs.
-///
-/// File results are held **in-memory only**. The persisted mtime index is used solely to
-/// detect whether a directory has changed; if the app restarts the traversal reruns but
-/// immediately repopulates the in-memory cache for the session.
+/// Remembers each folder's files by mtime, so unchanged folders are not walked again in this session.
+/// Only the mtimes reach the disk; after a restart everything is walked once.
 public actor ScanMetadataCache {
 
     // MARK: - Persisted manifest
 
     private struct Manifest: Codable {
-        var profileFingerprint: String
-        var entries: [String: Date]
-
-        init(profileFingerprint: String = "", entries: [String: Date] = [:]) {
-            self.profileFingerprint = profileFingerprint
-            self.entries = entries
-        }
+        var entries: [String: Date] = [:]
     }
 
     // MARK: - State
@@ -45,16 +35,6 @@ public actor ScanMetadataCache {
         }
     }
 
-    // MARK: - Profile
-
-    /// Call before each scan. Clears all cached data when the profile changes.
-    public func setProfile(_ fingerprint: String) {
-        guard manifest.profileFingerprint != fingerprint else { return }
-        manifest = Manifest(profileFingerprint: fingerprint)
-        fileCache = [:]
-        markDirty()
-    }
-
     // MARK: - Cache API
 
     /// Returns `true` when the directory's mtime matches what was stored on the last scan.
@@ -64,14 +44,12 @@ public actor ScanMetadataCache {
     }
 
     /// Returns previously collected files for this directory, or `nil` if the in-memory
-    /// cache is empty (cold start, profile change, or forced invalidation).
+    /// cache is empty (cold start or forced invalidation).
     public func cachedFiles(for directory: URL) -> [ScannedFile]? {
         fileCache[directory.path]
     }
 
-    /// Records the traversal result in memory and marks the manifest dirty.
-    /// The mtime index reaches disk on the next `flush()` — call sites on the
-    /// scan hot path no longer pay a full manifest rewrite per directory.
+    /// Records a folder's files in memory; the mtimes reach the disk on the next `flush()`.
     public func store(directory: URL, mtime: Date, files: [ScannedFile]) {
         manifest.entries[directory.path] = mtime
         fileCache[directory.path] = files
@@ -88,11 +66,7 @@ public actor ScanMetadataCache {
     // MARK: - Persistence
 
     static func defaultURL() -> URL {
-        let appSupport = FileManager.default.urls(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask
-        ).first ?? FileManager.default.temporaryDirectory
-        return appSupport.appendingPathComponent("Pare/scan-cache.json")
+        PareStorage.directory(fallback: .temporary).appending(path: "scan-cache.json")
     }
 
     private func markDirty() {
@@ -100,11 +74,7 @@ public actor ScanMetadataCache {
         generation &+= 1
     }
 
-    /// Writes the manifest to disk once, if anything changed since the last flush.
-    ///
-    /// Called by `ScanRunner` at the end of each scan (previously every `store`
-    /// rewrote the full manifest — O(N²) bytes per scan). The file write runs on
-    /// a detached task so the actor stays responsive to `isFresh`/`store` calls.
+    /// Writes the manifest once per scan if it changed, in a detached task so the actor stays responsive.
     public func flush() async {
         guard isDirty else { return }
         guard let data = try? JSONEncoder().encode(manifest) else { return }

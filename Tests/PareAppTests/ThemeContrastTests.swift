@@ -80,6 +80,47 @@ final class ThemeContrastTests: XCTestCase {
         }
     }
 
+    /// List rows and hovered rows put a translucent fill between the ground and their small text.
+    func testQuietTextStaysReadableOnRowFills() {
+        let fill = AppTheme.Swatch.fillSubtle
+        for (name, text) in [("textSecondary", table.textSecondary), ("textTertiary", table.textTertiary)] {
+            for (groundName, ground) in [("base", table.base), ("panel", table.panel), ("panelSecondary", table.panelSecondary)] {
+                let dark = WCAG.contrastRatio(text.dark, Self.composite(fill.dark, over: ground.dark))
+                let light = WCAG.contrastRatio(text.light, Self.composite(fill.light, over: ground.light))
+                XCTAssertGreaterThanOrEqual(dark, 4.5, "\(name) on a row over \(groundName), dark")
+                XCTAssertGreaterThanOrEqual(light, 4.5, "\(name) on a row over \(groundName), light")
+            }
+        }
+    }
+
+    private static func composite(_ top: RGBA, over ground: RGBA) -> RGBA {
+        func channel(_ top: Double, _ ground: Double, _ alpha: Double) -> UInt32 {
+            UInt32((255 * (top * alpha + ground * (1 - alpha))).rounded())
+        }
+        return RGBA(
+            channel(top.red, ground.red, top.alpha) << 16
+                | channel(top.green, ground.green, top.alpha) << 8
+                | channel(top.blue, ground.blue, top.alpha)
+        )
+    }
+
+    /// Opacity on a text color undoes the ratios checked above; `textTertiary` is the quietest text allowed.
+    func testNoViewFadesATextColor() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let sources = root.appendingPathComponent("Sources/PareApp")
+        let files = try XCTUnwrap(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
+            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+        XCTAssertGreaterThan(files.count, 50)
+        let faded = #"text(Primary|Secondary|Tertiary)\.opacity\(|foregroundStyle\(\.(secondary|tertiary|quaternary)"#
+        for file in files {
+            let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")
+            for (index, line) in lines.enumerated() where line.range(of: faded, options: .regularExpression) != nil {
+                XCTFail("\(file.lastPathComponent):\(index + 1): \(line.trimmingCharacters(in: .whitespaces))")
+            }
+        }
+    }
+
     func testOnAccentMeetsContrastAgainstAccentInBothModes() {
         let onAccent = AppTheme.Swatch.onAccent
         let accent = AppTheme.Swatch.accent

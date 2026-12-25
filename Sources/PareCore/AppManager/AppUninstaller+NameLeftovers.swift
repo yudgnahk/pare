@@ -28,7 +28,7 @@ extension AppUninstaller {
     private func nameLeftovers(
         for app: InstalledApp, bundleID: String, otherBundleIDs: Set<String>, excluded: ExclusionList, shared: String?
     ) -> [AppLeftover] {
-        let identity = AppIdentity.read(URL(fileURLWithPath: app.path))
+        let identity = identity(of: app)
         let listings = Dictionary(uniqueKeysWithValues: ["Application Support", "Caches", "Logs"].map { folder in
             (folder, Set((try? FileManager.default.contentsOfDirectory(atPath: library.appendingPathComponent(folder).path)) ?? []))
         })
@@ -50,6 +50,14 @@ extension AppUninstaller {
                 matchReason: isUpdater ? Self.updaterCacheReason : Self.nameMatchReason
             )
         }
+    }
+
+    /// The names seen when the app was listed stand in once the bundle is gone.
+    private func identity(of app: InstalledApp) -> AppIdentity {
+        guard EntryPresence(path: app.path) == .missing, !app.bundleNames.isEmpty else {
+            return AppIdentity.read(URL(fileURLWithPath: app.path))
+        }
+        return AppIdentity(path: app.path, bundleID: app.bundleID, names: app.bundleNames)
     }
 
     private func updateInstallerCache(
@@ -85,7 +93,7 @@ extension AppUninstaller {
     /// Call before the bundle moves: its names are unreadable afterwards. Nil when every leftover carries the bundle ID.
     func nameEvidence(for app: InstalledApp, leftovers: [AppLeftover]) -> AppNameEvidence? {
         guard leftovers.contains(where: { !$0.isReportOnly && needsNameProof($0, bundleID: app.bundleID) }) else { return nil }
-        let identity = AppIdentity.read(URL(fileURLWithPath: app.path))
+        let identity = identity(of: app)
         return AppNameEvidence(
             candidates: ScanPolicy.nameLeftoverCandidates(for: identity, bundleID: app.bundleID ?? ""),
             otherApps: otherApps(than: app)

@@ -67,18 +67,24 @@ public actor ProcessQuitter {
     }
 
     /// `context` is fresh from the caller so a restarted Paseo or Pare is judged by its current pid.
-    public func quit(_ ids: [ProcessID], context: ProcessQuitContext) -> [ProcessID: ProcessQuitOutcome] {
+    /// With `bundlePath`, only that app's own processes still running from inside it are asked.
+    public func quit(
+        _ ids: [ProcessID], context: ProcessQuitContext, inside bundlePath: String? = nil
+    ) -> [ProcessID: ProcessQuitOutcome] {
         self.context = context
         var outcomes: [ProcessID: ProcessQuitOutcome] = [:]
         for id in ids {
-            let outcome = signal(id, force: false)
+            let outcome = signal(id, force: false, inside: bundlePath)
             if outcome == .signalled { asked.insert(id) }
             outcomes[id] = outcome
         }
         return outcomes
     }
 
-    public func forceQuit(_ ids: [ProcessID], context: ProcessQuitContext) -> [ProcessID: ProcessQuitOutcome] {
+    /// With `bundlePath`, only what still runs from inside that app is ended.
+    public func forceQuit(
+        _ ids: [ProcessID], context: ProcessQuitContext, inside bundlePath: String? = nil
+    ) -> [ProcessID: ProcessQuitOutcome] {
         self.context = context
         var outcomes: [ProcessID: ProcessQuitOutcome] = [:]
         for id in ids {
@@ -87,7 +93,7 @@ public actor ProcessQuitter {
                 continue
             }
             asked.remove(id)
-            outcomes[id] = signal(id, force: true)
+            outcomes[id] = signal(id, force: true, inside: bundlePath)
         }
         return outcomes
     }
@@ -109,15 +115,23 @@ public actor ProcessQuitter {
         return live.id == id && !live.isZombie
     }
 
-    private func signal(_ id: ProcessID, force: Bool) -> ProcessQuitOutcome {
+    private func signal(_ id: ProcessID, force: Bool, inside bundlePath: String? = nil) -> ProcessQuitOutcome {
         guard id.pid > 1 else { return .blocked(.systemProcess) }
         guard let live = inspector.liveInfo(pid: id.pid), !live.isZombie else { return .gone }
         guard live.id == id else { return .changed }
+        if let bundlePath, !isApp(live, bundlePath: bundlePath) { return .changed }
         guard live.uid == userID, live.ruid == userID else { return .blocked(.notYours) }
         if let block = liveBlock(live) { return .blocked(block) }
         let error = signaller.terminate(pid: id.pid, force: force)
         if error == ESRCH { return .gone }
         return error == 0 ? .signalled : .failed(errno: error)
+    }
+
+    private func isApp(_ live: LiveProcessInfo, bundlePath: String) -> Bool {
+        BundleProcessQuitter.isExecutable(live.executablePath, inside: bundlePath)
+            && BundleProcessOwner.isApp(live.id.pid, bundlePath: bundlePath) { pid in
+                inspector.liveInfo(pid: pid).map { ($0.parentPID, $0.executablePath) }
+            }
     }
 
     /// Policy on live data, plus a live ppid walk both ways between the process and Pare.
@@ -148,7 +162,6 @@ public actor ProcessQuitter {
     }
 }
 
-/// Live process facts from libproc.
 public struct LibprocProcessInspector: ProcessInspecting {
     public init() {}
 
@@ -156,15 +169,13 @@ public struct LibprocProcessInspector: ProcessInspecting {
         var info = proc_bsdinfo()
         let size = Int32(MemoryLayout<proc_bsdinfo>.size)
         guard pid > 0, proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
-        var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
-        let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
         return LiveProcessInfo(
             id: ProcessID(pid: pid, startMicros: info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec),
             parentPID: Int32(bitPattern: info.pbi_ppid),
             uid: info.pbi_uid,
             ruid: info.pbi_ruid,
             isZombie: info.pbi_status == 5, // SZOMB
-            executablePath: length > 0 ? String(cString: buffer) : nil
+            executablePath: ProcessPolicy.executablePath(pid: pid)
         )
     }
 }

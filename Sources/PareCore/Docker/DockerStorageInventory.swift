@@ -29,7 +29,7 @@ public struct ConfirmedDockerCommandRunner: DockerCommandRunning {
     }
 }
 
-/// What Docker stores, read without changing anything (roadmap Phase 10.1).
+/// What Docker stores, read without changing anything.
 public struct DockerStorageReport: Sendable, Equatable {
     public enum State: Sendable, Equatable {
         /// No confirmed docker: not installed, or not confirmed in Settings.

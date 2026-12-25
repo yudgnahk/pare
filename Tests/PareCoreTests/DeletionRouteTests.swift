@@ -112,6 +112,8 @@ final class DeletionRouteTests: XCTestCase {
             (".tabnine", .aiToolCaches),
             (".continue/.index", .aiToolCaches),
             ("Library/Caches/pypoetry", .developerPackageCaches),
+            ("Library/Caches/pypoetry/cache", .developerPackageCaches),
+            ("Library/Caches/pypoetry/virtualenvs", .developerPackageCaches),
             // Installed tools that can keep user data beside their code
             (".npm/_npx/0a1b2c", .developerPackageCaches),
             ("Library/Caches/pnpm", .developerPackageCaches),

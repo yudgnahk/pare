@@ -1,7 +1,7 @@
 import SwiftUI
 import PareCore
 
-/// One clean category: header with a safe-only checkbox and `selected / total`, its rows, then the fold row.
+/// One clean category: header with a checkbox that ticks safe rows only and `selected / total`, its rows, then the fold row.
 struct CleanSectionView: View {
     @ObservedObject var viewModel: ScanDashboardViewModel
     let section: CleanSection
@@ -19,8 +19,8 @@ struct CleanSectionView: View {
                 sizeText: viewModel.cleanSizeText(section),
                 isExpanded: isExpanded,
                 selection: TriSelectionState(viewModel.cleanSelectionState(section)),
-                isSelectable: section.isSelectable,
-                selectHelp: viewModel.cleanSelectHelp(section),
+                isSelectable: viewModel.canToggleCleanSection(section),
+                selectHelp: viewModel.cleanSelectHelp(safeFolderIds: section.safeFolderIds),
                 onToggleSelect: { viewModel.toggleCleanSection(section) },
                 onToggleExpand: { viewModel.toggleCleanExpanded(group) }
             ) {
@@ -59,8 +59,8 @@ struct CleanSectionView: View {
             ),
             isExpanded: isExpanded,
             selection: TriSelectionState(viewModel.smallRowsSelectionState(section)),
-            isSelectable: !section.smallSafeFolderIds.isEmpty,
-            selectHelp: viewModel.cleanSelectHelp(section),
+            isSelectable: viewModel.canToggleSmallRows(section),
+            selectHelp: viewModel.cleanSelectHelp(safeFolderIds: section.smallSafeFolderIds),
             onToggleSelect: { viewModel.toggleSmallRows(section) },
             onToggleExpand: { viewModel.toggleSmallRowsExpanded(group) }
         ) {
@@ -89,7 +89,7 @@ struct CleanSectionView: View {
             sizeText: viewModel.formattedFolderSize(folder),
             selectionState: viewModel.folderSelectionState(folder),
             canReveal: viewModel.canReveal(path: row.record.folderPath),
-            isReview: row.record.riskLevel == .review,
+            reviewHelp: row.record.riskLevel == .review ? ScanDashboardViewModel.reviewHelp(row.group) : nil,
             actions: viewModel.rowActions(folderId: row.id),
             onToggle: { viewModel.toggleFolder(folder) },
             onReveal: { viewModel.revealInFinder(path: row.record.folderPath) }
@@ -105,20 +105,22 @@ struct CleanSectionView: View {
             .padding(.top, 2)
     }
 
+    static func iconStyle(_ group: CleanCategory) -> (symbol: String, tint: Color) {
+        switch group {
+        case .appCaches: return ("tray.full.fill", AppTheme.accent)
+        case .communication: return ("message.fill", AppTheme.accent)
+        case .developerTools: return ("hammer.fill", AppTheme.accent)
+        case .projects: return ("folder.fill", AppTheme.accent)
+        case .aiTools: return ("brain.head.profile", AppTheme.accent)
+        case .siteData: return ("globe", AppTheme.warning)
+        case .oldVersions: return ("archivebox.fill", AppTheme.warning)
+        case .system: return ("applelogo", AppTheme.textSecondary)
+        case .sizeOnly: return ("ruler", AppTheme.textTertiary)
+        }
+    }
+
     static func groupIcon(_ group: CleanCategory, scale: DisplayScale) -> some View {
-        let (symbol, tint): (String, Color) = {
-            switch group {
-            case .appCaches: return ("tray.full.fill", AppTheme.accent)
-            case .communication: return ("message.fill", AppTheme.accent)
-            case .developerTools: return ("hammer.fill", AppTheme.accent)
-            case .projects: return ("folder.fill", AppTheme.accent)
-            case .aiTools: return ("brain.head.profile", AppTheme.accent)
-            case .siteData: return ("globe", AppTheme.warning)
-            case .oldVersions: return ("archivebox.fill", AppTheme.warning)
-            case .system: return ("applelogo", AppTheme.textSecondary)
-            case .sizeOnly: return ("ruler", AppTheme.textTertiary)
-            }
-        }()
+        let (symbol, tint) = iconStyle(group)
         return Image(systemName: symbol)
             .font(scale.font(14, weight: .semibold))
             .foregroundStyle(tint)

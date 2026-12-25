@@ -155,76 +155,36 @@ final class BrewRunnerSeamTests: XCTestCase {
     }
 }
 
-// MARK: - ProcessRunning seam: BrewOutdatedChecker
-
-final class BrewOutdatedCheckerSeamTests: XCTestCase {
-
-    func testCheckParsesStubbedOutdatedJSON() async throws {
-        let json = """
-        {
-          "formulae": [
-            {"name": "wget", "installed_versions": ["1.21"], "current_version": "1.24", "pinned": false}
-          ],
-          "casks": [
-            {"name": "firefox", "installed_versions": "124.0", "current_version": "125.0", "auto_updates": true}
-          ]
-        }
-        """
-        let stub = StubProcessRunner(
-            result: ProcessResult(standardOutput: json, standardError: "", exitCode: 0)
-        )
-        let checker = BrewOutdatedChecker(runner: BrewRunner(brewPath: "/fake/bin/brew", processRunner: stub))
-
-        let packages = try await checker.check()
-
-        XCTAssertEqual(packages.count, 2)
-        XCTAssertEqual(stub.invocations.first?.arguments, ["outdated", "--json=v2", "--greedy"])
-
-        let firefox = try XCTUnwrap(packages.first { $0.name == "firefox" })
-        XCTAssertFalse(firefox.isFormula)
-        XCTAssertTrue(firefox.isAutoUpdate)
-        XCTAssertEqual(firefox.installedVersions, ["124.0"])
-        XCTAssertEqual(firefox.currentVersion, "125.0")
-
-        let wget = try XCTUnwrap(packages.first { $0.name == "wget" })
-        XCTAssertTrue(wget.isFormula)
-        XCTAssertFalse(wget.pinned)
-        XCTAssertEqual(wget.installedVersions, ["1.21"])
-    }
-}
-
 // MARK: - ProcessRunning seam: MaintenanceRunner
 
 final class MaintenanceRunnerSeamTests: XCTestCase {
 
-    func testFlushDNSRunsOnlyUnprivilegedStep() async throws {
-        let stub = StubProcessRunner(lines: [.stdout("ok")])
-        let runner = MaintenanceRunner(processRunner: stub)
-
-        var collected: [String] = []
-        for try await line in runner.run(action: MaintenanceCatalog.flushDNS) {
-            collected.append(line)
-        }
-
-        XCTAssertEqual(stub.invocations, [
-            .init(executablePath: "/usr/bin/dscacheutil", arguments: ["-flushcache"]),
-        ])
-        XCTAssertEqual(collected.first, "→ Clearing directory service cache…")
-        XCTAssertEqual(collected.last, "✓ Directory cache cleared. The system resolver needs admin rights and was not flushed.")
-        XCTAssertTrue(collected.contains("ok"))
+    private func events(_ action: MaintenanceAction, _ stub: StubProcessRunner) async throws -> [MaintenanceEvent] {
+        var collected: [MaintenanceEvent] = []
+        for try await event in MaintenanceRunner(processRunner: stub).run(action: action) { collected.append(event) }
+        return collected
     }
 
-    func testStderrOnlyOutputIsNotYieldedAsProgress() async throws {
-        let stub = StubProcessRunner(lines: [.stderr("noise")])
-        let runner = MaintenanceRunner(processRunner: stub)
+    func testRestartFinderRunsOneUnprivilegedStep() async throws {
+        let stub = StubProcessRunner(lines: [.stdout("ok"), .stderr("noise")])
 
-        var collected: [String] = []
-        for try await line in runner.run(action: MaintenanceCatalog.restartFinder) {
-            collected.append(line)
-        }
+        let collected = try await events(MaintenanceCatalog.restartFinder, stub)
 
-        XCTAssertFalse(collected.contains("noise"), "stderr lines must not surface as progress output")
-        XCTAssertEqual(collected.last, "✓ Finder restarted. It will relaunch automatically.")
+        XCTAssertEqual(stub.invocations, [.init(executablePath: "/usr/bin/killall", arguments: ["Finder"])])
+        XCTAssertEqual(
+            collected, [.output("→ Restarting Finder…"), .output("ok"), .finished(.done)],
+            "stderr lines must not surface as progress output"
+        )
+    }
+
+    func testFinderNotRunningIsNothingDone() async throws {
+        let stub = StubProcessRunner(streamError: .nonZeroExit(
+            exitCode: 1, stderr: "No matching processes belonging to you were found\n"
+        ))
+
+        let collected = try await events(MaintenanceCatalog.restartFinder, stub)
+
+        XCTAssertEqual(collected.last, .finished(.nothingDone("Finder is not running.")))
     }
 
     func testNonZeroExitMapsToMaintenanceError() async {
@@ -397,7 +357,7 @@ final class OutdatedCheckerURLStubTests: XCTestCase {
     func testMASUpdateCheckUsesInjectedSession() async throws {
         let lookupJSON = """
         {"results": [
-            {"bundleId": "com.example.masapp", "version": "2.5.0", "trackId": 12345}
+            {"bundleId": "com.example.masapp", "version": "2.5.0", "trackId": 12345, "kind": "mac-software", "minimumOsVersion": "11.0"}
         ]}
         """
         StubURLProtocol.responses["https://itunes.apple.com/lookup"] = Data(lookupJSON.utf8)
@@ -416,9 +376,9 @@ final class OutdatedCheckerURLStubTests: XCTestCase {
         )
 
         let checker = OutdatedChecker(session: makeStubbedSession())
-        let updates = await checker.checkAll([app])
+        let updates = await checker.checkAll([app]).updates
 
-        let info = try XCTUnwrap(updates["com.example.masapp"])
+        let info = try XCTUnwrap(updates[app.id])
         XCTAssertEqual(info.availableVersion, "2.5.0")
         XCTAssertEqual(info.installedVersion, "1.0.0")
         XCTAssertEqual(info.channel, .mas)
@@ -464,9 +424,9 @@ final class OutdatedCheckerURLStubTests: XCTestCase {
         )
 
         let checker = OutdatedChecker(session: makeStubbedSession())
-        let updates = await checker.checkAll([app])
+        let updates = await checker.checkAll([app]).updates
 
-        let info = try XCTUnwrap(updates["com.example.sparkly"])
+        let info = try XCTUnwrap(updates[app.id])
         XCTAssertEqual(info.availableVersion, "300")
         XCTAssertEqual(info.installedVersion, "200")
         XCTAssertEqual(info.channel, .sparkle)

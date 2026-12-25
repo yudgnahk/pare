@@ -47,9 +47,9 @@ final class Phase7RuleTests: XCTestCase {
         var marker = [UInt8](repeating: 0xAB, count: 4096)
         XCTAssertEqual(pwrite(fd, &marker, marker.count, 0), marker.count)
 
-        let logical = FileSystemUtils.logicalFileSize(url: sparse)
+        let logical = try sparse.resourceValues(forKeys: [.fileSizeKey]).fileSize
         let allocated = FileSystemUtils.fileSize(url: sparse)
-        XCTAssertEqual(logical, logicalBytes)
+        XCTAssertEqual(logical, Int(logicalBytes))
         XCTAssertGreaterThan(allocated, 0)
         XCTAssertLessThan(allocated, 100 * 1024 * 1024)
     }
@@ -97,28 +97,10 @@ final class Phase7RuleTests: XCTestCase {
         // Two backups from the same device
         let serial = "FAKE_SERIAL_123"
         let olderBackup = backupRoot.appending(path: "old-backup-uuid")
-        try FileManager.default.createDirectory(at: olderBackup, withIntermediateDirectories: true)
-        let olderPlist: [String: Any] = [
-            "Display Name": "Alice's iPhone 15",
-            "Product Name": "iPhone 15",
-            "Product Version": "17.0",
-            "Serial Number": serial,
-            "Last Backup Date": Date().addingTimeInterval(-90 * 24 * 60 * 60), // 90 days ago
-        ]
-        try PropertyListSerialization.data(fromPropertyList: olderPlist, format: .xml, options: 0)
-            .write(to: olderBackup.appending(path: "Info.plist"))
+        try DeviceBackupFixture.write(to: olderBackup, serial: serial, lastBackup: Date().addingTimeInterval(-90 * 24 * 60 * 60))
 
         let newerBackup = backupRoot.appending(path: "new-backup-uuid")
-        try FileManager.default.createDirectory(at: newerBackup, withIntermediateDirectories: true)
-        let newerPlist: [String: Any] = [
-            "Display Name": "Alice's iPhone 15",
-            "Product Name": "iPhone 15",
-            "Product Version": "17.1",
-            "Serial Number": serial,
-            "Last Backup Date": Date().addingTimeInterval(-5 * 24 * 60 * 60), // 5 days ago
-        ]
-        try PropertyListSerialization.data(fromPropertyList: newerPlist, format: .xml, options: 0)
-            .write(to: newerBackup.appending(path: "Info.plist"))
+        try DeviceBackupFixture.write(to: newerBackup, serial: serial, lastBackup: Date().addingTimeInterval(-5 * 24 * 60 * 60))
 
         let rule = MobileSyncBackupsRule()
         let env = ScanEnvironment(homeDirectory: tmp)
@@ -140,16 +122,7 @@ final class Phase7RuleTests: XCTestCase {
         let serial = "FAKE_SERIAL_456"
         for i in 0..<2 {
             let backup = backupRoot.appending(path: "backup-\(i)")
-            try FileManager.default.createDirectory(at: backup, withIntermediateDirectories: true)
-            let plist: [String: Any] = [
-                "Display Name": "Alice's iPad",
-                "Product Name": "iPad Pro",
-                "Product Version": "17.0",
-                "Serial Number": serial,
-                "Last Backup Date": Date().addingTimeInterval(-5 * 24 * 60 * 60), // same age
-            ]
-            try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
-                .write(to: backup.appending(path: "Info.plist"))
+            try DeviceBackupFixture.write(to: backup, serial: serial, lastBackup: Date().addingTimeInterval(-5 * 24 * 60 * 60))
         }
 
         let rule = MobileSyncBackupsRule()
@@ -183,17 +156,8 @@ final class Phase7RuleTests: XCTestCase {
 
         let backupRoot = tmp.appending(path: "Library/Application Support/MobileSync/Backup")
         let backupDir = backupRoot.appending(path: "old-device-uuid")
-        try FileManager.default.createDirectory(at: backupDir, withIntermediateDirectories: true)
-
-        let plist: [String: Any] = [
-            "Display Name": "Old iPhone",
-            "Product Name": "iPhone 12",
-            "Product Version": "15.0",
-            "Serial Number": "OLD_SERIAL",
-            "Last Backup Date": Date().addingTimeInterval(-200 * 24 * 60 * 60), // 200 days ago
-        ]
-        try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
-            .write(to: backupDir.appending(path: "Info.plist"))
+        try DeviceBackupFixture.write(
+            to: backupDir, serial: "OLD_SERIAL", lastBackup: Date().addingTimeInterval(-200 * 24 * 60 * 60), name: "Old iPhone")
 
         let rule = MobileSyncBackupsRule()
         let env = ScanEnvironment(homeDirectory: tmp)
@@ -202,7 +166,7 @@ final class Phase7RuleTests: XCTestCase {
         XCTAssertNotNil(findings)
         XCTAssertEqual(findings!.count, 1, "Single backup > 180 days should be flagged")
         XCTAssertEqual(findings![0].riskLevel, .review)
-        XCTAssertTrue(findings![0].reason.contains("Only backup"))
+        XCTAssertTrue(findings![0].reason.contains("Only complete backup"))
         XCTAssertTrue(findings![0].reason.contains("Old iPhone"))
     }
 
@@ -216,47 +180,17 @@ final class Phase7RuleTests: XCTestCase {
         XCTAssertTrue(findings!.isEmpty)
     }
 
-    func testBrowserReviewDataRuleSafariPaths() async throws {
-        let tmp = FileManager.default.temporaryDirectory.appending(path: "pare_test_\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: tmp) }
-
-        // Create Safari history.db old enough to pass the age gate.
-        let safariDir = tmp.appending(path: "Library/Safari")
-        try FileManager.default.createDirectory(at: safariDir, withIntermediateDirectories: true)
-        let historyDB = safariDir.appending(path: "History.db")
-        try Data(repeating: 0x00, count: 2048).write(to: historyDB)
-        let oldDate = Date().addingTimeInterval(-31 * 24 * 60 * 60)
-        try FileManager.default.setAttributes([.modificationDate: oldDate], ofItemAtPath: historyDB.path)
-
-        let rule = BrowserReviewDataRule()
-        let env = ScanEnvironment(homeDirectory: tmp)
-        let findings = await rule.customScan(environment: env)
-
-        XCTAssertNotNil(findings)
-        let safariFindings = findings!.filter { $0.path.contains("History.db") }
-        XCTAssertEqual(safariFindings.count, 1)
-        XCTAssertEqual(safariFindings[0].riskLevel, .review)
-        XCTAssertEqual(safariFindings[0].category, .browserCaches)
-        XCTAssertTrue(safariFindings[0].reason.contains("Safari browsing history"))
-    }
-
     func testBrowserReviewDataRuleAgeGate() async throws {
         let tmp = FileManager.default.temporaryDirectory.appending(path: "pare_test_\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: tmp) }
 
-        // Create a Safari History.db that is too new (< 30 days).
-        let safariDir = tmp.appending(path: "Library/Safari")
-        try FileManager.default.createDirectory(at: safariDir, withIntermediateDirectories: true)
-        let historyDB = safariDir.appending(path: "History.db")
-        try Data(repeating: 0x00, count: 2048).write(to: historyDB)
-        // No backdating — file is freshly created (too new).
+        let profile = tmp.appending(path: "Library/Application Support/Google/Chrome/Default")
+        try FileManager.default.createDirectory(at: profile, withIntermediateDirectories: true)
+        try Data(repeating: 0x00, count: 2048).write(to: profile.appending(path: "Web Data"))
 
-        let rule = BrowserReviewDataRule()
-        let env = ScanEnvironment(homeDirectory: tmp)
-        let findings = await rule.customScan(environment: env)
+        let findings = await BrowserReviewDataRule().customScan(environment: ScanEnvironment(homeDirectory: tmp))
 
-        XCTAssertNotNil(findings)
-        XCTAssertTrue(findings!.isEmpty, "Freshly created History.db should not be flagged")
+        XCTAssertEqual(findings?.map(\.path), [], "Fresh autofill data should not be flagged")
     }
 
     func testBrowserReviewDataRuleOnlyInstalledBrowsers() async throws {
@@ -266,10 +200,10 @@ final class Phase7RuleTests: XCTestCase {
         // Only create Chrome data, no other browsers.
         let chromeDir = tmp.appending(path: "Library/Application Support/Google/Chrome/Default")
         try FileManager.default.createDirectory(at: chromeDir, withIntermediateDirectories: true)
-        let historyFile = chromeDir.appending(path: "History")
-        try Data(repeating: 0x00, count: 1024).write(to: historyFile)
+        let webData = chromeDir.appending(path: "Web Data")
+        try Data(repeating: 0x00, count: 1024).write(to: webData)
         let oldDate = Date().addingTimeInterval(-31 * 24 * 60 * 60)
-        try FileManager.default.setAttributes([.modificationDate: oldDate], ofItemAtPath: historyFile.path)
+        try FileManager.default.setAttributes([.modificationDate: oldDate], ofItemAtPath: webData.path)
 
         let rule = BrowserReviewDataRule()
         let env = ScanEnvironment(homeDirectory: tmp)

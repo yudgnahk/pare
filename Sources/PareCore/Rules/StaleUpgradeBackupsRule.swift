@@ -1,8 +1,7 @@
 import Foundation
 
-/// Old upgrade/migration backups under `~` dot directories and `~/Library/Application Support/*`,
-/// offered for review only once the app has written newer live data and a newer backup exists.
-/// Every condition lives in `ScanPolicy.isReclaimableUpgradeBackup`, which `CleanupEngine` re-checks.
+/// Old upgrade backups, offered for review once newer live data and a newer backup exist.
+/// Every condition is in `ScanPolicy.isReclaimableUpgradeBackup`, which `CleanupEngine` re-checks.
 public struct StaleUpgradeBackupsRule: ScanRule {
     public let id = "stale-upgrade-backups"
     public let title = "Old Upgrade Backups"
@@ -33,25 +32,16 @@ public struct StaleUpgradeBackupsRule: ScanRule {
 
     /// `~/.<name>` directories and `~/Library/Application Support/<app>` folders, minus excluded ones.
     static func roots(home: URL) -> [URL] {
-        let dotDirectories = directories(in: home).filter {
+        let dotDirectories = FileSystemUtils.realSubdirectories(of: home).filter {
             let name = $0.lastPathComponent
             return name.hasPrefix(".") && !ScanPolicy.upgradeBackupExcludedDotDirectories.contains(name.lowercased())
         }
-        let appSupport = directories(in: home.appending(path: "Library/Application Support")).filter {
+        let appSupport = FileSystemUtils.realSubdirectories(of: home.appending(path: "Library/Application Support")).filter {
             let name = $0.lastPathComponent
             return !name.lowercased().hasPrefix("com.apple.")
                 && !ScanPolicy.upgradeBackupExcludedApplicationSupportFolders.contains(name)
         }
         return dotDirectories + appSupport
-    }
-
-    private static func directories(in parent: URL) -> [URL] {
-        let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey]
-        let entries = (try? FileManager.default.contentsOfDirectory(at: parent, includingPropertiesForKeys: keys)) ?? []
-        return entries.filter {
-            let values = try? $0.resourceValues(forKeys: Set(keys))
-            return values?.isDirectory == true && values?.isSymbolicLink != true
-        }
     }
 
     private struct Walk {

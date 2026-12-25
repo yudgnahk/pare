@@ -18,113 +18,9 @@ final class HomebrewManagerViewModel: ObservableObject {
         case idle
         case running(label: String)
         case succeeded
-        /// Some items succeeded and some failed in a multi-item batch.
         case partiallySucceeded
+        case stopped
         case failed(String)
-    }
-
-    enum ConfirmationAction: String, Identifiable {
-        case uninstallFormulae, uninstallCasks, upgradePackages, adoptApps
-
-        var id: String { rawValue }
-        var title: String {
-            switch self {
-            case .uninstallFormulae: return "Uninstall Formulae"
-            case .uninstallCasks: return "Uninstall Casks"
-            case .upgradePackages: return "Upgrade Packages"
-            case .adoptApps: return "Adopt Apps"
-            }
-        }
-        var operationDescription: String {
-            switch self {
-            case .uninstallFormulae: return "Remove the selected formulae from Homebrew."
-            case .uninstallCasks: return "Uninstall the selected casks and remove their apps."
-            case .upgradePackages: return "Upgrade the selected Homebrew packages."
-            case .adoptApps: return "Adopt the selected apps into Homebrew casks."
-            }
-        }
-
-        /// The tab whose selection this action consumes.
-        var tab: Tab {
-            switch self {
-            case .uninstallFormulae: return .formulae
-            case .uninstallCasks: return .casks
-            case .upgradePackages: return .outdated
-            case .adoptApps: return .migrate
-            }
-        }
-    }
-
-    struct PendingConfirmation: Identifiable {
-        enum Mode {
-            case aggregate(names: [String], command: [String])
-            case perItem([(name: String, command: [String])])
-        }
-
-        let id = UUID()
-        let action: ConfirmationAction
-        let mode: Mode
-        let warnsAboutAutoUpdates: Bool
-        /// The casks as the user saw them; a reload while the sheet is open must not change what was agreed to.
-        var casks: [BrewCask] = []
-
-        /// Checked right before each command, because the app may be back since the list was read.
-        func hasReturned(_ name: String) -> Bool {
-            casks.contains { $0.token == name && $0.hasReturned }
-        }
-
-        var names: [String] {
-            switch mode {
-            case .aggregate(let names, _): return names
-            case .perItem(let items): return items.map(\.name)
-            }
-        }
-
-        var commands: [[String]] {
-            switch mode {
-            case .aggregate(_, let command): return [command]
-            case .perItem(let items): return items.map(\.command)
-            }
-        }
-    }
-
-    /// One selection container for all four tabs — replaces the previous four
-    /// parallel `Set<String>` properties and their per-method `switch` dispatchers.
-    struct TabState {
-        private var selections: [Tab: Set<String>] = [:]
-
-        subscript(tab: Tab) -> Set<String> {
-            get { selections[tab] ?? [] }
-            set { selections[tab] = newValue }
-        }
-
-        func isSelected(_ id: String, in tab: Tab) -> Bool {
-            self[tab].contains(id)
-        }
-
-        func count(in tab: Tab) -> Int {
-            self[tab].count
-        }
-
-        mutating func toggle(_ id: String, in tab: Tab) {
-            if self[tab].contains(id) {
-                self[tab].remove(id)
-            } else {
-                self[tab].insert(id)
-            }
-        }
-
-        mutating func union<S: Sequence>(_ ids: S, in tab: Tab) where S.Element == String {
-            self[tab].formUnion(ids)
-        }
-
-        mutating func clear(_ tab: Tab) {
-            selections[tab] = []
-        }
-
-        mutating func clearAll() {
-            selections = [:]
-        }
     }
 
     // MARK: - Published
@@ -145,76 +41,34 @@ final class HomebrewManagerViewModel: ObservableObject {
 
     @Published var operationState: OperationState = .idle
     @Published var operationLog: [String] = []
+    /// False once stopping has begun or only the result check is left.
+    @Published private(set) var canStopOperation = false
     @Published var showOperationSheet = false
 
-    /// Cask pending confirmation for Leave Homebrew.
     @Published var leaveConfirmCask: BrewCask?
-    @Published var leaveForceQuit = false
+    @Published var leaveQuitsApp = false
+    /// Asked while a leave waits; nothing has changed yet.
+    @Published var forceQuitQuestion: ForceQuitQuestion?
     @Published var pendingConfirmation: PendingConfirmation?
     @Published private(set) var tabSelections = TabState()
-    @Published var operationSummary: String?
-    /// Non-nil when a background formulae refresh failed (R0.9 — no silent failures).
+    /// One line per fact about the finished operation.
+    @Published var operationSummary: [String] = []
+    /// Commands to run in Terminal, because Homebrew asked for a password Pare can't give it.
+    @Published private(set) var passwordCommands: [String] = []
+    /// Casks the upgrade left without a working app.
+    @Published private(set) var repairs: [CaskRepair] = []
     @Published var reloadError: String?
+    /// When Homebrew last fetched its list of newest versions.
+    @Published private(set) var listDate: Date?
+    @Published private(set) var isUpdatingList = false
+    /// Newest line `brew update` printed.
+    @Published private(set) var updateProgress: String?
     /// Shows the `brew cleanup` preview sheet (old versions and downloads).
     @Published var showCleanupSheet = false
 
     // MARK: - Computed
 
-    var isInstalled: Bool { BrewRunner.shared.isInstalled }
-
-    /// Outdated packages that `brew upgrade` (non-greedy) will touch.
-    var brewManagedOutdated: [BrewOutdatedPackage] {
-        BrewListFiltering.brewManagedOutdated(outdated)
-    }
-
-    /// Self-updating casks visible via greedy outdated discovery.
-    var autoUpdateOutdated: [BrewOutdatedPackage] {
-        BrewListFiltering.autoUpdateOutdated(outdated)
-    }
-
-    var filteredFormulae: [BrewFormula] {
-        BrewListFiltering.filterFormulae(
-            formulae,
-            search: searchText,
-            sortField: formulaSortField,
-            ascending: formulaSortAscending
-        )
-    }
-
-    func toggleFormulaSort(_ field: FormulaSortField) {
-        if formulaSortField == field {
-            formulaSortAscending.toggle()
-        } else {
-            formulaSortField = field
-            formulaSortAscending = field == .name
-        }
-    }
-
-    var filteredCasks: [BrewCask] {
-        BrewListFiltering.filterCasks(casks, search: searchText)
-    }
-
-    var orphanedCasksCount: Int { casks.filter(\.isOrphaned).count }
-
-    var filteredOutdated: [BrewOutdatedPackage] {
-        BrewListFiltering.filterOutdated(outdated, search: searchText)
-    }
-
-    var filteredMigrationCandidates: [MigrationCandidate] {
-        BrewListFiltering.filterMigrationCandidates(migrationCandidates, search: searchText)
-    }
-
-    var selectedCount: Int {
-        tabSelections.count(in: selectedTab)
-    }
-
-    /// Count of selected items that can actually run the current tab's bulk action.
-    /// On Outdated, pinned packages are excluded (they cannot be upgraded).
-    var actionableSelectedCount: Int {
-        guard selectedTab == .outdated else { return selectedCount }
-        let selected = tabSelections[.outdated]
-        return outdated.filter { selected.contains($0.id) && !$0.pinned }.count
-    }
+    var isInstalled: Bool { runner.isInstalled }
 
     var isOperationRunning: Bool {
         if case .running = operationState { return true }
@@ -223,8 +77,15 @@ final class HomebrewManagerViewModel: ObservableObject {
 
     // MARK: - Private
 
-    private let inventory = BrewInventory()
-    private let outdatedChecker = BrewOutdatedChecker()
+    /// Homebrew can need a few seconds to end after Ctrl-C.
+    private static let stopTimeoutSeconds: TimeInterval = 15
+
+    let runner: BrewRunner
+    private let activity: HomebrewActivity
+    private let runningApps: any RunningAppsProviding
+    let makeLeaver: @Sendable () -> CaskLeaveHomebrew
+    private var operationTask: Task<Void, Never>?
+    private var adoptCheck: Task<Void, Never>?
     private let migrationAdvisor = MigrationAdvisor()
     private let appInventory = AppInventory()
     /// Streamed brew output pending publication (batched to avoid one
@@ -232,38 +93,103 @@ final class HomebrewManagerViewModel: ObservableObject {
     private var pendingLogLines: [String] = []
     private var logFlushScheduled = false
 
+    let updater: BrewCatalogUpdater
+    private var updateTask: Task<Void, Never>?
+
+    /// Tells the Apps tab that its list is out of date.
+    var onInstalledAppsChanged: (() -> Void)?
+    private var needsReload = false
+
+    /// The list may be wrong after an uninstall in Apps; it is read again when the tab opens.
+    func markStale() { needsReload = loadState != .idle }
+
+    func loadIfNeeded() {
+        guard loadState == .idle || needsReload, !isOperationRunning, !isUpdatingList else { return }
+        load()
+    }
+
+    init(
+        runner: BrewRunner = .shared, activity: HomebrewActivity = .shared, updater: BrewCatalogUpdater? = nil,
+        runningApps: any RunningAppsProviding = WorkspaceRunningAppsProvider(),
+        makeLeaver: @escaping @Sendable () -> CaskLeaveHomebrew = { HomebrewManagerViewModel.leaver() }
+    ) {
+        self.runner = runner
+        self.activity = activity
+        self.runningApps = runningApps
+        self.makeLeaver = makeLeaver
+        self.updater = updater ?? BrewCatalogUpdater(runner: runner)
+    }
+
     // MARK: - Actions
 
-    func load() {
+    /// Fetches Homebrew's newest list, then reads everything again; never runs just because the screen opened.
+    func refresh() {
+        guard !isUpdatingList, !isOperationRunning, loadState != .loading else { return }
+        isUpdatingList = true
+        updateProgress = nil
+        updateTask = Task {
+            let problem = await updateList()
+            isUpdatingList = false
+            load(notice: problem)
+        }
+    }
+
+    func stopRefresh() { updateTask?.cancel() }
+
+    /// Nil when the list is current, else one sentence on why it is not.
+    private func updateList() async -> String? {
+        do {
+            try await updater.update { [weak self] line in
+                Task { @MainActor in self?.updateProgress = line.replacingOccurrences(of: "==> ", with: "") }
+            }
+            return nil
+        } catch {
+            guard await activity.waitForCommands(seconds: Self.stopTimeoutSeconds) else {
+                return "Homebrew is still updating. This list may be old."
+            }
+            return "\(Self.reason(for: error)) \(Self.oldListText(date: updater.lastUpdated()))"
+        }
+    }
+
+    private static func reason(for error: Error) -> String {
+        if error is CancellationError { return "Update stopped." }
+        if case .timedOut = error as? BrewCleanupError { return "The update took too long." }
+        return "Could not update Homebrew."
+    }
+
+    func load(notice: String? = nil) {
         guard loadState != .loading else { return }
         loadState = .loading
+        needsReload = false
+        listDate = updater.lastUpdated()
         Task {
             do {
-                async let brewData = inventory.scan(showAll: showAllFormulae)
-                async let outdatedData = outdatedChecker.check()
-
-                let (f, c) = try await brewData
-                let o = try await outdatedData
-
-                self.formulae = f
-                self.casks = c
-                self.outdated = o
-                self.tabSelections.clearAll()
-                self.loadState = .loaded
-
-                // Fetch migration candidates in the background (needs app inventory)
-                self.isLoadingMigrationCandidates = true
-                Task {
-                    defer { self.isLoadingMigrationCandidates = false }
-                    let apps = await appInventory.scan()
-                    self.migrationCandidates = await migrationAdvisor.candidates(for: apps)
-                    self.tabSelections.clear(.migrate)
-                }
-            } catch let error as BrewError {
-                self.loadState = .error(error.localizedDescription)
+                apply(try await BrewState.read(runner: runner, showAllFormulae: showAllFormulae))
+                reloadError = notice
+                loadState = .loaded
+                loadMigrationCandidates()
             } catch {
-                self.loadState = .error(error.localizedDescription)
+                loadState = .error(error.localizedDescription)
             }
+        }
+    }
+
+    func apply(_ state: BrewState) {
+        formulae = state.formulae
+        casks = state.casks
+        outdated = state.outdated
+        tabSelections.clearAll()
+        reloadError = nil
+    }
+
+    /// Runs after the main list, because it needs the app scan.
+    private func loadMigrationCandidates() {
+        isLoadingMigrationCandidates = true
+        Task {
+            defer { isLoadingMigrationCandidates = false }
+            let apps = await appInventory.scan()
+            migrationCandidates = await migrationAdvisor.candidates(for: apps)
+            tabSelections.clear(.migrate)
         }
     }
 
@@ -271,112 +197,27 @@ final class HomebrewManagerViewModel: ObservableObject {
         guard loadState == .loaded else { return }
         Task {
             do {
-                let (f, c) = try await inventory.scan(showAll: showAllFormulae)
-                self.formulae = f
-                self.casks = c
-                self.tabSelections.clear(.formulae)
-                self.tabSelections.clear(.casks)
-                self.reloadError = nil
+                (formulae, casks) = try await BrewInventory(runner: runner).scan(showAll: showAllFormulae)
+                tabSelections.clear(.formulae)
+                tabSelections.clear(.casks)
+                reloadError = nil
             } catch {
-                // R0.9: never fail silently — keep the existing list but say why
-                // the refresh didn't happen.
-                self.reloadError = "Could not refresh packages: \(error.localizedDescription)"
+                reloadError = "Could not refresh packages: \(error.localizedDescription)"
             }
         }
     }
 
-    func requestUpgradeAll() {
-        guard !brewManagedOutdated.isEmpty else { return }
-        requestConfirmation(
-            action: .upgradePackages,
-            mode: .aggregate(names: brewManagedOutdated.map(\.name), command: ["upgrade"]),
-            warnsAboutAutoUpdates: false
-        )
-    }
-
-    func requestGreedyUpgradeAll() {
-        guard !outdated.isEmpty else { return }
-        requestConfirmation(
-            action: .upgradePackages,
-            mode: .aggregate(names: outdated.map(\.name), command: ["upgrade", "--greedy"]),
-            warnsAboutAutoUpdates: !autoUpdateOutdated.isEmpty
-        )
-    }
-
-    func upgrade(package: BrewOutdatedPackage) {
-        guard !package.pinned else { return }
-        requestConfirmation(
-            action: .upgradePackages,
-            mode: .perItem([(name: package.name, command: BrewBulkPlanning.upgradeArgs(for: package))]),
-            warnsAboutAutoUpdates: package.isAutoUpdate
-        )
-    }
-
-    func uninstall(formula: BrewFormula) {
-        requestConfirmation(
-            action: .uninstallFormulae,
-            mode: .perItem([(name: formula.name, command: BrewBulkPlanning.uninstallFormulaArgs(name: formula.name))]),
-            warnsAboutAutoUpdates: false
-        )
-    }
-
-    func uninstall(cask: BrewCask) {
-        requestConfirmation(
-            action: .uninstallCasks,
-            mode: .perItem([(name: cask.token, command: BrewBulkPlanning.uninstallCaskArgs(token: cask.token))]),
-            warnsAboutAutoUpdates: false,
-            casks: [cask]
-        )
-    }
-
-    /// Begin Leave Homebrew flow — shows confirmation sheet.
-    func requestLeaveHomebrew(cask: BrewCask) {
-        leaveForceQuit = false
-        leaveConfirmCask = cask
-    }
-
-    func cancelLeaveHomebrew() {
-        leaveConfirmCask = nil
-        leaveForceQuit = false
-    }
-
-    /// Detach cask from Homebrew while keeping the app on disk (no zap).
-    func confirmLeaveHomebrew() {
-        guard let cask = leaveConfirmCask else { return }
-        let forceQuit = leaveForceQuit
-        leaveConfirmCask = nil
-        leaveForceQuit = false
-
-        beginOperation(label: "Leaving Homebrew: \(cask.token)…")
-
-        Task {
-            let leaver = CaskLeaveHomebrew()
-            do {
-                let result = try await leaver.leave(
-                    cask: cask,
-                    forceQuitRunning: forceQuit
-                ) { [self] line in
-                    Task { @MainActor in
-                        self.appendLog(line)
-                    }
-                }
-                self.casks.removeAll { $0.token == result.token }
-                self.flushLogNow()
-                self.operationState = .succeeded
-            } catch {
-                self.appendLog(error.localizedDescription)
-                self.flushLogNow()
-                self.operationState = .failed(error.localizedDescription)
-            }
+    /// Opens the sheet at once; its button waits until Homebrew has said what it would do with each app.
+    func requestAdopt(_ candidates: [MigrationCandidate]) {
+        guard !isOperationRunning, !isUpdatingList, !candidates.isEmpty else { return }
+        let pending = PendingConfirmation(adopting: candidates)
+        pendingConfirmation = pending
+        adoptCheck?.cancel()
+        adoptCheck = Task {
+            let verdicts = await AdoptChecker(runner: runner).verdicts(for: candidates)
+            guard !Task.isCancelled, pendingConfirmation?.id == pending.id else { return }
+            pendingConfirmation?.resolve(verdicts)
         }
-    }
-
-    func migrate(candidate: MigrationCandidate) {
-        requestConfirmation(
-            action: .adoptApps,
-            mode: .perItem([(name: candidate.appName, command: BrewBulkPlanning.adoptArgs(caskToken: candidate.caskToken))]),
-            warnsAboutAutoUpdates: false
-        )
     }
 
     // MARK: - Selection
@@ -413,54 +254,13 @@ final class HomebrewManagerViewModel: ObservableObject {
         }
     }
 
-    func requestBulkAction() {
-        switch selectedTab {
-        case .formulae:
-            let selected = tabSelections[.formulae]
-            let values = formulae.filter { selected.contains($0.id) }
-            let items = values.map { (name: $0.name, command: BrewBulkPlanning.uninstallFormulaArgs(name: $0.name)) }
-            requestConfirmation(
-                action: .uninstallFormulae,
-                mode: .perItem(items),
-                warnsAboutAutoUpdates: false
-            )
-        case .casks:
-            let selected = tabSelections[.casks]
-            let values = casks.filter { selected.contains($0.id) }
-            let items = values.map { (name: $0.token, command: BrewBulkPlanning.uninstallCaskArgs(token: $0.token)) }
-            requestConfirmation(
-                action: .uninstallCasks,
-                mode: .perItem(items),
-                warnsAboutAutoUpdates: false,
-                casks: values
-            )
-        case .outdated:
-            let selectedIDs = tabSelections[.outdated]
-            let selected = outdated.filter { selectedIDs.contains($0.id) }
-            let values = BrewBulkPlanning.upgradeablePackages(from: selected)
-            guard !values.isEmpty else { return }
-            let items = values.map { (name: $0.name, command: BrewBulkPlanning.upgradeArgs(for: $0)) }
-            requestConfirmation(
-                action: .upgradePackages,
-                mode: .perItem(items),
-                warnsAboutAutoUpdates: values.contains(where: \.isAutoUpdate)
-            )
-        case .migrate:
-            let selected = tabSelections[.migrate]
-            let values = migrationCandidates.filter { selected.contains($0.id) }
-            let items = values.map { (name: $0.appName, command: BrewBulkPlanning.adoptArgs(caskToken: $0.caskToken)) }
-            requestConfirmation(
-                action: .adoptApps,
-                mode: .perItem(items),
-                warnsAboutAutoUpdates: false
-            )
-        }
+    func cancelConfirmation() {
+        adoptCheck?.cancel()
+        pendingConfirmation = nil
     }
 
-    func cancelConfirmation() { pendingConfirmation = nil }
-
     func confirmPendingOperation() {
-        guard let pending = pendingConfirmation else { return }
+        guard let pending = pendingConfirmation, pending.canConfirm else { return }
         pendingConfirmation = nil
         Task { @MainActor in
             self.runBatch(pending)
@@ -468,105 +268,187 @@ final class HomebrewManagerViewModel: ObservableObject {
     }
 
     func dismissOperation() {
-        let shouldReload: Bool
-        switch operationState {
-        case .succeeded, .partiallySucceeded, .failed:
-            shouldReload = true
-        case .idle, .running:
-            shouldReload = false
-        }
-
+        guard !isOperationRunning else { return }
+        let finished = finishedReload
+        if finished != nil { onInstalledAppsChanged?() }
+        finishedReload = nil
         operationState = .idle
         operationLog = []
-        operationSummary = nil
+        operationSummary = []
+        passwordCommands = []
+        repairs = []
         pendingLogLines = []
         showOperationSheet = false
 
-        // Reload inventory + migrate list so adopted casks stay gone after Done.
-        if shouldReload, loadState == .loaded || loadState == .idle {
-            load()
+        guard loadState == .loaded || loadState == .idle else { return }
+        switch finished {
+        case .everything: load()
+        // Adopted casks must leave the Adopt list, uninstalled ones may join it.
+        case .candidatesOnly: loadMigrationCandidates()
+        case nil: break
         }
     }
 
     // MARK: - Private
 
-    private func requestConfirmation(
-        action: ConfirmationAction,
-        mode: PendingConfirmation.Mode,
-        warnsAboutAutoUpdates: Bool,
-        casks: [BrewCask] = []
+    /// What still has to be read again once the operation sheet closes.
+    enum FinishedReload { case everything, candidatesOnly }
+
+    var finishedReload: FinishedReload?
+    private var stepsNeedingPassword: [BrewStep] = []
+    private var appsToQuit: [String] = []
+
+    func requestConfirmation(
+        action: ConfirmationAction, steps: [BrewStep], casks: [BrewCask] = [], appPaths: [String: String] = [:]
     ) {
-        guard !isOperationRunning else { return }
-        switch mode {
-        case .aggregate(let names, let command):
-            guard !names.isEmpty, !command.isEmpty else { return }
-        case .perItem(let items):
-            guard !items.isEmpty else { return }
-        }
-        pendingConfirmation = PendingConfirmation(
-            action: action,
-            mode: mode,
-            warnsAboutAutoUpdates: warnsAboutAutoUpdates,
-            casks: casks
-        )
+        guard !isOperationRunning, !isUpdatingList, !steps.isEmpty else { return }
+        pendingConfirmation = PendingConfirmation(action: action, steps: steps, casks: casks, appPaths: appPaths)
+    }
+
+    /// Asks brew to stop; the operation then waits for it, reports and reloads as usual.
+    func stopOperation() {
+        guard canStopOperation else { return }
+        canStopOperation = false
+        operationState = .running(label: "Stopping…")
+        operationTask?.cancel()
     }
 
     private func runBatch(_ pending: PendingConfirmation) {
-        beginOperation(label: "\(pending.action.title) \(pending.names.count) item(s)…")
-
-        Task {
-            var successes = 0
-            var failures = 0
-            let operations: [(name: String, command: [String])]
-            switch pending.mode {
-            case .aggregate(let names, let command):
-                operations = [(name: names.joined(separator: ", "), command: command)]
-            case .perItem(let items):
-                operations = items
+        let (outdatedBefore, casksBefore) = (outdated, casks)
+        let upgraded = casks.filter { cask in pending.targets.contains { !$0.isFormula && $0.token == cask.token } }
+        let appsBefore = CaskAppsOnDisk(casks: upgraded, extraPaths: pending.appPaths)
+        startOperation(label: "\(pending.action.title)…") { [self] in
+            var exitedCleanly: Set<BrewTarget> = []
+            stepsNeedingPassword = []
+            appsToQuit = []
+            for step in pending.steps where !Task.isCancelled {
+                if await run(step, of: pending) { exitedCleanly.formUnion(step.targets) }
             }
-            for (name, args) in operations {
-                if pending.hasReturned(name) {
-                    failures += 1
-                    appendLog("Kept \(name): its app is installed again. Close this to refresh the list.")
-                    continue
-                }
-                appendLog("==> brew \(args.joined(separator: " "))")
-                do {
-                    for try await line in BrewRunner.shared.stream(args) { appendLog(line) }
-                    successes += 1
-                } catch {
-                    failures += 1
-                    appendLog("Failed \(name): \(error.localizedDescription)")
-                }
-            }
-            flushLogNow()
-            let result = BrewBulkPlanning.batchResult(successes: successes, failures: failures)
-            operationSummary = result.summary
-            switch result.outcome {
-            case .succeeded:
-                operationState = .succeeded
-            case .partiallySucceeded:
-                operationState = .partiallySucceeded
-            case .failed:
-                operationState = .failed(result.summary)
-            }
-            tabSelections.clear(pending.action.tab)
+            let wasStopped = Task.isCancelled
+            guard await activity.waitForCommands(seconds: Self.stopTimeoutSeconds) else { return finishStillRunning() }
+            endActivity()
+            operationState = .running(label: "Checking the result…")
+            let after = await readState()
+            finish(BrewBatchReport(
+                kind: pending.action.batchKind, targets: pending.targets, exitedCleanly: exitedCleanly,
+                outdatedBefore: outdatedBefore, casksBefore: casksBefore,
+                appChanges: appsBefore.changes(casks: after?.casks ?? casksBefore), after: after, wasStopped: wasStopped
+            ), after: after)
         }
     }
 
-    private func beginOperation(label: String) {
+    /// In its own task, because a stopped operation is cancelled and would stop this read too.
+    private func readState() async -> BrewState? {
+        let (runner, showAll) = (runner, showAllFormulae)
+        return await Task { try? await BrewState.read(runner: runner, showAllFormulae: showAll) }.value
+    }
+
+    private func finishStillRunning() {
+        flushLogNow()
+        finishedReload = .everything
+        operationSummary = ["Homebrew has not stopped yet.", "It may still be working."]
+        operationState = .stopped
+    }
+
+    /// Streams one command into the log; true when brew exited cleanly.
+    private func run(_ step: BrewStep, of pending: PendingConfirmation) async -> Bool {
+        if let returned = step.targets.first(where: pending.hasReturned) {
+            appendLog("Kept \(returned.name): its app is installed again.")
+            return false
+        }
+        if let app = appToQuit(for: step, of: pending) {
+            appendLog("Skipped \(step.targets.map(\.name).joined(separator: ", ")): \(app.name) is open.")
+            appsToQuit = appsToQuit.filter { $0 != app.name } + [app.name]
+            return false
+        }
+        if let changed = await changedCandidate(in: step, of: pending) {
+            appendLog("Skipped \(changed.appName): it changed after you confirmed.")
+            return false
+        }
+        guard !Task.isCancelled else { return false }
+        appendLog("==> brew \(step.command.joined(separator: " "))")
+        do {
+            for try await line in runner.stream(step.command) {
+                appendLog(line)
+                if BrewPasswordFailure.isShown(in: line), stepsNeedingPassword.last != step { stepsNeedingPassword.append(step) }
+            }
+            // A stopped stream just ends; that is not a finished command.
+            return !Task.isCancelled
+        } catch {
+            appendLog("Failed: \(error.localizedDescription)")
+            return false
+        }
+    }
+
+    private func appToQuit(for step: BrewStep, of pending: PendingConfirmation) -> RunningApp? {
+        guard pending.action == .uninstallCasks else { return nil }
+        let open = runningApps.runningApps()
+        return step.targets.lazy.compactMap { pending.appToQuit(for: $0, among: open) }.first
+    }
+
+    /// Asked again right before the command: the app or the cask may no longer be what the sheet showed.
+    private func changedCandidate(in step: BrewStep, of pending: PendingConfirmation) async -> MigrationCandidate? {
+        for candidate in pending.candidates where step.targets.contains(where: { $0.token == candidate.caskToken }) {
+            let verdict = await AdoptChecker(runner: runner).verdict(for: candidate)
+            if !Task.isCancelled, verdict != pending.verdicts?[candidate.caskToken] { return candidate }
+        }
+        return nil
+    }
+
+    private func finish(_ report: BrewBatchReport, after: BrewState?) {
+        flushLogNow()
+        if let after { apply(after) }
+        finishedReload = after == nil ? .everything : .candidatesOnly
+        operationSummary = report.lines + (appsToQuit.isEmpty ? [] : ["Quit \(appsToQuit.joined(separator: ", ")) first."])
+        repairs = report.repairs
+        // Upgrading a cask again fails while its app is missing.
+        let broken = Set(report.repairs.map(\.token) + report.goneBefore.map(\.token))
+        let retryable = report.notDone.filter { $0.isFormula || !broken.contains($0.token) }
+        passwordCommands = stepsNeedingPassword
+            .compactMap { $0.limited(to: Set(retryable))?.command }
+            .map { "brew " + $0.joined(separator: " ") }
+        switch report.outcome {
+        case .succeeded: operationState = .succeeded
+        case .partiallySucceeded: operationState = .partiallySucceeded
+        case .stopped: operationState = .stopped
+        case .failed: operationState = .failed(report.lines[0])
+        }
+    }
+
+    private var activityID: UUID?
+
+    /// Runs `work` behind the operation sheet, where Stop cancels it and quitting asks first.
+    func startOperation(label: String, holdsApp: Bool = false, _ work: @escaping @MainActor () async -> Void) {
         operationLog = []
-        operationSummary = nil
+        operationSummary = []
+        passwordCommands = []
+        repairs = []
         pendingLogLines = []
+        finishedReload = nil
         operationState = .running(label: label)
+        canStopOperation = true
         showOperationSheet = true
+        let task = Task {
+            await work()
+            endActivity()
+            operationTask = nil
+        }
+        operationTask = task
+        activityID = activity.beginOperation(holdsApp: holdsApp) { task.cancel() }
+    }
+
+    /// From here on nothing is left that quitting could cut short.
+    private func endActivity() {
+        canStopOperation = false
+        activityID.map(activity.end)
+        activityID = nil
     }
 
     // MARK: - Batched operation log
 
     /// Buffer a streamed output line; the published log is updated at most
     /// ~12×/second instead of once per line.
-    private func appendLog(_ line: String) {
+    func appendLog(_ line: String) {
         pendingLogLines.append(line)
         scheduleLogFlush()
     }
@@ -581,9 +463,37 @@ final class HomebrewManagerViewModel: ObservableObject {
         }
     }
 
-    private func flushLogNow() {
+    func flushLogNow() {
         guard !pendingLogLines.isEmpty else { return }
         operationLog.append(contentsOf: pendingLogLines)
         pendingLogLines.removeAll()
     }
 }
+
+#if DEBUG
+extension HomebrewManagerViewModel {
+    /// Snapshot scenes only: a loaded screen without reading Homebrew.
+    func applySnapshot(state: BrewState, candidates: [MigrationCandidate], listDate: Date) {
+        apply(state)
+        migrationCandidates = candidates
+        self.listDate = listDate
+        loadState = .loaded
+    }
+
+    func applySnapshotUpdating(line: String) {
+        isUpdatingList = true
+        updateProgress = line
+    }
+
+    func applySnapshotOperation(
+        _ state: OperationState, log: [String], summary: [String] = [], passwordCommands: [String] = [], repairs: [CaskRepair] = []
+    ) {
+        operationState = state
+        operationLog = log
+        operationSummary = summary
+        self.passwordCommands = passwordCommands
+        self.repairs = repairs
+        canStopOperation = isOperationRunning
+    }
+}
+#endif

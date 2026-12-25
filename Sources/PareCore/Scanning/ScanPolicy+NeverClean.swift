@@ -13,9 +13,12 @@ extension ScanPolicy {
         [".cache", "go-build"],
     ]
 
-    /// `Library/Caches` folders holding Google identity state; deleting them makes Google apps rewrite it at ~50 MB/s.
+    /// Lowercased `Library/Caches` folders that hold live state, not cache.
     public static let neverCleanUserCacheFolderNames: Set<String> = [
+        // Google identity state; deleting it makes Google apps rewrite it at ~50 MB/s.
         "gippseudonymousid", "cctclearcutlogger", e5BundleCacheFolderName,
+        // macOS daemons: HomeKit homes, app containers, iCloud sync (`cloudd`, `bird`).
+        "com.apple.homekit", "com.apple.homed", "com.apple.containermanagerd", "cloudkit", "com.apple.bird",
     ]
 
     /// Lowercased component runs of app user data (sessions, credentials, identity, iCloud sync state).
@@ -150,6 +153,7 @@ extension ScanPolicy {
     private static func isProtectedUserDataPath(components: [String]) -> Bool {
         neverCleanUserDataComponentSequences.contains { containsRun($0, in: components) }
             || components.contains(where: isVMBundleComponent)
+            || isProtectedPoetryPath(components: components)
             || neverCleanUserDataFilePrefixes.contains { entry in
                 components.indices.contains { index in
                     index >= entry.parent.count

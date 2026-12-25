@@ -11,22 +11,7 @@ struct CachedFileTraversal: FileTraversing {
     }
 
     func collectFilesReportingErrors(in directories: [URL]) async -> TraversalResult {
-        await withTaskGroup(of: TraversalResult.self) { group in
-            for directory in directories {
-                guard !Task.isCancelled else { break }
-                group.addTask {
-                    await self.collect(in: directory)
-                }
-            }
-
-            var allFiles: [ScannedFile] = []
-            var unreadable: Set<String> = []
-            for await result in group {
-                allFiles.append(contentsOf: result.files)
-                unreadable.formUnion(result.unreadablePaths)
-            }
-            return TraversalResult(files: allFiles, unreadablePaths: unreadable)
-        }
+        await TraversalResult.merging(directories) { await self.collect(in: $0) }
     }
 
     func collectFiles(in directory: URL) async -> [ScannedFile] {
@@ -45,9 +30,6 @@ struct CachedFileTraversal: FileTraversing {
             return TraversalResult(files: cached)
         }
 
-        // Single-directory call keeps results per-directory without the inner
-        // traversal spinning up a task group for exactly one child, while still
-        // reporting unreadable paths (R1.3).
         let result = await inner.collectFilesReportingErrors(in: directory)
 
         // Only cache complete results — skip if the task was cancelled mid-traversal.

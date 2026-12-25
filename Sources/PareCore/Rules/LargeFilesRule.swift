@@ -22,7 +22,7 @@ public struct LargeFilesRule: ScanRule {
     static let dumpSuffixes = [".rdb", ".aof", ".sql", ".sql.gz", ".sql.zst", ".dump", ".pgdump", ".bson"]
     static let skippedFolderNames: Set<String> = ["node_modules", "library"]
 
-    public static let fileAction = "Open it, or move it to external storage if you no longer need it here"
+    public static let fileAction = "Move it to external storage if you don't need it here"
     public static let dumpAction = "Delete the dump in Finder once you no longer need to restore it"
 
     private let largeFileBytes: Int64
@@ -50,14 +50,6 @@ public struct LargeFilesRule: ScanRule {
         await scan(environment: environment)
     }
 
-    private struct Candidate {
-        let url: URL
-        let bytes: Int64
-        let lastTouched: Date
-        let days: Int
-        let isDump: Bool
-    }
-
     private func scan(environment: ScanEnvironment) async -> ScanRuleResult {
         let keys: [URLResourceKey] = [
             .isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey,
@@ -67,7 +59,7 @@ public struct LargeFilesRule: ScanRule {
         let deadline = Date().addingTimeInterval(Self.timeBudget)
         var visited = 0
         var cut = false
-        var candidates: [Candidate] = []
+        var candidates: [ExplainOnlyCandidate] = []
         for folder in Self.searchFolders.map({ environment.homeDirectory.appending(path: $0) }) {
             guard let walker = FileManager.default.enumerator(
                 at: folder, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles, .skipsPackageDescendants]
@@ -93,33 +85,19 @@ public struct LargeFilesRule: ScanRule {
                 let isDump = Self.isDatabaseDump(url.lastPathComponent)
                 guard bytes >= (isDump ? dumpBytes : largeFileBytes),
                       let touched = OldDownloadArchivesRule.lastTouched(values) else { continue }
-                let days = Int(reference.timeIntervalSince(touched) / 86_400)
+                let days = Int(reference.timeIntervalSince(touched) / .day)
                 guard days >= Self.minimumIdleDays else { continue }
-                candidates.append(Candidate(url: url, bytes: bytes, lastTouched: touched, days: days, isDump: isDump))
+                candidates.append(ExplainOnlyCandidate(
+                    url: url, bytes: bytes, lastUsed: touched,
+                    headline: "\(isDump ? "Database dump" : "Large file") \"\(url.lastPathComponent)\" untouched for \(days) days",
+                    action: isDump ? Self.dumpAction : Self.fileAction
+                ))
             }
             if cut { break }
         }
 
-        let sorted = candidates.sorted { ($0.bytes, $1.url.path) > ($1.bytes, $0.url.path) }
-        let shown = sorted.prefix(Self.maxFindings)
-        let hidden = sorted.count - shown.count
-        let findings = shown.enumerated().map { index, entry in
-            let more = hidden > 0 && index == shown.count - 1 ? " (+\(hidden) more)" : ""
-            let action = entry.isDump ? Self.dumpAction : Self.fileAction
-            let kind = entry.isDump ? "Database dump" : "Large file"
-            return ScanFinding(
-                category: category,
-                riskLevel: riskLevel,
-                reason: "\(kind) \"\(entry.url.lastPathComponent)\" untouched for \(entry.days) days\(more) — \(action)",
-                path: entry.url.path,
-                sizeBytes: entry.bytes,
-                lastUsed: entry.lastTouched,
-                confidence: confidence,
-                annotations: [.explainOnly(action: action)]
-            )
-        }
         return ScanRuleResult(
-            findings: findings,
+            findings: ExplainOnlyFindings.largest(candidates, limit: Self.maxFindings, rule: self),
             incompleteMessage: cut && !Task.isCancelled ? "Stopped early (time or entry budget); some large files may be missing." : nil
         )
     }

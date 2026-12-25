@@ -7,10 +7,7 @@ public protocol BoundedCommandRunning: Sendable {
 
 extension ToolCommandRunner: BoundedCommandRunning {}
 
-/// Short-timeout, null-stdin, bounded-output capture of a tool discovery command
-/// (e.g. `uv cache dir`). Non-fatal by design: a missing executable, non-zero
-/// exit, timeout, or garbage output all yield `nil` — never an error, never a
-/// blocked scan. Shell startup files are never sourced.
+/// Captures a short command's output with a timeout and no stdin; every failure is nil, never an error.
 public struct ToolCommandRunner: Sendable {
     /// Default timeout for discovery commands. They print one line; anything
     /// slower is treated as absent.

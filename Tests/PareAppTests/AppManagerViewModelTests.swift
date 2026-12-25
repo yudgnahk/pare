@@ -54,16 +54,16 @@ final class AppManagerViewModelTests: XCTestCase {
 
     // MARK: - Filtering
 
-    func testFilteredAppsHidesSystemAppsWhenToggled() {
+    func testSystemAppsStayHiddenUntilAskedFor() {
         let vm = AppManagerViewModel()
         vm.apps = [
             makeApp(name: "Finder", isSystemApp: true),
             makeApp(name: "UserApp"),
         ]
 
-        XCTAssertEqual(vm.filteredApps.count, 2)
-        vm.hideSystemApps = true
         XCTAssertEqual(vm.filteredApps.map(\.name), ["UserApp"])
+        vm.showSystemApps = true
+        XCTAssertEqual(vm.filteredApps.count, 2)
     }
 
     func testFilteredAppsShowsOnlyOutdatedWhenToggled() {
@@ -139,10 +139,10 @@ final class AppManagerViewModelTests: XCTestCase {
             makeApp(name: "Sys", bundleID: "com.apple.sys", sizeBytes: 300, isSystemApp: true),
         ]
 
+        XCTAssertEqual(vm.totalSizeBytes, 300, "The total covers the listed apps")
+        vm.showSystemApps = true
         XCTAssertEqual(vm.totalSizeBytes, 600)
         XCTAssertEqual(vm.outdatedCount, 1)
-        // System apps are excluded from update checks.
-        XCTAssertEqual(vm.updateCheckCount, 2)
     }
 
     // MARK: - Uninstall flow
@@ -216,6 +216,13 @@ final class AppManagerViewModelTests: XCTestCase {
         XCTAssertNil(vm.uninstallBatch)
         XCTAssertFalse(vm.showUninstallSheet)
         XCTAssertEqual(vm.uninstallState, .idle)
+    }
+
+    func testAJobInsideTheAppIsNamedWhenTheAppCannotQuit() {
+        func problem(_ names: [String]) -> String? { AppManagerViewModel.quitProblem(.usedByOthers(names), app: "Paint") }
+        XCTAssertEqual(problem(["python3"]), "python3 is using Paint. Quit python3 first.")
+        XCTAssertEqual(problem(["clang", "python3"]), "clang, python3 are using Paint. Quit them first.")
+        XCTAssertEqual(problem(["Paint"]), "Paint was started by another program. Quit it first.")
     }
 
     // MARK: - Feedback

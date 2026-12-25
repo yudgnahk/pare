@@ -6,7 +6,11 @@ enum CleanupUndoPlan {
     /// The record reduced to its Trash items; nil when none of them can be restored.
     static func restorable(in transaction: CleanupTransaction) -> CleanupTransaction? {
         guard !transaction.isDryRun else { return nil }
-        return copy(of: transaction, keeping: transaction.items.filter { $0.route == .trash })
+        return copy(of: transaction, keeping: transaction.items.filter { $0.route == .trash && $0.restoredAt == nil })
+    }
+
+    static func only(_ item: CleanupItem, in transaction: CleanupTransaction) -> CleanupTransaction? {
+        transaction.isDryRun ? nil : copy(of: transaction, keeping: [item])
     }
 
     /// What a second Undo should try: only the items the first one could not restore.

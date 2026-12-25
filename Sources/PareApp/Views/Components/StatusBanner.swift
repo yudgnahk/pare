@@ -1,10 +1,6 @@
 import SwiftUI
 
-/// Unified status banner for operation lifecycle feedback
-/// (cleaning / cleaned / undoing / undone / error / inline warnings).
-///
-/// - `.card` style renders inside a `GlassCard` (dashboard cleanup states).
-/// - `.inline` style is a compact tinted strip inside an existing card.
+/// Status banner for an operation: `.card` sits in a `GlassCard`, `.inline` is a strip inside an existing card.
 struct StatusBanner<Accessory: View>: View {
     enum Kind {
         /// Indeterminate progress (spinner instead of an icon).

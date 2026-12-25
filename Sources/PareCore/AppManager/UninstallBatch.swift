@@ -27,7 +27,7 @@ extension AppLeftoverCategory {
         case .caches, .logs, .savedState: return .disposable
         // HTTP storage can hold sign-in cookies.
         case .support, .containers, .preferences, .webkit, .httpStorage, .cookies, .applicationScripts: return .userData
-        case .groupContainers, .launchAgents, .launchDaemons, .other: return .ownTickOnly
+        case .groupContainers, .launchAgents, .launchDaemons, .privilegedHelpers, .other: return .ownTickOnly
         }
     }
 }
@@ -53,6 +53,7 @@ public struct AppUninstallItem: Identifiable, Sendable {
     public let app: InstalledApp
     /// Set when the uninstall is already known to be refused.
     public let blockedReason: String?
+    public let bundleState: AppBundleState
     public let choice: UninstallChoice
     /// Nil until this app's leftover check ends.
     public let leftovers: [AppLeftover]?
@@ -66,9 +67,19 @@ public struct AppUninstallItem: Identifiable, Sendable {
     public var tickedLeftovers: [AppLeftover] { (leftovers ?? []).filter(isTicked) }
     public var untickedLeftovers: [AppLeftover] { (leftovers ?? []).filter { !isTicked($0) } }
 
+    /// False while nothing can be done for this app; an app that is gone needs a ticked leftover.
+    public var canProceed: Bool {
+        guard blockedReason == nil else { return false }
+        switch bundleState {
+        case .movable: return true
+        case .needsAdministrator: return false
+        case .gone: return !tickedLeftovers.isEmpty
+        }
+    }
+
     public var totalBytes: Int64 {
-        guard blockedReason == nil else { return 0 }
-        return tickedLeftovers.reduce(app.sizeBytes) { $0 + $1.sizeBytes }
+        guard canProceed else { return 0 }
+        return tickedLeftovers.reduce(bundleState == .gone ? 0 : app.sizeBytes) { $0 + $1.sizeBytes }
     }
 
     public func isTicked(_ leftover: AppLeftover) -> Bool {
@@ -76,13 +87,29 @@ public struct AppUninstallItem: Identifiable, Sendable {
         return customPaths?.contains(leftover.path) ?? choice.ticks(leftover)
     }
 
+    init(
+        app: InstalledApp, blockedReason: String?, bundleState: AppBundleState = .movable,
+        choice: UninstallChoice = .keepData, leftovers: [AppLeftover]? = nil, customPaths: Set<String>? = nil
+    ) {
+        self.app = app
+        self.blockedReason = blockedReason
+        self.bundleState = bundleState
+        self.choice = choice
+        self.leftovers = leftovers
+        self.customPaths = customPaths
+    }
+
     func with(choice: UninstallChoice) -> AppUninstallItem {
-        AppUninstallItem(app: app, blockedReason: blockedReason, choice: choice, leftovers: leftovers, customPaths: nil)
+        copy(choice: choice, leftovers: leftovers, customPaths: nil)
     }
 
     /// Nil waits for a new check; ticks made by hand survive it.
     func with(leftovers: [AppLeftover]?) -> AppUninstallItem {
-        AppUninstallItem(app: app, blockedReason: blockedReason, choice: choice, leftovers: leftovers, customPaths: customPaths)
+        copy(leftovers: leftovers, customPaths: customPaths)
+    }
+
+    func with(bundleState: AppBundleState) -> AppUninstallItem {
+        copy(bundleState: bundleState, leftovers: leftovers, customPaths: customPaths)
     }
 
     /// Returning to exactly what the choice ticks drops "Custom".
@@ -91,9 +118,15 @@ public struct AppUninstallItem: Identifiable, Sendable {
         let current = Set(tickedLeftovers.map(\.path))
         let next = ticked ? current.union([path]) : current.subtracting([path])
         let preset = Set(leftovers.filter(choice.ticks).map(\.path))
-        return AppUninstallItem(
-            app: app, blockedReason: blockedReason, choice: choice, leftovers: leftovers,
-            customPaths: next == preset ? nil : next
+        return copy(leftovers: leftovers, customPaths: next == preset ? nil : next)
+    }
+
+    private func copy(
+        bundleState: AppBundleState? = nil, choice: UninstallChoice? = nil, leftovers: [AppLeftover]?, customPaths: Set<String>?
+    ) -> AppUninstallItem {
+        AppUninstallItem(
+            app: app, blockedReason: blockedReason, bundleState: bundleState ?? self.bundleState,
+            choice: choice ?? self.choice, leftovers: leftovers, customPaths: customPaths
         )
     }
 }
@@ -115,7 +148,7 @@ public struct UninstallBatch: Identifiable, Sendable {
     public init(apps: [InstalledApp], blockedReason: (InstalledApp) -> String? = { _ in nil }) {
         var seen: Set<String> = []
         self.init(id: UUID(), items: apps.filter { !$0.isSystemApp && seen.insert($0.id).inserted }.map {
-            AppUninstallItem(app: $0, blockedReason: blockedReason($0), choice: .keepData, leftovers: nil, customPaths: nil)
+            AppUninstallItem(app: $0, blockedReason: blockedReason($0))
         }, removedBundleIDs: [])
     }
 
@@ -128,10 +161,27 @@ public struct UninstallBatch: Identifiable, Sendable {
     // MARK: - Reading
 
     public var isChecked: Bool { items.allSatisfy(\.isChecked) }
-    public var canUninstall: Bool { isChecked && items.contains { $0.blockedReason == nil } }
+    public var canUninstall: Bool { isChecked && items.contains(where: \.canProceed) }
     public var totalBytes: Int64 { items.reduce(0) { $0 + $1.totalBytes } }
 
-    /// Label for the "All apps" control.
+    /// True when every app that could move is already gone, so only data is left to remove.
+    public var cleansOnlyLeftovers: Bool {
+        let open = items.filter { $0.blockedReason == nil }
+        return !open.contains { $0.bundleState == .movable } && open.contains { $0.bundleState == .gone }
+    }
+
+    /// What the sheet asks before anything moves.
+    public var question: String {
+        guard cleansOnlyLeftovers else { return "Uninstall \(Self.names(items))?" }
+        let gone = items.filter { $0.blockedReason == nil && $0.bundleState == .gone }
+        let ready = gone.filter(\.canProceed)
+        return "Clean leftovers of \(Self.names(ready.isEmpty ? gone : ready))?"
+    }
+
+    private static func names(_ items: [AppUninstallItem]) -> String {
+        items.count == 1 ? items[0].app.name : "\(items.count) apps"
+    }
+
     public var choiceTitle: String {
         let titles = Set(items.map(\.choiceTitle))
         return titles.count == 1 ? titles.first ?? "Mixed" : "Mixed"
@@ -154,6 +204,14 @@ public struct UninstallBatch: Identifiable, Sendable {
     /// Ignores a check started for another batch.
     public func receiving(_ leftovers: [AppLeftover], forApp appID: String, batchID: UUID) -> UninstallBatch {
         batchID == id ? updating(appID) { $0.with(leftovers: leftovers) } : self
+    }
+
+    /// Reads every bundle again; an app that changed state gets a new leftover check.
+    public func updatingBundleStates(_ state: (InstalledApp) -> AppBundleState) -> UninstallBatch {
+        UninstallBatch(id: id, items: items.map { item in
+            let current = state(item.app)
+            return current == item.bundleState ? item : item.with(leftovers: nil).with(bundleState: current)
+        }, removedBundleIDs: removedBundleIDs)
     }
 
     /// Only `appIDs`, to be checked again: a copy removed meanwhile no longer holds their data.
@@ -188,6 +246,7 @@ public struct UninstallBatch: Identifiable, Sendable {
         return items.map {
             AppUninstallRequest(
                 app: $0.app,
+                isBundleGone: $0.bundleState == .gone,
                 leftovers: $0.tickedLeftovers,
                 unticked: $0.untickedLeftovers,
                 otherCopyPaths: scope(for: $0.app, installedApps: installedApps).otherCopyPaths

@@ -4,24 +4,31 @@ import PareCore
 @MainActor
 final class HistoryViewModel: ObservableObject {
     @Published private(set) var transactions: [CleanupTransaction] = []
-    @Published private(set) var restoringItemID: String? = nil
+    /// The record a restore is running for; every other restore waits for it.
+    @Published private(set) var restoringRecordID: UUID?
+    /// How each record's last restore went, until the next one.
+    @Published private(set) var restoreReports: [UUID: RestoreReport] = [:]
     @Published var errorMessage: String? = nil
     /// Records with at least one trashed item still on disk; empty until the first check lands.
     @Published private(set) var transactionIDsWithItemsInTrash: Set<UUID> = []
 
+    /// Where each trashed item is now, by the whole item: two records can name the same path in the Trash.
+    @Published private(set) var itemPlaces: [CleanupItem: TrashedItemPlace] = [:]
+
     private let store: CleanupTransactionStore
     private let engine: CleanupEngine
-    private let itemExists: @Sendable (String) -> Bool
+    private let placeOf: @Sendable (CleanupItem) -> TrashedItemPlace?
     private var trashPresenceTask: Task<Void, Never>?
 
     init(
         store: CleanupTransactionStore = .shared,
-        engine: CleanupEngine = CleanupEngine(),
-        itemExists: @escaping @Sendable (String) -> Bool = { HistoryViewModel.itemExistsWithoutFollowingLinks($0) }
+        engine: CleanupEngine? = nil,
+        placeOf: @escaping @Sendable (CleanupItem) -> TrashedItemPlace? = { $0.place() }
     ) {
         self.store = store
-        self.engine = engine
-        self.itemExists = itemExists
+        // The same store, or restored items would be marked in another history.
+        self.engine = engine ?? CleanupEngine(store: store)
+        self.placeOf = placeOf
         load()
     }
 
@@ -34,35 +41,34 @@ final class HistoryViewModel: ObservableObject {
         transactionIDsWithItemsInTrash.contains(transaction.id)
     }
 
-    /// Checks the records' trashed paths off the main thread and publishes the result.
+    /// Looks for the records' trashed items off the main thread and publishes the result.
     func refreshTrashPresence() async {
         let records = transactions
-        let exists = itemExists
-        let present = await Task.detached(priority: .utility) {
-            Self.idsWithItemsInTrash(records, exists: exists)
-        }.value
+        let placeOf = self.placeOf
+        let places = await Task.detached(priority: .utility) { Self.places(in: records, placeOf: placeOf) }.value
         guard !Task.isCancelled else { return }
-        transactionIDsWithItemsInTrash = present
+        transactionIDsWithItemsInTrash = Self.idsWithItemsInTrash(records, places: places)
+        itemPlaces = places
     }
 
+    /// An unreadable Trash (no Full Disk Access) counts as holding the item.
     nonisolated static func idsWithItemsInTrash(
         _ records: [CleanupTransaction],
-        exists: (String) -> Bool
+        places: [CleanupItem: TrashedItemPlace]
     ) -> Set<UUID> {
         Set(records.filter { record in
-            record.items.contains { item in item.trashedPath.map(exists) ?? false }
+            record.items.contains { places[$0] == .inTrash || places[$0] == .unreadable }
         }.map(\.id))
     }
 
-    nonisolated static func itemExistsWithoutFollowingLinks(_ path: String) -> Bool {
-        var info = stat()
-        if lstat(path, &info) == 0 { return true }
-        return countsAsPresent(lstatErrno: errno)
-    }
-
-    /// Only "no such entry" means gone; EPERM (an unreadable Trash without Full Disk Access) keeps the hint.
-    nonisolated static func countsAsPresent(lstatErrno: Int32) -> Bool {
-        lstatErrno != ENOENT && lstatErrno != ENOTDIR
+    nonisolated static func places(
+        in records: [CleanupTransaction],
+        placeOf: (CleanupItem) -> TrashedItemPlace?
+    ) -> [CleanupItem: TrashedItemPlace] {
+        Dictionary(
+            records.flatMap(\.items).compactMap { item in placeOf(item).map { (item, $0) } },
+            uniquingKeysWith: { first, _ in first }
+        )
     }
 
     private func scheduleTrashPresenceRefresh() {
@@ -92,16 +98,25 @@ final class HistoryViewModel: ObservableObject {
         scheduleTrashPresenceRefresh()
     }
 
-    func restoreItem(_ item: CleanupItem) async {
-        restoringItemID = item.originalPath
-        do {
-            try await engine.restoreItem(item)
-            scheduleTrashPresenceRefresh()
-        } catch {
-            // Undo honesty (R0.7): surface the real failure reason, never swallow it.
-            errorMessage = error.localizedDescription
-        }
-        restoringItemID = nil
+    func restoreItem(_ item: CleanupItem, in record: CleanupTransaction) async {
+        await restore(CleanupUndoPlan.only(item, in: record))
+    }
+
+    /// Everything in the record that is not back yet; a second call retries what stayed.
+    func restoreAll(in record: CleanupTransaction) async {
+        await restore(CleanupUndoPlan.restorable(in: record))
+    }
+
+    private func restore(_ plan: CleanupTransaction?) async {
+        guard restoringRecordID == nil, let plan else { return }
+        restoringRecordID = plan.id
+        let result = await engine.restore(transaction: plan)
+        let report = RestoreReport(result: result)
+        restoreReports[plan.id] = report
+        transactions = transactions.map { $0.id == plan.id ? $0.takingRestoreMarks(from: result.record) : $0 }
+        if report.recordSaveFailed { errorMessage = RestoreReport.saveFailed }
+        restoringRecordID = nil
+        scheduleTrashPresenceRefresh()
     }
 
     /// Deletes every record; on failure keeps the list and shows a message without the store path.
@@ -111,6 +126,7 @@ final class HistoryViewModel: ObservableObject {
             transactions = []
             trashPresenceTask?.cancel()
             transactionIDsWithItemsInTrash = []
+            restoreReports = [:]
         } catch {
             NSLog("Clearing cleanup history failed: \(error.localizedDescription)")
             errorMessage = "Could not clear cleanup history. Some records may remain; try again."
@@ -118,10 +134,7 @@ final class HistoryViewModel: ObservableObject {
     }
 
     func formattedDate(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        return formatter.string(from: date)
+        AppDateFormat.dayAndTime(date)
     }
 
     func formattedBytes(_ bytes: Int64) -> String {

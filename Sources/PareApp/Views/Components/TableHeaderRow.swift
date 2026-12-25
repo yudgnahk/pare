@@ -1,9 +1,6 @@
 import SwiftUI
 
-/// Shared chrome for sortable-table column headers (Apps, Homebrew tabs):
-/// header typography, secondary tint, padding, and the dark header strip.
-/// Call sites provide the column labels; widths stay at the call site because
-/// they must match the row layout beneath.
+/// Shared look of sortable column headers; call sites set the widths, which must match their rows.
 struct TableHeaderRow<Content: View>: View {
     var spacing: CGFloat? = nil
     @ViewBuilder var content: () -> Content

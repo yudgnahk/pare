@@ -3,29 +3,32 @@ import Foundation
 public enum BrewError: Error, LocalizedError {
     case notInstalled
     case failed(exitCode: Int32, stderr: String)
+    case unreadableOutput
 
     public var errorDescription: String? {
         switch self {
         case .notInstalled:
             return "Homebrew is not installed. Install it from https://brew.sh"
         case .failed(let code, let stderr):
-            return "brew exited with code \(code): \(stderr)"
+            return stderr.isEmpty ? "brew exited with code \(code)" : "brew exited with code \(code): \(stderr)"
+        case .unreadableOutput:
+            return "Pare could not read Homebrew's answer."
         }
     }
 }
 
-/// Thin wrapper around the `brew` binary.
-/// Detects the prefix, sets required env vars, and delegates subprocess
-/// execution to an injected `ProcessRunning` (real `SystemProcessRunner`
-/// by default; tests inject a stub).
+/// Runs `brew` with the environment it needs, through an injected `ProcessRunning`.
 public struct BrewRunner: Sendable {
 
     public static let shared = BrewRunner()
 
+    /// Homebrew passes Ctrl-C on to curl, cp and installers; SIGTERM would leave them running.
+    public static let systemRunner: any ProcessRunning = SystemProcessRunner(stopSignal: .interrupt, activity: .shared)
+
     public let brewPath: String?
     private let processRunner: any ProcessRunning
 
-    public init(processRunner: any ProcessRunning = SystemProcessRunner()) {
+    public init(processRunner: any ProcessRunning = BrewRunner.systemRunner) {
         let detected: String?
         if FileManager.default.fileExists(atPath: "/opt/homebrew/bin/brew") {
             detected = "/opt/homebrew/bin/brew"
@@ -39,7 +42,7 @@ public struct BrewRunner: Sendable {
 
     /// Test seam: explicit brew path (`nil` = treated as not installed) plus an
     /// injected process runner.
-    public init(brewPath: String?, processRunner: any ProcessRunning = SystemProcessRunner()) {
+    public init(brewPath: String?, processRunner: any ProcessRunning = BrewRunner.systemRunner) {
         self.brewPath = brewPath
         self.processRunner = processRunner
     }
@@ -65,19 +68,13 @@ public struct BrewRunner: Sendable {
     /// Runs a brew subcommand and streams output lines as they arrive.
     /// Yields both stdout and stderr lines interleaved.
     public func stream(_ args: [String]) -> AsyncThrowingStream<String, Error> {
-        AsyncThrowingStream { continuation in
+        guard let brewPath else {
+            return AsyncThrowingStream { $0.finish(throwing: BrewError.notInstalled) }
+        }
+        let lines = processRunner.streamLines(executablePath: brewPath, arguments: args, environment: makeEnvironment())
+        return AsyncThrowingStream { continuation in
             let task = Task {
-                guard let brewPath else {
-                    continuation.finish(throwing: BrewError.notInstalled)
-                    return
-                }
-
                 do {
-                    let lines = processRunner.streamLines(
-                        executablePath: brewPath,
-                        arguments: args,
-                        environment: makeEnvironment()
-                    )
                     for try await line in lines {
                         continuation.yield(line.text)
                     }

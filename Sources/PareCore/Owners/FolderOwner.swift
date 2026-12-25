@@ -37,17 +37,6 @@ public struct FolderOwner: Hashable, Sendable {
     public static func project(_ ref: ProjectRef) -> FolderOwner {
         FolderOwner(kind: .project, key: "project:\(ref.root)", displayName: ref.name, projectRoot: ref.root)
     }
-
-    /// Donut slice label: one slice per app, shared slices for projects and tools.
-    public var chartLabel: String {
-        switch kind {
-        case .app: return displayName
-        case .project: return "Projects"
-        case .tool: return "Developer tools"
-        case .macOS: return "macOS"
-        case .other: return "Other"
-        }
-    }
 }
 
 public protocol OwnerResolving: Sendable {

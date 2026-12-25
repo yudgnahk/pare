@@ -22,13 +22,12 @@ Universal build: Apple silicon and Intel.
 - **Uninstall several apps together**, each with Keep data (the default) or Remove found data. Pare lists what it kept.
 - **Old versions are Safe:** older copies of an app and old versioned installs, always through the Trash.
 - **More explained in Diagnostics:** large files, unfinished downloads, old browser versions, AI models,
-  idle home folders and Docker memory, each with one button.
+  idle home folders and Docker memory, each with one line on what to do.
 - **Smart Scan** lists results in familiar categories, starts collapsed, and has one Clean button with
   Quick Clean and Deep Clean in its menu.
 - **Safer cleanup:** if Pare can't check which files are open, it holds back folders and app data
   instead of trashing them. Browser Service Worker data needs review and is never in Quick Clean.
   iCloud Drive is never cleaned.
-- **Flush DNS** clears the directory service cache only; the system resolver needs admin rights.
 - **VM and emulator disks** (Lima, Colima, minikube, Podman, Android emulators, Parallels, UTM,
   VMware Fusion) and old archives in Downloads show up in Diagnostics with advice. Pare never
   deletes them.
@@ -36,14 +35,15 @@ Universal build: Apple silicon and Intel.
   Docker context, and ask first with the context name.
 - The two **Docker Build Cache** actions from rc.4 are gone, because Docker's config can send
   `docker builder prune` to any plugin.
-- **Keyboard:** ⌘1–⌘7 switch tabs, ⌘F searches. Return never confirms a destructive dialog.
+- **Keyboard:** ⌘1–⌘7 switch tabs, ⌘F searches, ⌘, opens Settings. Return never confirms a destructive dialog.
 - History shows how much went to the Trash. The uninstall sheet no longer freezes on large apps.
 - Shorter text everywhere. Full list: [`CHANGELOG.md`](https://github.com/yudgnahk/pare/blob/master/CHANGELOG.md).
 
 ## 1. Install
 
 **DMG.** Download `Pare-1.0.0-adhoc.dmg`, open it and drag **Pare** to **Applications**.
-To check the download, put `SHA256SUMS` in the same folder and run `shasum -a 256 -c SHA256SUMS`.
+To check the download, put `SHA256SUMS` in the same folder and run
+`shasum -a 256 --ignore-missing -c SHA256SUMS`.
 
 **Homebrew.**
 

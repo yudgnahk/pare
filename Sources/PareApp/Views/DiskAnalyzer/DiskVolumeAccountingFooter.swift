@@ -58,7 +58,7 @@ struct DiskVolumeAccountingFooter_Previews: PreviewProvider {
                 measuredBytes: 180_000_000_000,
                 root: .systemRoot
             ),
-            formatBytes: { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) }
+            formatBytes: ScanReportPresenter.formatBytes
         )
         .frame(width: 720)
     }

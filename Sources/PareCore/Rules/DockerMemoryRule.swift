@@ -15,6 +15,8 @@ public struct DockerMemoryRule: ScanRule {
     static let usefulLimitSlackMiB = 256
     /// Case B: on hosts this small the default half is too much even with Resource Saver on.
     static let smallHostBytes: UInt64 = 16 * 1024 * 1024 * 1024
+    /// Evidence that RAM is short, not a claim of heavy swap (`HeavySwap`): the note never mentions swap.
+    static let minimumSwapBytes: Int64 = 1024 * 1024 * 1024
     static let settingsDirectory = "Library/Group Containers/group.com.docker"
     static let settingsFiles = ["settings-store.json", "settings.json"]
     static let appBundleName = "Docker.app"
@@ -37,7 +39,7 @@ public struct DockerMemoryRule: ScanRule {
         self.readFile = readFile ?? { try? Data(contentsOf: $0) }
         self.isDockerInstalled = isDockerInstalled ?? { Self.appBundleExists(home: $0) }
         self.hostMemoryBytes = hostMemoryBytes ?? { ProcessInfo.processInfo.physicalMemory }
-        self.swapUsedBytes = swapUsedBytes ?? { await SwapUsageRule.currentUsedBytes() }
+        self.swapUsedBytes = swapUsedBytes ?? { SwapUsage.currentUsedBytes() }
     }
 
     public func targetDirectories(environment: ScanEnvironment) -> [URL] { [] }
@@ -56,7 +58,7 @@ public struct DockerMemoryRule: ScanRule {
         let kubernetes = settings.kubernetes == true
         let unsetOnSmallHost = settings.memoryMiB == nil && hostBytes <= Self.smallHostBytes
         guard (noUsefulLimit && (saverOff || kubernetes)) || unsetOnSmallHost else { return [] }
-        guard let swap = await swapUsedBytes(), swap > SwapUsageRule.minimumReportedSwapBytes else { return [] }
+        guard let swap = await swapUsedBytes(), swap > Self.minimumSwapBytes else { return [] }
 
         let gigabytes = limitMiB / 1024
         let limit = settings.memoryMiB == nil ? "no memory limit" : "memory limit \(gigabytes) GB"
