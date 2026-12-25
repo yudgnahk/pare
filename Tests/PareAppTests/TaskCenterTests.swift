@@ -205,6 +205,38 @@ final class TaskCenterTests: XCTestCase {
         XCTAssertNil(center.route(for: .smartScan))
     }
 
+    func testPathPagesOpenAndCloseInTheDestinationThatAsked() {
+        let center = TaskCenter()
+
+        center.open(.exclusions, in: .smartScan)
+        center.open(.exclusions, in: .settings)
+        center.closePage(in: .smartScan)
+
+        XCTAssertNil(center.route(for: .smartScan))
+        XCTAssertEqual(center.route(for: .settings), .page(.exclusions))
+
+        center.open(.projectPaths, in: .settings)
+        XCTAssertEqual(center.route(for: .settings), .page(.projectPaths))
+
+        center.closePage(in: .settings)
+        XCTAssertNil(center.route(for: .settings))
+    }
+
+    func testTaskCoversAPathPageOnlyInItsOwnDestination() {
+        let center = TaskCenter()
+        let flow = FakeFlow()
+        center.attach(flow)
+        center.open(.projectPaths, in: .smartScan)
+        center.open(.exclusions, in: .settings)
+
+        flow.subject.send(status(.smartScan, .clean, .review))
+        XCTAssertEqual(center.route(for: .smartScan), .task(.clean))
+        XCTAssertEqual(center.route(for: .settings), .page(.exclusions))
+
+        flow.subject.send(nil)
+        XCTAssertEqual(center.route(for: .smartScan), .page(.projectPaths))
+    }
+
     // MARK: - Publishing
 
     func testEqualValuesDoNotPublish() {
