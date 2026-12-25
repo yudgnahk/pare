@@ -5,6 +5,8 @@ import Foundation
 public struct OpenFileSnapshot: Sendable {
     /// Canonical, lowercased path → "command (pid N)" of the first process seen holding it.
     private let holders: [String: String]
+    /// Stands in for a process `lsof` did not name.
+    static let unnamedHolder = "process"
 
     /// Parses `-F` field output: `p` starts a process, `c` names it, `n` is an open file's name.
     public init(lsofFieldOutput: String) {
@@ -20,7 +22,7 @@ public struct OpenFileSnapshot: Sendable {
             case "c":
                 command = value
             case "n" where value.hasPrefix("/"):
-                let holder = "\(command.isEmpty ? "process" : command) (pid \(pid))"
+                let holder = "\(command.isEmpty ? Self.unnamedHolder : command) (pid \(pid))"
                 // Ancestors of an indexed key are already indexed, so stop at the first hit.
                 for key in Self.selfAndAncestors(ScanPolicy.canonicalPathKey(LsofFieldName.unescaped(value))) {
                     guard holders[key] == nil else { break }

@@ -9,6 +9,16 @@ struct MaintenanceCommand: Sendable, Equatable {
 
     static let resetQuickLook = MaintenanceCommand(executable: "/usr/bin/qlmanage", arguments: ["-r"])
     static let clearThumbnails = MaintenanceCommand(executable: "/usr/bin/qlmanage", arguments: ["-r", "cache"])
+    static let listDiskImages = MaintenanceCommand(executable: "/usr/bin/hdiutil", arguments: ["info", "-plist"])
+
+    /// Never `-force`; nil unless `device` names exactly one whole disk.
+    static func detach(_ device: String) -> MaintenanceCommand? {
+        let prefix = "/dev/disk"
+        let number = device.dropFirst(prefix.count)
+        guard device.hasPrefix(prefix), !number.isEmpty,
+              number.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        return MaintenanceCommand(executable: "/usr/bin/hdiutil", arguments: ["detach", device])
+    }
 }
 
 /// A process of the user's session that launchd starts again after it quits.

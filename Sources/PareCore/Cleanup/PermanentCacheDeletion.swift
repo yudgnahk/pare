@@ -43,8 +43,10 @@ public struct PermanentCacheDeletion: Sendable {
         return (info.st_mode & S_IFMT) == S_IFDIR ? .folder : .file
     }
 
+    public static func systemMountPoints() -> [String]? { mountedVolumes()?.map(\.path) }
+
     /// `MNT_NOWAIT` so an unreachable network volume cannot stall a cleanup.
-    public static func systemMountPoints() -> [String]? {
+    static func mountedVolumes() -> [(path: String, flags: UInt32)]? {
         let count = getfsstat(nil, 0, MNT_NOWAIT)
         guard count > 0 else { return nil }
         // Spare room for a volume mounted between the two calls; a full buffer may be truncated.
@@ -52,7 +54,8 @@ public struct PermanentCacheDeletion: Sendable {
         let filled = getfsstat(&volumes, Int32(volumes.count * MemoryLayout<statfs>.stride), MNT_NOWAIT)
         guard filled > 0, Int(filled) < volumes.count else { return nil }
         return volumes.prefix(Int(filled)).map { volume in
-            withUnsafeBytes(of: volume.f_mntonname) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+            let path = withUnsafeBytes(of: volume.f_mntonname) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+            return (path, volume.f_flags)
         }
     }
 }
