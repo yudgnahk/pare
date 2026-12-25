@@ -88,7 +88,7 @@ to another page at any time; the task waits or runs on, and the sidebar marks Ap
   | Your choice | Background helper | user launch agents | own tick |
   | | Shared with related apps | Group Containers | own tick |
   | | Might belong to another app | derived names, name matches | own tick |
-  | Stays on this Mac | System files | launch daemons, system launch agents, privileged helpers | none |
+  | Stays on this Mac | System files | launch daemons, system launch agents, privileged helpers ([guide](#system-files)) | none |
   | | one group per other reason | exclusion list, VM disks, another copy, known data folders, … | none |
 
   - A group tick is on, off or "some". It calls `settingLeftover` for each member (`settingGroup`), so the ticked paths
@@ -154,6 +154,54 @@ to another page at any time; the task waits or runs on, and the sidebar marks Ap
   in Terminal that runs from Xcode.app, gets no signal, the app is not asked to quit either, and the app's row names it.
   Each one is re-checked right before the signal, never forced, and the whole uninstall is checked again after it.
 - **Suite folders**: only the app moves. A folder left empty stays, because Undo puts the app back there; the result names it.
+
+### System files
+
+Files in `/Library/LaunchDaemons`, `/Library/LaunchAgents` and `/Library/PrivilegedHelperTools` are root-owned. Pare shows
+them and never moves them, asks for no password and writes nothing in `/Library`. The task guides the user instead
+(`SystemFilesSection`, `SystemFilesGuide`). None of this changes what the uninstall takes, delays the Uninstall button or
+counts in `isClean`.
+
+- **Whose file it is** (`SystemItemAdvisor`, read-only). Shared is checked first, and any doubt is unsure:
+
+  | Class | Evidence | Shown as |
+  |---|---|---|
+  | shared | another installed copy has the same bundle ID; `AssociatedBundleIdentifiers` names another installed app; the program is inside another installed app; another installed app declares the helper in `SMPrivilegedExecutables` | "Also used by Lumen Notes. Leave it." |
+  | owned | the program exists and is a plain file, and: the file is exactly `<bundleID>.plist`, or the program is inside this app, or `AssociatedBundleIdentifiers` names only this app, or the label is in this app's `SMPrivilegedExecutables` and the file is `<label>.plist`. A helper tool: named in this app's `SMPrivilegedExecutables` | no note |
+  | unsure | everything else: a `<bundleID>.*` name alone, a plist that can't be read, a link, a missing program, a program behind a linked folder, an associated ID of an app that is not installed, a label that is not one word | "Might belong to another app. Check before you remove it." |
+
+  - Nothing follows a link (`SystemItemReader`: `lstat`, `O_NOFOLLOW`, files up to 1 MB).
+  - The classes are read once, when the leftover check of the Review ends, while the app is still there. They are never
+    read again after the app moved: its `Info.plist` and programs are in the Trash then.
+- **Running now** (`SystemItemRunCheck`): `launchctl print system/<label>`, or `gui/<uid>/<label>` for a system LaunchAgent.
+  A row says "Running now" only when the answer names this file (`path`, or `program` for a helper) and has
+  `state = running` or a `pid`. Loaded is not running, and no answer claims nothing. 2 s per call, 8 calls per check.
+- **The vendor's uninstaller** (`VendorUninstallerFinder`): an `.app` that is a real folder with an `Info.plist`, whose name
+  has `Uninstall` or `Uninstaller` as a whole word.
+  - Inside the app: `Contents/Resources`, `Helpers`, `SharedSupport`, `Library`, three levels, 2,000 entries.
+  - Beside the app, only when nothing was found inside: the app's own folder when that is a folder inside an applications
+    folder, and `Utilities` of each applications folder. The candidate's bundle ID must share the first two components
+    with the app's; both need three or more, and a generic pair (`com.apple`, `com.github`, `com.example`, …) never matches.
+  - Two candidates, or a search cut off at the cap, give no button. Never a `.pkg`, a script or a link.
+  - Pare opens it only on the click, after reading it again: a candidate that changed since it was shown is not opened.
+- **Review**: the row says "Has system files Pare can't move." and, when an uninstaller was found, names it and offers
+  `Open Uninstaller`: it has to run while the app is still there. The files stay listed under "System files".
+- **Result** (also a Review of an app that is already gone): the files with what they are ("Starts with the Mac", "Starts
+  when you log in", "Helper with administrator rights"), then the steps that apply, numbered when there are several:
+  the uninstaller, `Show in Finder`, "Restart the Mac. The helper keeps running until then." The uninstaller is looked for
+  again, so one that went to the Trash inside the app is not offered.
+  - `Show in Finder` selects the owned files that are still there, one selection per folder
+    (`SystemFilesGuide.finderSelections`). Shared and unsure files are never in it. An unsure row has its own Finder
+    button to look at the file; a shared row has none.
+  - "Only want it to stop? Turn it off in Login Items & Extensions." opens System Settings.
+  - "Not in Pare's Undo. Use Put Back in the Trash."
+  - The kept list leaves these files out; the guide lists them.
+- **Re-check**: when Pare becomes active and when a run ends, each file is looked at again and launchd asked again
+  (`recheckSystemFiles`). A file that is certainly absent reads "Gone"; when every owned file is gone the title reads
+  "SYSTEM FILES REMOVED". The restart line shows only while a job of an owned file was reported running. Nothing is read
+  per render.
+- **Nothing to press** in Progress, during an Undo, and for an app an Undo put back: the row keeps the warning only.
+- Not built: a Homebrew cask whose receipt has uninstall steps is not pointed to the Homebrew tab from here.
 
 ### Homebrew
 

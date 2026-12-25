@@ -36,6 +36,17 @@ Every brew process goes through `BrewRunner` and is registered in `HomebrewActiv
 it. It gets SIGINT to its process group, never SIGTERM. Rules for upgrades, adopting and leaving:
 [homebrew-manager.md](../features/homebrew-manager.md).
 
+## launchctl: read-only, except one bootout
+
+`/bin/launchctl` is Apple's and is run by its fixed path through `ToolCommandRunner`.
+
+- `print gui/<uid>` and `print gui/<uid>/<label>`: restart-loop notes (`LaunchdRestartLoopRule`).
+- `print system/<label>` and `print gui/<uid>/<label>`: whether an app's system file has a job running now
+  (`SystemItemRunCheck`). It answers without root. 2 s per call, at most 8 calls per check.
+- `bootout gui/<uid>/<label>`: only for a user launch agent the uninstall is about to move (`LaunchctlAgentUnloader`).
+- A label comes from a plist another program wrote: it must be one word without `/` before it becomes part of a target.
+- Never the system domain for anything but `print`, and never with sudo.
+
 ## Timeouts
 
 `ToolCommandRunner`'s timeout is hard. The child runs in its own process group, gets SIGTERM, then SIGKILL, and the call
