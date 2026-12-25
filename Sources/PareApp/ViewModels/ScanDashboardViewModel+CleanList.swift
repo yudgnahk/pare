@@ -265,6 +265,42 @@ extension ScanDashboardViewModel {
         return "\(size) \(selectedCandidatesCount > 0 ? "more " : "")to review"
     }
 
+    /// The category the review line opens: the one with the most Review bytes still unticked.
+    var reviewTargetCategory: CleanCategory? {
+        Self.reviewTarget(rows: cleanRows) { selection.selectionState(of: [$0.id]) == .all }
+    }
+
+    /// Tooltip of the review line.
+    var heroReviewHelp: String {
+        reviewTargetCategory.map { "Shows \(Self.cleanTitle($0)). Ticks nothing." } ?? "Shows the list. Ticks nothing."
+    }
+
+    /// Largest unticked Review total wins, then list order; ticked rows count only when nothing else is left.
+    nonisolated static func reviewTarget(rows: [CleanRow], isTicked: (CleanRow) -> Bool) -> CleanCategory? {
+        let review = rows.filter { $0.isSelectable && $0.record.riskLevel == .review }
+        let open = review.filter { !isTicked($0) }
+        let totals = Dictionary(grouping: open.isEmpty ? review : open, by: \.group)
+            .mapValues { $0.reduce(Int64(0)) { $0 + $1.record.bytes } }
+        return totals.max { ($0.value, $1.key) < ($1.value, $0.key) }?.key
+    }
+
+    /// Opens the target category, its fold row when its Review rows are all small, and drops a chip that hides them.
+    /// Changes no tick.
+    func openReviewTarget() -> CleanCategory? {
+        guard let group = reviewTargetCategory else { return nil }
+        let isReview: (CleanRow) -> Bool = { $0.group == group && $0.record.riskLevel == .review }
+        if let filter = ownerFilter, !cleanRows.contains(where: { isReview($0) && isRow($0, shownUnder: filter) }) {
+            setOwnerFilter(nil)
+        }
+        if !isCleanExpanded(group) { toggleCleanExpanded(group) }
+        let section = cleanSections.first { $0.group == group }
+        if let section, !section.rows.contains(where: isReview), section.smallRows.contains(where: isReview),
+           !isSmallRowsExpanded(group) {
+            toggleSmallRowsExpanded(group)
+        }
+        return group
+    }
+
     /// Replaces the big number when nothing is ticked.
     var heroEmptyTitle: String {
         foundCandidateStats.cleanableCount == 0 ? "Nothing to clean" : "Nothing selected"

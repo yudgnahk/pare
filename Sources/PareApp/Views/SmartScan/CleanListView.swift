@@ -17,10 +17,14 @@ struct CleanListView: View {
                 if viewModel.showsOwnerChips { OwnerChipsBar(viewModel: viewModel) }
                 ForEach(viewModel.cleanSections) { section in
                     CleanSectionView(viewModel: viewModel, section: section)
+                        .id(Self.sectionID(section.group))
                 }
             }
         }
     }
+
+    /// Scroll target of one category.
+    static func sectionID(_ group: CleanCategory) -> String { ScanDashboardViewModel.expansionId(group) }
 
     static func emptyMessage(grouped: Bool) -> String {
         grouped
