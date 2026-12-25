@@ -37,7 +37,7 @@ struct TaskHeaderBar: View {
                     .foregroundStyle(AppTheme.textSecondary)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
-                    .help(facts)
+                    .help(header.factsHelp ?? facts)
             }
         }
         .taskColumn()

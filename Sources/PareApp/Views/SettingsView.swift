@@ -3,16 +3,16 @@ import PareCore
 import SwiftUI
 
 struct SettingsView: View {
-    @ObservedObject var exclusions: ExclusionListViewModel
     /// The Full Disk Access button waits for a running clean or undo.
     @ObservedObject var cleanup: CleanupCoordinator
+    /// Open the two folder-list sub-pages over this page.
+    let onShowExclusions: () -> Void
+    let onShowProjectPaths: () -> Void
     @EnvironmentObject private var textZoom: TextZoomController
     @Environment(\.pareDisplayScale) private var scale
     /// Shared FDA state machine (same implementation the scan dashboard uses).
     @StateObject private var permissions = PermissionCoachingModel()
     @StateObject private var developerTools = DeveloperToolsViewModel()
-    @State private var showExclusions = false
-    @State private var showProjectPaths = false
 
     var body: some View {
         ModuleChrome(destination: .settings) {
@@ -25,10 +25,7 @@ struct SettingsView: View {
                         detail: "Scans and cleanup skip these.",
                         icon: "eye.slash",
                         actionTitle: "Manage…",
-                        action: {
-                            exclusions.load()
-                            showExclusions = true
-                        }
+                        action: onShowExclusions
                     )
 
                     settingsCard(
@@ -36,7 +33,7 @@ struct SettingsView: View {
                         detail: "Extra folders to scan for projects.",
                         icon: "folder.badge.plus",
                         actionTitle: "Manage…",
-                        action: { showProjectPaths = true }
+                        action: onShowProjectPaths
                     )
 
                     DeveloperToolsCard(model: developerTools)
@@ -49,12 +46,6 @@ struct SettingsView: View {
                 .padding(.top, AppTheme.Spacing.sm)
                 .padding(.bottom, AppTheme.Spacing.pageVertical)
             }
-        }
-        .sheet(isPresented: $showExclusions) {
-            ExclusionListView(viewModel: exclusions)
-        }
-        .sheet(isPresented: $showProjectPaths) {
-            ProjectScanPathsView()
         }
         .onAppear { permissions.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in

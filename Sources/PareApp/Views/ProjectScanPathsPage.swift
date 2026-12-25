@@ -1,27 +1,37 @@
 import SwiftUI
-import AppKit
 import PareCore
 
-// MARK: - ProjectScanPathsView
+struct ProjectScanPathsPage: View {
+    static let title = "Project Scan Paths"
+    private static let help = "Finds build output (.cache, .next, dist, target, …). node_modules and .venv are offered only for idle projects, as Review."
 
-struct ProjectScanPathsView: View {
+    /// Title of the destination Back returns to.
+    let backTitle: String
+    let onBack: () -> Void
+
     @Environment(\.pareDisplayScale) private var scale
-    @StateObject private var viewModel = ProjectScanPathsViewModel()
+    @StateObject private var viewModel: ProjectScanPathsViewModel
+
+    init(store: ProjectScanPathStore, backTitle: String, onBack: @escaping () -> Void) {
+        _viewModel = StateObject(wrappedValue: ProjectScanPathsViewModel(store: store))
+        self.backTitle = backTitle
+        self.onBack = onBack
+    }
 
     var body: some View {
-        PathListSheet(
-            title: "Project Scan Paths",
-            subtitle: "Folders Pare scans for build caches.",
-            subtitleHelp: "Finds build output (.cache, .next, dist, target, …). node_modules and .venv are offered only for idle projects, as Review.",
-            headerAlignment: .top,
-            listVerticalPadding: 12,
+        PathListPage(
+            header: TaskHeaderModel(
+                backTitle: backTitle, title: Self.title, facts: "Folders Pare scans for build caches.",
+                announcement: Self.title, factsHelp: Self.help
+            ),
             isEmpty: viewModel.paths.isEmpty,
             emptyState: EmptyStateView(
                 icon: "folder.badge.questionmark",
                 title: "No project paths yet",
                 message: "Add your ~/Projects folder."
             ),
-            onAdd: viewModel.addPath
+            onAdd: viewModel.addFolder,
+            onBack: onBack
         ) {
             ForEach(viewModel.paths, id: \.self) { path in
                 pathRow(path)
@@ -34,13 +44,14 @@ struct ProjectScanPathsView: View {
             Image(systemName: "folder.fill")
                 .font(scale.font(14, weight: .medium))
                 .foregroundStyle(AppTheme.accent)
-                .frame(width: 18)
+                .frame(width: scale.space(18))
 
             Text(path)
                 .font(scale.font(12, weight: .medium, design: .monospaced))
                 .foregroundStyle(AppTheme.textPrimary)
                 .lineLimit(1)
                 .truncationMode(.middle)
+                .help(path)
 
             Spacer()
 
@@ -57,29 +68,5 @@ struct ProjectScanPathsView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(AppTheme.Fill.subtle, in: RoundedRectangle(cornerRadius: AppTheme.Radius.row, style: .continuous))
-    }
-}
-
-// MARK: - ProjectScanPathsViewModel
-
-@MainActor
-private final class ProjectScanPathsViewModel: ObservableObject {
-    @Published private(set) var paths: [String] = []
-
-    private let store = ProjectScanPathStore.shared
-
-    init() {
-        paths = store.paths
-    }
-
-    func addPath() {
-        guard let url = FolderPicker.pick(message: "Choose a project folder", prompt: "Add") else { return }
-        store.add(url.path)
-        paths = store.paths
-    }
-
-    func removePath(_ path: String) {
-        store.remove(path)
-        paths = store.paths
     }
 }

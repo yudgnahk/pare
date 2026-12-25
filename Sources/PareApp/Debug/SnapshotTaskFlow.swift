@@ -144,28 +144,4 @@ struct SnapshotTaskScreen: View {
         TaskItem(id: "harbor", title: "Harbor VPN", symbol: "app.fill", state: .done(note: "7 MB to the Trash")),
     ]
 }
-
-/// A sub-page with an armed inline confirm.
-struct SnapshotSubPage: View {
-    let onBack: () -> Void
-
-    var body: some View {
-        SubPageScreen(
-            header: TaskHeaderModel(
-                backTitle: "Settings", title: "Excluded Paths", facts: "2 folders are never scanned or cleaned.",
-                announcement: "Excluded Paths"
-            ),
-            onBack: onBack
-        ) {
-            TaskGroupCard(title: "Folders", count: 2) {
-                TaskItemLineView(line: TaskItemLine(id: "site", title: "tidepool-site", path: "~/Projects/tidepool-site"))
-                TaskItemLineView(line: TaskItemLine(id: "notes", title: "lumen-notes", path: "~/Projects/lumen-notes"))
-                InlineConfirm(
-                    isArmed: .constant(true), question: "Scan lumen-notes again from now on?",
-                    confirmTitle: "Remove From List", onConfirm: {}
-                ) { EmptyView() }
-            }
-        }
-    }
-}
 #endif

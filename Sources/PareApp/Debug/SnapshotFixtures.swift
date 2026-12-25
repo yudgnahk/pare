@@ -176,7 +176,7 @@ enum SnapshotFixtures {
     @MainActor
     static func makeModelStore() -> AppModelStore {
         let store = CleanupTransactionStore(directory: URL(fileURLWithPath: root + "/transactions"))
-        return AppModelStore(
+        let models = AppModelStore(
             cleanup: CleanupCoordinator(
                 engine: inertEngine(store: store), router: CleanupRouter(homeDirectory: URL(fileURLWithPath: home))
             ),
@@ -184,6 +184,22 @@ enum SnapshotFixtures {
             processes: ProcessMonitorViewModel(makeQuitContext: { processQuitContext }),
             homebrew: makeHomebrewModel()
         )
+        // Never the user's own folder lists.
+        models.exclusions = ExclusionListViewModel(store: ExclusionStore(fileURL: temporaryExclusionsFile()))
+        models.projectPathStore = emptyProjectPathStore()
+        return models
+    }
+
+    static func temporaryExclusionsFile() -> URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("pare-shots-\(UUID().uuidString).json")
+    }
+
+    private static func emptyProjectPathStore() -> ProjectScanPathStore {
+        let suite = "com.yudgnahk.pare.snapshots"
+        // Nil only for the app's own domain.
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        return ProjectScanPathStore(defaults: defaults)
     }
 
     /// Engine with no project roots or exclusions, whose Trash move and permanent delete always refuse.

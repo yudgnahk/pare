@@ -128,11 +128,24 @@ struct MainShellView: View {
         case .task(.diskReview): return AnyView(CleanTaskScreen(model: models.diskClean))
         case .task(.appUpdates):
             return AnyView(UpdateTaskScreen(model: models.updates, homebrew: models.homebrew, tasks: models.tasks))
-        case .page(.attention):
-            return AnyView(AttentionDetailView(viewModel: models.scan, onShowProcesses: showProcesses) { [tasks = models.tasks] in
-                tasks.closePage(in: .smartScan)
-            })
-        default: return nil
+        case .page(let page): return pageScreen(page)
+        }
+    }
+
+    /// A folder list closes in the destination that shows it; the id keeps each destination's page its own.
+    @MainActor
+    private func pageScreen(_ page: SubPage) -> AnyView {
+        let destination = selection
+        let close: () -> Void = { [tasks = models.tasks] in tasks.closePage(in: destination) }
+        switch page {
+        case .attention:
+            return AnyView(AttentionDetailView(viewModel: models.scan, onShowProcesses: showProcesses, onBack: close))
+        case .exclusions:
+            return AnyView(ExclusionListPage(viewModel: models.exclusions, backTitle: destination.title, onBack: close)
+                .id(destination))
+        case .projectPaths:
+            return AnyView(ProjectScanPathsPage(store: models.projectPathStore, backTitle: destination.title, onBack: close)
+                .id(destination))
         }
     }
 
@@ -148,10 +161,12 @@ struct MainShellView: View {
         switch selection {
         case .smartScan:
             ScanDashboardView(
-                viewModel: models.scan, volume: models.volume, exclusions: models.exclusions,
+                viewModel: models.scan, volume: models.volume,
                 onClean: { [cleanTask = models.cleanTask] in cleanTask.open() },
                 onShowAttention: { [tasks = models.tasks] in tasks.open(.attention, in: .smartScan) },
-                onShowProcesses: showProcesses
+                onShowProcesses: showProcesses,
+                onShowExclusions: { [tasks = models.tasks] in tasks.open(.exclusions, in: .smartScan) },
+                onShowProjectPaths: { [tasks = models.tasks] in tasks.open(.projectPaths, in: .smartScan) }
             )
         case .apps:
             AppManagerView(viewModel: models.apps, homebrew: models.homebrew)
@@ -173,7 +188,11 @@ struct MainShellView: View {
         case .history:
             HistoryView(viewModel: models.history) { [tasks = models.tasks] in tasks.show(.exportFailed($0)) }
         case .settings:
-            SettingsView(exclusions: models.exclusions, cleanup: models.cleanup)
+            SettingsView(
+                cleanup: models.cleanup,
+                onShowExclusions: { [tasks = models.tasks] in tasks.open(.exclusions, in: .settings) },
+                onShowProjectPaths: { [tasks = models.tasks] in tasks.open(.projectPaths, in: .settings) }
+            )
         }
     }
 }

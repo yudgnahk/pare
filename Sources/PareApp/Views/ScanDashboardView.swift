@@ -6,16 +6,16 @@ import PareCore
 struct ScanDashboardView: View {
     @ObservedObject var viewModel: ScanDashboardViewModel
     @ObservedObject var volume: VolumeUsageModel
-    @ObservedObject var exclusions: ExclusionListViewModel
     /// Opens the clean's Review on its task screen.
     let onClean: () -> Void
     /// Opens the "Needs your attention" sub-page.
     let onShowAttention: () -> Void
     /// Opens the Processes tab on these pids.
     let onShowProcesses: ([Int32]) -> Void
+    /// Open the two folder-list sub-pages over this page.
+    let onShowExclusions: () -> Void
+    let onShowProjectPaths: () -> Void
     @Environment(\.pareDisplayScale) private var scale
-    @State private var showSettings = false
-    @State private var showProjectPaths = false
     @State private var resultsAppeared = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -25,7 +25,7 @@ struct ScanDashboardView: View {
             Color.clear
 
             if viewModel.screen == .start {
-                HeroScanView(viewModel: viewModel, volume: volume, onOpenSettings: openExclusions)
+                HeroScanView(viewModel: viewModel, volume: volume, onOpenSettings: onShowExclusions)
                 .transition(.opacity.combined(with: .scale(scale: 0.98)))
             } else {
                 resultsScroll
@@ -34,12 +34,6 @@ struct ScanDashboardView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // No global animations on the results tree — they re-run during scroll and lag hard.
-        .sheet(isPresented: $showSettings) {
-            ExclusionListView(viewModel: exclusions)
-        }
-        .sheet(isPresented: $showProjectPaths) {
-            ProjectScanPathsView()
-        }
         // Stay mounted for both hero and results so FDA re-probes after System Settings.
         .onAppear {
             viewModel.refreshPermissionCoaching()
@@ -84,8 +78,8 @@ struct ScanDashboardView: View {
         ScanSummaryHero(
             viewModel: viewModel,
             volume: volume,
-            onManageExclusions: openExclusions,
-            onManageProjectPaths: { showProjectPaths = true },
+            onManageExclusions: onShowExclusions,
+            onManageProjectPaths: onShowProjectPaths,
             onShowReview: showReview
         )
         .modifier(RevealOnAppear(appeared: resultsAppeared, index: 0))
@@ -115,11 +109,6 @@ struct ScanDashboardView: View {
         DispatchQueue.main.async {
             proxy.scrollTo(CleanListView.sectionID(target), anchor: .top)
         }
-    }
-
-    private func openExclusions() {
-        exclusions.load()
-        showSettings = true
     }
 
     @ViewBuilder

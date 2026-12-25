@@ -156,20 +156,6 @@ extension SnapshotRenderer {
         return AnyView(DeveloperToolsCard(model: model).padding(24))
     }
 
-    /// Empty, then filled with a folder that could not be saved; the lists live in a temporary folder.
-    private static func exclusionSheets(_: AppModelStore) -> AnyView {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("pare-shots-\(UUID().uuidString)")
-        let empty = ExclusionListViewModel(store: ExclusionStore(fileURL: folder.appendingPathComponent("empty.json")))
-        let filled = ExclusionListViewModel(store: ExclusionStore(fileURL: folder.appendingPathComponent("filled.json")))
-        ["/Users/you/Projects/site", "/Users/you/Movies"].forEach { filled.add(folder: URL(fileURLWithPath: $0)) }
-        filled.errorMessage = "Not saved: You don’t have permission to save the file “exclusions.json”."
-        try? FileManager.default.removeItem(at: folder)
-        return AnyView(HStack(spacing: 0) {
-            ExclusionListView(viewModel: empty)
-            ExclusionListView(viewModel: filled)
-        })
-    }
-
     static var scenes: [Scene] {
         [
             Scene(name: "01-smart-scan-idle", destination: .smartScan) { _ in },
@@ -335,9 +321,9 @@ extension SnapshotRenderer {
             Scene(name: "04b-skip-reasons", destination: .smartScan, sheet: skipReasons) { _ in },
             Scene(name: "09b-developer-tools", destination: .settings, width: 620, height: 360, sheet: developerToolsCard) { _ in },
             Scene(name: "09-settings", destination: .settings) { _ in },
-            Scene(name: "09d-excluded-paths", destination: .settings, width: 2 * AppTheme.Sheet.standardWidth, height: AppTheme.Sheet.standardHeight, sheet: exclusionSheets) { _ in },
         ] + processScenes + fullDiskAccessScenes + homebrewScenes + taskFrameScenes + uninstallGroupScenes + uninstallUndoScenes + systemFilesScenes
             + cleanTaskScenes + attentionScenes + reviewPickScenes + leftBehindScenes + inlineConfirmScenes + errorNoticeScenes
+            + pathPageScenes
     }
 }
 #endif

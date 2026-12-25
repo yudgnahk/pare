@@ -159,6 +159,8 @@ struct TaskHeaderModel: Equatable {
     var facts: String? = nil
     /// Read by VoiceOver on appear and on each phase change.
     let announcement: String
+    /// Tooltip of the facts line; nil shows the line itself.
+    var factsHelp: String? = nil
 }
 
 /// A second question inside a task; the safe answer has Return and Esc.

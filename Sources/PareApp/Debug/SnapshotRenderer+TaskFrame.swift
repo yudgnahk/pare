@@ -10,10 +10,6 @@ extension SnapshotRenderer {
             taskScene("12b-task-progress", phase: .progress),
             taskScene("12c-task-result", phase: .result),
             Scene(
-                name: "12d-sub-page", destination: .settings,
-                width: AppTheme.Window.minWidth, height: AppTheme.Window.minHeight, sheet: subPageShell
-            ) { $0.tasks.open(.exclusions, in: .settings) },
-            Scene(
                 name: "12e-shell-notice", destination: .apps,
                 width: AppTheme.Window.minWidth, height: AppTheme.Window.minHeight
             ) { store in
@@ -68,12 +64,6 @@ extension SnapshotRenderer {
         // Set inside the reader, so it wins over the stored zoom without writing to UserDefaults.
         let scale = DisplayScale(sizeClass: .compact, baseFactor: DisplayScale.compactBase, userZoom: zoom)
         return AnyView(shell.environment(\.pareDisplayScale, scale))
-    }
-
-    private static func subPageShell(_ store: AppModelStore) -> AnyView {
-        AnyView(MainShellView(selection: .constant(.settings), models: store, snapshotRoute: { route in
-            route == .page(.exclusions) ? AnyView(SnapshotSubPage(onBack: {})) : nil
-        }))
     }
 }
 #endif

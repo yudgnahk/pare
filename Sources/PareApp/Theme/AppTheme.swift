@@ -224,14 +224,6 @@ enum AppTheme {
         static let hero: CGFloat = 24
     }
 
-    // MARK: - Sheets
-
-    enum Sheet {
-        /// Standard management sheets (exclusions, project paths).
-        static let standardWidth: CGFloat = 520
-        static let standardHeight: CGFloat = 420
-    }
-
     // MARK: - Control sizes
 
     enum Control {

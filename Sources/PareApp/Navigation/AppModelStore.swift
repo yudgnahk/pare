@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import PareCore
 
 /// Owns every screen's view model, so lists, selections and running operations survive tab switches.
 @MainActor
@@ -23,8 +24,10 @@ final class AppModelStore: ObservableObject {
     let volume = VolumeUsageModel()
     /// Mirror of every task screen; flows attach here as their slices land.
     let tasks = TaskCenter()
-    /// One list behind both Excluded Paths sheets; a folder added there leaves the results at once.
+    /// One list behind both Excluded Paths pages; a folder added there leaves the results at once.
     lazy var exclusions = ExclusionListViewModel(onAdded: { [weak scan] in scan?.applyExclusions(of: $0) })
+    /// Behind both Project Scan Paths pages; the snapshot renderer swaps it.
+    var projectPathStore = ProjectScanPathStore.shared
     private var pageActivityFeeds: [AnyCancellable] = []
 
     /// Injectable so the DEBUG snapshot renderer can run on an engine that never touches real files.
