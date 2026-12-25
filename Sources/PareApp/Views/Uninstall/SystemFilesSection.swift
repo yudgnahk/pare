@@ -83,7 +83,6 @@ struct SystemFilesSection: View {
                 title: SystemFilesText.kind(item.category), path: item.path, note: status?.text,
                 noteColor: color(of: status?.tone ?? .quiet)
             )
-            .opacity(isThere ? 1 : 0.6)
             // An unsure file is never part of the Finder step; this only lets the user look at it.
             if item.ownership == .unsure, isThere {
                 IconActionButton(systemImage: "folder", help: SystemFilesText.showInFinder) { actions.onShowFile(item) }
