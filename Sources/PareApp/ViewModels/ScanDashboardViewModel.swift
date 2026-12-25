@@ -30,6 +30,8 @@ final class ScanDashboardViewModel: ObservableObject {
     /// "Grew since last scan: …" for the results summary; nil on the first scan or when nothing grew.
     @Published private(set) var growthSinceLastScan: String?
     @Published private(set) var scanWarnings: [String] = []
+    /// What the last scan could not read, named for the warning or the Full Disk Access card.
+    @Published private(set) var unreadablePlaces = UnreadablePlaces.none
     /// Cache activity by finding path, filled after results appear; hot rows the user has not clicked get unticked.
     @Published private(set) var cacheActivity: [String: CacheActivityLabel] = [:]
     /// Newest cache label per folder row, so rows can say when their cache was last written.
@@ -579,6 +581,7 @@ final class ScanDashboardViewModel: ObservableObject {
         totalReclaimableBytes = prepared.totalReclaimableBytes
         isTotalSizePartial = prepared.isTotalSizePartial
         scanWarnings = prepared.scanWarnings
+        unreadablePlaces = prepared.unreadablePlaces
         summaries = prepared.summaries
         topFindings = prepared.sortedTopFindings
         candidateStats = prepared.candidateStats
@@ -681,10 +684,11 @@ extension ScanDashboardViewModel {
         cacheActivity: [String: CacheActivityLabel] = [:],
         projectActivity: [String: ProjectActivityLabel] = [:],
         duration: TimeInterval = 14.2,
-        owners: OwnerInputs = OwnerInputs()
+        owners: OwnerInputs = OwnerInputs(),
+        home: URL = FileManager.default.homeDirectoryForCurrentUser
     ) {
         let prepared = Self.prepareScanResults(
-            from: report, owners: SmartScanFeatures.ownerView ? owners : nil, router: cleanup.router
+            from: report, owners: SmartScanFeatures.ownerView ? owners : nil, router: cleanup.router, home: home
         )
         let finishedAt = Date()
         applyPreparedScanResults(prepared, startedAt: finishedAt.addingTimeInterval(-duration), finishedAt: finishedAt)

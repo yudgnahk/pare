@@ -51,7 +51,7 @@ The x86_64 slice is checked with `lipo` and `codesign` but has never been run: t
 
 ## Full Disk Access — re-grant after every update
 
-Pare needs **System Settings → Privacy & Security → Full Disk Access** to read protected Library paths. macOS ties the grant to the app's *designated requirement*. For an ad-hoc signature that requirement is just the code hash:
+Pare needs **System Settings → Privacy & Security → Full Disk Access** to read protected Library paths: some browser data, device backups, the Trash and other apps' files. macOS ties the grant to the app's *designated requirement*. For an ad-hoc signature that requirement is just the code hash:
 
 ```
 $ codesign -d -r- Pare.app
@@ -71,7 +71,7 @@ So **any build whose code changed has a new identity and loses the previous gran
 
 To clear a stale entry from the terminal instead: `tccutil reset SystemPolicyAllFiles com.yudgnahk.pare`, then grant again as above. This wipes every Full Disk Access grant for that bundle id, including one held by a `make run-app` build (same id, different signature).
 
-Without a fresh grant, scans of protected folders silently return less data and Pare shows its "Full Disk Access is off" card.
+Without a fresh grant, scans still work but return less, Pare shows its "Full Disk Access is off" card, and the results name the places it could not read.
 
 To stop this, sign releases with a stable self-signed certificate: see [distribution-selfsigned.md](distribution-selfsigned.md).
 

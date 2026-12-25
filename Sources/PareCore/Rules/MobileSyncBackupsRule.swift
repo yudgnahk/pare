@@ -9,13 +9,29 @@ public struct MobileSyncBackupsRule: ScanRule {
     public let riskLevel: RiskLevel = .review
     public let confidence: Double = 0.90
 
-    public init() {}
+    private let list: KnownFolderAccess.Lister
+
+    /// `list` is injected so tests can deny a folder without touching permissions.
+    public init(list: @escaping KnownFolderAccess.Lister = KnownFolderAccess.fileSystemLister) {
+        self.list = list
+    }
 
     public func targetDirectories(environment: ScanEnvironment) -> [URL] { [] }
     public func include(fileURL: URL, resourceValues: URLResourceValues) -> Bool { false }
 
+    public func customScanResult(environment: ScanEnvironment) async throws -> ScanRuleResult? {
+        ScanRuleResult(
+            findings: await customScan(environment: environment) ?? [],
+            unreadablePaths: KnownFolderAccess.deniedPaths(among: [Self.backupRoot(environment)], list: list)
+        )
+    }
+
+    private static func backupRoot(_ environment: ScanEnvironment) -> URL {
+        environment.homeDirectory.appending(path: "Library/Application Support/MobileSync/Backup")
+    }
+
     public func customScan(environment: ScanEnvironment) async -> [ScanFinding]? {
-        let backupRoot = environment.homeDirectory.appending(path: "Library/Application Support/MobileSync/Backup")
+        let backupRoot = Self.backupRoot(environment)
         let backups = ScanPolicy.deviceBackups(in: backupRoot)
         let now = Date()
         return backups.compactMap { backup in

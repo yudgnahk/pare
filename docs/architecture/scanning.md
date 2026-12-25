@@ -15,6 +15,15 @@ afterwards is in [cleanup-safety.md](cleanup-safety.md).
 - `FindingDeduplicator` counts each path once when rules overlap. `.advanced` findings never count as reclaimable.
 - An exclusion list that exists but can't be read leaves nothing `.safe`.
 - `FullDiskAccessChecker` guesses from unreadable Library folders whether Full Disk Access is missing, for the card in the app.
+- A rule that reads a fixed folder (browser profiles and caches, device backups, Docker's containers) lists it through
+  `KnownFolderAccess`: absent says nothing, a permission error puts the folder into `ScanRuleResult.unreadablePaths` and
+  so into `ScanReport.unreadableLocations`, any other error stays a partial result. It lists, because macOS can hide a
+  protected folder from `fileExists`, and never lists a cloud-only folder. Reporting changes no finding.
+- `UnreadablePlaces` turns those paths into names for the app: one per browser, then Desktop, Documents, Downloads,
+  backups, the Trash, other apps; at most three, then "and N more". Temp folders of macOS services under
+  `/private/var/folders` are counted, never named, and raise no warning alone; they still make a growth snapshot
+  incomplete. While the Full Disk Access card shows on the results it carries the names and the warning line stays out,
+  so one thing says it, next to the button. With access on, the line does not ask for it again.
 - `FullDiskAccessGuide` picks the card's text, button name and links by macOS version: before 27.3 the link opens the list
   with Pare in it; from 27.3 the user adds Pare by hand, so the card lists five steps. An unknown newer macOS gets the steps.
 

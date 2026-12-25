@@ -41,6 +41,8 @@ final class PermissionCoachingModel: ObservableObject {
         var flow: FullDiskAccessGuide.Flow = .listed
         var stepsOpen = false
         var appLocation: FullDiskAccessGuide.AppLocation = .applications
+        /// The user chose Not Now, so the results show the warning line.
+        var bannerDismissed = false
     }
 
     static var snapshotOverride: SnapshotState?
@@ -91,7 +93,7 @@ final class PermissionCoachingModel: ObservableObject {
         #if DEBUG
         if let forced = Self.snapshotOverride {
             status = forced.status
-            showBanner = forced.status == .denied
+            showBanner = forced.status == .denied && !forced.bannerDismissed
             stepsOpen = forced.stepsOpen
             return
         }

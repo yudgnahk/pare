@@ -20,6 +20,8 @@ struct FullDiskAccessCard: View {
     @ObservedObject var permissions: PermissionCoachingModel
     /// A clean or an undo runs: macOS would quit Pare in the middle of it.
     var isCleanRunning = false
+    /// "Couldn't read Chrome and Desktop." after a scan; replaces the general reason on the main card.
+    var unreadPlaces: String?
     var onDismiss: (() -> Void)?
     var onRescan: (() -> Void)?
 
@@ -161,14 +163,16 @@ struct FullDiskAccessCard: View {
         }
     }
 
-    /// What stays above the open steps; the main card needs nothing beside its title.
+    /// What stays above the open steps; the main card needs only what the scan could not read.
     private var lead: String? {
         switch style {
+        case .fullDiskAccess:
+            return unreadPlaces
         case .emptyScan(true):
             return "Full Disk Access is probably off."
         case .unclear:
             return "Unclear. If scans look empty, follow the five steps."
-        case .fullDiskAccess, .emptyScan(false), .permissionsUpdatedNeedsRescan, .granted:
+        case .emptyScan(false), .permissionsUpdatedNeedsRescan, .granted:
             return nil
         }
     }
@@ -177,7 +181,7 @@ struct FullDiskAccessCard: View {
         let guideLine = FullDiskAccessGuide.guideLine(for: permissions.flow)
         switch style {
         case .fullDiskAccess:
-            return "\(FullDiskAccessGuide.reason) \(guideLine)"
+            return "\(unreadPlaces ?? FullDiskAccessGuide.reason) \(guideLine)"
         case .emptyScan(let missing):
             if missing {
                 return "Full Disk Access is probably off. \(guideLine)"

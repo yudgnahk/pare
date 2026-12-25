@@ -38,12 +38,12 @@ Repeat steps 1–2 here, then return to the main account for the rest.
 Settings shows the same card without Not Now. While a clean or an undo runs, the **Open …** button is off and its
 tooltip says "Wait for the clean to finish. macOS quits Pare at the last step."
 
-- *macOS 13 to 27.2:* the card says "Pare misses most caches without it. Turn on Pare in the list, then reopen it."
-  and has **Open Full Disk Access**, which opens that list. Remove any old Pare entry (**−**), add
+- *macOS 13 to 27.2:* the card says "Scans work without it, but miss some browser data, backups and other apps'
+  files. Turn on Pare in the list, then reopen it." and has **Open Full Disk Access**, which opens that list. Remove any old Pare entry (**−**), add
   `/Applications/Pare.app` if it is not listed, turn it on, quit and reopen Pare.
-- *macOS 27.3 and later:* the card says "Pare misses most caches without it. macOS 27.3 needs five steps." and has
-  **Show Steps**. The open card lists the steps below, **Open Privacy & Security** beside step 1, the line "Choose
-  Folders gives Pare only the folders you pick, so most caches stay unseen." and **Hide Steps**. Follow the steps and
+- *macOS 27.3 and later:* the card says "Scans work without it, but miss some browser data, backups and other apps'
+  files. macOS 27.3 needs five steps." and has **Show Steps**. The open card lists the steps below, **Open Privacy &
+  Security** beside step 1, the line "Choose Folders gives Pare only the folders you pick." and **Hide Steps**. Follow the steps and
   compare every name in steps 2 to 5 with the real dialogs; report each difference.
   1. Open Privacy & Security, then Full Disk Access.
   2. Click +, then choose Pare in Applications.
@@ -55,7 +55,12 @@ tooltip says "Wait for the clean to finish. macOS quits Pare at the last step."
   Run Pare once from another folder (for example Downloads): step 2 reads "Click +, then choose Pare (in ~/Downloads)."
   and **Show Pare in Finder** appears beside it.
 
+Run Smart Scan without the grant: the scan works, and the card above the results now starts with the places it could
+not read, for example "Couldn't read Chrome, Desktop and Downloads." (at most three names, then "and N more"). Click
+**Not Now**: one warning line says the same, ending "without Full Disk Access." No line counts "locations".
+
 After the grant the card is gone, the steps are closed, and protected Library locations show up after a rescan.
+A place that is still unreadable then is named without asking for the grant again.
 
 **2. Smart Scan.** Run Scan; watch Pare in Activity Monitor.
 *Expected:* a warm scan takes about 12–15 s on a Mac with large Go, Node and browser caches (less with

@@ -25,6 +25,24 @@ enum SnapshotFixtures {
         } + diagnosticFindings)
     }
 
+    static let homeURL = URL(fileURLWithPath: home)
+
+    /// What a scan without Full Disk Access reports: three places with a name, two more, and system temp folders.
+    static var scanReportWithoutAccess: ScanReport {
+        let full = scanReport
+        return ScanReport(
+            findings: full.findings,
+            summaries: full.summaries,
+            unreadableLocations: [
+                home + "/Library/Application Support/Google/Chrome/Default",
+                home + "/Library/Application Support/Google/Chrome/Profile 1",
+                home + "/Desktop", home + "/Downloads", home + "/.Trash",
+                home + "/Library/Application Support/MobileSync/Backup",
+                "/private/var/folders/zz/fixture/T/com.apple.fixture/TemporaryItems",
+            ]
+        )
+    }
+
     static func report(of findings: [ScanFinding]) -> ScanReport {
         let grouped = Dictionary(grouping: findings, by: \.category)
         let summaries = grouped.map { category, items in

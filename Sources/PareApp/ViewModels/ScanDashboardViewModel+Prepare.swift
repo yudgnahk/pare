@@ -24,6 +24,7 @@ extension ScanDashboardViewModel {
         /// True when some reclaimable finding's size is a lower bound (sizing hit its deadline).
         let isTotalSizePartial: Bool
         let scanWarnings: [String]
+        let unreadablePlaces: UnreadablePlaces
         /// Rendered paths that existed on disk at scan finish (reveal button state).
         /// Precomputed here so SwiftUI row bodies never call FileManager.
         let revealablePaths: Set<String>
@@ -31,7 +32,8 @@ extension ScanDashboardViewModel {
 
     /// Pure post-scan aggregation — safe to call from a background task. Nil `owners` keeps the legacy feed.
     nonisolated static func prepareScanResults(
-        from report: ScanReport, owners: OwnerInputs?, router: CleanupRouter
+        from report: ScanReport, owners: OwnerInputs?, router: CleanupRouter,
+        home: URL = FileManager.default.homeDirectoryForCurrentUser
     ) -> PreparedScanResults {
         let findings = report.findings
         let base = FolderRollup.buildAggregate(from: findings)
@@ -69,18 +71,14 @@ extension ScanDashboardViewModel {
             totalReclaimableBytes: report.totalReclaimableBytes,
             isTotalSizePartial: report.hasPartialSizes,
             scanWarnings: makeScanWarnings(from: report),
+            unreadablePlaces: UnreadablePlaces(paths: report.unreadableLocations, home: home),
             revealablePaths: revealablePaths
         )
     }
 
+    /// Failed and unfinished rules; unread places are worded by `unreadPlacesWarning`.
     nonisolated static func makeScanWarnings(from report: ScanReport) -> [String] {
         var warnings: [String] = []
-        if !report.unreadableLocations.isEmpty {
-            let count = report.unreadableLocations.count
-            warnings.append(
-                "\(count) location\(count == 1 ? "" : "s") could not be read — grant Full Disk Access to scan everything."
-            )
-        }
         for failure in report.ruleFailures {
             warnings.append("\(failure.ruleTitle) failed: \(failure.message)")
         }
@@ -88,6 +86,20 @@ extension ScanDashboardViewModel {
             warnings.append("\(incomplete.ruleTitle): scan incomplete, results are partial. \(incomplete.message)")
         }
         return warnings
+    }
+
+    /// Nil while the Full Disk Access card shows: the card names the places, next to the button that fixes it.
+    nonisolated static func unreadPlacesWarning(
+        _ places: UnreadablePlaces, access: FullDiskAccessStatus, cardShown: Bool
+    ) -> String? {
+        cardShown ? nil : places.warning(accessGranted: access == .granted)
+    }
+
+    var shownScanWarnings: [String] {
+        let unread = Self.unreadPlacesWarning(
+            unreadablePlaces, access: permissions.status, cardShown: showFullDiskAccessBanner
+        )
+        return [unread].compactMap { $0 } + scanWarnings
     }
 
     /// Stats every rendered path once, off the main actor, so row bodies never touch the disk.

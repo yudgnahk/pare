@@ -11,7 +11,12 @@ public struct BrowserCachesRule: ScanRule {
     public let confidence: Double = 0.88
     public let startsEarly = true
 
-    public init() {}
+    private let list: KnownFolderAccess.Lister
+
+    /// `list` is injected so tests can deny a folder without touching permissions.
+    public init(list: @escaping KnownFolderAccess.Lister = KnownFolderAccess.fileSystemLister) {
+        self.list = list
+    }
 
     public func targetDirectories(environment: ScanEnvironment) -> [URL] { [] }
     public func include(fileURL: URL, resourceValues: URLResourceValues) -> Bool { false }
@@ -19,12 +24,18 @@ public struct BrowserCachesRule: ScanRule {
     public func customScanResult(environment: ScanEnvironment) async throws -> ScanRuleResult? {
         var findings: [ScanFinding] = []
         var unreadable: [String] = []
+        var denied: Set<String> = []
         for store in ScanPolicy.browserStores {
             guard let cacheRoot = store.cacheRoot else { continue }
             let root = environment.homeDirectory.appending(path: cacheRoot)
-            guard FileManager.default.fileExists(atPath: root.path) else { continue }
-            let listing = Self.cacheFolders(of: store, root: root)
+            guard FileManager.default.fileExists(atPath: root.path) else {
+                // macOS can hide a protected folder from `fileExists`; only listing tells.
+                denied.formUnion(KnownFolderAccess.deniedPaths(among: [root], list: list))
+                continue
+            }
+            let listing = Self.cacheFolders(of: store, root: root, list: list)
             if !listing.isComplete { unreadable.append(store.name) }
+            denied.formUnion(listing.denied)
             findings += listing.folders
                 .filter { Self.isOfferable($0, home: environment.homeDirectory) }
                 .flatMap { self.findings(for: $0, store: store, root: root, sizeIndex: environment.sizeIndex) }
@@ -32,50 +43,64 @@ public struct BrowserCachesRule: ScanRule {
         return ScanRuleResult(
             findings: findings,
             incompleteMessage: unreadable.isEmpty
-                ? nil : "Couldn't read the cache folders of \(unreadable.joined(separator: ", "))."
+                ? nil : "Couldn't read the cache folders of \(unreadable.joined(separator: ", ")).",
+            unreadablePaths: denied
         )
     }
 
     // MARK: - Private
 
-    /// `isComplete` is false when a folder that should hold caches could not be listed.
+    /// `isComplete` is false when a folder that should hold caches could not be listed for another reason than access.
     private struct Listing {
         var folders: [URL] = []
         var isComplete = true
+        /// Folders macOS refused to list.
+        var denied: Set<String> = []
 
         static func + (lhs: Listing, rhs: Listing) -> Listing {
-            Listing(folders: lhs.folders + rhs.folders, isComplete: lhs.isComplete && rhs.isComplete)
+            Listing(
+                folders: lhs.folders + rhs.folders, isComplete: lhs.isComplete && rhs.isComplete,
+                denied: lhs.denied.union(rhs.denied)
+            )
         }
     }
 
-    private static func cacheFolders(of store: BrowserStore, root: URL) -> Listing {
+    private static func cacheFolders(of store: BrowserStore, root: URL, list: KnownFolderAccess.Lister) -> Listing {
         switch store.layout {
         case .single:
-            return Listing(folders: [root], isComplete: subfolders(of: root).isComplete)
+            let children = subfolders(of: root, list: list)
+            return Listing(folders: [root], isComplete: children.isComplete, denied: children.denied)
         case .firefox:
             let profiles = root.appending(path: "Profiles")
             guard FileManager.default.fileExists(atPath: profiles.path) else { return Listing() }
-            return subfolders(ofEach: subfolders(of: profiles))
+            return subfolders(ofEach: subfolders(of: profiles, list: list), list: list)
         case .chromium:
-            let children = subfolders(of: root)
+            let children = subfolders(of: root, list: list)
             let isProfile = { (url: URL) in ScanPolicy.isChromiumProfileName(url.lastPathComponent) }
-            let profiles = Listing(folders: children.folders.filter(isProfile), isComplete: children.isComplete)
-            return Listing(folders: children.folders.filter { !isProfile($0) }) + subfolders(ofEach: profiles)
+            let profiles = Listing(
+                folders: children.folders.filter(isProfile), isComplete: children.isComplete, denied: children.denied
+            )
+            return Listing(folders: children.folders.filter { !isProfile($0) }) + subfolders(ofEach: profiles, list: list)
         }
     }
 
-    private static func subfolders(ofEach parents: Listing) -> Listing {
-        parents.folders.map(subfolders).reduce(Listing(isComplete: parents.isComplete), +)
+    private static func subfolders(ofEach parents: Listing, list: KnownFolderAccess.Lister) -> Listing {
+        parents.folders.map { subfolders(of: $0, list: list) }
+            .reduce(Listing(isComplete: parents.isComplete, denied: parents.denied), +)
     }
 
     /// Real folders only, sorted by name.
-    private static func subfolders(of folder: URL) -> Listing {
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else {
+    private static func subfolders(of folder: URL, list: KnownFolderAccess.Lister) -> Listing {
+        switch KnownFolderAccess.probe(folder, list: list) {
+        case .readable(let names):
+            return Listing(folders: names.sorted().map { folder.appending(path: $0) }.filter { url in
+                (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+            })
+        case .denied:
+            return Listing(denied: [folder.path])
+        case .absent, .failed:
             return Listing(isComplete: false)
         }
-        return Listing(folders: names.sorted().map { folder.appending(path: $0) }.filter { url in
-            (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
-        })
     }
 
     /// The same location, name and symlink checks `CleanupEngine` makes, so no row is offered that it always refuses.

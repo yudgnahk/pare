@@ -69,6 +69,14 @@ final class FullDiskAccessGuideTests: XCTestCase {
         XCTAssertEqual(FullDiskAccessGuide.openButtonTitle(for: .addManually), "Open Privacy & Security")
     }
 
+    func testReasonSaysWhatAScanMissesNotThatItMissesMost() {
+        XCTAssertEqual(
+            FullDiskAccessGuide.reason,
+            "Scans work without it, but miss some browser data, backups and other apps' files."
+        )
+        XCTAssertEqual(FullDiskAccessGuide.chooseFoldersNote, "Choose Folders gives Pare only the folders you pick.")
+    }
+
     func testGuideLinePerFlow() {
         XCTAssertEqual(FullDiskAccessGuide.guideLine(for: .listed), "Turn on Pare in the list, then reopen it.")
         XCTAssertEqual(FullDiskAccessGuide.guideLine(for: .addManually), "macOS 27.3 needs five steps.")

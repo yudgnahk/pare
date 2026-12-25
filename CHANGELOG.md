@@ -73,6 +73,7 @@ Changes since `v1.0.0-rc.2`: #99–#146, except #123. Ad-hoc signed, not notariz
 - Small grey text (bundle IDs, descriptions, paths, dates) in Apps, Homebrew, History and the Homebrew sheets is easier to read in both appearances.
 - The uninstall sheet asks "Clean leftovers of …?" whenever no app will move, also with several apps selected.
 - The Full Disk Access card says what to do: "Open Full Disk Access", then "Turn on Pare in the list, then reopen it." On macOS 27.3 and later it lists the five steps macOS now needs, with "Open Privacy & Security". It no longer offers Rescan before the first scan.
+- The Full Disk Access card says what is true: "Scans work without it, but miss some browser data, backups and other apps' files." After a scan Pare names what it could not read, for example "Couldn't read Chrome, Desktop and Downloads.", in place of a count of locations. A browser profile or backup folder that macOS refuses is no longer skipped without a word.
 - An item no scan rule covers now says "Pare only cleans what Smart Scan checked. Show in Finder to remove it yourself." The second sentence is left out for macOS files and for data Pare protects, such as VM disks.
 - The uninstall sheet opens at once and shows "Checking leftovers…"; Move to Trash waits until the check ends (#131).
 

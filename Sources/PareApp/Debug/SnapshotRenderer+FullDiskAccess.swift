@@ -17,7 +17,9 @@ extension SnapshotRenderer {
     )
 
     private static func showResults(_ store: AppModelStore) {
-        store.scan.applySnapshotResults(SnapshotFixtures.scanReport, owners: SnapshotFixtures.ownerInputs)
+        store.scan.applySnapshotResults(
+            SnapshotFixtures.scanReportWithoutAccess, owners: SnapshotFixtures.ownerInputs, home: SnapshotFixtures.homeURL
+        )
     }
 
     static var fullDiskAccessScenes: [Scene] {
@@ -53,6 +55,13 @@ extension SnapshotRenderer {
                 PermissionCoachingModel.snapshotOverride = stepsOutsideApplications
                 showResults(store)
                 store.cleanup.applySnapshotState(.cleaning)
+            },
+            Scene(name: "03k-results-unread-places-warning", destination: .smartScan) { store in
+                PermissionCoachingModel.snapshotOverride = Coaching(status: .denied, bannerDismissed: true)
+                showResults(store)
+            },
+            Scene(name: "03k-results-unread-places-access-on", destination: .smartScan) { store in
+                showResults(store)
             },
             Scene(name: "09c-settings-disk-access-unclear-27.3", destination: .settings) { _ in
                 PermissionCoachingModel.snapshotOverride = Coaching(status: .unknown, flow: .addManually)

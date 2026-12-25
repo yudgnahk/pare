@@ -144,10 +144,10 @@ struct ScanDashboardView: View {
 
     @ViewBuilder
     private var scanWarningsSection: some View {
-        if !viewModel.scanWarnings.isEmpty {
+        if !viewModel.shownScanWarnings.isEmpty {
             GlassCard {
                 VStack(alignment: .leading, spacing: 6) {
-                    ForEach(Array(viewModel.scanWarnings.enumerated()), id: \.offset) { _, warning in
+                    ForEach(Array(viewModel.shownScanWarnings.enumerated()), id: \.offset) { _, warning in
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .font(scale.font(12, weight: .semibold))
@@ -171,6 +171,7 @@ struct ScanDashboardView: View {
                 style: .fullDiskAccess,
                 permissions: viewModel.permissions,
                 isCleanRunning: viewModel.isCleaning || viewModel.isUndoing,
+                unreadPlaces: viewModel.unreadablePlaces.sentence,
                 onDismiss: { viewModel.dismissFullDiskAccessBanner() },
                 onRescan: { viewModel.runScan(forceRescan: true) }
             )

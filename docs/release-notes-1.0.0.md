@@ -65,7 +65,8 @@ You need this once per installed version, whether you installed from the DMG or 
 
 ## 3. Grant Full Disk Access
 
-Without it, Pare can't read protected Library folders and shows a card: **Full Disk Access is off**.
+Scans work without it, but miss some browser data, backups and other apps' files. Pare shows a card, **Full Disk
+Access is off**, and after a scan names what it could not read.
 
 **macOS 13 to 27.2.** Click **Open Full Disk Access** on the card, turn on Pare in the list, then reopen it.
 If Pare is not in the list, click **+** and choose `/Applications/Pare.app`.
@@ -78,7 +79,7 @@ If Pare is not in the list, click **+** and choose `/Applications/Pare.app`.
 4. Click Turn On Full Disk Access, enter your password, click Modify Settings.
 5. Click Quit Now, then open Pare again.
 
-Choose Folders gives Pare only the folders you pick, so most caches stay unseen.
+Choose Folders gives Pare only the folders you pick.
 
 **After every update, grant it again.** An ad-hoc signature changes with each build, so macOS
 treats the new version as a different app. Remove the old Pare entry (select it, click **−**), then

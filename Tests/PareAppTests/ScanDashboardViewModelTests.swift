@@ -160,6 +160,48 @@ final class ScanDashboardViewModelTests: XCTestCase {
         }
     }
 
+    func testUnreadPlacesWarningNamesThemAndLeavesTheCountOut() {
+        let home = URL(fileURLWithPath: "/Users/tester")
+        let report = ScanReport(
+            findings: [],
+            summaries: [],
+            unreadableLocations: [
+                "/Users/tester/Desktop", "/Users/tester/Library/Application Support/Google/Chrome/Default",
+                "/private/var/folders/zz/abc/T/com.apple.example/TemporaryItems",
+            ]
+        )
+        let places = UnreadablePlaces(paths: report.unreadableLocations, home: home)
+
+        XCTAssertEqual(ScanDashboardViewModel.makeScanWarnings(from: report), [])
+        XCTAssertEqual(
+            ScanDashboardViewModel.unreadPlacesWarning(places, access: .denied, cardShown: false),
+            "Couldn't read Chrome and Desktop without Full Disk Access."
+        )
+        XCTAssertEqual(
+            ScanDashboardViewModel.unreadPlacesWarning(places, access: .unknown, cardShown: false),
+            "Couldn't read Chrome and Desktop without Full Disk Access."
+        )
+        XCTAssertEqual(
+            ScanDashboardViewModel.unreadPlacesWarning(places, access: .granted, cardShown: false),
+            "Couldn't read Chrome and Desktop."
+        )
+    }
+
+    func testTheCardNamesUnreadPlacesSoTheWarningStaysOut() {
+        let places = UnreadablePlaces(names: ["Chrome"], systemTemporaryCount: 0)
+
+        XCTAssertNil(ScanDashboardViewModel.unreadPlacesWarning(places, access: .denied, cardShown: true))
+    }
+
+    func testSystemTempFoldersAloneRaiseNoWarning() {
+        let places = UnreadablePlaces(
+            paths: ["/private/var/folders/zz/abc/T/com.apple.example/TemporaryItems"],
+            home: URL(fileURLWithPath: "/Users/tester")
+        )
+
+        XCTAssertNil(ScanDashboardViewModel.unreadPlacesWarning(places, access: .denied, cardShown: false))
+    }
+
     func testIncompleteRuleProducesPartialResultsWarning() {
         let report = ScanReport(
             findings: [],
