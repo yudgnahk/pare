@@ -52,13 +52,13 @@ enum CleanTaskText {
     /// One line of the content, with its symbol.
     struct Note: Identifiable, Equatable {
         enum Kind: String, CaseIterable {
-            case plain, trash, review, reinstall, recent, spotlight, problem, whole
+            case plain, trash, review, reinstall, recent, unchecked, spotlight, problem, whole
 
             var symbol: String? {
                 switch self {
                 case .plain: return nil
                 case .trash: return "trash"
-                case .review, .problem: return "exclamationmark.triangle"
+                case .review, .unchecked, .problem: return "exclamationmark.triangle"
                 case .reinstall: return "shippingbox"
                 case .recent: return "arrow.clockwise"
                 case .spotlight: return "magnifyingglass"
@@ -156,6 +156,7 @@ enum CleanTaskText {
             reviewNotice.map { Note(kind: .review, text: $0) },
             review.dependencies.map { Note(kind: .reinstall, text: dependencyLine($0)) },
             ScanDashboardViewModel.hotNotice(count: review.hotCount).map { Note(kind: .recent, text: $0) },
+            ScanDashboardViewModel.uncheckedNotice(count: review.uncheckedCount).map { Note(kind: .unchecked, text: $0) },
             review.mayTriggerSpotlightWork ? Note(kind: .spotlight, text: CleanupRouteTotals.spotlightNotice) : nil,
         ].compactMap { $0 }
     }

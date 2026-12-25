@@ -137,7 +137,7 @@ looked at again and whether Clean the Rest is offered. The action bar's button a
   and refreshes it.
 - The model does not publish `waitingFor`: it sends `objectWillChange` when the scan or the coordinator may have changed
   it, and the screen reads `\.runningTaskLabel` for the tasks of other flows.
-- Review: notes, then what a refresh left out, then one closed card per category, biggest first. An opened card draws
+- Review: notes (one counts the ticked projects nobody could check for recent edits), then what a refresh left out, then one closed card per category, biggest first. An opened card draws
   `CleanTaskText.rowStep` rows and adds as many per click, so a category of thousands never lays out at once. Only
   copies and "Deleted for good" are footer warnings. Progress has no Stop: the engine has none.
 - Result: the headline is the title; "Cleanup not finished" under it when a delete stopped part-way, nothing otherwise.

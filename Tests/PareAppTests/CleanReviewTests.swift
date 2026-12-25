@@ -152,9 +152,20 @@ final class CleanReviewTests: XCTestCase {
         let review = Fixture.review([cache, build], holds: holds)
 
         XCTAssertEqual(review.hotCount, 1)
+        XCTAssertEqual(review.uncheckedCount, 1)
         let rows = Dictionary(uniqueKeysWithValues: review.groups.flatMap { $0.rows + $0.folded }.map { ($0.id, $0) })
         XCTAssertEqual(rows[Fixture.folderId(cache)].flatMap(CleanTaskText.rowNote), "Couldn't check for recent edits")
         XCTAssertEqual(rows[Fixture.folderId(build)].flatMap(CleanTaskText.rowNote), "Edited in the last 3 days")
+    }
+
+    func testASmallUncheckedRowIsNotFolded() {
+        let small = ["One", "Two", "Three"].map { Fixture.finding($0, Fixture.small, category: .projectArtifacts) }
+        let holds = CleanReview.Holds(projectHeld: [small[0].path], projectUnchecked: [small[0].path])
+
+        let group = Fixture.review([cache] + small, holds: holds).groups.first
+
+        XCTAssertEqual(group?.rows.map(\.id), [cache, small[0]].map(Fixture.folderId))
+        XCTAssertEqual(Set(group?.folded.map(\.id) ?? []), Set(small.dropFirst().map(Fixture.folderId)))
     }
 
     func testARowTickedKnowinglyStays() {

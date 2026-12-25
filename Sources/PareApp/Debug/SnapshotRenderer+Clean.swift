@@ -51,6 +51,7 @@ extension SnapshotRenderer {
                 store.scan.applySnapshotResults(SnapshotFixtures.heldFolderReport, owners: SnapshotFixtures.ownerInputs)
                 store.cleanTask.refreshReview()
             },
+            clean("13t-clean-review-unchecked-projects", opensGroups: true, height: 1500, prepare: openUncheckedReview),
         ] + trayCleanScenes
     }
 
@@ -170,6 +171,18 @@ extension SnapshotRenderer {
             store.scan.cleanRows.filter { $0.record.riskLevel == .review }
                 .forEach { store.scan.toggleFolder(ScanDashboardViewModel.folderRow($0)) }
         }
+        store.cleanTask.open()
+    }
+
+    /// Every project row ticked by hand although no project got its label.
+    private static func openUncheckedReview(_ store: AppModelStore) {
+        store.scan.applySnapshotResults(
+            SnapshotFixtures.scanReport, cacheActivity: SnapshotFixtures.cacheActivity,
+            projectActivity: ["/nonexistent/pare-fixture/other": ProjectActivityLabel(newestEditDate: .distantPast)],
+            owners: SnapshotFixtures.ownerInputs
+        )
+        store.scan.cleanRows.filter { $0.group == .projects && !store.scan.isSelected(path: $0.record.folderPath) }
+            .forEach { store.scan.toggleFolder(ScanDashboardViewModel.folderRow($0)) }
         store.cleanTask.open()
     }
 

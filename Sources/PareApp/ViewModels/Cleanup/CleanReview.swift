@@ -174,6 +174,9 @@ struct CleanReview: Sendable {
         return findings.filter { counted.contains($0.path) }.count
     }
 
+    /// Rows ticked although nobody could check their project for recent edits; `hotCount` leaves them out.
+    var uncheckedCount: Int { findings.filter { holds.projectUnchecked.contains($0.path) }.count }
+
     var mayTriggerSpotlightWork: Bool {
         let totals = totals
         return ScanPolicy.shouldWarnAboutSpotlightIndexing(itemCount: totals.count, totalBytes: totals.bytes)

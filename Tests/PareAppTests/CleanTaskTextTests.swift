@@ -59,6 +59,17 @@ final class CleanTaskTextTests: XCTestCase {
         }
     }
 
+    func testProjectsNobodyCouldCheckHaveTheirOwnNote() {
+        func notes(_ unchecked: Set<String>) -> [String] {
+            let holds = CleanReview.Holds(projectHeld: unchecked, projectUnchecked: unchecked)
+            return Text.reviewNotes(Fixture.review([cache, logs], holds: holds)).map(\.text)
+        }
+
+        XCTAssertTrue(notes([cache.path]).contains("1 item: couldn't check for recent edits."))
+        XCTAssertTrue(notes([cache.path, logs.path]).contains("2 items: couldn't check for recent edits."))
+        XCTAssertFalse(notes([]).contains { $0.contains("recent edits") })
+    }
+
     func testSpotlightNoteFollowsTheReview() {
         let review = Fixture.review([cache, logs])
         let note = Text.Note(kind: .spotlight, text: "Spotlight may reindex.")

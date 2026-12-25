@@ -13,6 +13,12 @@ extension ScanDashboardViewModel {
 
     static let uncheckedEditsReason = "Couldn't check for recent edits"
 
+    /// `2 items: couldn't check for recent edits.`
+    static func uncheckedNotice(count: Int) -> String? {
+        let reason = uncheckedEditsReason.prefix(1).lowercased() + uncheckedEditsReason.dropFirst()
+        return count > 0 ? "\(count) item\(count == 1 ? "" : "s"): \(reason)." : nil
+    }
+
     static let writtenRecentlyReason = "Written to recently"
 
     static var recentlyEditedReason: String {

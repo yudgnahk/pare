@@ -120,7 +120,7 @@ One pick can tick hundreds of folders. Each limit below keeps a folder when it r
 - **A label covers the whole repository**, the gate only the folder's own project. So the packages of a repository with
   more than 20,000 entries are offered by the scan and then held by the label.
 - **Unknown is named as unknown.** A held row and a kept folder say "couldn't check for recent edits", never "edited in
-  the last 3 days". `Clean the Rest` offers such a folder again after a new scan, unless that scan could not check it
+  the last 3 days". The clean's Review counts such rows in a line of their own and never folds them. `Clean the Rest` offers such a folder again after a new scan, unless that scan could not check it
   either. A project that was really edited says "too recent" and is not offered again.
 - **Measured in CI on 2026-12-25:** all 297 folders that may go passed. Labels took 1.1 s of 8 s, the activity checks
   0.8 s of 30 s, the whole clean 5.6 s. Git took 0.8 s for 20 repositories, so about 12 s of its 20 s for 300.

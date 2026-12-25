@@ -31,7 +31,7 @@ extension CleanReview {
         let isHot: Bool
 
         /// What the user must see row by row is never folded into a count.
-        var neverFolds: Bool { isReview || onlyCopyCount > 0 || !totals.permanent.isEmpty }
+        var neverFolds: Bool { isReview || onlyCopyCount > 0 || isProjectUnchecked || !totals.permanent.isEmpty }
     }
 
     struct Group: Identifiable, Equatable, Sendable {
