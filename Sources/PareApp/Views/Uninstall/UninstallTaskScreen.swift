@@ -20,6 +20,10 @@ struct UninstallTaskScreen: View {
             .onAppear {
                 if batch.items.count == 1 { openKeys = Set(batch.items.map(\.id)) }
             }
+            .onChange(of: phase) { next in
+                // One app's Result starts opened; a row with nothing kept has nothing to open.
+                if next == .result, batch.items.count == 1 { openKeys.formUnion(batch.items.map(\.id)) }
+            }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 viewModel.recheckBundles()
             }
@@ -99,9 +103,11 @@ struct UninstallTaskScreen: View {
     @ViewBuilder
     private func details(_ item: AppUninstallItem, outcome: AppUninstallOutcome?) -> some View {
         if let outcome {
-            ForEach(outcome.kept, id: \.path) { skip in
-                UninstallPathLine(title: "Kept", path: skip.path, note: skip.reason, showsFinder: true)
-            }
+            UninstallKeptList(
+                groups: UninstallGroups.keptGroups(outcome.kept, leftovers: item.leftovers ?? []),
+                isOpen: { openKeys.contains(UninstallOpenKey.kept($0.id, app: item.id)) },
+                onToggleOpen: { toggle(UninstallOpenKey.kept($0.id, app: item.id)) }
+            )
         } else {
             UninstallGroupList(item: item, isEditable: isEditable, actions: UninstallGroupActions(
                 isOpen: { openKeys.contains(UninstallOpenKey.group($0.id, app: item.id)) },
@@ -127,6 +133,7 @@ struct UninstallTaskScreen: View {
 /// Names what is open in the task: an app's row, or one of its groups.
 enum UninstallOpenKey {
     static func group(_ groupID: String, app appID: String) -> String { "\(appID)\u{1F}\(groupID)" }
+    static func kept(_ groupID: String, app appID: String) -> String { "\(appID)\u{1F}kept\u{1F}\(groupID)" }
 }
 
 #if DEBUG

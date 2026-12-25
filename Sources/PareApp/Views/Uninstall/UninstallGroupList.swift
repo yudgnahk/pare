@@ -166,16 +166,7 @@ struct UninstallGroupRow: View {
     }
 
     private var pathsButton: some View {
-        Button { actions.onToggleOpen(group) } label: {
-            Label(isOpen ? "Hide paths" : "Show paths", systemImage: isOpen ? "chevron.down" : "chevron.right")
-                .labelStyle(.titleAndIcon)
-                .font(scale.rowMeta)
-                .foregroundStyle(AppTheme.accentText)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .fixedSize()
-        .accessibilityLabel("\(isOpen ? "Hide" : "Show") paths of \(group.kind.title)")
+        UninstallPathsButton(isOpen: isOpen, subject: group.kind.title) { actions.onToggleOpen(group) }
     }
 
     private func pathLine(_ leftover: AppLeftover) -> some View {
