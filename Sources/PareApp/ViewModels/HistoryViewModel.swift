@@ -23,6 +23,8 @@ final class HistoryViewModel: ObservableObject {
     private var trashPresenceTask: Task<Void, Never>?
     /// Asked before a restore or a clear starts; nil means go.
     var busyCheck: BusyCheck = { nil }
+    /// Told when a button here put something back; an Undo of a task tells its own screen.
+    var onRestored: () -> Void = {}
 
     init(
         store: CleanupTransactionStore = .shared,
@@ -119,6 +121,7 @@ final class HistoryViewModel: ObservableObject {
         }
         let report = await run(plan)
         if report.recordSaveFailed { errorMessage = RestoreReport.saveFailed }
+        if report.restoredCount > 0 { onRestored() }
     }
 
     /// The one restore of the app: History's buttons and the Undo of a task both end here.

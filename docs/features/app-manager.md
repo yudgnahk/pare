@@ -102,8 +102,8 @@ to another page at any time; the task waits or runs on, and the sidebar marks Ap
   - Another installed copy: a line names it, and every leftover is under Stays.
   - A closed row of several apps reads "App + 3 items". One app starts opened.
   - What is open (`uninstallOpenKeys`) lives in the view model: a tab switch keeps it, the end of the task drops it.
-- **The Apps list.** Uninstall, Quit and Continue and Undo drop a list scan that is still running, and none starts while files
-  move: a scan lists the apps first and then measures them for up to a minute, so its answer would bring a removed app back.
+- **The Apps list.** A clean, its Undo and a restore from History mark it stale; it is read again when the tab opens.
+  Uninstall, Quit and Continue and Undo drop a list scan that is still running, and none starts while files move: a scan lists the apps first and then measures them for up to a minute, so its answer would bring a removed app back.
   The list is read again right after an Undo and otherwise when the task closes (`dropOlderScan`, `needsReload`).
 - Apps are uninstalled one after another, each with its own checks and History record. A refused app
   never stops the rest.

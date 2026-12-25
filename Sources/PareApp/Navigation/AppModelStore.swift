@@ -74,6 +74,8 @@ final class AppModelStore: ObservableObject {
             // An open History would otherwise offer Restore on rows from before this clean or Undo.
             history.load()
         }
+        // The record can hold an app or an old app copy.
+        self.history.onRestored = { [weak apps] in apps?.markStale() }
         apps.restoreRecord = { [weak history = self.history] id, paths in
             await history?.restoreForTask(recordID: id, onlyPaths: paths) ?? .unreadable
         }

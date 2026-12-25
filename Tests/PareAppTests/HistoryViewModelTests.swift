@@ -138,6 +138,36 @@ final class HistoryViewModelTests: XCTestCase {
         XCTAssertEqual(try statuses(vm), [.restored, .restored], "the marks are on disk")
     }
 
+    func testOnlyAButtonThatPutSomethingBackSaysSo() async throws {
+        let fixture = try HermeticCleanupFixture(name: "RestoreTellsApps")
+        defer { fixture.remove() }
+        let vm = try await cleanedHistory(["a.bin", "b.bin"], in: fixture)
+        let record = try XCTUnwrap(vm.transactions.first)
+        let remade = try fixture.makeFile(named: "a.bin", contents: "new")
+        var told = 0
+        vm.onRestored = { told += 1 }
+
+        await vm.restoreItem(record.items[0], in: record)
+        XCTAssertEqual(told, 0, "a new copy is there, so nothing moved")
+
+        await vm.restoreItem(record.items[1], in: record)
+        XCTAssertEqual(told, 1)
+
+        try FileManager.default.removeItem(at: remade)
+        _ = await vm.restoreForTask(recordID: record.id, onlyPaths: nil)
+        XCTAssertEqual(try statuses(vm), [.restored, .restored])
+        XCTAssertEqual(told, 1, "the task reads its own list again")
+    }
+
+    func testARestoreMakesTheAppsListReadAgain() {
+        let store = SnapshotFixtures.makeModelStore()
+        store.apps.loadState = .loaded
+
+        store.history.onRestored()
+
+        XCTAssertTrue(store.apps.needsReload)
+    }
+
     func testATaskRestoresARecordByItsIDThroughTheSameRestore() async throws {
         let fixture = try HermeticCleanupFixture(name: "RestoreForTask")
         defer { fixture.remove() }
