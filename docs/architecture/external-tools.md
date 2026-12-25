@@ -33,7 +33,8 @@ More on docker: [docker-safety.md](../features/docker-safety.md).
 ## brew: through `BrewRunner`
 
 Every brew process goes through `BrewRunner` and is registered in `HomebrewActivity` before launch, so Stop and Quit reach
-it. It gets SIGINT to its process group, never SIGTERM. Rules for upgrades, adopting and leaving:
+it. It gets SIGINT to its process group, never SIGTERM. That holds for an uninstall on the task screen too: one question
+on quit, from `HomebrewQuitGuard`. Rules for upgrades, adopting and leaving:
 [homebrew-manager.md](../features/homebrew-manager.md).
 
 ## launchctl: read-only, except one bootout

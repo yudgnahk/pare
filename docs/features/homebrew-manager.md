@@ -15,7 +15,7 @@ casks, and runs `brew cleanup`. Code: `Sources/PareCore/Homebrew/`.
 ## Stop and quit
 
 - Stop sends SIGINT to brew's process group, as Ctrl-C does. SIGTERM would leave its downloads and
-  installers running. The sheet then reads Homebrew again and says what was done.
+  installers running. The sheet, or the task screen of an uninstall, then reads Homebrew again and says what was done.
 - Homebrew does **not** undo a stopped cask upgrade: its rollback does not run on Ctrl-C, and can fail by itself.
   The app can then be missing, with the old version left in `Caskroom/<token>/<version>.upgrading`. The sheet names
   such an app and gives `brew reinstall --cask --force <token>` (`CaskRepair`); the Casks row keeps saying so until it is run.
@@ -23,6 +23,7 @@ casks, and runs `brew cleanup`. Code: `Sources/PareCore/Homebrew/`.
   A cask that had no app before the upgrade gets no command; the sheet points to Clean up.
 - `HomebrewActivity` knows every running brew process. Quitting while one changes something asks first,
   then waits for it to stop (`HomebrewQuitGuard`). If it does not stop, Pare says so before quitting.
+  An uninstall on the task screen is asked about by the same guard, once: `TaskQuitGuard` only shows the Homebrew page.
   During Leave Homebrew Pare holds the only copy of the app, so there it refuses to quit until the app is back.
 
 ## Refresh
@@ -55,14 +56,14 @@ When the update fails, the old list stays and a banner gives its date (`BrewCata
 
 Every mutating action, single row or bulk, here or from Apps, is reviewed first: operation, packages, command,
 and a warning that Homebrew may quit open apps. An upgrade and an adopt ask in a sheet; an uninstall asks on the task
-screen (below). When a cask needs a password, the operation sheet offers the command
+screen (below). When a cask needs a password, the operation sheet or the Result offers the command
 for Terminal, naming only what is left to do. Selection survives filtering and clears only when the inventory refreshes.
 
 ## Uninstall Review
 
 Uninstalling casks or formulae, and removing a record only, replace the Homebrew page with a Review
-([`task-screens.md`](../architecture/task-screens.md)); the run still opens the operation sheet. Words: `BrewUninstallReviewText`,
-pure. Views: `BrewTaskScreen`, `BrewUninstallReview`.
+([`task-screens.md`](../architecture/task-screens.md)), and the run stays on that screen (next section). Words:
+`BrewUninstallReviewText`, pure. Views: `BrewTaskScreen`, `BrewUninstallReview`.
 
 - One cask shows its groups; several are rows that open; formulae are a plain list. The exact commands are always visible
   (`BrewCommandBlock`), and they are the commands that run.
@@ -80,6 +81,35 @@ pure. Views: `BrewTaskScreen`, `BrewUninstallReview`.
   only after the Review, because a reload clears the ticks.
 - While a Review waits, another uninstall, an upgrade, an adopt, Leave Homebrew and Update in Apps do nothing and the shell
   says "Finish “…” first." with `Show`. Upgrades, adopt and Leave Homebrew never publish a `TaskStatus` here.
+
+## Uninstall Progress and Result
+
+Confirm keeps the screen: Review, Progress, Result. The uninstall never opens the operation sheet; upgrade, adopt, Leave
+Homebrew and `brew cleanup` still do. State: `HomebrewManagerViewModel.taskRun` (`BrewTaskRun`), set from Confirm until Done.
+Words and rows: `BrewRunText`, pure, written for any batch kind so adopt can use them. Views: `BrewRunContent`,
+`BrewLogDisclosure`, `BrewLogView`.
+
+- **Start.** The run waits for a task in Progress and for work without a task screen (a clean, a restore, Maintenance, another
+  Homebrew operation): `taskRunWaitsFor`. A start refused at the last moment leaves the Review as it was, with "Waiting for
+  “…”." in the footer; it never shows as a finished run.
+- **Progress.** One row per target. The command that runs marks its targets "Working…". A command that ended is "Command
+  ended. Not checked yet." (`TaskItem.State.ended`), never "done": only reading Homebrew again says that. A target Pare ran no
+  command for says why at once: "Its app is installed again.", "X is open. Quit X first.", "It changed after you confirmed."
+  The header says "Homebrew is working…", "Stopping…" or "Checking the result…"; the footer has Stop (`stopOperation`).
+- **Show log** is closed, shows the line count, keeps the terminal colours and the 80 ms batching, and opens by itself when a
+  line reports a failure or the run ends failed or with errors.
+- **Result.** The title is the old sheet's ("Operation Completed", "Completed with Errors", "Stopped", "Operation Failed"), the
+  first line of the report is under it and the other lines are the first rows. Rows come from `BrewBatchReport`: done, also
+  done, repair text, "App already gone. Use Clean up in Casks.", "Homebrew has no newer version yet.", the reason of a kept
+  target, "Not started. You stopped the run.", else "Not uninstalled. The log says why." When Homebrew could not be read, a
+  clean exit is "Homebrew reported no error. Pare could not check.", not done.
+- **Homebrew did not stop in time:** title "Homebrew has not stopped yet", "It may still be working.", and every row
+  "Not checked. Homebrew may still be working."
+- Repairs and commands that need a password sit above the footer buttons with `Copy Command` (`TaskFooterModel.commands`).
+- Done, Back and Esc all run `dismissOperation()`: Apps hears about the change and Homebrew is read again as after the sheet.
+- While the run or its unread Result holds the screen, a new uninstall, upgrade, adopt, Leave Homebrew and Update in Apps
+  are refused with "Finish “…” first." or "Close “…” first." and `Show`; ticks, Refresh and reloads wait; `brew cleanup`
+  waits for the run.
 
 ## Last Used
 
