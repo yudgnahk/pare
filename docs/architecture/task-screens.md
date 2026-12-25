@@ -19,6 +19,9 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
   app). No visible button carries a shortcut: `TaskKeyPlan` decides, `TaskKeyCatcher` listens.
 - An open `InlineQuestionCard` takes Esc and Return in every phase, with its safe answer. An armed `InlineConfirm` takes
   both with Cancel. The question wins over the confirm.
+- A Review whose primary deletes for good can ask once more in the footer: `TaskFooterModel.confirm` (`TaskConfirm`). The
+  primary arms it, and the button row becomes the question with `Cancel` and the deleting button, which needs a click.
+  The flow holds the armed state, so a Review that changes can close the question (`brew cleanup`).
 - Leaving a running task is a sidebar click. The task keeps its slot, and its screen is there on return.
 
 ## One task in Progress
@@ -30,19 +33,20 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
 - The check runs at the moment of confirming, not only when the button is drawn: `confirmUninstall`, `quitAndContinue`,
   `removeHomebrewRecord`, `undoUninstall`; `CleanupCoordinator.request`, `confirm` and `undoLastCleanup`; History restores; `runAction` of
   Maintenance; `requestQuit`, `confirmQuit` and `confirmForceQuit` of Processes; `confirmPendingOperation`,
-  `confirmLeaveHomebrew`, `startOperation` and `brew cleanup`. Scans, measuring and list refreshes stay free.
+  `confirmLeaveHomebrew`, `startOperation` and `confirmCleanup`. Scans, measuring and list refreshes stay free.
 - Pages read `\.runningTaskLabel` from the environment (`TaskCenterReader`) and switch their buttons off with `.waits(for:)`.
   A sheet gets the label as a parameter and shows `TaskWaitingNote`.
 - A start that is refused after Confirm leaves the Review on screen with its waiting line. It never becomes a Result.
-- **Work without a task screen yet** (clean, Undo, restore, Maintenance, a Homebrew upgrade, `brew cleanup`)
+- **Work without a task screen yet** (clean, Undo, restore, Maintenance, a Homebrew upgrade)
   does not stop the other pages. An uninstall, from Apps or Homebrew, waits for it: `OutsideWork.label` derives one label from
   what those view models publish, and `TaskCenter.outsideWork` mirrors it. A slice that gives one of them a task screen
   removes it there.
 - A Homebrew uninstall, adopt or leave is a task in all three phases, so its run is not outside work (`brewRunIsTask`): it
-  would be counted twice and wait for itself. Homebrew's `busyCheck` excuses its own flow and does not read `outsideWork`, which names the
+  would be counted twice and wait for itself. `brew cleanup` is one too; it keeps its own state (`cleanup`), which
+  `OutsideWork` never reads. Homebrew's `busyCheck` excuses its own flow and does not read `outsideWork`, which names the
   operations that still have a sheet; only the start of a task run reads it, through `outsideWorkCheck`.
-- One view model, two kinds of run: while `taskRun` or a started `leaving` is set (`hasTaskRun`) the model refuses every other
-  Homebrew request itself, because no sheet blocks the window any more.
+- One view model, two kinds of run: while `taskRun` or a started `leaving` is set (`hasTaskRun`), or `cleanup` in any
+  phase, the model refuses every other Homebrew request itself, because no sheet blocks the window any more.
 - The excuse is by flow, not by destination: two flows can share a destination, and excusing the destination would let both
   run. A weak `TaskCenter` that is gone must count as busy.
 - `TaskCenter.running` is the task in Progress, also when it holds no slot.
@@ -76,7 +80,8 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
   SwiftUI buttons; an `NSEvent` monitor would not be switched off.
 - A route with no screen in `MainShellView.routeScreen` leaves the page as it is.
 - `TaskCenter.didReturn(to:)` runs `refreshReview()` when the user comes back to a destination with a Review. A refresh
-  that starts work (adopt asks Homebrew again) cancels the one before it and keeps the primary off until it has answered.
+  that starts work (adopt and `brew cleanup` ask Homebrew again) cancels the one before it and keeps the primary off until
+  it has answered; an armed footer confirm closes.
 - `ShellNoticeBar` shows `TaskCenter.notice` at the bottom of the content area. Set it with `show(_:)`. A notice with
   `whileRunning` leaves by itself when no task of that kind is in Progress any more.
 
@@ -101,8 +106,8 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
   publish: Smart Scan while scanning; Maintenance while an action runs; Homebrew while it updates its list; Disk Analyzer
   while a folder takes over 0.4 s to measure; and a clean or an Undo on the page that asked for it, because its sheet
   closes when the clean starts. A slice that gives one of these a task screen removes its feed.
-- Uninstall has no feed: it is a task, from Apps and from Homebrew, as are adopt and Leave Homebrew. An upgrade and
-  `brew cleanup` have none either: their sheets stay open and block the sidebar until they end.
+- Uninstall has no feed: it is a task, from Apps and from Homebrew, as are adopt, Leave Homebrew and `brew cleanup`. An
+  upgrade has none either: its sheet stays open and blocks the sidebar until it ends.
 
 ## Quitting during a task
 

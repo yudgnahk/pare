@@ -85,7 +85,7 @@ Uninstalling casks or formulae, and removing a record only, replace the Homebrew
 ## Progress and Result of an uninstall or an adopt
 
 Confirm keeps the screen: Review, Progress, Result. An uninstall, an adopt and a leave never open the operation sheet, which
-is for upgrades only; `brew cleanup` has its own. A leave has its own state and screen (see Leave Homebrew). State: `HomebrewManagerViewModel.taskRun` (`BrewTaskRun`), set from Confirm until Done.
+is for upgrades only. A leave and `brew cleanup` each have their own state and screen (see Leave Homebrew and `brew cleanup`). State: `HomebrewManagerViewModel.taskRun` (`BrewTaskRun`), set from Confirm until Done.
 Words and rows: `BrewRunText`, pure, for any batch kind. Views: `BrewRunContent`, `BrewLogDisclosure`, `BrewLogView`.
 
 - **Start.** The run waits for a task in Progress and for work without a task screen (a clean, a restore, Maintenance, another
@@ -108,8 +108,8 @@ Words and rows: `BrewRunText`, pure, for any batch kind. Views: `BrewRunContent`
 - Repairs and commands that need a password sit above the footer buttons with `Copy Command` (`TaskFooterModel.commands`).
 - Done, Back and Esc all run `dismissOperation()`: Apps hears about the change and Homebrew is read again as after the sheet.
 - While the run or its unread Result holds the screen, a new uninstall, upgrade, adopt, Leave Homebrew and Update in Apps
-  are refused with "Finish “…” first." or "Close “…” first." and `Show`; ticks, Refresh and reloads wait; `brew cleanup`
-  waits for the run.
+  are refused with "Finish “…” first." or "Close “…” first." and `Show`; ticks, Refresh and reloads wait; no `brew cleanup`
+  Review opens.
 
 ## Last Used
 
@@ -213,3 +213,32 @@ Terminal, or Paseo) with "Quit X first." Stop, or quitting Pare, ends the wait a
 re-runs the preview and refuses when nothing is left. Never `--prune=all`, never sudo. It deletes
 directly, not through the Trash, and has no Undo: Homebrew owns those files, and moving kegs behind
 its back would leave stale links.
+
+"Old Versions & Downloads" is a task of the Homebrew flow (`TaskKind.brewCleanup`). State:
+`HomebrewManagerViewModel.cleanup` (`BrewCleanupTask`), from the click until Done. Words: `BrewCleanupText`, pure.
+Screen: `BrewCleanupScreen`.
+
+- **Review.** "Asking Homebrew what it would remove…", then every path with its size and "Total: about X". Paths wrap
+  and are never cut. "Homebrew has nothing to clean up." and "Could not preview Homebrew cleanup: …" have no button but
+  Cancel. Cancel, Back and Esc stop a preview that still runs (the task is cancelled, which ends `brew cleanup -n`) and
+  read nothing again.
+- **Second look.** `Clean Up with Homebrew` never has Return. It turns the footer into "Deletes 6 items (~X). Not via
+  the Trash." with `Cancel` and `Clean Up` (`TaskFooterModel.confirm`, drawn by `InlineConfirm`). Esc and Return cancel;
+  `Clean Up` needs a click. `confirmCleanup` does nothing unless the question is open over a list on screen.
+- **What the run may delete.** As before: `BrewCleanupAction.run` asks Homebrew for the list again and stops when it is
+  empty; then Homebrew decides. The new list is not compared with the one on screen. To keep the two close, coming back to
+  the Review from another page asks again (`refreshReview`): the question closes and the button is gone until the new list
+  is there.
+- **Start.** Waits for a task in Progress and for work without a task screen (`taskRunWaitsFor`); the Review then stays,
+  with "Waiting for “…”." Progress is published in the same step as the click, so nothing starts in between.
+- **Progress.** The log, open, and `Stop`. Stop cancels the run, which sends brew SIGINT; Pare waits up to 15 s for brew
+  to exit. The button switches off and the header says "Stopping…".
+- **Result.** "Homebrew cleanup finished" with "About X freed."; "Stopped" with "What Homebrew already removed is gone;
+  the rest is untouched."; "Operation Failed" with "Homebrew cleanup failed: …" in full, which covers the 600 s limit;
+  "Homebrew has not stopped yet" with "It may still be working."; or "Homebrew has nothing to clean up." when the second
+  list was empty. The log stays one click away. Done reads Homebrew again (`load()`).
+- **One owner.** While the Review, the run or its unread Result holds the screen, an uninstall, an upgrade, an adopt,
+  Leave Homebrew, a second cleanup and Update in Apps are refused with "Finish “…” first." or "Close “…” first." and
+  `Show`; ticks, Refresh and reloads wait. No cleanup Review opens while another Homebrew task holds the screen, an
+  upgrade's sheet asks or reports, or the list updates.
+- **Quitting** during the run is asked once, by `HomebrewQuitGuard`, as for a batch.
