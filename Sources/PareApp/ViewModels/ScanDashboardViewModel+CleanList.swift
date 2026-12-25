@@ -134,16 +134,23 @@ extension ScanDashboardViewModel {
         smallRowsSelectionState(section) != .none || !selection.clearsOnToggle(safeFolderIds: section.smallSafeFolderIds)
     }
 
-    /// `selected / total` over the visible rows; one size when all of it is selected or none of it can be.
+    /// The total; `346 MB of 7.6 GB` while only part of the section is ticked.
     func cleanSizeText(_ section: CleanSection) -> String {
         let total = ScanReportPresenter.formatFindingSize(bytes: section.totalBytes, isComplete: !section.hasPartialSize)
-        guard section.group.isSelectable, cleanSelectionState(section) != .all else { return total }
-        return Self.selectedOfTotal(selected: selection.selectedPart(inFolders: section.folderIds).bytes, total: total)
+        guard section.group.isSelectable, cleanSelectionState(section) == .partial else { return total }
+        let selected = selection.selectedPart(inFolders: section.folderIds).bytes
+        return selected > 0 ? "\(ScanReportPresenter.formatBytes(selected)) of \(total)" : total
     }
 
-    /// `2.23 GB / 5.68 GB`; nothing selected reads `0 / 5.68 GB`, not the formatter's "Zero KB".
-    static func selectedOfTotal(selected: Int64, total: String) -> String {
-        "\(selected > 0 ? ScanReportPresenter.formatBytes(selected) : "0") / \(total)"
+    /// The header's size for VoiceOver, which says what is selected even when one number is shown.
+    func cleanSpokenSize(_ section: CleanSection) -> String {
+        let text = cleanSizeText(section)
+        guard section.group.isSelectable else { return text }
+        switch cleanSelectionState(section) {
+        case .all: return "\(text), all selected"
+        case .none: return "\(text), nothing selected"
+        case .partial: return "\(text) selected"
+        }
     }
 
     func cleanSelectHelp(safeFolderIds: Set<String>) -> String {
@@ -189,6 +196,23 @@ extension ScanDashboardViewModel {
         case .oldVersions: return "Older app versions, backups and installers."
         case .system, .sizeOnly: return nil
         }
+    }
+
+    /// Only the categories that warn keep their line on screen.
+    static func cleanVisibleSubtitle(_ category: CleanCategory) -> String? {
+        switch category {
+        case .siteData, .oldVersions, .sizeOnly: return cleanSubtitle(category)
+        case .appCaches, .communication, .developerTools, .projects, .aiTools, .system: return nil
+        }
+    }
+
+    /// The header's tooltip and accessibility hint: every line the header does not show.
+    static func cleanHeaderHelp(_ category: CleanCategory) -> String? {
+        let hidden = cleanVisibleSubtitle(category) == nil ? cleanSubtitle(category) : nil
+        let lines = [hidden, cleanSubtitleHelp(category)].compactMap { $0 }
+        // Some help lines only repeat the short one.
+        let kept = lines.count == 2 && lines[1].hasPrefix(lines[0].dropLast()) ? [lines[1]] : lines
+        return kept.isEmpty ? nil : kept.joined(separator: "\n")
     }
 
     static func smallRowsTitle(_ count: Int) -> String {

@@ -438,16 +438,41 @@ final class CleanListBrowseTests: XCTestCase {
 
     // MARK: - Headers, rows and cards
 
-    func testHeaderShowsSelectedOverTotal() throws {
+    func testHeaderShowsOneNumberUnlessPartOfItIsTicked() throws {
         let vm = loaded()
         let format = ScanReportPresenter.formatBytes
 
-        XCTAssertEqual(vm.cleanSizeText(try section(.appCaches, in: vm)), format(230 * Self.mb))
-        XCTAssertEqual(vm.cleanSizeText(try section(.projects, in: vm)), "\(format(300 * Self.mb)) / \(format(1_100 * Self.mb))")
-        XCTAssertEqual(vm.cleanSizeText(try section(.siteData, in: vm)), "0 / \(format(3_000 * Self.mb))")
+        XCTAssertEqual(vm.cleanSizeText(try section(.appCaches, in: vm)), format(230 * Self.mb), "all ticked")
+        XCTAssertEqual(vm.cleanSizeText(try section(.projects, in: vm)), "\(format(300 * Self.mb)) of \(format(1_100 * Self.mb))")
+        XCTAssertEqual(vm.cleanSizeText(try section(.siteData, in: vm)), format(3_000 * Self.mb), "nothing ticked")
         XCTAssertEqual(vm.cleanSizeText(try section(.sizeOnly, in: vm)), format(4_000 * Self.mb))
         XCTAssertEqual(ScanDashboardViewModel.smallRowsTitle(1), "1 small item")
         XCTAssertEqual(ScanDashboardViewModel.smallRowsTitle(3), "3 small items")
+    }
+
+    func testVoiceOverStillSaysWhatIsSelected() throws {
+        let vm = loaded()
+        let format = ScanReportPresenter.formatBytes
+
+        XCTAssertEqual(vm.cleanSpokenSize(try section(.appCaches, in: vm)), "\(format(230 * Self.mb)), all selected")
+        XCTAssertEqual(
+            vm.cleanSpokenSize(try section(.projects, in: vm)),
+            "\(format(300 * Self.mb)) of \(format(1_100 * Self.mb)) selected")
+        XCTAssertEqual(vm.cleanSpokenSize(try section(.siteData, in: vm)), "\(format(3_000 * Self.mb)), nothing selected")
+        XCTAssertEqual(vm.cleanSpokenSize(try section(.sizeOnly, in: vm)), format(4_000 * Self.mb))
+    }
+
+    func testOnlyTheWarningCategoriesKeepASubtitleAndNoTextIsLost() {
+        let visible = CleanCategory.allCases.compactMap { ScanDashboardViewModel.cleanVisibleSubtitle($0) }
+        XCTAssertEqual(visible, ["May sign you out.", "Check before removing.", "Pare won't clean these."])
+
+        for category in CleanCategory.allCases where ScanDashboardViewModel.cleanVisibleSubtitle(category) == nil {
+            let help = ScanDashboardViewModel.cleanHeaderHelp(category) ?? ""
+            let line = ScanDashboardViewModel.cleanSubtitle(category)
+            XCTAssertTrue(help.contains(line.dropLast()), "\(category): \(help)")
+        }
+        XCTAssertEqual(ScanDashboardViewModel.cleanHeaderHelp(.siteData), "Website data such as Local Storage.")
+        XCTAssertNil(ScanDashboardViewModel.cleanHeaderHelp(.sizeOnly))
     }
 
     func testRowTitlesNameTheOwnerAndKind() throws {

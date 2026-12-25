@@ -51,9 +51,12 @@ struct DisclosureSelectRow<Leading: View>: View {
     let title: String
     /// Second line under the title, e.g. a project's folder.
     var subtitle: String? = nil
-    var subtitleHelp: String? = nil
+    /// Tooltip and accessibility hint of the whole header.
+    var help: String? = nil
     var badgeText: String? = nil
     let sizeText: String
+    /// VoiceOver's reading of the size, when it says more than the text.
+    var spokenSize: String? = nil
     let isExpanded: Bool
     let selection: TriSelectionState
     /// False leaves the checkbox out: an empty circle promises a click that does something.
@@ -108,7 +111,6 @@ struct DisclosureSelectRow<Leading: View>: View {
                             .foregroundStyle(AppTheme.textSecondary)
                             .lineLimit(1)
                             .truncationMode(.middle)
-                            .help(subtitleHelp ?? "")
                     }
                 }
 
@@ -128,6 +130,7 @@ struct DisclosureSelectRow<Leading: View>: View {
                     .foregroundStyle(AppTheme.textPrimary)
                     .lineLimit(1)
                     .layoutPriority(1)
+                    .accessibilityLabel(spokenSize ?? sizeText)
 
                 Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
                     .font(scale.micro)
@@ -136,6 +139,8 @@ struct DisclosureSelectRow<Leading: View>: View {
             }
         }
         .buttonStyle(.plain)
+        .help(help ?? "")
+        .accessibilityHint(help ?? "")
     }
 
     @ViewBuilder
