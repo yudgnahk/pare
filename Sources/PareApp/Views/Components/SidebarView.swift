@@ -21,6 +21,21 @@ struct SidebarView: View {
                 .padding(.top, 30)
                 .padding(.bottom, 20)
 
+            pageList
+
+            footer
+                .padding(.horizontal, 12)
+                .padding(.bottom, 14)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(sidebarBackground)
+        .onAppear { volume.refresh() }
+        .onChange(of: selection) { _ in volume.refresh() }
+    }
+
+    /// Scrolls only when large text or a short window leaves it no room; the selected page stays in sight.
+    private var pageList: some View {
+        ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 20) {
                     ForEach(SidebarSection.allCases) { section in
@@ -31,15 +46,23 @@ struct SidebarView: View {
                 .padding(.bottom, 24)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-
-            footer
-                .padding(.horizontal, 12)
-                .padding(.bottom, 14)
+            // The height changes with the window and when the disk card arrives.
+            .background(GeometryReader { area in
+                Color.clear.onChange(of: area.size.height) { _ in showSelection(with: proxy) }
+            })
+            .onAppear { showSelection(with: proxy) }
+            .onChange(of: selection) { _ in showSelection(with: proxy) }
+            .onChange(of: scale) { _ in showSelection(with: proxy) }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(sidebarBackground)
-        .onAppear { volume.refresh() }
-        .onChange(of: selection) { _ in volume.refresh() }
+    }
+
+    private static let layoutDelay: TimeInterval = 0.05
+    /// Kept between the selected row and the list's edge after a scroll.
+    private static let revealMargin = AppTheme.Spacing.sm
+
+    /// No anchor, so a row already in sight does not move; later, so the new layout is in place.
+    private func showSelection(with proxy: ScrollViewProxy) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.layoutDelay) { proxy.scrollTo(selection) }
     }
 
     private var brandHeader: some View {
@@ -65,6 +88,9 @@ struct SidebarView: View {
 
             ForEach(section.destinations) { destination in
                 sidebarRow(destination)
+                    .padding(.vertical, Self.revealMargin)
+                    .id(destination)
+                    .padding(.vertical, -Self.revealMargin)
             }
         }
     }

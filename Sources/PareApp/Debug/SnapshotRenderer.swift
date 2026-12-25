@@ -323,7 +323,7 @@ extension SnapshotRenderer {
             Scene(name: "09-settings", destination: .settings) { _ in },
         ] + processScenes + fullDiskAccessScenes + homebrewScenes + taskFrameScenes + uninstallGroupScenes + uninstallUndoScenes + systemFilesScenes
             + cleanTaskScenes + attentionScenes + reviewPickScenes + leftBehindScenes + inlineConfirmScenes + errorNoticeScenes
-            + pathPageScenes + quitScenes
+            + pathPageScenes + quitScenes + polishScenes
     }
 }
 #endif

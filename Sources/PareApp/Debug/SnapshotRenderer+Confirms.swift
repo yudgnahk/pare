@@ -3,7 +3,7 @@ import PareCore
 import SwiftUI
 
 extension SnapshotRenderer {
-    private typealias Shell = @MainActor (AppModelStore) -> AnyView
+    typealias Shell = @MainActor (AppModelStore) -> AnyView
     private static let smallest = CGSize(width: AppTheme.Window.minWidth, height: AppTheme.Window.minHeight)
 
     /// Questions that open in place: `07g` to `07l` on a Maintenance card, `08c` to `08f` in History.
@@ -93,7 +93,7 @@ extension SnapshotRenderer {
         store.tasks.show(.exclusionNotSaved(noPermission))
     }
 
-    private static func largestText(_ destination: AppDestination) -> Shell {
+    static func largestText(_ destination: AppDestination) -> Shell {
         { store in
             // Set inside the reader, so it wins over the stored zoom without writing to UserDefaults.
             let scale = DisplayScale(sizeClass: .compact, baseFactor: DisplayScale.compactBase, userZoom: TextZoomController.maxFactor)

@@ -198,6 +198,8 @@ looked at again and whether Clean the Rest is offered. The action bar's button a
 | Result with problems | `exclamationmark`, `warning` | "done, some items kept" | the label |
 | Review | none | "review open" | the row's own |
 
+- The disk card is fixed at the bottom; the page list above it scrolls when large text leaves no room, without a scroll
+  bar, and brings the selected row into view.
 - The mark is never apricot. Its slot is always reserved, so the title does not move; the view is mounted only while
   there is a mark, so an idle sidebar animates nothing. The state is the row's VoiceOver value, not an element of its own.
 - `SidebarView` observes `TaskCenter` only. A feed must not send a value per progress tick or log line: keep a
