@@ -16,6 +16,8 @@ final class AppManagerViewModel: ObservableObject {
         case idle
         case confirming
         case uninstalling
+        /// Putting a finished uninstall back; Progress like the run itself.
+        case undoing
         case finished
     }
 
@@ -46,6 +48,11 @@ final class AppManagerViewModel: ObservableObject {
     @Published var homebrewRecords: [String: HomebrewRecordStep] = [:]
     /// Opened rows and groups (`UninstallOpenKey`); kept here so a tab switch keeps them, dropped with the task.
     @Published var uninstallOpenKeys: Set<String> = []
+    /// Undo records of this task, oldest first; Try Again and Quit and Continue add theirs.
+    @Published var uninstallRecords: [UninstallRecord] = []
+    /// Records the running Undo still has to do; the first is being put back.
+    @Published var undoQueue: [UUID] = []
+    @Published var isStoppingUninstall = false
 
     /// Tells the Homebrew tab that its list is out of date.
     var onInstalledAppsChanged: (() -> Void)?
@@ -58,6 +65,13 @@ final class AppManagerViewModel: ObservableObject {
     var busyCheck: BusyCheck = { nil }
     /// By app ID, read while the bundle was there: a trashed one only yields the generic icon.
     var uninstallIcons: [String: NSImage] = [:]
+    /// How many apps the current run, or records the current Undo, was asked to do.
+    var uninstallRunCount = 0
+    /// Removed in this task, by app ID: an Undo lists them again before the next check reads `apps`.
+    var removedApps: [String: InstalledApp] = [:]
+    var stopFlag = UninstallStopFlag()
+    /// History's restore; the store connects it.
+    var restoreRecord: RecordRestorer = { _, _ in .unreadable }
 
     // MARK: - Private
 
@@ -217,7 +231,7 @@ final class AppManagerViewModel: ObservableObject {
     }
 
     private func openUninstall(_ targets: [InstalledApp]) {
-        guard uninstallState != .uninstalling else { return }
+        guard !isUninstallBusy else { return }
         let batch = UninstallBatch(apps: targets) { AppUninstaller.linkRefusal(for: $0)?.localizedDescription }
             .updatingBundleStates(bundleState)
         guard !batch.items.isEmpty else { return }
@@ -225,6 +239,7 @@ final class AppManagerViewModel: ObservableObject {
         uninstallState = .confirming
         uninstallBatch = batch
         resetUninstallResults()
+        resetUninstallUndo()
         uninstallIcons = [:]
         lastUninstall = nil
         uninstallOpenKeys = []
@@ -282,19 +297,25 @@ final class AppManagerViewModel: ObservableObject {
         guard canConfirmUninstall, busyCheck() == nil, let batch = uninstallBatch else { return }
         let requests = batch.requests(installedApps: apps)
         let runner = batchRunner
+        let stop = UninstallStopFlag()
         uninstallRequests = requests
+        stopFlag = stop
+        uninstallRunCount = requests.count
         uninstallState = .uninstalling
         Task {
-            let outcomes = await runner.run(requests) { [weak self] outcome in
-                await self?.record(outcome)
-            }
+            let outcomes = await runner.run(
+                requests, onOutcome: { [weak self] outcome in await self?.record(outcome) },
+                shouldContinue: { !stop.isSet }
+            )
             finishUninstall(UninstallSummary(outcomes))
         }
     }
 
     func record(_ outcome: AppUninstallOutcome) {
         uninstallOutcomes = uninstallOutcomes + [outcome]
+        keepUndoRecord(of: outcome)
         guard outcome.isAppRemoved else { return }
+        removedApps = removedApps.merging([outcome.id: outcome.app]) { _, new in new }
         apps = apps.filter { $0.path != outcome.app.path }
         selectedAppIDs = selectedAppIDs.subtracting([outcome.id])
         onInstalledAppsChanged?()
@@ -302,6 +323,7 @@ final class AppManagerViewModel: ObservableObject {
 
     func finishUninstall(_ summary: UninstallSummary) {
         lastUninstall = summary
+        isStoppingUninstall = false
         uninstallState = .finished
         uninstallBatch.map(openTheOnlyApp)
         findQuittableApps()
@@ -321,19 +343,22 @@ final class AppManagerViewModel: ObservableObject {
         uninstallState = .confirming
         uninstallBatch = batch
         resetUninstallResults()
+        // The apps an Undo put back are no longer listed here; what it left stays restorable in History.
+        uninstallRecords = uninstallRecords.filter { $0.undo == nil }
         openTheOnlyApp(of: batch)
         checkLeftovers(of: batch)
     }
 
     /// Cancel before the uninstall, Done after it; a running batch always finishes.
     func closeUninstall() {
-        guard uninstallState != .uninstalling else { return }
+        guard !isUninstallBusy else { return }
         leftoverTask?.cancel()
         leftoverTask = nil
         dropAppsGoneSinceListed()
         uninstallState = .idle
         uninstallBatch = nil
         resetUninstallResults()
+        resetUninstallUndo()
         uninstallIcons = [:]
         uninstallOpenKeys = []
     }
@@ -375,6 +400,7 @@ final class AppManagerViewModel: ObservableObject {
         selectedAppIDs = selected
         uninstallBatch = batch
         uninstallOutcomes = outcomes
+        uninstallRunCount = batch?.items.count ?? 0
         let shown: UninstallState = isRunning ? .uninstalling : (outcomes.isEmpty ? .confirming : .finished)
         uninstallState = batch == nil ? .idle : shown
     }

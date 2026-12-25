@@ -68,6 +68,7 @@ extension AppManagerViewModel {
         guard uninstallState == .finished, busyCheck() == nil, quittableAppIDs.contains(app.id),
               let request = uninstallRequests.first(where: { $0.app.id == app.id }),
               let refused = uninstallOutcomes.first(where: { $0.id == app.id }) else { return }
+        uninstallRunCount = 1
         // The state first: the task status then goes straight from Result to Progress.
         uninstallState = .uninstalling
         uninstallOutcomes = uninstallOutcomes.filter { $0.id != app.id }
@@ -144,7 +145,8 @@ extension AppManagerViewModel {
     }
 
     func removeHomebrewRecord(of app: InstalledApp) {
-        guard let token = homebrewRecords[app.id]?.token, let batchID = uninstallBatch?.id else { return }
+        guard uninstallState != .undoing, let token = homebrewRecords[app.id]?.token,
+              let batchID = uninstallBatch?.id else { return }
         if let running = busyCheck() {
             homebrewRecords[app.id] = .failed(TaskBusyText.waiting(for: running), token: token)
             return

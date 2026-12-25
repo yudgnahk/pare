@@ -377,7 +377,7 @@ extension SnapshotRenderer {
             Scene(name: "11-processes", destination: .processes) { store in
                 store.processes.applySnapshotTree(SnapshotFixtures.processTree, expanded: SnapshotFixtures.processSnapshotExpanded)
             }
-        ] + fullDiskAccessScenes + homebrewScenes + taskFrameScenes + uninstallGroupScenes
+        ] + fullDiskAccessScenes + homebrewScenes + taskFrameScenes + uninstallGroupScenes + uninstallUndoScenes
     }
 }
 #endif

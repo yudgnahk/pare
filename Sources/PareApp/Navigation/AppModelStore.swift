@@ -46,6 +46,9 @@ final class AppModelStore: ObservableObject {
             // An open History would otherwise offer Restore on rows from before this clean or Undo.
             history.load()
         }
+        apps.restoreRecord = { [weak history = self.history] id, paths in
+            await history?.restoreForTask(recordID: id, onlyPaths: paths) ?? .unreadable
+        }
         tasks.attach(apps)
         pageActivityFeeds = makePageActivityFeeds() + [connectBusyChecks()]
     }

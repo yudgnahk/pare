@@ -26,6 +26,8 @@ struct TaskStatus: Equatable, Sendable {
     var needsAnswer = false
     /// A Result with kept or failed items.
     var hasProblems = false
+    /// Said when a quit has to wait for this task; nil means the words of its kind.
+    var quitNotice: String? = nil
 }
 
 /// A view model whose work shows on a task screen.

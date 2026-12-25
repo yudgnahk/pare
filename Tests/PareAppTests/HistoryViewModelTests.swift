@@ -135,6 +135,50 @@ final class HistoryViewModelTests: XCTestCase {
         XCTAssertEqual(try statuses(vm), [.restored, .restored], "the marks are on disk")
     }
 
+    func testATaskRestoresARecordByItsIDThroughTheSameRestore() async throws {
+        let fixture = try HermeticCleanupFixture(name: "RestoreForTask")
+        defer { fixture.remove() }
+        let vm = try await cleanedHistory(["a.bin", "b.bin"], in: fixture)
+        let remade = try fixture.makeFile(named: "b.bin", contents: "new")
+        let record = try XCTUnwrap(vm.transactions.first)
+        // The task that asks holds the Progress slot itself.
+        vm.busyCheck = { "Undoing the uninstall" }
+
+        let first = await vm.restoreForTask(recordID: record.id, onlyPaths: nil)
+
+        guard case .report(let report) = first else { return XCTFail("expected a report, got \(first)") }
+        XCTAssertEqual(report.restoredPaths, [record.items[0].originalPath])
+        XCTAssertEqual(report.failures.map(\.reason), [.replaced])
+        XCTAssertEqual(try String(contentsOf: remade, encoding: .utf8), "new", "never overwritten")
+        XCTAssertEqual(try statuses(vm), [.restored, .restorable])
+        XCTAssertEqual(vm.restoreReports[record.id], report)
+        XCTAssertNil(vm.restoringRecordID)
+
+        try FileManager.default.removeItem(at: remade)
+        let second = await vm.restoreForTask(recordID: record.id, onlyPaths: [record.items[1].originalPath])
+
+        guard case .report(let retried) = second else { return XCTFail("expected a report, got \(second)") }
+        XCTAssertEqual(retried.restoredPaths, [record.items[1].originalPath])
+        XCTAssertEqual(try statuses(vm), [.restored, .restored])
+        let third = await vm.restoreForTask(recordID: record.id, onlyPaths: nil)
+        XCTAssertEqual(third, .nothingLeft)
+    }
+
+    func testATaskAskingForARecordThatIsGoneOrBrokenGetsUnreadable() async throws {
+        let fixture = try HermeticCleanupFixture(name: "RestoreForTaskUnreadable")
+        defer { fixture.remove() }
+        let vm = try await cleanedHistory(["a.bin"], in: fixture)
+        let record = try XCTUnwrap(vm.transactions.first)
+
+        let missing = await vm.restoreForTask(recordID: UUID(), onlyPaths: nil)
+        XCTAssertEqual(missing, .unreadable)
+
+        try Data("{".utf8).write(to: fixture.root.appending(path: "transactions/\(record.id.uuidString).json"))
+        let broken = await vm.restoreForTask(recordID: record.id, onlyPaths: nil)
+        XCTAssertEqual(broken, .unreadable)
+        XCTAssertEqual(try statuses(vm), [.restorable], "nothing moved")
+    }
+
     func testRestoringOneItemLeavesTheOthersRestorable() async throws {
         let fixture = try HermeticCleanupFixture(name: "RestoreOne")
         defer { fixture.remove() }

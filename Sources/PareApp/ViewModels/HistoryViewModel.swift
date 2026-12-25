@@ -115,14 +115,37 @@ final class HistoryViewModel: ObservableObject {
             errorMessage = TaskBusyText.waiting(for: running)
             return
         }
+        let report = await run(plan)
+        if report.recordSaveFailed { errorMessage = RestoreReport.saveFailed }
+    }
+
+    /// The one restore of the app: History's buttons and the Undo of a task both end here.
+    private func run(_ plan: CleanupTransaction) async -> RestoreReport {
         restoringRecordID = plan.id
         let result = await engine.restore(transaction: plan)
         let report = RestoreReport(result: result)
         restoreReports[plan.id] = report
         transactions = transactions.map { $0.id == plan.id ? $0.takingRestoreMarks(from: result.record) : $0 }
-        if report.recordSaveFailed { errorMessage = RestoreReport.saveFailed }
         restoringRecordID = nil
         scheduleTrashPresenceRefresh()
+        return report
+    }
+
+    /// Undo of a task that holds the Progress slot itself, so its own busy check has already passed.
+    func restoreForTask(recordID: UUID, onlyPaths: Set<String>?) async -> RecordRestore {
+        guard restoringRecordID == nil else { return .unreadable }
+        let record: CleanupTransaction?
+        do {
+            record = try store.load(id: recordID)
+        } catch {
+            NSLog("Reading an undo record failed: \(error.localizedDescription)")
+            return .unreadable
+        }
+        guard let record else { return .unreadable }
+        guard let all = CleanupUndoPlan.restorable(in: record) else { return .nothingLeft }
+        let plan = onlyPaths.map { CleanupUndoPlan.remaining(in: all, failedPaths: $0) } ?? all
+        guard let plan else { return .nothingLeft }
+        return .report(await run(plan))
     }
 
     /// Deletes every record; on failure keeps the list and shows a message without the store path.

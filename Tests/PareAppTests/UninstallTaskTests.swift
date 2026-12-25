@@ -16,15 +16,23 @@ final class RecordingUninstaller: AppUninstalling, @unchecked Sendable {
     private var recorded: [Call] = []
     private var isHeld: Bool
     private var refusesOnce: Set<String>
+    private let savesRecords: Bool
+    private var saved: [(app: String, id: UUID)] = []
 
-    init(held: Bool = false, refusingOnce names: Set<String> = []) {
+    init(held: Bool = false, refusingOnce names: Set<String> = [], savingRecords: Bool = false) {
         isHeld = held
         refusesOnce = names
+        savesRecords = savingRecords
     }
 
     var calls: [Call] { lock.withLock { recorded } }
 
+    /// One undo record per app that was moved, oldest first.
+    var records: [(app: String, id: UUID)] { lock.withLock { saved } }
+
     func release() { lock.withLock { isHeld = false } }
+
+    func hold() { lock.withLock { isHeld = true } }
 
     func uninstall(app: InstalledApp, leftovers: [AppLeftover], otherCopyPaths: [String]) async throws -> AppUninstallResult {
         try await answer(app, leftovers, otherCopyPaths, isLeftoverPass: false)
@@ -45,8 +53,10 @@ final class RecordingUninstaller: AppUninstalling, @unchecked Sendable {
         }
         while lock.withLock({ isHeld }) { try await Task.sleep(nanoseconds: 5_000_000) }
         if lock.withLock({ refusesOnce.remove(app.name) != nil }) { throw AppUninstallError.appRunning(app.name) }
+        let id: UUID? = savesRecords ? UUID() : nil
+        if let id { lock.withLock { saved.append((app.name, id)) } }
         return AppUninstallResult(
-            trashed: (isLeftoverPass ? [] : [app.path]) + paths, skipped: [], failed: [], transactionID: nil,
+            trashed: (isLeftoverPass ? [] : [app.path]) + paths, skipped: [], failed: [], transactionID: id,
             undoSaveError: nil, bundleWasGone: isLeftoverPass
         )
     }
@@ -84,7 +94,8 @@ enum UninstallTestKit {
     @MainActor
     static func model(
         apps names: [String], uninstaller: RecordingUninstaller = RecordingUninstaller(),
-        bundleState: AppBundleState = .movable, onLeftoverCheck: @escaping @Sendable () -> Void = {}
+        bundleState: AppBundleState = .movable, homebrewIsBusy: Bool = false,
+        onLeftoverCheck: @escaping @Sendable () -> Void = {}
     ) -> AppManagerViewModel {
         let model = AppManagerViewModel(
             leftoverFinder: { app, _, _ in
@@ -95,7 +106,7 @@ enum UninstallTestKit {
             bundleState: { _ in bundleState },
             processQuitter: WillingQuitter(),
             caskRecords: NoCaskRecords(),
-            homebrewIsBusy: { false }
+            homebrewIsBusy: { homebrewIsBusy }
         )
         model.apps = names.map(app)
         return model

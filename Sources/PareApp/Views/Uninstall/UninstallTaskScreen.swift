@@ -14,6 +14,7 @@ struct UninstallTaskScreen: View {
         if let batch = viewModel.uninstallBatch, let phase = UninstallTaskText.phase(of: viewModel.uninstallState) {
             TaskScreen(phase: phase, header: header(batch), footer: footer(batch), onLeave: viewModel.leaveTask) {
                 if batch.items.count > 1, phase == .review { allAppsChoice(batch) }
+                if phase == .progress { progressBar(batch) }
                 appList(batch)
             }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -27,9 +28,9 @@ struct UninstallTaskScreen: View {
     // MARK: - Bars
 
     private func header(_ batch: UninstallBatch) -> TaskHeaderModel {
-        let (state, outcomes) = (viewModel.uninstallState, viewModel.uninstallOutcomes)
-        let title = UninstallTaskText.title(batch: batch, state: state, outcomes: outcomes)
-        let facts = UninstallTaskText.facts(batch: batch, state: state, outcomes: outcomes)
+        let (state, outcomes, records) = (viewModel.uninstallState, viewModel.uninstallOutcomes, viewModel.uninstallRecords)
+        let title = UninstallTaskText.title(batch: batch, state: state, outcomes: outcomes, records: records)
+        let facts = UninstallTaskText.facts(batch: batch, state: state, outcomes: outcomes, records: records)
         return TaskHeaderModel(
             backTitle: AppDestination.apps.title, title: title, facts: facts, announcement: "\(title) \(facts)"
         )
@@ -44,11 +45,33 @@ struct UninstallTaskScreen: View {
                 isEnabled: viewModel.canConfirmUninstall && waitingFor == nil, run: viewModel.confirmUninstall
             ))
         case .uninstalling:
+            return viewModel.offersStop ? stopFooter : TaskFooterModel()
+        case .undoing:
             return TaskFooterModel()
         case .finished:
-            guard viewModel.hasRefusedApps else { return TaskFooterModel() }
-            return TaskFooterModel(secondary: [TaskAction(title: "Try Again", run: viewModel.retryRefusedApps)])
+            return resultFooter
         }
+    }
+
+    /// One app is never cut short; with one app the frame says it finishes by itself.
+    private var stopFooter: TaskFooterModel {
+        let note = viewModel.isStoppingUninstall
+            ? UninstallTaskText.stoppingNote : (viewModel.canStopUninstall ? UninstallTaskText.stopNote : "Finishes by itself.")
+        return TaskFooterModel(note: note, secondary: [
+            TaskAction(title: "Stop", isEnabled: viewModel.canStopUninstall, run: viewModel.stopUninstall),
+        ])
+    }
+
+    private var resultFooter: TaskFooterModel {
+        let blocker = viewModel.canUndoUninstall ? viewModel.undoBlocker : nil
+        let undo = TaskAction(
+            title: "Undo", symbol: "arrow.uturn.backward", isEnabled: blocker == nil, run: viewModel.undoUninstall
+        )
+        let again = TaskAction(title: "Try Again", run: viewModel.retryRefusedApps)
+        return TaskFooterModel(
+            note: blocker,
+            secondary: (viewModel.canUndoUninstall ? [undo] : []) + (viewModel.hasRefusedApps ? [again] : [])
+        )
     }
 
     // MARK: - Content
@@ -63,10 +86,23 @@ struct UninstallTaskScreen: View {
         }
     }
 
+    /// Apps finished in this run, or records put back in this Undo.
+    private func progressBar(_ batch: UninstallBatch) -> some View {
+        let isUndo = viewModel.uninstallState == .undoing
+        let total = viewModel.uninstallRunCount
+        let done = isUndo ? total - viewModel.undoQueue.count : viewModel.uninstallOutcomes.count
+        return UninstallProgressBar(
+            done: done, total: viewModel.offersStop || isUndo ? total : 1,
+            label: UninstallTaskText.title(batch: batch, state: viewModel.uninstallState, outcomes: viewModel.uninstallOutcomes)
+        )
+    }
+
     private func appList(_ batch: UninstallBatch) -> some View {
         let outcomes = Dictionary(uniqueKeysWithValues: viewModel.uninstallOutcomes.map { ($0.id, $0) })
-        let isRunning = viewModel.uninstallState == .uninstalling
-        let currentID = isRunning ? batch.items.first { outcomes[$0.id] == nil }?.id : nil
+        let inputs = UninstallRowState.Inputs(
+            state: viewModel.uninstallState, outcomes: viewModel.uninstallOutcomes,
+            records: viewModel.uninstallRecords, undoQueue: viewModel.undoQueue
+        )
         return LazyVStack(spacing: 8) {
             ForEach(batch.items) { item in
                 let outcome = outcomes[item.id]
@@ -74,7 +110,7 @@ struct UninstallTaskScreen: View {
                     item: item,
                     icon: viewModel.uninstallIcon(for: item.app),
                     outcome: outcome,
-                    isCurrent: item.id == currentID,
+                    state: UninstallRowState.of(item, in: batch, inputs),
                     isEditable: isEditable,
                     canOpen: outcome.map { !$0.kept.isEmpty } ?? item.hasFilesToShow,
                     isOpen: viewModel.isOpen(UninstallOpenKey.app(item.id)),
@@ -116,7 +152,7 @@ struct UninstallTaskScreen: View {
             item: item, outcome: outcome,
             canQuit: viewModel.quittableAppIDs.contains(item.id),
             homebrew: viewModel.homebrewRecords[item.id],
-            waitingFor: waitingFor,
+            waitingFor: waitingFor ?? (viewModel.uninstallState == .undoing ? UninstallTaskText.undoingTitle : nil),
             onQuit: { viewModel.quitAndContinue(item.app) },
             onRemoveRecord: { viewModel.removeHomebrewRecord(of: item.app) }
         )

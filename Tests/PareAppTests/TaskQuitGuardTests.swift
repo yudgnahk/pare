@@ -32,6 +32,17 @@ final class TaskQuitGuardTests: XCTestCase {
         withExtendedLifetime(flow) {}
     }
 
+    func testATaskMaySayItsOwnWordsForTheRefusal() {
+        var undoing = uninstall(.progress)
+        undoing.quitNotice = "Pare is still putting items back. Quit again when it is done."
+        let (center, flow) = makeCenter(with: undoing)
+
+        XCTAssertTrue(TaskQuitGuard(tasks: center).refusesQuit())
+
+        XCTAssertEqual(center.notice?.text, "Pare is still putting items back. Quit again when it is done.")
+        withExtendedLifetime(flow) {}
+    }
+
     func testTheNoticeLeavesWhenTheUninstallEnds() {
         let (center, flow) = makeCenter(with: uninstall(.progress))
         XCTAssertTrue(TaskQuitGuard(tasks: center).refusesQuit())

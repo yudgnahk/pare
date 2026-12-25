@@ -41,7 +41,7 @@ struct UninstallAppRow<Details: View>: View {
     let item: AppUninstallItem
     let icon: NSImage
     let outcome: AppUninstallOutcome?
-    let isCurrent: Bool
+    let state: UninstallRowState
     let isEditable: Bool
     /// False when opening would show nothing, so no chevron is drawn.
     let canOpen: Bool
@@ -79,20 +79,28 @@ struct UninstallAppRow<Details: View>: View {
                 trailing
             }
             nextStep
+            if case .undone(let undone) = state { UninstallUndoLines(undone: undone) }
             if canOpen, isOpen { details() }
         }
         .padding(scale.space(AppTheme.Spacing.md))
         .background(AppTheme.Fill.subtle, in: RoundedRectangle(cornerRadius: AppTheme.Radius.md, style: .continuous))
     }
 
+    private var stateText: String? { state.text(undoSaveFailed: outcome?.result?.undoSaveError != nil) }
+
     private var detail: String {
-        if let reason = outcome?.message ?? item.stateText { return reason }
+        if let reason = stateText ?? outcome?.message ?? item.stateText { return reason }
         return canOpen && !isOpen ? item.summary : item.app.path
     }
 
-    private var isReason: Bool { outcome != nil || item.stateText != nil }
+    private var isReason: Bool { stateText != nil || outcome != nil || item.stateText != nil }
 
     private var detailColor: Color {
+        switch state {
+        case .waiting, .working, .stopped: return AppTheme.textSecondary
+        case .undone(let undone): return undone.isComplete ? AppTheme.success : AppTheme.warning
+        case .review, .outcome: break
+        }
         if let outcome { return outcome.isClean ? AppTheme.success : AppTheme.warning }
         return item.stateText == nil ? AppTheme.textSecondary : AppTheme.warning
     }
@@ -115,16 +123,37 @@ struct UninstallAppRow<Details: View>: View {
         }
     }
 
+    /// The mark of a state the text already names.
+    private var mark: (symbol: String, color: Color)? {
+        switch state {
+        case .waiting: return ("circle", AppTheme.textTertiary)
+        case .stopped: return ("minus.circle", AppTheme.textSecondary)
+        case .undone(let undone):
+            return undone.isComplete
+                ? ("arrow.uturn.backward.circle.fill", AppTheme.success)
+                : ("exclamationmark.triangle.fill", AppTheme.warning)
+        case .outcome:
+            guard let outcome else { return nil }
+            return outcome.isClean
+                ? ("checkmark.circle.fill", AppTheme.success) : ("exclamationmark.triangle.fill", AppTheme.warning)
+        case .review, .working: return nil
+        }
+    }
+
     @ViewBuilder
     private var trailing: some View {
-        if let outcome {
-            Image(systemName: outcome.isClean ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                .foregroundStyle(outcome.isClean ? AppTheme.success : AppTheme.warning)
+        if let mark {
+            Image(systemName: mark.symbol)
+                .foregroundStyle(mark.color)
                 .accessibilityHidden(true)
-        } else if isCurrent || !item.isChecked {
+        } else if case .working(let text) = state {
             ProgressView()
                 .controlSize(.small)
-                .accessibilityLabel(isCurrent ? "Uninstalling" : "Checking leftovers")
+                .accessibilityLabel(text)
+        } else if !item.isChecked {
+            ProgressView()
+                .controlSize(.small)
+                .accessibilityLabel("Checking leftovers")
         } else if item.canProceed {
             Text(ScanReportPresenter.formatExactBytes(item.totalBytes))
                 .font(scale.font(12, weight: .semibold, design: .rounded))
