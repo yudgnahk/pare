@@ -14,7 +14,7 @@ whitespace. Cool = your disk, warm = space you can take back, green = done.
 | Token | Light | Dark | Use |
 |---|---|---|---|
 | `base` | `#F2F5F4` | `#0D1520` | Page ground |
-| `panel` | `#FFFFFF` | `#1A2B3C` | Cards, sheets |
+| `panel` | `#FFFFFF` | `#1A2B3C` | Cards |
 | `panelSecondary` | `#E8EEEE` | `#152030` | Nested wells |
 | `textPrimary` | `#14202B` | `#E4EDF2` | Body, titles |
 | `textSecondary` | `#43566A` | `#A9BCC9` | Supporting copy |
@@ -110,7 +110,7 @@ not replay its spring. Budget: at most 1 % CPU on an idle tab.
 ## Text
 
 Page subtitles have at most 6 words, or are left out. One sentence per info line. Say "Trash + Undo" once per screen.
-Details go into `.help` tooltips. Always keep: Review tags, hold reasons and counts, every Review and confirmation sheet,
+Details go into `.help` tooltips. Always keep: Review tags, hold reasons and counts, every task Review and in-place question,
 the Review, only-copy, reinstall and left-out lines of the clean Review, and the Full Disk Access and scan-warning cards.
 
 ## Screenshots
@@ -119,10 +119,11 @@ the Review, only-copy, reinstall and left-out lines of the clean Review, and the
 
 ```bash
 make build
-PARE_SNAPSHOT_DIR=docs/design/screenshots/ui-wow .build/debug/PareApp   # DEBUG builds only; quits when done
+PARE_SNAPSHOT_DIR=<new dir> PARE_SNAPSHOT_ONLY=01-,02-,03-,03b-,05b-,07- .build/debug/PareApp   # DEBUG builds only; quits when done
 ```
 
-- Add `PARE_SNAPSHOT_ONLY=01,03` to render some scenes. Run it outside the agent sandbox.
+- Copy over only the pictures already in the folder. Run it outside the agent sandbox.
+- `05b` lists the folder the app is started from: start it in a folder of invented files, never the repo or your home.
 - A snapshot run stays off the desktop: no Dock icon, no activation, and the app's own window is ordered out. Scene
   windows sit far off screen.
 - Scenes are in `Sources/PareApp/Debug/SnapshotRenderer.swift`, canned data in `SnapshotFixtures`; nothing is scanned or
