@@ -90,8 +90,8 @@ final class BrewTaskTests: XCTestCase {
         subscription.cancel()
     }
 
-    /// Upgrades belong to the updates task; adopt and leave get their screens later.
-    func testUpgradeAdoptAndLeaveGiveNoStatus() {
+    /// Upgrades belong to the updates task; leave gets its screen later.
+    func testUpgradeAndLeaveGiveNoStatus() {
         let vm = HomebrewManagerViewModel()
         var seen: [TaskStatus?] = []
         let subscription = vm.taskStatus.sink { seen.append($0) }
@@ -108,8 +108,6 @@ final class BrewTaskTests: XCTestCase {
         XCTAssertEqual(vm.leaveConfirmCask?.token, "paint")
         vm.cancelLeaveHomebrew()
 
-        let candidate = MigrationCandidate(caskToken: "paint", appName: "Paint", bundleID: nil, currentPath: "/Applications/Paint.app")
-        XCTAssertNil(BrewTaskText.status(pending: Pending(adopting: [candidate])))
         XCTAssertNil(BrewTaskText.status(pending: nil))
         XCTAssertEqual(seen, [nil])
         subscription.cancel()
