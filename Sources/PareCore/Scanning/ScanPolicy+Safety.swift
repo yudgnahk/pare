@@ -45,6 +45,13 @@ extension ScanPolicy {
         }
     }
 
+    /// The gates both developer "review required" rules apply after their own marker check.
+    static func passesDeveloperReviewGates(_ url: URL, resourceValues: URLResourceValues, category: ScanCategory) -> Bool {
+        matchesPersonaPath(url, allowedMarkers: developerReviewPathMarkers)
+            && !containsAnyMarker(url.path.lowercased(), developerReviewExclusionMarkers)
+            && passesMinimumAge(for: resourceValues, minimumAgeSeconds: defaultMinimumAgeSeconds(for: category))
+    }
+
     /// True for installer files in Downloads or Desktop; ZIPs pass because `InstallerFileRule` checked their contents.
     public static func isInstallerFile(_ url: URL) -> Bool {
         let ext = url.pathExtension.lowercased()

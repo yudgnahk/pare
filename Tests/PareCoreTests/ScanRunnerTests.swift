@@ -220,6 +220,19 @@ final class ScanRunnerTests: XCTestCase {
         XCTAssertEqual(rule.riskLevel, .review)
     }
 
+    func testDeveloperReviewRulesWaitOutTheMinimumAge() {
+        var freshValues = URLResourceValues()
+        freshValues.contentModificationDate = Date().addingTimeInterval(-3_600)
+        let support = "/Users/test/Library/Application Support"
+
+        XCTAssertFalse(VSCodeReviewRequiredStateRule().include(
+            fileURL: URL(fileURLWithPath: support + "/Code/User/workspaceStorage/abc/state.vscdb"), resourceValues: freshValues
+        ))
+        XCTAssertFalse(JetBrainsReviewRequiredRule().include(
+            fileURL: URL(fileURLWithPath: support + "/JetBrains/GoLand2025.1/plugins/pluginA/lib.jar"), resourceValues: freshValues
+        ))
+    }
+
     func testJetBrainsReviewRuleIncludesPluginsAndDriversButExcludesStatePaths() {
         let rule = JetBrainsReviewRequiredRule()
 

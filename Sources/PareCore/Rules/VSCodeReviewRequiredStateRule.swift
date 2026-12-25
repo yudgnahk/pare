@@ -20,25 +20,7 @@ public struct VSCodeReviewRequiredStateRule: ScanRule {
     }
 
     public func include(fileURL: URL, resourceValues: URLResourceValues) -> Bool {
-        let path = fileURL.path.lowercased()
-
-        let hasVscodeReviewMarker = ScanPolicy.containsAnyMarker(path, ScanPolicy.vscodeReviewStateMarkers)
-        guard hasVscodeReviewMarker else {
-            return false
-        }
-
-        guard ScanPolicy.matchesPersonaPath(fileURL, allowedMarkers: ScanPolicy.developerReviewPathMarkers) else {
-            return false
-        }
-
-        let hasExcludedMarker = ScanPolicy.containsAnyMarker(path, ScanPolicy.developerReviewExclusionMarkers)
-        guard !hasExcludedMarker else {
-            return false
-        }
-
-        return ScanPolicy.passesMinimumAge(
-            for: resourceValues,
-            minimumAgeSeconds: ScanPolicy.defaultMinimumAgeSeconds(for: category)
-        )
+        ScanPolicy.containsAnyMarker(fileURL.path.lowercased(), ScanPolicy.vscodeReviewStateMarkers)
+            && ScanPolicy.passesDeveloperReviewGates(fileURL, resourceValues: resourceValues, category: category)
     }
 }

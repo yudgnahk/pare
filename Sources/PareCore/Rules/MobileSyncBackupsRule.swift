@@ -58,7 +58,7 @@ public struct MobileSyncBackupsRule: ScanRule {
     }
 
     private static func formatAge(from date: Date, now: Date) -> String {
-        let days = Int(now.timeIntervalSince(date) / (24 * 60 * 60))
+        let days = Int(now.timeIntervalSince(date) / .day)
         if days > 365 {
             return "\(days / 365)y \(days % 365)d"
         }

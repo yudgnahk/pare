@@ -645,11 +645,7 @@ public actor CleanupEngine {
 
             // Incremental persistence: bound how many trashed items a crash can drop from the record.
             if succeeded.count % Self.incrementalSaveInterval == 0 {
-                do {
-                    try store.save(makeTransaction(succeeded))
-                } catch {
-                    transactionSaveError = error.localizedDescription
-                }
+                saveRecord()
             }
         }
 

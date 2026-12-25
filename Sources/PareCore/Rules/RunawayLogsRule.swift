@@ -12,7 +12,7 @@ public struct RunawayLogsRule: ScanRule {
 
     public static let minimumBytes: Int64 = 200 * 1024 * 1024
     /// Written this recently means a live, unrotated log rather than an old leftover.
-    public static let activeWithin: TimeInterval = 24 * 60 * 60
+    public static let activeWithin: TimeInterval = .day
     static let logExtensions: Set<String> = ["log", "out", "err"]
     /// Shared cap on visited entries so deep dot-directories cannot slow the scan.
     static let entryBudget = 100_000

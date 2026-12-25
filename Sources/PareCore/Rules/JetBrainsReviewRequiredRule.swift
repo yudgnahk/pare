@@ -17,24 +17,7 @@ public struct JetBrainsReviewRequiredRule: ScanRule {
     }
 
     public func include(fileURL: URL, resourceValues: URLResourceValues) -> Bool {
-        let path = fileURL.path.lowercased()
-
-        guard ScanPolicy.isJetBrainsReviewRequiredPath(fileURL) else {
-            return false
-        }
-
-        guard ScanPolicy.matchesPersonaPath(fileURL, allowedMarkers: ScanPolicy.developerReviewPathMarkers) else {
-            return false
-        }
-
-        let hasExcludedMarker = ScanPolicy.containsAnyMarker(path, ScanPolicy.developerReviewExclusionMarkers)
-        guard !hasExcludedMarker else {
-            return false
-        }
-
-        return ScanPolicy.passesMinimumAge(
-            for: resourceValues,
-            minimumAgeSeconds: ScanPolicy.defaultMinimumAgeSeconds(for: category)
-        )
+        ScanPolicy.isJetBrainsReviewRequiredPath(fileURL)
+            && ScanPolicy.passesDeveloperReviewGates(fileURL, resourceValues: resourceValues, category: category)
     }
 }

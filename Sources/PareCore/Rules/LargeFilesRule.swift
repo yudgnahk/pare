@@ -93,7 +93,7 @@ public struct LargeFilesRule: ScanRule {
                 let isDump = Self.isDatabaseDump(url.lastPathComponent)
                 guard bytes >= (isDump ? dumpBytes : largeFileBytes),
                       let touched = OldDownloadArchivesRule.lastTouched(values) else { continue }
-                let days = Int(reference.timeIntervalSince(touched) / 86_400)
+                let days = Int(reference.timeIntervalSince(touched) / .day)
                 guard days >= Self.minimumIdleDays else { continue }
                 candidates.append(Candidate(url: url, bytes: bytes, lastTouched: touched, days: days, isDump: isDump))
             }

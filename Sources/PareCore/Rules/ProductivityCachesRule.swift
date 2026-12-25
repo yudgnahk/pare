@@ -77,7 +77,7 @@ public struct ProductivityCachesRule: ScanRule {
         let lastUsed = resourceValues.flatMap(ScanPolicy.effectiveAgeDate(from:))
 
         if let date = lastUsed,
-           Date().timeIntervalSince(date) < Double(minAgeDays) * 24 * 60 * 60 {
+           Date().timeIntervalSince(date) < Double(minAgeDays) * .day {
             return []
         }
 

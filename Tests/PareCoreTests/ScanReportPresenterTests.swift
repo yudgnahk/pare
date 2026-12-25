@@ -76,6 +76,11 @@ final class ScanReportPresenterTests: XCTestCase {
         XCTAssertNotEqual(ScanReportPresenter.formatBytes(sixteenGiB), "16 GB")
     }
 
+    func testCountsUseEnglishSeparators() {
+        XCTAssertEqual(ScanReportPresenter.formatCount(60), "60")
+        XCTAssertEqual(ScanReportPresenter.formatCount(1_234_567), "1,234,567")
+    }
+
     func testRiskTags() {
         XCTAssertEqual(ScanReportPresenter.riskTag(.safe), "[SAFE]")
         XCTAssertEqual(ScanReportPresenter.riskTag(.review), "[REVIEW]")

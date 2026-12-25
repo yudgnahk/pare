@@ -21,7 +21,7 @@ public actor ProjectRootDiscovery {
     private var inFlight: Task<[URL], Never>?
 
     /// How long discovered roots are trusted before Spotlight is queried again.
-    public static let refreshInterval: TimeInterval = 24 * 3600
+    public static let refreshInterval: TimeInterval = .day
 
     public init(storeURL: URL? = nil) {
         self.init(storeURL: storeURL, spotlightSearch: { await SpotlightQueryRunner.run() })

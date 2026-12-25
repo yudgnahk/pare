@@ -34,7 +34,7 @@ extension ScanPolicy {
     }
 
     /// An older store written this recently may still serve a project pinned to an older pnpm through corepack.
-    public static let pnpmStoreRecentWriteSeconds: TimeInterval = 14 * 24 * 60 * 60
+    public static let pnpmStoreRecentWriteSeconds: TimeInterval = 14 * .day
 
     /// A store version strictly older than the active one, in the same store root, as a real folder, with no installed
     /// packages and not written recently. Nil `activeStore` (pnpm absent or silent) fails closed.

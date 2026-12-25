@@ -12,9 +12,9 @@ public struct CrashLoopRule: ScanRule {
 
     /// Reports inside one `window` that count as a crash loop.
     public static let minimumReports = 10
-    public static let window: TimeInterval = 2 * 24 * 60 * 60
+    public static let window: TimeInterval = 2 * .day
     /// Older reports are history, not an ongoing loop.
-    public static let lookback: TimeInterval = 30 * 24 * 60 * 60
+    public static let lookback: TimeInterval = 30 * .day
 
     static let reportExtensions: Set<String> = ["ips", "crash"]
     /// Enough for the one-line `.ips` JSON header.
@@ -53,7 +53,7 @@ public struct CrashLoopRule: ScanRule {
         let dates = reports.map(\.date).sorted()
         let peak = Self.densestWindowCount(dates)
         guard peak >= Self.minimumReports else { return nil }
-        let days = Int(Self.window / (24 * 60 * 60))
+        let days = Int(Self.window / .day)
         let safeName = app.replacingOccurrences(of: "/", with: ":")
         return ScanFinding(
             category: category,

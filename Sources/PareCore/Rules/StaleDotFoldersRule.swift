@@ -52,7 +52,7 @@ public struct StaleDotFoldersRule: ScanRule {
                   !ScanPolicy.isNeverCleanPath(folder),
                   !ScanPolicy.holdsNeverCleanLocation(folder, home: home),
                   let newest = Self.newestWrite(in: folder) else { continue }
-            let days = Int(reference.timeIntervalSince(newest) / 86_400)
+            let days = Int(reference.timeIntervalSince(newest) / .day)
             guard days > Self.minimumIdleDays else { continue }
             let sized = environment.sizeIndex.directorySizeResult(url: folder)
             guard sized.bytes >= minimumBytes else { continue }

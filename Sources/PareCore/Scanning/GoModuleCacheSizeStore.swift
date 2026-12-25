@@ -5,7 +5,7 @@ import Foundation
 public final class GoModuleCacheSizeStore: @unchecked Sendable {
     public static let shared = GoModuleCacheSizeStore()
     /// A stored size is measured again after this long, even when the fingerprint still matches.
-    public static let maxAge: TimeInterval = 24 * 3600
+    public static let maxAge: TimeInterval = .day
 
     struct Entry: Codable, Equatable {
         let bytes: Int64

@@ -4,7 +4,7 @@ import Foundation
 
 extension ScanPolicy {
 
-    public static let defaultCacheMinAgeSeconds: TimeInterval = 3 * 24 * 60 * 60
+    public static let defaultCacheMinAgeSeconds: TimeInterval = 3 * .day
 
     /// No age gate for download caches: they are rebuilt on demand.
     public static let reconstructibleCacheMinAgeSeconds: TimeInterval = 0
@@ -13,17 +13,17 @@ extension ScanPolicy {
     // Rules must use these, never inline literals.
 
     /// Older sibling backup of a device that has a newer backup.
-    public static let deviceBackupStaleAgeSeconds: TimeInterval = 30 * 24 * 60 * 60
+    public static let deviceBackupStaleAgeSeconds: TimeInterval = 30 * .day
     /// The ONLY backup of a device — flag much later (180 days).
-    public static let deviceBackupSingleStaleAgeSeconds: TimeInterval = 180 * 24 * 60 * 60
+    public static let deviceBackupSingleStaleAgeSeconds: TimeInterval = 180 * .day
     /// Orphaned LaunchAgent plists — don't flag recently installed agents.
-    public static let launchAgentOrphanMinAgeSeconds: TimeInterval = 30 * 24 * 60 * 60
+    public static let launchAgentOrphanMinAgeSeconds: TimeInterval = 30 * .day
     /// Website data and autofill (`BrowserReviewDataRule`).
-    public static let browserReviewDataMinAgeSeconds: TimeInterval = 30 * 24 * 60 * 60
+    public static let browserReviewDataMinAgeSeconds: TimeInterval = 30 * .day
     /// Superseded JetBrains IDE version data.
-    public static let jetBrainsStaleVersionMinAgeSeconds: TimeInterval = 90 * 24 * 60 * 60
+    public static let jetBrainsStaleVersionMinAgeSeconds: TimeInterval = 90 * .day
     /// Installer files — give users time to install before flagging.
-    public static let installerFileMinAgeSeconds: TimeInterval = 7 * 24 * 60 * 60
+    public static let installerFileMinAgeSeconds: TimeInterval = 7 * .day
 
     /// Age gate for cleanup re-checks. Reconstructible package caches use a short
     /// floor and rebuildable browser caches under `home` none; other categories keep their default.
@@ -57,13 +57,13 @@ extension ScanPolicy {
              .developerSimulatorCaches, .designerCaches, .videoBuilderCaches, .aiToolCaches:
             return defaultCacheMinAgeSeconds  // 3 days
         case .logsAndCrashReports:
-            return 24 * 60 * 60  // 1 day
+            return .day
         case .installerFiles:
             return installerFileMinAgeSeconds
         case .developerBuildArtifacts, .applications:
             return nil
         case .projectArtifacts:
-            return 7 * 24 * 60 * 60  // 7 days — avoid flagging freshly created build dirs
+            return 7 * .day  // avoid flagging freshly created build dirs
         case .deviceBackups:
             return deviceBackupStaleAgeSeconds
         case .productivityCaches:

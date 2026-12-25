@@ -11,7 +11,7 @@ public struct MemoryPressureRule: ScanRule {
     public let confidence: Double = 0.85
 
     /// Only events this recent are worth mentioning.
-    public static let recentEventWindowSeconds: TimeInterval = 7 * 24 * 60 * 60
+    public static let recentEventWindowSeconds: TimeInterval = 7 * .day
     /// Bounds the work: reports in the window are read newest first until this many bytes (~180 real reports).
     /// A count cap would let frequent single-app reports hide an older system-wide shortage.
     public static let maxBytesInspected: Int64 = 64 * 1024 * 1024

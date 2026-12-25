@@ -58,6 +58,14 @@ public enum ScanReportPresenter {
         return bytes > 0 ? "≥ " + formatBytes(bytes) : "size unknown"
     }
 
+    /// `12,345`, with English separators like the text around it.
+    static func formatCount(_ value: Int) -> String {
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "en_US")
+        formatter.numberStyle = .decimal
+        return formatter.string(from: NSNumber(value: value)) ?? String(value)
+    }
+
     /// Bracketed risk tag for terminal/report output, e.g. `[SAFE]`.
     public static func riskTag(_ level: RiskLevel) -> String {
         switch level {

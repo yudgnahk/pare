@@ -54,7 +54,7 @@ extension ScanPolicy {
 
     public static func projectDependencyInactivitySeconds(for tier: DiskPressureTier) -> TimeInterval {
         let days = projectDependencyInactiveDays[tier] ?? projectDependencyInactiveDays[.comfortable] ?? 14
-        return max(TimeInterval(days) * 24 * 60 * 60, projectDependencyMinimumInactiveSeconds)
+        return max(TimeInterval(days) * .day, projectDependencyMinimumInactiveSeconds)
     }
 
     /// The lockfile next to `dependency` that matches its kind, or nil.

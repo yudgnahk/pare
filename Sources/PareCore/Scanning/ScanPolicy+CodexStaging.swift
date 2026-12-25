@@ -17,7 +17,7 @@ extension ScanPolicy {
     static let codexStagingNeverPrefixes = ["marketplace-backup-"]
 
     /// A staging folder untouched this long was abandoned by an interrupted install or upgrade.
-    public static let codexStagingMinAgeSeconds: TimeInterval = 30 * 24 * 60 * 60
+    public static let codexStagingMinAgeSeconds: TimeInterval = 30 * .day
 
     public static func isCodexStagingEntryName(_ name: String) -> Bool {
         !codexStagingNeverPrefixes.contains { name.hasPrefix($0) }

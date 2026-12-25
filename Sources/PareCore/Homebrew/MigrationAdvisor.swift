@@ -5,7 +5,7 @@ public actor MigrationAdvisor {
 
     private static let catalogURL = URL(string: "https://formulae.brew.sh/api/cask.json")!
     private static let cacheFilename = "brew_cask_catalog.json"
-    private static let cacheTTL: TimeInterval = 86_400  // 24 hours
+    private static let cacheTTL: TimeInterval = .day
 
     /// Injected session — tests pass a `URLSession` whose configuration registers
     /// a stub `URLProtocol` so catalog fetches run without network access.

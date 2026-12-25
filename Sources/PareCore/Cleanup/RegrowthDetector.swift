@@ -24,7 +24,7 @@ public struct RegrowthDetector: Sendable {
 
     public func apply(to findings: [ScanFinding]) -> [ScanFinding] {
         let current = now()
-        let cleans = recentCleans(since: current.addingTimeInterval(-Double(Self.regrowthWindowDays) * 86_400))
+        let cleans = recentCleans(since: current.addingTimeInterval(-Double(Self.regrowthWindowDays) * .day))
         guard !cleans.isEmpty else { return findings }
         return findings.map { (finding: ScanFinding) -> ScanFinding in
             guard finding.riskLevel != .advanced,
@@ -50,7 +50,7 @@ public struct RegrowthDetector: Sendable {
     }
 
     private func demoted(_ finding: ScanFinding, sinceLastClean interval: TimeInterval) -> ScanFinding {
-        let days = max(1, Int((interval / 86_400).rounded(.up)))
+        let days = max(1, Int((interval / .day).rounded(.up)))
         let size = ByteCountFormatter.string(fromByteCount: finding.sizeBytes, countStyle: .file)
         return finding.copy(
             riskLevel: .review,

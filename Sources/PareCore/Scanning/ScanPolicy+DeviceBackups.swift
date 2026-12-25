@@ -65,7 +65,7 @@ public enum DeviceBackupRefusal: Sendable, Equatable {
         }
     }
 
-    private static func days(_ seconds: TimeInterval) -> Int { Int(seconds / (24 * 60 * 60)) }
+    private static func days(_ seconds: TimeInterval) -> Int { Int(seconds / .day) }
 }
 
 public enum DeviceBackupDecision: Sendable, Equatable {

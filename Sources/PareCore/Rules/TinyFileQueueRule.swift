@@ -31,7 +31,7 @@ public struct TinyFileQueueRule: ScanRule {
 
         public static let `default` = Thresholds(
             minimumFileCount: 100_000, tinyFileBytes: 4096, minimumTinyFraction: 0.9,
-            minimumAllocatedToLogicalRatio: 4, minimumAgeSeconds: 30 * 24 * 60 * 60
+            minimumAllocatedToLogicalRatio: 4, minimumAgeSeconds: 30 * .day
         )
     }
 
@@ -204,7 +204,7 @@ public struct TinyFileQueueRule: ScanRule {
               stats.allocated > 0,
               Double(stats.allocated) >= thresholds.minimumAllocatedToLogicalRatio * Double(max(stats.logical, 1)),
               let newest = stats.newest, now().timeIntervalSince(newest) >= thresholds.minimumAgeSeconds else { return nil }
-        let count = Self.grouped(stats.files)
+        let count = ScanReportPresenter.formatCount(stats.files)
         let average = ByteCountFormatter.string(fromByteCount: stats.logical / Int64(stats.files), countStyle: .file)
         let onDisk = ByteCountFormatter.string(fromByteCount: stats.allocated, countStyle: .file)
         return ScanFinding(
@@ -217,12 +217,5 @@ public struct TinyFileQueueRule: ScanRule {
             confidence: confidence,
             annotations: [.explainOnly(action: "Clear it from \(app) or contact its support"), .noteAction(.revealInFinder(path: url.path))]
         )
-    }
-
-    private static func grouped(_ value: Int) -> String {
-        let formatter = NumberFormatter()
-        formatter.locale = Locale(identifier: "en_US")
-        formatter.numberStyle = .decimal
-        return formatter.string(from: NSNumber(value: value)) ?? String(value)
     }
 }

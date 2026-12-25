@@ -147,8 +147,8 @@ public struct ProjectDependenciesRule: ScanRule {
     }
 
     private func reasonText(for url: URL, inactiveSince activity: Date, tier: DiskPressureTier, now: Date) -> String {
-        let days = max(0, Int((now.timeIntervalSince(activity) / (24 * 60 * 60)).rounded()))
-        let threshold = Int(ScanPolicy.projectDependencyInactivitySeconds(for: tier) / (24 * 60 * 60))
+        let days = max(0, Int((now.timeIntervalSince(activity) / .day).rounded()))
+        let threshold = Int(ScanPolicy.projectDependencyInactivitySeconds(for: tier) / .day)
         let pressure: String
         switch tier {
         case .comfortable: pressure = "\(threshold)-day threshold"

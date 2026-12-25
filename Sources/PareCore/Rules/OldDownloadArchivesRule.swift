@@ -68,7 +68,7 @@ public struct OldDownloadArchivesRule: ScanRule {
               let allocated = (values.totalFileAllocatedSize ?? values.fileAllocatedSize).map(Int64.init),
               allocated > minimumAllocatedBytes,
               let lastTouched = Self.lastTouched(values) else { return nil }
-        let days = Int(now.timeIntervalSince(lastTouched) / 86_400)
+        let days = Int(now.timeIntervalSince(lastTouched) / .day)
         guard days > Self.minimumAgeDays, !InstallerFileRule.isInstallerZip(at: url) else { return nil }
         return Candidate(url: url, allocated: allocated, lastTouched: lastTouched, days: days)
     }

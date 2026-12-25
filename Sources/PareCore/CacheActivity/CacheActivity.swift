@@ -19,8 +19,8 @@ public enum CacheActivityClassifier {
     ) -> CacheActivity {
         guard let newestEntryDate else { return .warm }
         let age = now.timeIntervalSince(newestEntryDate)
-        if age <= Double(hotDays) * 86_400 { return .hot }
-        if age >= Double(coldDays) * 86_400 { return .cold }
+        if age <= Double(hotDays) * .day { return .hot }
+        if age >= Double(coldDays) * .day { return .cold }
         return .warm
     }
 }
@@ -40,7 +40,7 @@ public struct CacheActivityLabel: Sendable, Equatable {
 
     public func text(now: Date) -> String {
         guard let newestEntryDate else { return "Last write unknown" }
-        let days = max(0, Int(now.timeIntervalSince(newestEntryDate) / 86_400))
+        let days = max(0, Int(now.timeIntervalSince(newestEntryDate) / .day))
         switch activity {
         case .hot: return "Written to recently"
         case .warm, .cold: return "Last written \(days) day\(days == 1 ? "" : "s") ago"

@@ -47,7 +47,7 @@ public struct PartialDownloadsRule: ScanRule {
         var candidates: [Candidate] = []
         func consider(_ url: URL, headline: (Int) -> String, action: String) {
             guard let lastWrite = Self.lastWrite(of: url) else { return }
-            let days = Int(reference.timeIntervalSince(lastWrite) / 86_400)
+            let days = Int(reference.timeIntervalSince(lastWrite) / .day)
             guard days >= Self.minimumIdleDays else { return }
             guard let sized = Self.size(of: url, environment: environment), sized.bytes >= minimumBytes else { return }
             candidates.append(Candidate(url: url, bytes: sized.bytes, isComplete: sized.isComplete,
