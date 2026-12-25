@@ -94,8 +94,33 @@ network rates use `formatBytes` (1000³).
 
 The SMC connection opens on first sample and closes when the tab hides. Its struct layout and keys are
 undocumented (public IOKit calls only), so every value is range-checked and a failure reads as "—".
-A one-line status (memory pressure,
-heat, low disk, heavy swap, busy CPU, else "All normal.") replaces a health score.
+A verdict (see Health verdict) replaces a health score.
+
+## Health verdict (2026-12-26)
+
+`SystemHealth` gives a title and one line. The most severe line wins (critical, warning, notice); a tie goes to the upper row.
+
+| When | Title | Line |
+|---|---|---|
+| pressure critical / warning | Memory is critically low / under pressure | memory holders |
+| thermal serious or worse | Your Mac is running hot | CPU holder |
+| swap ≥ `HeavySwap.limitBytes` | Heavy swap: N GB | memory holders, plus "and the disk is nearly full" under `LowDisk` |
+| CPU ≥ 90 % for 3 samples in a row | CPU is busy | CPU holder |
+| pressure or swap unread | Health partly unknown | the first one missing |
+| otherwise | All normal | Nothing needs quitting. |
+
+Low disk alone gives no verdict: the sidebar meter shows it. Holders (`ProcessHolders`) are top-level branches by
+derived name: at most two with 10 % of physical memory each, or the busiest one from 50 % CPU. None: "No single
+app stands out." GPU, network, temperature and fan never change the verdict. `VitalsHistory` keeps 60 readings in
+memory, cleared after a 10 s gap (the tab was left); a missing reading stays missing.
+
+## Sort and search (pure, not on screen yet)
+
+- `ProcessTreeSorter`: siblings at every level by branch memory or CPU, descending; without a CPU reading, by
+  memory. Given `keeping` places, rows stay put and new processes go to the end of their level.
+- `ProcessSearch`: every word must be found, ignoring case and accents, in one process's name, executable name or
+  Paseo project. Matches keep their subtree; ancestors stay, opened, with their true totals. The result is for
+  display only: quit eligibility always reads the whole tree. Arguments are not kept, so they cannot be searched.
 
 ## Quit (2026-12-06)
 

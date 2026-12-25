@@ -116,7 +116,7 @@ caches and the Docker VM disk (if present) can never be ticked.
 
 **9. Processes tab.**
 *Expected:* a process tree with Memory, Resident and CPU; CPU reads "—" for the first sample, then
-numbers. The CPU, GPU, Memory, Swap, Free space, Network and Thermals cards and the status line fill
+numbers. The CPU, GPU, Memory, Swap, Free space, Network and Thermals cards and the health verdict fill
 in (an unknown value reads "—"). "Many copies" chips appear when a process runs 2+ times, and clicking
 one expands those branches. Tick `qtest-sleep` → **Quit…** → confirm: it exits. Pare itself and system
 processes (for example anything under `/usr/libexec`) have a greyed-out checkbox whose tooltip gives

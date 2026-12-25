@@ -13,6 +13,7 @@ final class ProcessMonitorViewModel: ObservableObject {
     /// Checked when the tab opens; hides "Open in Paseo" when the app is not installed.
     @Published private(set) var canOpenPaseo = false
     @Published private(set) var vitals: SystemVitalsReading?
+    @Published private(set) var history = VitalsHistory()
     @Published private(set) var eligibility: [ProcessID: ProcessQuitEligibility] = [:]
     /// Processes ticked for Quit; only `.allowed` ones, pruned on every refresh.
     @Published var selection: Set<ProcessID> = []
@@ -102,7 +103,10 @@ final class ProcessMonitorViewModel: ObservableObject {
     func refreshOnce() async {
         if let vitalsMonitor {
             let reading = await vitalsMonitor.refresh()
-            if !Task.isCancelled { vitals = reading }
+            if !Task.isCancelled {
+                vitals = reading
+                history = history.appending(reading, atNanos: clock_gettime_nsec_np(CLOCK_UPTIME_RAW))
+            }
         }
         do {
             let tree = try await monitor.refresh()

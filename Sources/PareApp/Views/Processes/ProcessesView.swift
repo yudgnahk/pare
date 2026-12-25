@@ -11,6 +11,10 @@ struct ProcessesView: View {
     @State private var hostID = UUID()
     @State private var isWindowVisible = true
 
+    private var health: SystemHealth {
+        SystemHealth.make(vitals: viewModel.vitals, volume: volume.usage, tree: viewModel.tree, history: viewModel.history)
+    }
+
     var body: some View {
         ModuleChrome(destination: .processes) {
             content
@@ -77,7 +81,7 @@ struct ProcessesView: View {
                 if case .error(let message) = viewModel.state {
                     ErrorBanner(message: message)
                 }
-                SystemVitalsPanel(vitals: viewModel.vitals, volume: volume.usage)
+                SystemVitalsPanel(health: health, vitals: viewModel.vitals, volume: volume.usage)
                 if !viewModel.kinds.isEmpty {
                     ProcessKindStrip(kinds: viewModel.kinds) { viewModel.expandBranches(containing: $0) }
                 }

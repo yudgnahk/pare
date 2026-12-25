@@ -44,19 +44,17 @@ struct VitalCard: View {
     }
 }
 
-/// CPU · GPU · Memory · Swap · Free space · Network · Thermals, plus the status line.
+/// CPU · GPU · Memory · Swap · Free space · Network · Thermals, plus the health verdict.
 struct SystemVitalsPanel: View {
+    let health: SystemHealth
     let vitals: SystemVitalsReading?
     let volume: VolumeUsage?
 
     @Environment(\.pareDisplayScale) private var scale
 
     var body: some View {
-        let status = SystemStatusLine.make(vitals, volume: volume)
         VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
-            Label(status.text, systemImage: status.severity == .normal ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                .font(scale.font(13, weight: .semibold))
-                .foregroundStyle(Self.color(status.severity))
+            verdict
             // One row, else 4 + 3, else adaptive. A non-lazy Grid reports its widest card's ideal width,
             // so ViewThatFits skips it when a detail line would truncate.
             ViewThatFits(in: .horizontal) {
@@ -75,6 +73,20 @@ struct SystemVitalsPanel: View {
         }
     }
 
+    private var verdict: some View {
+        HStack(alignment: .firstTextBaseline, spacing: AppTheme.Spacing.sm) {
+            Label(health.title, systemImage: Self.symbol(health.severity))
+                .font(scale.font(13, weight: .semibold))
+                .foregroundStyle(Self.color(health.severity))
+            Text(health.detail)
+                .font(scale.rowMeta)
+                .foregroundStyle(AppTheme.textSecondary)
+                .lineLimit(1)
+                .help(health.detailHelp ?? health.detail)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
     @ViewBuilder
     private var cards: some View {
         firstRow
@@ -88,7 +100,7 @@ struct SystemVitalsPanel: View {
         VitalCard(title: "GPU", value: Self.percent(vitals?.gpuPercent))
         VitalCard(title: "Memory", value: Self.bytes(vitals?.memoryUsedBytes),
                   detail: vitals?.memoryTotalBytes.map { "of " + ProcessFormat.memory($0) },
-                  badge: Self.pressureBadge(vitals?.memoryPressure),
+                  badge: SystemHealth.memoryTag(vitals?.memoryPressure).map { ($0.text, Self.color($0.severity)) },
                   help: "App, wired and compressed memory, as Activity Monitor counts it.")
         VitalCard(title: "Swap", value: Self.bytes(vitals?.swapUsedBytes),
                   detail: vitals?.swapTotalBytes.map { "of " + ProcessFormat.memory($0) })
@@ -106,10 +118,18 @@ struct SystemVitalsPanel: View {
                   help: "Hottest CPU sensor and fan speed, read only.")
     }
 
-    static func color(_ severity: SystemStatusLine.Severity) -> Color {
+    static func symbol(_ severity: SystemHealth.Severity) -> String {
+        switch severity {
+        case .normal: return "checkmark.circle.fill"
+        case .unknown: return "questionmark.circle.fill"
+        case .notice, .warning, .critical: return "exclamationmark.triangle.fill"
+        }
+    }
+
+    static func color(_ severity: SystemHealth.Severity) -> Color {
         switch severity {
         case .normal: return AppTheme.success
-        case .notice: return AppTheme.textSecondary
+        case .unknown, .notice: return AppTheme.textSecondary
         case .warning: return AppTheme.warning
         case .critical: return AppTheme.review
         }
@@ -148,14 +168,6 @@ struct SystemVitalsPanel: View {
         return "Fan \(Int(rpm.rounded()).formatted()) rpm"
     }
 
-    static func pressureBadge(_ pressure: MemoryPressure?) -> (text: String, color: Color)? {
-        switch pressure {
-        case .warning: return ("Pressure", AppTheme.warning)
-        case .critical: return ("Critical", AppTheme.review)
-        default: return nil
-        }
-    }
-
     static func thermalBadge(_ thermal: ThermalLevel?) -> (text: String, color: Color)? {
         switch thermal {
         case .serious: return ("Hot", AppTheme.warning)
@@ -168,7 +180,9 @@ struct SystemVitalsPanel: View {
 #if DEBUG
 struct SystemVitalsPanel_Previews: PreviewProvider {
     static var previews: some View {
-        SystemVitalsPanel(vitals: SnapshotFixtures.vitals, volume: VolumeUsage(name: "Macintosh HD", totalBytes: 228 << 30, availableBytes: 35 << 30))
+        let volume = VolumeUsage(name: "Macintosh HD", totalBytes: 228 << 30, availableBytes: 35 << 30)
+        let health = SystemHealth.make(vitals: SnapshotFixtures.vitals, volume: volume, tree: SnapshotFixtures.processTree, history: VitalsHistory())
+        SystemVitalsPanel(health: health, vitals: SnapshotFixtures.vitals, volume: volume)
             .frame(width: 760)
             .padding(24)
             .background(AppTheme.base)
