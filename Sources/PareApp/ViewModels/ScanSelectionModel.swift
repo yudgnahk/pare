@@ -18,7 +18,7 @@ struct ScanSelectionModel {
     private(set) var selectedReviewBytes: Int64 = 0
     /// The part of the selection the engine would delete for good.
     private(set) var selectedPermanent = CleanupRouteTotals.Part.zero
-    /// Selected paths that were written to recently, for the confirmation sheet.
+    /// Selected paths that were written to recently, for the Review.
     private(set) var selectedHotCount: Int = 0
     /// Paths labelled hot this scan: folder coverage and bulk actions skip them, only their own row ticks them.
     private(set) var hotPaths: Set<String> = []

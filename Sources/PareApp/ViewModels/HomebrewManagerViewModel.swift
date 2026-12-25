@@ -409,7 +409,7 @@ final class HomebrewManagerViewModel: ObservableObject {
         return step.targets.lazy.compactMap { pending.appToQuit(for: $0, among: open) }.first
     }
 
-    /// Asked again right before the command: the app or the cask may no longer be what the sheet showed.
+    /// Asked again right before the command: the app or the cask may no longer be what the Review showed.
     private func changedCandidate(in step: BrewStep, of pending: PendingConfirmation) async -> MigrationCandidate? {
         for candidate in pending.candidates where step.targets.contains(where: { $0.token == candidate.caskToken }) {
             let verdict = await AdoptChecker(runner: runner).verdict(for: candidate)

@@ -164,7 +164,7 @@ struct UpdateReviewText {
     /// Named only where the screen has, or could have, a second group.
     var homebrewTitle: String? { isForApps && !review.plan.homebrewItems.isEmpty ? UpdateHandoffText.homebrewTitle : nil }
 
-    /// The sentences the confirmation sheet had, on the same conditions.
+    /// The notes and warnings, on the same conditions as every other Homebrew request.
     private var asked: HomebrewManagerViewModel.PendingConfirmation {
         HomebrewManagerViewModel.PendingConfirmation(action: .upgradePackages, steps: steps)
     }

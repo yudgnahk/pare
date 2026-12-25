@@ -32,7 +32,7 @@ extension HomebrewManagerViewModel {
         /// Adopt only: the apps, and what Homebrew says about each by cask; nil until it has answered.
         private(set) var candidates: [MigrationCandidate] = []
         private(set) var verdicts: [String: AdoptVerdict]?
-        /// The casks as the user saw them; a reload while the sheet is open must not change what was agreed to.
+        /// The casks as the user saw them; a reload while the Review is open must not change what was agreed to.
         var casks: [BrewCask] = []
         /// By cask token, an app the user asked to update; Homebrew names no path for some casks.
         private(set) var appPaths: [String: String] = [:]

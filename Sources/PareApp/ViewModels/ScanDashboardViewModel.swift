@@ -82,7 +82,7 @@ final class ScanDashboardViewModel: ObservableObject {
 
     /// Shared FDA state machine (also used by Settings).
     let permissions = PermissionCoachingModel()
-    /// Cleanup lifecycle (pending sheet + engine calls + undo), shared with the Disk Analyzer.
+    /// Cleanup lifecycle (engine calls and undo), shared with the Disk Analyzer.
     let cleanup: CleanupCoordinator
     /// Runs after cache or project labels changed what the list holds back; an open clean Review looks again.
     var onActivityLabelsApplied: () -> Void = {}

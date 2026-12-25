@@ -7,7 +7,7 @@ struct CategoryTotal: Equatable {
     let part: CleanupRouteTotals.Part
 }
 
-// MARK: - Deletion route totals (action bar and confirmation sheet)
+// MARK: - Deletion route totals (action bar and Review)
 
 extension ScanDashboardViewModel {
     var selectedTotals: CleanupRouteTotals { selection.selectedTotals }
@@ -30,7 +30,7 @@ extension ScanDashboardViewModel {
 
     // MARK: Confirmation copy
 
-    /// Ticked possible only copies; the Clean Selected sheet names each one.
+    /// Ticked possible only copies; the Review names each one.
     var selectedOnlyCopies: [ScanFinding] {
         heldOnlyCopyPaths.filter(selection.isSelected(path:)).sorted().compactMap { findingsByPath[$0] }
     }

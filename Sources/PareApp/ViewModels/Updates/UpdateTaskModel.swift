@@ -173,7 +173,7 @@ enum UpdateTaskText {
         )
     }
 
-    /// Not destructive, so the primary keeps Return, as the sheet's button did.
+    /// Not destructive, so the primary keeps Return.
     static func reviewFooter(_ text: UpdateReviewText, waitingFor: String?, confirm: @escaping () -> Void) -> TaskFooterModel {
         TaskFooterModel(
             note: waitingFor.map(TaskBusyText.waiting(for:)),
