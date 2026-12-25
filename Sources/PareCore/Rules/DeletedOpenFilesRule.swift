@@ -103,7 +103,7 @@ public struct DeletedOpenFilesRule: ScanRule {
         // An unknown path counts as an app, so the holder is still named and offered.
         let isSystem = !paths.isEmpty && paths.allSatisfy(ProcessPolicy.isSystemExecutable(path:))
         let name = paths.lazy.compactMap(ProcessPolicy.appDisplayName(path:)).first ?? command
-        let size = ByteCountFormatter.string(fromByteCount: holder.bytes, countStyle: .file)
+        let size = ScanReportPresenter.formatBytes(holder.bytes)
         let shared = otherCommands.isEmpty ? "" : " (also held by \(otherCommands.joined(separator: ", ")))"
         let identity = DeletedFilesHolder(command: command, displayName: name, pids: pids, isSystem: isSystem)
         return ScanFinding(

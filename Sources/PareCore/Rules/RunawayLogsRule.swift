@@ -92,7 +92,7 @@ public struct RunawayLogsRule: ScanRule {
     }
 
     private func finding(for url: URL, bytes: Int64, modified: Date) -> ScanFinding {
-        let size = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+        let size = ScanReportPresenter.formatBytes(bytes)
         return ScanFinding(
             category: category,
             riskLevel: riskLevel,

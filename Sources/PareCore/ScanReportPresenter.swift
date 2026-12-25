@@ -39,6 +39,11 @@ public enum ScanReportPresenter {
         format(bytes, style: .file)
     }
 
+    /// Same as `formatBytes` from 1 KB up; smaller sizes read "512 bytes" instead of "1 KB".
+    public static func formatExactBytes(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+
     /// Formats RAM, swap and process memory (1 GB = 1024³, as Activity Monitor), so a 16 GB Mac reads 16 GB.
     public static func formatMemory(_ bytes: Int64) -> String {
         // The formatter spells zero as "Zero KB".

@@ -51,7 +51,7 @@ public struct RegrowthDetector: Sendable {
 
     private func demoted(_ finding: ScanFinding, sinceLastClean interval: TimeInterval) -> ScanFinding {
         let days = max(1, Int((interval / .day).rounded(.up)))
-        let size = ByteCountFormatter.string(fromByteCount: finding.sizeBytes, countStyle: .file)
+        let size = ScanReportPresenter.formatExactBytes(finding.sizeBytes)
         return finding.copy(
             riskLevel: .review,
             reason: finding.reason + " — came back to \(size) within \(days) day\(days == 1 ? "" : "s") "

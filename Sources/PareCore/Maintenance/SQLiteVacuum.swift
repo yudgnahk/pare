@@ -217,6 +217,6 @@ public struct SQLiteVacuumRunner: Sendable {
 
     private static func formatted(_ bytes: Int64?) -> String {
         guard let bytes else { return "unknown" }
-        return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+        return ScanReportPresenter.formatExactBytes(bytes)
     }
 }

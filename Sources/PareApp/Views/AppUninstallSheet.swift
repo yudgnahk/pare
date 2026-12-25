@@ -76,7 +76,7 @@ struct AppUninstallSheet: View {
         case .uninstalling: return "Moving to Trash…"
         case .idle, .confirming:
             guard batch.isChecked else { return "Checking leftovers…" }
-            return "\(ByteCountFormatter.string(fromByteCount: batch.totalBytes, countStyle: .file)) to Trash · Undo in History"
+            return "\(ScanReportPresenter.formatExactBytes(batch.totalBytes)) to Trash · Undo in History"
         }
     }
 
@@ -252,7 +252,7 @@ private struct UninstallAppCard: View {
                 .controlSize(.small)
                 .accessibilityLabel(isCurrent ? "Uninstalling" : "Checking leftovers")
         } else if item.canProceed {
-            Text(ByteCountFormatter.string(fromByteCount: item.totalBytes, countStyle: .file))
+            Text(ScanReportPresenter.formatExactBytes(item.totalBytes))
                 .font(scale.font(12, weight: .semibold, design: .rounded))
                 .foregroundStyle(AppTheme.textPrimary)
         }
@@ -323,7 +323,7 @@ private struct UninstallPathLine: View {
             }
             Spacer(minLength: 8)
             if sizeBytes > 0 {
-                Text(ByteCountFormatter.string(fromByteCount: sizeBytes, countStyle: .file))
+                Text(ScanReportPresenter.formatExactBytes(sizeBytes))
                     .font(scale.rowMeta)
                     .foregroundStyle(AppTheme.textSecondary)
             }

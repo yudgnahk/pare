@@ -52,7 +52,7 @@ public struct DiagnosticNote: Identifiable, Sendable, Equatable {
         if apps.count == 1, systemBytes == 0 { return note(for: apps[0].0) }
 
         let totalBytes = findings.reduce(0) { $0 + $1.sizeBytes }
-        let total = format(totalBytes)
+        let total = ScanReportPresenter.formatExactBytes(totalBytes)
         let detail = findings.map(\.reason).joined(separator: "\n")
         guard !apps.isEmpty else {
             return DiagnosticNote(
@@ -65,7 +65,7 @@ public struct DiagnosticNote: Identifiable, Sendable, Equatable {
         let rest = names.count > maxNamedApps ? " +\(names.count - maxNamedApps)" : ""
         let appCount = names.count == 1 ? "1 app" : "\(names.count) apps"
         let macOS = systemBytes > 0 ? " and macOS" : ""
-        let restart = systemBytes > 0 ? "; restart your Mac for the \(format(systemBytes)) macOS holds" : ""
+        let restart = systemBytes > 0 ? "; restart your Mac for the \(ScanReportPresenter.formatExactBytes(systemBytes)) macOS holds" : ""
         return DiagnosticNote(
             id: "deleted-files-holders",
             headline: "\(total) held by deleted files in \(appCount)\(macOS)",
@@ -74,10 +74,6 @@ public struct DiagnosticNote: Identifiable, Sendable, Equatable {
             detail: detail,
             sizeBytes: totalBytes
         )
-    }
-
-    private static func format(_ bytes: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
     }
 
     private static func holder(of finding: ScanFinding) -> DeletedFilesHolder? {

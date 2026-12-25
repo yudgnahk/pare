@@ -494,7 +494,7 @@ private struct FormulaRow: View {
                 .lineLimit(1)
 
             Text(formula.sizeBytes > 0
-                ? ByteCountFormatter.string(fromByteCount: formula.sizeBytes, countStyle: .file)
+                ? ScanReportPresenter.formatExactBytes(formula.sizeBytes)
                 : "—")
                 .font(scale.font(12, weight: .semibold, design: .rounded))
                 .foregroundStyle(formula.sizeBytes > 100_000_000 ? AppTheme.warmText : AppTheme.textPrimary)

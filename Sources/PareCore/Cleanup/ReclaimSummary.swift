@@ -29,11 +29,11 @@ public struct ReclaimSummary: Sendable, Equatable {
     }
 
     public var text: String {
-        let estimate = "Estimated \(Self.format(estimatedBytes))"
+        let estimate = "Estimated \(ScanReportPresenter.formatExactBytes(estimatedBytes))"
         guard let measured = significantMeasuredBytes else { return estimate }
-        if measured > 0 { return estimate + " · Disk gained \(Self.format(measured))" }
+        if measured > 0 { return estimate + " · Disk gained \(ScanReportPresenter.formatExactBytes(measured))" }
         if measured == 0 { return estimate + " · Disk gained nothing" }
-        return estimate + " · Disk gained nothing (free space fell by \(Self.format(-measured)))"
+        return estimate + " · Disk gained nothing (free space fell by \(ScanReportPresenter.formatExactBytes(-measured)))"
     }
 
     public var trashHint: String? {
@@ -50,9 +50,5 @@ public struct ReclaimSummary: Sendable, Equatable {
         guard let measured = measuredBytes else { return nil }
         guard abs(measured) < Self.noiseFloorBytes else { return measured }
         return estimatedBytes >= 2 * Self.noiseFloorBytes ? 0 : nil
-    }
-
-    private static func format(_ bytes: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
     }
 }

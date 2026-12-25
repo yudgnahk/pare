@@ -131,7 +131,7 @@ struct AppManagerView: View {
                 color: AppTheme.accent
             )
             metricChip(
-                label: ByteCountFormatter.string(fromByteCount: viewModel.totalSizeBytes, countStyle: .file),
+                label: ScanReportPresenter.formatExactBytes(viewModel.totalSizeBytes),
                 sub: "total",
                 color: AppTheme.textSecondary
             )
@@ -350,7 +350,7 @@ private struct AppRow: View {
                 .truncationMode(.middle)
                 .help(app.version)
 
-            Text(ByteCountFormatter.string(fromByteCount: app.sizeBytes, countStyle: .file))
+            Text(ScanReportPresenter.formatExactBytes(app.sizeBytes))
                 .font(scale.font(12, weight: .semibold, design: .rounded))
                 .foregroundStyle(app.sizeBytes > 500_000_000 ? AppTheme.warmText : AppTheme.textPrimary)
                 .frame(width: scale.colSize, alignment: .trailing)

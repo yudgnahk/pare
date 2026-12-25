@@ -205,8 +205,8 @@ public struct TinyFileQueueRule: ScanRule {
               Double(stats.allocated) >= thresholds.minimumAllocatedToLogicalRatio * Double(max(stats.logical, 1)),
               let newest = stats.newest, now().timeIntervalSince(newest) >= thresholds.minimumAgeSeconds else { return nil }
         let count = ScanReportPresenter.formatCount(stats.files)
-        let average = ByteCountFormatter.string(fromByteCount: stats.logical / Int64(stats.files), countStyle: .file)
-        let onDisk = ByteCountFormatter.string(fromByteCount: stats.allocated, countStyle: .file)
+        let average = ScanReportPresenter.formatExactBytes(stats.logical / Int64(stats.files))
+        let onDisk = ScanReportPresenter.formatExactBytes(stats.allocated)
         return ScanFinding(
             category: category,
             riskLevel: riskLevel,
