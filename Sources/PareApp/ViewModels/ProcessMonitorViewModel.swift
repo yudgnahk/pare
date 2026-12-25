@@ -255,10 +255,16 @@ final class ProcessMonitorViewModel: ObservableObject {
     #if DEBUG
     private var isSnapshotPinned = false
 
-    /// Snapshot renderer pins a fixture tree so appearing never samples real processes.
-    func applySnapshotTree(_ fixture: ProcessTree, expanded ids: Set<ProcessID>) {
+    /// Snapshot renderer pins a fixture tree so appearing never samples real processes. The last reading is the current one.
+    func applySnapshotTree(
+        _ fixture: ProcessTree, expanded ids: Set<ProcessID>, readings: [SystemVitalsReading] = [SnapshotFixtures.vitals]
+    ) {
         isSnapshotPinned = true
-        apply(.success(fixture), reading: SnapshotFixtures.vitals)
+        let earlier = readings.dropLast()
+        if !earlier.isEmpty {
+            update { $0.history = earlier.reduce($0.history) { $0.appending($1, atNanos: uptimeNanos()) } }
+        }
+        apply(.success(fixture), reading: readings.last)
         update {
             $0.expanded = ids
             $0.canOpenPaseo = true

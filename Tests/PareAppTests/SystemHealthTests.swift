@@ -143,30 +143,19 @@ final class SystemHealthTests: XCTestCase {
                        "Paseo Daemon holds \(ProcessFormat.memory(6 << 30)), and the disk is nearly full.")
     }
 
-    func testCardFormatting() {
-        XCTAssertEqual(SystemVitalsPanel.percent(nil), "—")
-        XCTAssertEqual(SystemVitalsPanel.percent(31.4), "31%")
-        XCTAssertEqual(SystemVitalsPanel.bytes(0), "0 KB")
-        XCTAssertEqual(SystemVitalsPanel.rate(0, arrow: "↓"), "↓ 0 KB/s")
-        XCTAssertEqual(SystemVitalsPanel.rate(5_000_000, arrow: "↓"), "↓ 5 MB/s", "network counts in thousands")
-        XCTAssertEqual(SystemVitalsPanel.bytes(16 << 30), "16 GB")
-        XCTAssertEqual(SystemVitalsPanel.rate(nil, arrow: "↓"), "—")
-        XCTAssertNotEqual(SystemVitalsPanel.rate(1e30, arrow: "↓"), "—", "huge finite rates clamp instead of trapping")
-        XCTAssertEqual(SystemVitalsPanel.temperature(SystemVitalsReading(cpuTemperatureCelsius: 54.4)), "54 °C")
-        XCTAssertEqual(SystemVitalsPanel.temperature(SystemVitalsReading(thermal: .serious)), "Hot")
-        XCTAssertNil(SystemVitalsPanel.fan(SystemVitalsReading(fanCount: 0)), "fanless Macs show no fan")
-        XCTAssertNil(SystemVitalsPanel.fan(SystemVitalsReading()))
-        XCTAssertEqual(SystemVitalsPanel.fan(SystemVitalsReading(fanCount: 1, fanRPM: 0)), "Fan off")
-        XCTAssertNotNil(SystemVitalsPanel.fan(SystemVitalsReading(fanCount: 1, fanRPM: 1_001))?.contains("rpm"))
+    func testHeatFollowsMacOSThermalState() {
+        XCTAssertEqual(health(reading(thermal: .fair)).title, "All normal")
+        let levels: [(ThermalLevel, SystemHealth.Severity)] = [(.serious, .warning), (.critical, .critical)]
+        for (level, severity) in levels {
+            let hot = health(reading(thermal: level))
+            XCTAssertEqual(hot, SystemHealth(title: "Your Mac is running hot", detail: "No single app stands out.", severity: severity))
+        }
     }
 
     func testTagsOnlyForElevatedLevels() {
         XCTAssertNil(SystemHealth.memoryTag(nil))
         XCTAssertNil(SystemHealth.memoryTag(.normal))
-        XCTAssertEqual(SystemHealth.memoryTag(.warning)?.text, "Pressure")
-        XCTAssertEqual(SystemHealth.memoryTag(.critical)?.text, "Critical")
-        XCTAssertNil(SystemVitalsPanel.thermalBadge(.fair))
-        XCTAssertEqual(SystemVitalsPanel.thermalBadge(.serious)?.text, "Hot")
-        XCTAssertEqual(SystemVitalsPanel.thermalBadge(.critical)?.text, "Very hot")
+        XCTAssertEqual(SystemHealth.memoryTag(.warning), SystemHealth.Tag(text: "Pressure", severity: .warning))
+        XCTAssertEqual(SystemHealth.memoryTag(.critical), SystemHealth.Tag(text: "Critical", severity: .critical))
     }
 }

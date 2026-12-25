@@ -5,7 +5,8 @@ import PareCore
 /// Process tree: which branch of processes holds memory and CPU; quitting is opt-in per row.
 struct ProcessesView: View {
     @ObservedObject var viewModel: ProcessMonitorViewModel
-    @ObservedObject var volume: VolumeUsageModel
+    /// Refreshed on appear; the verdict reads it through the view model at each sample.
+    let volume: VolumeUsageModel
     @Environment(\.pareDisplayScale) private var scale
     @Environment(\.runningTaskLabel) private var runningTask
     /// Each window's copy of the tab is its own sampling host; all windows share one view model.
@@ -80,7 +81,8 @@ struct ProcessesView: View {
                 if case .error(let message) = screen.loadState {
                     ErrorBanner(message: message)
                 }
-                SystemVitalsPanel(health: screen.health, vitals: screen.vitals, volume: volume.usage)
+                HealthCard(health: screen.health, vitals: screen.vitals, history: screen.history)
+                    .equatable()
                 if !screen.kinds.isEmpty {
                     ProcessKindStrip(kinds: screen.kinds) { viewModel.expandBranches(containing: $0) }
                 }

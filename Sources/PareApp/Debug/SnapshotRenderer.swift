@@ -336,10 +336,7 @@ extension SnapshotRenderer {
             Scene(name: "09b-developer-tools", destination: .settings, width: 620, height: 360, sheet: developerToolsCard) { _ in },
             Scene(name: "09-settings", destination: .settings) { _ in },
             Scene(name: "09d-excluded-paths", destination: .settings, width: 2 * AppTheme.Sheet.standardWidth, height: AppTheme.Sheet.standardHeight, sheet: exclusionSheets) { _ in },
-            Scene(name: "11-processes", destination: .processes) { store in
-                store.processes.applySnapshotTree(SnapshotFixtures.processTree, expanded: SnapshotFixtures.processSnapshotExpanded)
-            }
-        ] + fullDiskAccessScenes + homebrewScenes + taskFrameScenes + uninstallGroupScenes + uninstallUndoScenes + systemFilesScenes
+        ] + processScenes + fullDiskAccessScenes + homebrewScenes + taskFrameScenes + uninstallGroupScenes + uninstallUndoScenes + systemFilesScenes
             + cleanTaskScenes + attentionScenes + reviewPickScenes + leftBehindScenes
     }
 }

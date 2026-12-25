@@ -17,7 +17,12 @@ extension SnapshotFixtures {
         var quietMinutes: Double? = nil
     }
 
-    static var processTree: ProcessTree {
+    static var processTree: ProcessTree { processTree(memoryTimes: 1) }
+
+    /// The same processes holding twice the memory, for a Mac under pressure.
+    static var heavyProcessTree: ProcessTree { processTree(memoryTimes: 2) }
+
+    private static func processTree(memoryTimes: UInt64) -> ProcessTree {
         ProcessTreeBuilder.build(fakeProcesses.map { process in
             ProcessTreeBuilder.Input(
                 record: ProcessRecord(
@@ -25,8 +30,8 @@ extension SnapshotFixtures {
                     parentPID: process.ppid,
                     kernelName: process.executable,
                     executablePath: nil,
-                    footprintBytes: process.megabytes << 20,
-                    residentBytes: process.residentMegabytes << 20,
+                    footprintBytes: process.megabytes * memoryTimes << 20,
+                    residentBytes: process.residentMegabytes * memoryTimes << 20,
                     cpuTimeNanos: 0
                 ),
                 identity: ProcessIdentity(displayName: process.name, executableName: process.executable),
@@ -35,16 +40,6 @@ extension SnapshotFixtures {
                 paseoAgent: process.agent
             )
         })
-    }
-
-    /// Machine readings for the cards: busy but healthy, with some swap.
-    static var vitals: SystemVitalsReading {
-        SystemVitalsReading(
-            cpuPercent: 31, gpuPercent: 12, memoryUsedBytes: 11_800 << 20, memoryTotalBytes: 16 << 30, memoryPressure: .normal,
-            swapUsedBytes: 2_150 << 20, swapTotalBytes: 3 << 30, networkInterface: "en1",
-            networkInBytesPerSecond: 1_240_000, networkOutBytesPerSecond: 86_000,
-            cpuTemperatureCelsius: 54, fanCount: 1, fanRPM: 1_001, thermal: .nominal
-        )
     }
 
     /// Paseo daemon and its first agent open, the way a user drills into the heaviest branch.

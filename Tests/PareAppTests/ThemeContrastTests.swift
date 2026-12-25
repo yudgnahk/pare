@@ -125,6 +125,45 @@ final class ThemeContrastTests: XCTestCase {
         XCTAssertNil(SidebarMark.Symbol.spinner.swatch)
     }
 
+    /// The health card, plain and tinted, over the top half of the page ground; lines and symbols are graphics (3:1).
+    func testHealthCardIsReadablePlainAndTinted() {
+        let texts = [
+            ("textPrimary", AppTheme.Swatch.textPrimary), ("textSecondary", AppTheme.Swatch.textSecondary),
+            ("textTertiary", AppTheme.Swatch.textTertiary), ("Heavy", AppTheme.Swatch.warning)
+        ]
+        let sides: [(String, KeyPath<ThemeSwatch, RGBA>)] = [("light", \.light), ("dark", \.dark)]
+        for severity in [SystemHealth.Severity.unknown, .normal, .notice, .warning, .critical] {
+            for (mode, side) in sides {
+                for base in [AppTheme.Swatch.base, AppTheme.Swatch.panelSecondary] {
+                    let card = Self.composite(AppTheme.Swatch.cardFill[keyPath: side], over: base[keyPath: side])
+                    let ground = HealthStyle.wash(severity).map { Self.composite($0[keyPath: side], over: card) } ?? card
+                    // "Critical" appears only on a critical card.
+                    let critical = severity == .critical ? [("Critical", AppTheme.Swatch.review)] : []
+                    for (name, text) in texts + critical {
+                        let ratio = WCAG.contrastRatio(text[keyPath: side], ground)
+                        XCTAssertGreaterThanOrEqual(ratio, 4.5, "\(name) on a \(severity) card, \(mode): \(ratio)")
+                    }
+                    for graphic in [AppTheme.Swatch.accent, HealthStyle.swatch(severity)] {
+                        XCTAssertGreaterThanOrEqual(WCAG.contrastRatio(graphic[keyPath: side], ground), 3.0, "\(severity), \(mode)")
+                    }
+                }
+            }
+        }
+    }
+
+    func testHealthCardTintsOnlyWarningsAndLinesTakeTheirTagColour() {
+        XCTAssertNil(HealthStyle.wash(.unknown))
+        XCTAssertNil(HealthStyle.wash(.normal))
+        XCTAssertNil(HealthStyle.wash(.notice))
+        XCTAssertNotNil(HealthStyle.wash(.warning))
+        XCTAssertNotNil(HealthStyle.wash(.critical))
+        let heavy = SystemHealth.Tag(text: "Heavy", severity: .notice)
+        let critical = SystemHealth.Tag(text: "Critical", severity: .critical)
+        XCTAssertEqual(HealthStyle.trendSwatch(nil).light, AppTheme.Swatch.accent.light)
+        XCTAssertEqual(HealthStyle.trendSwatch(heavy).light, AppTheme.Swatch.warning.light)
+        XCTAssertEqual(HealthStyle.trendSwatch(critical).light, AppTheme.Swatch.review.light)
+    }
+
     private static func composite(_ top: RGBA, over ground: RGBA) -> RGBA {
         func channel(_ top: Double, _ ground: Double, _ alpha: Double) -> UInt32 {
             UInt32((255 * (top * alpha + ground * (1 - alpha))).rounded())
