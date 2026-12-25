@@ -114,9 +114,12 @@ struct HistoryView: View {
                 Button("Export as JSON…") { exportJSON() }
                 Button("Export as CSV…") { exportCSV() }
             } label: {
-                Label("Export", systemImage: "square.and.arrow.up")
+                exportLabel
             }
-            .menuStyle(.borderlessButton)
+            // A borderless menu is drawn by AppKit, which ignores the label's font.
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
             .fixedSize()
             .help("Export cleanup history")
 
@@ -132,6 +135,22 @@ struct HistoryView: View {
     }
 
     // MARK: Export
+
+    private var exportLabel: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "square.and.arrow.up")
+            Text("Export")
+            Image(systemName: "chevron.down")
+                .font(scale.font(9, weight: .semibold))
+        }
+        .font(scale.font(13, weight: .semibold))
+        .foregroundStyle(AppTheme.textPrimary)
+        .padding(.horizontal, scale.space(12))
+        .frame(height: scale.space(AppTheme.Control.secondaryHeight))
+        .background(AppTheme.Fill.hover, in: Capsule(style: .continuous))
+        .overlay(Capsule(style: .continuous).strokeBorder(AppTheme.Hairline.strong, lineWidth: 1))
+        .contentShape(Capsule(style: .continuous))
+    }
 
     private func exportJSON() {
         let panel = NSSavePanel()
