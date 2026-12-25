@@ -8,6 +8,18 @@ final class InlineConfirmTests: XCTestCase {
     private static let label = "Uninstalling 2 of 5"
     private static let waiting = "Waiting for “Uninstalling 2 of 5”."
 
+    // MARK: - Focus
+
+    /// Without Keyboard Navigation, asking for the focus would give it to a text field.
+    func testTheSafeAnswerAsksForTheKeyboardFocusOnlyWithKeyboardNavigation() {
+        var asks = 0
+
+        SafeAnswerFocus.take(window: nil, hasKeyboardNavigation: false) { asks += 1 }
+        XCTAssertEqual(asks, 0)
+        SafeAnswerFocus.take(window: nil, hasKeyboardNavigation: true) { asks += 1 }
+        XCTAssertEqual(asks, 1)
+    }
+
     // MARK: - Maintenance
 
     private func maintenance() -> (MaintenanceViewModel, CountingRunner) {

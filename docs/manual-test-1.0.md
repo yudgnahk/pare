@@ -145,7 +145,8 @@ run it again. Quit both and run it once more.
 *Expected:* first "Nothing done" with "Skipped Mail and Safari: still open."; then "Partly done" with
 "Skipped Mail: still open."; then "Done". (On a Mac that never used Mail, only Safari is named.)
 
-Then run Restart Finder. *Expected:* it asks first ("Stops any copy in progress."); Return cancels.
+Then run Restart Finder. *Expected:* it asks first ("Stops any copy in progress."); Return cancels. With Keyboard Navigation
+off and then on, open the question again: Return and Esc each cancel.
 Under Fix glitches, run the other four cards one by one. *Expected:* only Universal Clipboard asks first; each ends "Done", or
 "Stopped" for Universal Clipboard or Input Menu. Notifications, the input menu, a paste from an iPhone and Space in Finder still work.
 

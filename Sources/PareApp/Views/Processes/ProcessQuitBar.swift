@@ -152,10 +152,7 @@ struct ProcessQuitBar: View {
 
     private func focusSafeAnswer(_ question: UUID?) {
         guard question != nil else { return }
-        // The search field would keep Return and Esc for itself.
-        NSApp?.keyWindow?.makeFirstResponder(nil)
-        // Without Keyboard Navigation no button takes the focus, and SwiftUI would give it to the search field instead.
-        if NSApp?.isFullKeyboardAccessEnabled == true { focused = .cancel }
+        SafeAnswerFocus.take { focused = .cancel }
         spokenFocus = .cancel
     }
 }

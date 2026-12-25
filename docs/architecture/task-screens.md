@@ -35,7 +35,8 @@ these.") and the footer of `brew cleanup`.
 
 - The view model holds the armed state (`pendingConfirmation`, `isConfirmingClear`, `TaskConfirm.isArmed`). Its confirm does
   nothing without an open question, and asks `busyCheck` again. One question is open per page.
-- Arming moves the focus to Cancel. Esc, Return, a click elsewhere on the page and leaving the page answer Cancel; no timer.
+- Arming moves the focus to Cancel (`SafeAnswerFocus`, shared with the quit bar: VoiceOver always, the keyboard only with
+  Keyboard Navigation on, and a text field gives it up either way). Esc, Return, a click elsewhere on the page and leaving the page answer Cancel; no timer.
   The page adds `inlineConfirmPage(isArmed:cancel:)` for the last two; `TaskScreen` has it.
 - The risky button needs a click. The second click of a double click never counts (`RepeatedClick`, shared with the quit bar).
 - While a task runs (`waitingFor`) the risky button is off and the waiting line stands under the text.
@@ -178,7 +179,8 @@ looked at again and whether Clean the Rest is offered. The action bar's button a
   it has answered; an armed footer confirm closes.
 - `ShellNoticeBar` shows `TaskCenter.notice` at the bottom of the content area, on every page. Set it with `show(_:)`. No
   notice has a timer. While one shows, scrolling pages add its height below their last row (`roomForShellNotice()`);
-  Maintenance ends its scroll view above it instead, so its scroll to an open question stops there too. A quit question without a task screen is drawn in its place and leaves with its reason.
+  Maintenance ends its scroll view above it instead, so its scroll to an open question stops there too.
+  A quit question without a task screen is drawn in its place and leaves with its reason.
 - Errors with nothing to decide are notices (`ErrorNotices.swift`): an exclusion that was not saved, a failed History or
   diagnostics export. So is the app copy Pare still holds after Leave Homebrew (`StrandedAppNotice`, once per start).
 - The newest notice is on top. An error (`staysUntilRead`) that it covers comes back when it goes, the newest first;

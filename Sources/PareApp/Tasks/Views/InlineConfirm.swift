@@ -106,7 +106,7 @@ struct InlineConfirm<Idle: View>: View {
     }
 
     private func focusSafeAnswer() {
-        cancelFocused = true
+        SafeAnswerFocus.take { cancelFocused = true }
         cancelSpoken = true
         TaskAnnouncer.post(InlineConfirmText.spoken(question: question, details: details))
     }
