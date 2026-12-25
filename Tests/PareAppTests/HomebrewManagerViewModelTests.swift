@@ -570,11 +570,6 @@ final class HomebrewManagerViewModelTests: XCTestCase {
         XCTAssertFalse(activity.isChanging)
     }
 
-    @MainActor
-    private final class Answers {
-        var values: [Bool] = []
-    }
-
     func testQuittingWhileHomebrewWorksAsksStopsAndWaits() async throws {
         let brew = ScriptedBrew { arguments in
             switch arguments.first {
@@ -585,41 +580,22 @@ final class HomebrewManagerViewModelTests: XCTestCase {
         }
         let activity = HomebrewActivity()
         let vm = HomebrewManagerViewModel(runner: brew.runner, activity: activity)
-        let answers = Answers()
-        func reply(stop: Bool) -> NSApplication.TerminateReply {
-            HomebrewQuitGuard(activity: activity, confirmStop: { stop }, confirmLeavingItRunning: { false }).reply { answers.values.append($0) }
-        }
-        XCTAssertEqual(reply(stop: false), .terminateNow, "nothing runs, nothing to ask")
+        let kit = QuitKit(activity: activity)
+        kit.center.attach(vm)
+        XCTAssertEqual(kit.guardian.reply(), .terminateNow, "nothing runs, nothing to ask")
 
         vm.uninstall(formula: makeFormula(name: "wget"))
         vm.confirmPendingOperation()
         try await waitUntil { brew.commands.contains(["uninstall", "wget"]) }
 
-        XCTAssertEqual(reply(stop: false), .terminateCancel)
+        XCTAssertEqual(kit.guardian.reply(), .terminateCancel)
+        kit.pressSafe()
         XCTAssertTrue(activity.isChanging, "Keep Working must not stop anything")
-        XCTAssertEqual(reply(stop: true), .terminateLater)
-        try await waitUntil { !answers.values.isEmpty }
-        XCTAssertEqual(answers.values, [true])
+        XCTAssertEqual(kit.guardian.reply(), .terminateCancel)
+        kit.pressRisky()
+        try await waitUntil { kit.quits > 0 }
+        XCTAssertEqual(kit.lastReply, .terminateNow)
         XCTAssertFalse(activity.isChanging)
-    }
-
-    /// Quitting would leave the user's only copy of the app in Pare's own folder.
-    func testPareDoesNotQuitWhileItHoldsAnApp() async throws {
-        for holdsApp in [true, false] {
-            let activity = HomebrewActivity()
-            _ = activity.beginOperation(holdsApp: holdsApp) {}
-            let answers = Answers(), explained = Answers()
-
-            let reply = HomebrewQuitGuard(
-                activity: activity, stopTimeoutSeconds: 0.1, confirmStop: { true },
-                explainAppIsHeld: { explained.values.append(true) }, confirmLeavingItRunning: { true }
-            ).reply { answers.values.append($0) }
-            try await waitUntil { !answers.values.isEmpty }
-
-            XCTAssertEqual(reply, .terminateLater)
-            XCTAssertEqual(answers.values, [!holdsApp], "Quit Anyway is only for work Homebrew can end alone")
-            XCTAssertEqual(explained.values.count, holdsApp ? 1 : 0)
-        }
     }
 
     func testStrandedAppTitleNamesEveryApp() {

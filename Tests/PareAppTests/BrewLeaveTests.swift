@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import XCTest
 import PareCore
@@ -493,13 +494,29 @@ final class BrewLeaveTests: XCTestCase {
         XCTAssertNil(store.homebrew.leaving)
     }
 
-    /// One run, one question: `HomebrewQuitGuard` asks, stops the leave and refuses while the app is held.
-    func testTheTaskGuardLeavesQuittingToTheHomebrewGuard() {
-        let store = SnapshotFixtures.makeModelStore()
-        store.homebrew.applySnapshotLeave(started(), state: .running(label: "Leaving Homebrew: paint…"), log: [])
+    /// The quit question stands in front of "didn't quit" and answers it only by stopping the leave.
+    func testAQuitQuestionLeavesTheForceQuitQuestionOpen() async throws {
+        let activity = HomebrewActivity()
+        let forced = CallCounter()
+        let vm = try await makeLeaveWaitingForAnAnswer(activity: activity, forced: forced)
+        let kit = QuitKit(activity: activity)
+        kit.center.attach(vm)
+        let own = try makeCard(of: vm)
 
-        XCTAssertFalse(TaskQuitGuard(tasks: store.tasks).refusesQuit())
-        XCTAssertNil(store.tasks.notice)
+        XCTAssertEqual(kit.guardian.reply(), .terminateCancel)
+        let quit = kit.center.quitQuestion(in: .homebrew)
+        XCTAssertEqual(QuitQuestion.shown(quit: quit, own: own)?.title, "Homebrew is still working")
+        kit.pressSafe()
+        XCTAssertEqual(vm.forceQuitQuestion?.id, own.id, "Keep Working answers only its own question")
+        XCTAssertTrue(activity.isChanging)
+
+        _ = kit.guardian.reply()
+        kit.pressRisky()
+        try await kit.waitUntil { kit.quits > 0 }
+
+        XCTAssertEqual(kit.lastReply, .terminateNow)
+        XCTAssertNil(vm.forceQuitQuestion)
+        XCTAssertEqual(forced.value, 0, "Quitting never force quits the app")
     }
 
     func testALeaveWaitsForWorkWithoutATaskScreen() {

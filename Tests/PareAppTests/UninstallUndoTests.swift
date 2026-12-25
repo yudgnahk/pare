@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import XCTest
 import PareCore
@@ -281,7 +282,8 @@ final class UninstallUndoTests: XCTestCase {
         try await uninstall(model)
         answerInFull(log, uninstaller)
         XCTAssertNil(center.busyLabel(excluding: nil))
-        XCTAssertFalse(TaskQuitGuard(tasks: center).refusesQuit())
+        let quitting = QuitKit(center: center)
+        XCTAssertEqual(quitting.guardian.reply(), .terminateNow)
         log.isHeld = true
 
         model.undoUninstall()
@@ -290,8 +292,8 @@ final class UninstallUndoTests: XCTestCase {
         XCTAssertEqual(center.busyLabel(excluding: nil), "Undoing the uninstall")
         XCTAssertNil(center.busyLabel(excluding: model), "its own task is excused")
         XCTAssertEqual(center.running?.phase, .progress)
-        XCTAssertTrue(TaskQuitGuard(tasks: center).refusesQuit())
-        XCTAssertEqual(center.notice?.text, "Pare is still putting items back. Quit again when it is done.")
+        XCTAssertEqual(quitting.guardian.reply(), .terminateCancel)
+        XCTAssertEqual(center.quitQuestion(in: .apps)?.step, .movingFiles)
         model.leaveTask()
         model.retryRefusedApps()
         model.removeHomebrewRecord(of: Kit.app("Tidepool"))
@@ -302,8 +304,9 @@ final class UninstallUndoTests: XCTestCase {
         try await Kit.waitUntil { model.uninstallState == .finished }
 
         XCTAssertNil(center.running)
-        XCTAssertNil(center.notice, "the notice leaves with the Undo")
-        XCTAssertFalse(TaskQuitGuard(tasks: center).refusesQuit())
+        try await Kit.waitUntil { center.quitQuestion == nil }
+        XCTAssertNil(center.quitQuestion, "the question leaves with the Undo")
+        XCTAssertEqual(quitting.guardian.reply(), .terminateNow)
     }
 
     func testAnUndoPublishesProgressOnceAndThenTheResult() async throws {

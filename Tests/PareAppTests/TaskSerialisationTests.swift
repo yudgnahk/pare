@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 import PareCore
 @testable import PareApp
@@ -227,13 +228,15 @@ final class TaskSerialisationTests: XCTestCase {
         XCTAssertEqual(store.tasks.statuses[.disk]?.kind, .diskReview)
         XCTAssertEqual(store.apps.busyCheck(), "Cleaning")
         XCTAssertEqual(store.history.busyCheck(), "Cleaning")
-        XCTAssertTrue(TaskQuitGuard(tasks: store.tasks).refusesQuit())
-        XCTAssertEqual(store.tasks.notice?.text, "Pare is still cleaning. Quit again when it is done.")
+        let quitting = QuitKit(center: store.tasks)
+        XCTAssertEqual(quitting.guardian.reply(), .terminateCancel)
+        XCTAssertEqual(store.tasks.quitQuestion(in: .disk)?.step, .movingFiles)
+        quitting.pressSafe()
 
         store.diskClean.applySnapshotStage(.undoing)
         XCTAssertEqual(store.apps.busyCheck(), "Undoing the last clean")
-        XCTAssertTrue(TaskQuitGuard(tasks: store.tasks).refusesQuit())
-        XCTAssertEqual(store.tasks.notice?.text, "Pare is still restoring. Quit again when it is done.")
+        XCTAssertEqual(quitting.guardian.reply(), .terminateCancel)
+        XCTAssertEqual(store.tasks.quitQuestion(in: .disk)?.step, .movingFiles)
 
         store.diskClean.applySnapshotStage(.idle)
         store.cleanup.applySnapshotState(.idle)

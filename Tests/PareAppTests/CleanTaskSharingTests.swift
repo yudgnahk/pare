@@ -8,11 +8,9 @@ import PareCore
 final class CleanTaskSharingTests: XCTestCase {
 
     private var fx: CleanTaskFixture!
-    private let undoingStatus: TaskStatus = {
-        var status = TaskStatus(destination: .smartScan, kind: .clean, phase: .progress, label: "Undoing the last clean")
-        status.quitNotice = "Pare is still restoring. Quit again when it is done."
-        return status
-    }()
+    private let undoingStatus = TaskStatus(
+        destination: .smartScan, kind: .clean, phase: .progress, label: "Undoing the last clean"
+    )
 
     override func setUp() async throws {
         fx = try CleanTaskFixture(name: "CleanTaskSharingTests")

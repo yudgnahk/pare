@@ -52,21 +52,16 @@ final class UninstallRowStateTests: XCTestCase {
 
     // MARK: - Status
 
-    func testUndoingIsProgressWithItsOwnWordsForQuit() {
+    func testUndoingIsProgress() {
         let all = names.map { removed($0) }
         let status = UninstallTaskText.status(batch: batch, state: .undoing, outcomes: all, records: names.map { record($0) })
 
-        var expected = TaskStatus(destination: .apps, kind: .uninstall, phase: .progress, label: "Undoing the uninstall")
-        expected.quitNotice = "Pare is still putting items back. Quit again when it is done."
-        XCTAssertEqual(status, expected)
+        XCTAssertEqual(
+            status, TaskStatus(destination: .apps, kind: .uninstall, phase: .progress, label: "Undoing the uninstall")
+        )
         XCTAssertEqual(
             UninstallTaskText.facts(batch: batch, state: .undoing, outcomes: all), "Putting items back from the Trash…"
         )
-    }
-
-    func testARunningUninstallKeepsTheUsualWordsForQuit() {
-        let status = UninstallTaskText.status(batch: batch, state: .uninstalling, outcomes: [])
-        XCTAssertNil(status?.quitNotice)
     }
 
     func testAFullUndoIsAResultWithoutProblems() {

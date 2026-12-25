@@ -277,7 +277,6 @@ final class CleanTaskModelTests: XCTestCase {
 
         XCTAssertEqual(log.phases, [nil, .review, .progress, .result, nil])
         XCTAssertEqual(log.all[2]?.label, "Cleaning")
-        XCTAssertEqual(log.all[2]?.quitNotice, "Pare is still cleaning. Quit again when it is done.")
         XCTAssertEqual(log.all[3], CleanTaskText.resultStatus(result))
         XCTAssertEqual(models.cleanup.state, .idle, "Done closes the coordinator's result as well")
     }

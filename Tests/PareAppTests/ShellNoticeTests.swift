@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 import PareCore
 @testable import PareApp
@@ -56,19 +57,17 @@ final class ShellNoticeTests: XCTestCase {
         XCTAssertNil(center.notice)
     }
 
-    func testAnErrorComesBackWhenTheQuitNoticeLeavesByItself() {
-        let center = TaskCenter()
-        let flow = SnapshotTaskFlow(status: TaskStatus(
-            destination: .apps, kind: .uninstall, phase: .progress, label: "Uninstalling 2 of 5"
-        ))
-        center.attach(flow)
-        center.show(exclusion)
-        XCTAssertTrue(TaskQuitGuard(tasks: center).refusesQuit())
-        XCTAssertEqual(center.notice?.text, TaskQuitGuard.uninstallNotice)
+    func testAQuitQuestionLosesNoError() {
+        let kit = QuitKit()
+        kit.center.show(exclusion)
+        kit.center.setOutsideWork(OutsideWork.restoring)
+        _ = kit.guardian.reply()
+        XCTAssertNotNil(kit.center.quitQuestionWithoutScreen)
 
-        flow.leaveTask()
+        kit.pressSafe()
 
-        XCTAssertEqual(center.notice, exclusion)
+        XCTAssertNil(kit.center.quitQuestionWithoutScreen)
+        XCTAssertEqual(kit.center.notice, exclusion)
     }
 
     func testANoticeIsSpokenOnceAndOnlyCountsWhenItWasHeard() {

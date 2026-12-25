@@ -273,7 +273,6 @@ final class TrayCleanTaskTests: XCTestCase {
         XCTAssertEqual(models.flow.ownedSerial, 1)
         XCTAssertEqual(log.all.last, CleanTaskModel.status(of: .cleaning, owner: .diskReview))
         XCTAssertEqual(log.all.last??.destination, .disk)
-        XCTAssertEqual(log.all.last??.quitNotice, "Pare is still cleaning. Quit again when it is done.")
         models.flow.leaveTask()
         XCTAssertEqual(models.flow.phase, .progress, "A clean in Progress can't be left")
         await waitForCleanupToFinish(models.cleanup)
@@ -381,7 +380,6 @@ final class TrayCleanTaskTests: XCTestCase {
 
         XCTAssertTrue(models.flow.isUndoing)
         XCTAssertEqual(log.all.last??.kind, .diskReview)
-        XCTAssertEqual(log.all.last??.quitNotice, "Pare is still restoring. Quit again when it is done.")
         await waitForUndoToFinish(models.cleanup)
 
         let result = try XCTUnwrap(models.flow.result)

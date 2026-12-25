@@ -503,19 +503,21 @@ final class BrewCleanupTaskTests: XCTestCase {
 
     // MARK: - Quitting
 
-    func testQuittingDuringTheRunIsAskedOnceByHomebrewsGuard() {
+    func testQuittingDuringTheRunIsAskedOnItsScreen() {
         let vm = SnapshotFixtures.makeHomebrewModel()
-        let center = TaskCenter()
-        center.attach(vm)
-        var shown: [AppDestination] = []
-        let watch = center.revealRequests.sink { shown.append($0) }
-        defer { watch.cancel() }
+        let kit = QuitKit()
+        kit.center.attach(vm)
         vm.applySnapshotCleanup(ready.started())
-        XCTAssertEqual(center.running?.kind, .brewCleanup)
+        XCTAssertEqual(kit.center.running?.kind, .brewCleanup)
+        // The canned run starts no brew, so its process is registered by hand.
+        let id = kit.activity.beginOperation {}
 
-        XCTAssertFalse(TaskQuitGuard(tasks: center).refusesQuit(), "Homebrew's guard asks; a second refusal would be a second question")
-        XCTAssertNil(center.notice)
-        XCTAssertEqual(shown, [.homebrew], "The window shows the run behind the question")
+        XCTAssertEqual(kit.guardian.reply(), .terminateCancel)
+        XCTAssertEqual(kit.center.quitQuestion(in: .homebrew)?.step, .homebrewWorking)
+        XCTAssertEqual(kit.revealed, [.homebrew], "The window shows the run behind the question")
+
+        kit.activity.end(id)
+        XCTAssertEqual(kit.guardian.reply(), .terminateNow, "Between two commands nothing is cut short")
     }
 
     // MARK: - Symbols

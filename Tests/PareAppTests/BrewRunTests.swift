@@ -538,34 +538,23 @@ final class BrewRunTests: XCTestCase {
 
     func testQuittingDuringTheRunAsksOnce() async throws {
         let (vm, brew, activity) = scriptedModel(hanging: "paint", left: ["paint"])
-        let center = TaskCenter()
-        center.attach(vm)
-        var shown: [AppDestination] = []
-        let watch = center.revealRequests.sink { shown.append($0) }
+        let kit = QuitKit(activity: activity)
+        kit.center.attach(vm)
         requestUninstall([cask("paint", app: "Paint")], in: vm)
         vm.confirmPendingOperation()
         try await waitUntil { brew.commands.contains(["uninstall", "--cask", "paint"]) }
-        XCTAssertEqual(center.running?.kind, .brewBatch)
+        XCTAssertEqual(kit.center.running?.kind, .brewBatch)
 
-        XCTAssertFalse(TaskQuitGuard(tasks: center).refusesQuit(), "Homebrew's guard asks; a second refusal would be a second question")
-        XCTAssertNil(center.notice)
-        XCTAssertEqual(shown, [.homebrew], "The window shows the run behind the question")
-
-        var asked = 0
-        let reply = HomebrewQuitGuard(
-            activity: activity, confirmStop: {
-                asked += 1
-                return false
-            }, confirmLeavingItRunning: { false }
-        ).reply { _ in }
-        XCTAssertEqual(reply, .terminateCancel)
-        XCTAssertEqual(asked, 1)
+        XCTAssertEqual(kit.guardian.reply(), .terminateCancel)
+        XCTAssertEqual(kit.center.quitQuestion(in: .homebrew)?.step, .homebrewWorking)
+        XCTAssertNil(kit.center.notice)
+        XCTAssertEqual(kit.revealed, [.homebrew], "The window shows the run behind the question")
+        kit.pressSafe()
         XCTAssertTrue(activity.isChanging, "Keep Working stops nothing")
 
         vm.stopOperation()
         try await waitUntil { !vm.isOperationRunning }
         XCTAssertFalse(activity.isChanging, "Stopped with brew's own signal and waited for")
-        XCTAssertFalse(TaskQuitGuard(tasks: center).refusesQuit())
-        watch.cancel()
+        XCTAssertEqual(kit.guardian.reply(), .terminateNow)
     }
 }
