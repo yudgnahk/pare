@@ -152,6 +152,16 @@ enum SnapshotFixtures {
 
     static let fixtureIconApp = "/System/Applications/VoiceMemos.app"
 
+    /// Four grown paths, so the line shows its cap.
+    static var growthChanges: [GrowthChange] {
+        [
+            ("/Library/Developer/Xcode/DerivedData", 816), ("/Code/blog/target", 757),
+            ("/Library/Caches/com.spotify.client", 647), ("/.npm/_cacache", 210),
+        ].map { path, megabytes in
+            GrowthChange(path: home + path, name: path, grewBy: Int64(megabytes) * mb, isNew: false)
+        }
+    }
+
     /// Answers project-marker probes from fixed lists.
     struct FixtureProjectProbe: ProjectMarkerProbing {
         let gitRoots: Set<String>

@@ -188,6 +188,7 @@ extension SnapshotRenderer {
                 store.scan.applySnapshotResults(
                     SnapshotFixtures.scanReport, cacheActivity: SnapshotFixtures.cacheActivity, owners: SnapshotFixtures.ownerInputs
                 )
+                store.scan.applySnapshotGrowth(SnapshotFixtures.growthChanges)
             },
             Scene(name: "03c-smart-scan-hot-cache", destination: .smartScan, height: 1800) { store in
                 store.scan.applySnapshotResults(
