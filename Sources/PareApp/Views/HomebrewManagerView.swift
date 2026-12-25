@@ -28,30 +28,9 @@ struct HomebrewManagerView: View {
                 VStack(spacing: 0) {
                     headerBar
                     if let reloadError = viewModel.reloadError {
-                        HStack(spacing: 8) {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(AppTheme.warning)
-                            Text(reloadError)
-                                .font(scale.caption)
-                                .foregroundStyle(AppTheme.textPrimary)
-                                .lineLimit(2)
-                            Spacer()
-                            Button {
-                                viewModel.reloadError = nil
-                            } label: {
-                                Image(systemName: "xmark")
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(AppTheme.textSecondary)
-                            }
-                            .buttonStyle(.borderless)
-                            .accessibilityLabel("Dismiss")
-                        }
-                        .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
-                        .padding(.vertical, 6)
-                        .background(AppTheme.warning.opacity(0.12))
+                        reloadErrorBanner(reloadError)
                     }
-                    tabPickerRow
+                    HomebrewTabPicker(viewModel: viewModel)
                         .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
                         .padding(.top, scale.space(AppTheme.Spacing.md))
                         .padding(.bottom, 6)
@@ -84,6 +63,31 @@ struct HomebrewManagerView: View {
         .onAppear {
             viewModel.loadIfNeeded()
         }
+    }
+
+    private func reloadErrorBanner(_ message: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(AppTheme.warning)
+            Text(message)
+                .font(scale.caption)
+                .foregroundStyle(AppTheme.textPrimary)
+                .lineLimit(2)
+            Spacer()
+            Button {
+                viewModel.reloadError = nil
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(AppTheme.textSecondary)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Dismiss")
+        }
+        .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+        .padding(.vertical, 6)
+        .background(AppTheme.warning.opacity(0.12))
     }
 
     // MARK: - Header
@@ -129,40 +133,6 @@ struct HomebrewManagerView: View {
         }
     }
 
-    // MARK: - Tab picker
-    // Not a segmented `Picker`: NSSegmentedControl grabs key focus and swallows what is typed in the search field.
-
-    private var tabPickerRow: some View {
-        // Single-row scroll keeps chrome height fixed on narrow windows.
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 2) {
-                ForEach(HomebrewManagerViewModel.Tab.allCases, id: \.self) { tab in
-                    Button { viewModel.selectedTab = tab } label: {
-                        Text(tabLabel(tab))
-                            .font(scale.caption)
-                            .lineLimit(1)
-                            .foregroundStyle(
-                                viewModel.selectedTab == tab
-                                    ? AppTheme.textPrimary
-                                    : AppTheme.textSecondary
-                            )
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(
-                                viewModel.selectedTab == tab
-                                    ? AppTheme.Fill.selected
-                                    : Color.clear,
-                                in: RoundedRectangle(cornerRadius: AppTheme.Radius.chipCompact, style: .continuous)
-                            )
-                    }
-                    .buttonStyle(.borderless)
-                }
-            }
-            .padding(3)
-        }
-        .background(AppTheme.Fill.subtle, in: RoundedRectangle(cornerRadius: AppTheme.Radius.row, style: .continuous))
-    }
-
     // MARK: - Filter bar (search + contextual toggle only)
 
     private var filterBar: some View {
@@ -194,23 +164,6 @@ struct HomebrewManagerView: View {
         }
     }
 
-    private func tabLabel(_ tab: HomebrewManagerViewModel.Tab) -> String {
-        switch tab {
-        case .formulae: return "Formulae (\(viewModel.formulae.count))"
-        case .casks:
-            let orphaned = viewModel.casks.filter(\.isOrphaned).count
-            return orphaned > 0
-                ? "Casks (\(viewModel.casks.count), \(orphaned) orphaned)"
-                : "Casks (\(viewModel.casks.count))"
-        case .outdated:
-            let n = viewModel.outdated.count
-            return n > 0 ? "Outdated (\(n))" : "Outdated"
-        case .migrate:
-            let n = viewModel.migrationCandidates.count
-            return n > 0 ? "Adopt (\(n))" : "Adopt"
-        }
-    }
-
     // MARK: - Tab content
 
     @ViewBuilder
@@ -225,207 +178,16 @@ struct HomebrewManagerView: View {
         case .loaded:
             VStack(spacing: 0) {
                 switch viewModel.selectedTab {
-                case .formulae: formulaeList
-                case .casks: casksList
+                case .formulae: HomebrewFormulaeList(viewModel: viewModel, resetToken: listResetToken)
+                case .casks: HomebrewCasksList(viewModel: viewModel, resetToken: listResetToken)
                 case .outdated: HomebrewOutdatedList(viewModel: viewModel, resetToken: listResetToken)
-                case .migrate: migrateList
+                case .migrate: HomebrewMigrateList(viewModel: viewModel, resetToken: listResetToken)
                 }
                 if viewModel.selectedCount > 0 {
-                    bulkActionBar
+                    HomebrewBulkActionBar(viewModel: viewModel)
                 }
             }
         }
-    }
-
-    // MARK: - Formulae
-
-    private var formulaeList: some View {
-        Group {
-            if viewModel.filteredFormulae.isEmpty {
-                emptyPrompt(icon: "shippingbox", text: "No formulae match the current filters")
-            } else {
-                StableListContainer(resetToken: listResetToken) {
-                    formulaeHeader
-                } content: {
-                    ForEach(viewModel.filteredFormulae) { formula in
-                        FormulaRow(
-                            formula: formula,
-                            isSelected: viewModel.isSelected(formula.id),
-                            onToggleSelection: { viewModel.toggleSelection(id: formula.id) }
-                        ) {
-                            viewModel.uninstall(formula: formula)
-                        }
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-    }
-
-    private var formulaeHeader: some View {
-        TableHeaderRow {
-            selectionColumnSpacer
-            Text("Name").frame(maxWidth: .infinity, alignment: .leading)
-            Text("Version").frame(width: scale.scaled(100), alignment: .leading)
-            Text("Size").frame(width: scale.colSize, alignment: .trailing)
-            if scale.sizeClass != .compact {
-                Text("Installed").frame(width: scale.colDate, alignment: .trailing)
-                Text("Requested").frame(width: scale.scaled(90), alignment: .center)
-            }
-            Spacer().frame(width: scale.scaled(50))
-        }
-    }
-
-    // MARK: - Casks
-
-    private var casksList: some View {
-        Group {
-            if viewModel.filteredCasks.isEmpty {
-                emptyPrompt(icon: "app.badge", text: "No casks match the current filters")
-            } else {
-                StableListContainer(resetToken: listResetToken) {
-                    casksHeader
-                } content: {
-                    ForEach(viewModel.filteredCasks) { cask in
-                        CaskRow(
-                            cask: cask,
-                            isSelected: viewModel.isSelected(cask.id),
-                            onToggleSelection: { viewModel.toggleSelection(id: cask.id) },
-                            onLeaveHomebrew: {
-                                viewModel.requestLeaveHomebrew(cask: cask)
-                            },
-                            onUninstall: {
-                                viewModel.uninstall(cask: cask)
-                            }
-                        )
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-    }
-
-    private var casksHeader: some View {
-        TableHeaderRow {
-            selectionColumnSpacer
-            Text("Token").frame(maxWidth: .infinity, alignment: .leading)
-            Text("Version").frame(width: scale.scaled(120), alignment: .leading)
-            if scale.sizeClass != .compact {
-                Text("App").frame(width: scale.scaled(160), alignment: .leading)
-                Text("Installed").frame(width: scale.colDate, alignment: .trailing)
-            }
-            Text("Last Used").frame(width: scale.colDate, alignment: .trailing)
-            Spacer().frame(width: scale.scaled(100))
-        }
-    }
-
-    // MARK: - Migrate
-
-    private var migrateList: some View {
-        Group {
-            if viewModel.isLoadingMigrationCandidates && viewModel.migrationCandidates.isEmpty {
-                VStack(spacing: 12) {
-                    ProgressView()
-                        .controlSize(.small)
-                    Text("Looking for apps to adopt…")
-                        .font(.system(size: 12))
-                        .foregroundColor(AppTheme.textSecondary)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if viewModel.migrationCandidates.isEmpty && viewModel.loadState == .loaded {
-                emptyPrompt(
-                    icon: "checkmark.circle",
-                    text: "Nothing to adopt."
-                )
-            } else if viewModel.filteredMigrationCandidates.isEmpty {
-                emptyPrompt(icon: "magnifyingglass", text: "No candidates match the current search")
-            } else {
-                VStack(spacing: 0) {
-                    migrateExplainer
-                    StableListContainer(resetToken: listResetToken) {
-                        EmptyView()
-                    } content: {
-                        ForEach(viewModel.filteredMigrationCandidates) { candidate in
-                            MigrateCandidateRow(
-                                candidate: candidate,
-                                isSelected: viewModel.isSelected(candidate.id),
-                                onToggleSelection: { viewModel.toggleSelection(id: candidate.id) }
-                            ) {
-                                viewModel.migrate(candidate: candidate)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-    }
-
-    private var bulkActionBar: some View {
-        HStack(spacing: 10) {
-            Text(selectionSummaryLabel)
-                .font(scale.caption.weight(.semibold))
-                .foregroundStyle(AppTheme.textPrimary)
-            Button("Select All Visible") { viewModel.selectAllVisible() }
-                .buttonStyle(.borderless)
-                .font(scale.caption)
-                .foregroundStyle(AppTheme.accent)
-            Button("Clear Selection") { viewModel.clearSelection() }
-                .buttonStyle(.borderless)
-                .font(scale.caption)
-                .foregroundStyle(AppTheme.accent)
-            Spacer()
-            Button(bulkActionTitle) { viewModel.requestBulkAction() }
-                .buttonStyle(.borderedProminent)
-                .tint(bulkActionTint)
-                .disabled(viewModel.actionableSelectedCount == 0 || viewModel.isOperationRunning)
-        }
-        .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
-        .padding(.vertical, 8)
-        .background(AppTheme.Fill.subtle)
-    }
-
-    private var selectionSummaryLabel: String {
-        let selected = viewModel.selectedCount
-        let actionable = viewModel.actionableSelectedCount
-        if viewModel.selectedTab == .outdated, selected > actionable {
-            return "\(selected) selected (\(actionable) upgradeable)"
-        }
-        return "\(selected) selected"
-    }
-
-    /// Matches `SelectionControl` width so header titles align with row content.
-    private var selectionColumnSpacer: some View {
-        Spacer().frame(width: 28)
-    }
-
-    private var bulkActionTitle: String {
-        switch viewModel.selectedTab {
-        case .formulae, .casks: return "Uninstall Selected"
-        case .outdated: return "Upgrade Selected"
-        case .migrate: return "Adopt Selected"
-        }
-    }
-
-    private var bulkActionTint: Color {
-        switch viewModel.selectedTab {
-        case .formulae, .casks: return AppTheme.warning
-        case .outdated: return AppTheme.success
-        case .migrate: return AppTheme.success
-        }
-    }
-
-    private var migrateExplainer: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "info.circle")
-                .foregroundStyle(AppTheme.accent)
-            Text("Installed outside Homebrew; a cask exists.")
-                .font(scale.caption)
-                .foregroundStyle(AppTheme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
-        .padding(.vertical, 10)
     }
 
     // MARK: - Shared helpers
@@ -453,244 +215,5 @@ struct HomebrewManagerView: View {
             .tint(AppTheme.accent)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
-// MARK: - FormulaRow
-
-private struct FormulaRow: View {
-    let formula: BrewFormula
-    let isSelected: Bool
-    let onToggleSelection: () -> Void
-    let onUninstall: () -> Void
-    @Environment(\.pareDisplayScale) private var scale
-    @State private var isHovered = false
-
-    var body: some View {
-        HStack(spacing: 0) {
-            SelectionControl(isSelected: isSelected, action: onToggleSelection)
-                .frame(width: 28, alignment: .leading)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(formula.name)
-                        .font(scale.rowTitle)
-                        .foregroundStyle(AppTheme.textPrimary)
-                        .lineLimit(1)
-                    if formula.pinned { Badge(text: "pinned", color: AppTheme.accent) }
-                }
-                if !formula.desc.isEmpty {
-                    Text(formula.desc)
-                        .font(scale.rowMeta)
-                        .foregroundStyle(AppTheme.textTertiary)
-                        .lineLimit(1)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            Text(formula.version)
-                .font(scale.rowMono)
-                .foregroundStyle(AppTheme.textSecondary)
-                .frame(width: scale.scaled(100), alignment: .leading)
-                .lineLimit(1)
-
-            Text(formula.sizeBytes > 0
-                ? ScanReportPresenter.formatExactBytes(formula.sizeBytes)
-                : "—")
-                .font(scale.font(12, weight: .semibold, design: .rounded))
-                .foregroundStyle(formula.sizeBytes > 100_000_000 ? AppTheme.warmText : AppTheme.textPrimary)
-                .frame(width: scale.colSize, alignment: .trailing)
-
-            if scale.sizeClass != .compact {
-                Text(AppDateFormat.shortDay(formula.installDate))
-                    .font(scale.rowMeta)
-                    .foregroundStyle(AppTheme.textSecondary)
-                    .frame(width: scale.colDate, alignment: .trailing)
-
-                Image(systemName: formula.installedOnRequest ? "checkmark" : "minus")
-                    .font(scale.rowMeta)
-                    .foregroundStyle(formula.installedOnRequest ? AppTheme.success : AppTheme.textTertiary)
-                    .frame(width: scale.scaled(90), alignment: .center)
-            }
-
-            Button(action: onUninstall) {
-                Image(systemName: "trash")
-                    .foregroundStyle(AppTheme.review)
-            }
-            .buttonStyle(.borderless)
-            .help("Uninstall \(formula.name)")
-            .accessibilityLabel("Uninstall \(formula.name)")
-            .frame(width: scale.scaled(50), alignment: .trailing)
-            .opacity(isHovered ? 1 : 0.5)
-        }
-        .hoverableRow(isHovered: $isHovered, verticalPadding: scale.space(10))
-    }
-
-}
-
-// MARK: - CaskRow
-
-private struct CaskRow: View {
-    let cask: BrewCask
-    let isSelected: Bool
-    let onToggleSelection: () -> Void
-    let onLeaveHomebrew: () -> Void
-    let onUninstall: () -> Void
-    @Environment(\.pareDisplayScale) private var scale
-    @State private var isHovered = false
-
-    var body: some View {
-        HStack(spacing: 0) {
-            SelectionControl(isSelected: isSelected, action: onToggleSelection)
-                .frame(width: 28, alignment: .leading)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(cask.token)
-                        .font(scale.rowTitle)
-                        .foregroundStyle(cask.isOrphaned ? AppTheme.warning : AppTheme.textPrimary)
-                        .lineLimit(1)
-                    if cask.isOrphaned {
-                        Badge(text: "orphaned", color: AppTheme.warning)
-                    }
-                    if cask.autoUpdates {
-                        Badge(text: "auto", color: AppTheme.accent)
-                            .help("Updates itself. If you run brew upgrade --greedy, Leave Homebrew keeps it out of Brew upgrades.")
-                    }
-                }
-                if !cask.upgradeLeftovers.isEmpty {
-                    Text("Upgrade not finished. Run \(CaskRepair.command(for: [cask.token]))")
-                        .font(scale.font(10, weight: .regular))
-                        .foregroundStyle(AppTheme.warning)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else if cask.isOrphaned {
-                    Text("App not found")
-                        .help("Removed without brew uninstall.")
-                        .font(scale.font(10, weight: .regular))
-                        .foregroundStyle(AppTheme.warning)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            Text(cask.version)
-                .font(scale.rowMono)
-                .foregroundStyle(AppTheme.textSecondary)
-                .frame(width: scale.scaled(120), alignment: .leading)
-                .lineLimit(1)
-
-            if scale.sizeClass != .compact {
-                Text(cask.isOrphaned ? "—" : (cask.installedAppNames.first ?? "—"))
-                    .font(scale.caption)
-                    .foregroundStyle(cask.isOrphaned ? AppTheme.textTertiary : AppTheme.textSecondary)
-                    .frame(width: scale.scaled(160), alignment: .leading)
-                    .lineLimit(1)
-
-                Text(AppDateFormat.shortDay(cask.installDate))
-                    .font(scale.rowMeta)
-                    .foregroundStyle(AppTheme.textSecondary)
-                    .frame(width: scale.colDate, alignment: .trailing)
-            }
-
-            // Always retain Last Used as a table column, even in compact windows.
-            Text(cask.isOrphaned ? "—" : AppDateFormat.shortDay(cask.lastUsed))
-                .font(scale.rowMeta)
-                .foregroundStyle(cask.isOrphaned ? AppTheme.warning : (cask.lastUsed == nil ? AppTheme.textTertiary : AppTheme.textSecondary))
-                .frame(width: scale.colDate, alignment: .trailing)
-
-            HStack(spacing: 10) {
-                if cask.canLeaveHomebrew {
-                    Button(action: onLeaveHomebrew) {
-                        Image(systemName: "link.badge.minus")
-                            .foregroundStyle(AppTheme.accent)
-                    }
-                    .buttonStyle(.borderless)
-                    .help("Leave Homebrew — keep \(cask.token) app, stop Brew upgrades")
-                    .accessibilityLabel("Leave Homebrew for \(cask.token)")
-                }
-
-                Button(action: onUninstall) {
-                    HStack(spacing: 4) {
-                        Image(systemName: cask.isOrphaned ? "trash.fill" : "trash")
-                        if cask.isOrphaned {
-                            Text("Clean up")
-                                .font(scale.micro)
-                        }
-                    }
-                    .foregroundStyle(AppTheme.warning)
-                }
-                .buttonStyle(.borderless)
-                .help(cask.removesOnlyRecord
-                      ? "Remove \(cask.token) from Homebrew records\(cask.removesLoginItems ? " and its login item" : "") (app already deleted)"
-                      : "Uninstall \(cask.token)" + (cask.isOrphaned ? "" : " (removes the app)"))
-                .accessibilityLabel(cask.isOrphaned ? "Clean up \(cask.token)" : "Uninstall \(cask.token)")
-            }
-            .frame(width: cask.isOrphaned ? scale.scaled(90) : scale.scaled(100), alignment: .trailing)
-            .opacity(isHovered || cask.isOrphaned ? 1 : 0.5)
-        }
-        .hoverableRow(
-            isHovered: $isHovered,
-            verticalPadding: scale.space(cask.isOrphaned ? 12 : 10),
-            hoverFill: cask.isOrphaned ? AppTheme.warning.opacity(0.12) : AppTheme.Fill.subtle,
-            restFill: cask.isOrphaned ? AppTheme.warning.opacity(0.07) : .clear
-        )
-    }
-
-}
-
-// MARK: - MigrateCandidateRow
-
-private struct MigrateCandidateRow: View {
-    let candidate: MigrationCandidate
-    let isSelected: Bool
-    let onToggleSelection: () -> Void
-    let onMigrate: () -> Void
-    @Environment(\.pareDisplayScale) private var scale
-    @State private var isHovered = false
-
-    var body: some View {
-        HStack(spacing: 0) {
-            SelectionControl(isSelected: isSelected, action: onToggleSelection)
-                .frame(width: 28, alignment: .leading)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(candidate.appName)
-                    .font(scale.rowTitle)
-                    .foregroundStyle(AppTheme.textPrimary)
-                    .lineLimit(1)
-                if let bid = candidate.bundleID {
-                    Text(bid)
-                        .font(scale.font(10, weight: .regular, design: .monospaced))
-                        .foregroundStyle(AppTheme.textTertiary)
-                        .lineLimit(1)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            Text(candidate.caskToken)
-                .font(scale.rowMono)
-                .foregroundStyle(AppTheme.accent)
-                .frame(width: scale.scaled(160), alignment: .leading)
-                .lineLimit(1)
-
-            if scale.sizeClass != .compact {
-                Text(candidate.currentPath)
-                    .font(scale.font(10, weight: .regular, design: .monospaced))
-                    .foregroundStyle(AppTheme.textTertiary)
-                    .frame(maxWidth: scale.scaled(260), alignment: .leading)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-
-            Button(action: onMigrate) {
-                HStack(spacing: 4) {
-                    Image(systemName: "arrow.down.circle.fill")
-                    Text("Adopt")
-                }
-                .font(scale.micro)
-                .foregroundStyle(AppTheme.success)
-            }
-            .buttonStyle(.borderless)
-            .help(candidate.adoptCommand)
-            .frame(width: scale.colActions, alignment: .trailing)
-        }
-        .hoverableRow(isHovered: $isHovered, verticalPadding: scale.space(10))
     }
 }
