@@ -366,8 +366,8 @@ final class SQLiteVacuumTests: XCTestCase {
     }
 }
 
-/// Returns the queued values in order, repeating the last one.
-final class FixedFreeSpace: FreeSpaceProviding, @unchecked Sendable {
+/// Returns the queued values in order, repeating the last one. Purgeable space is always plenty: VACUUM must not count it.
+private final class FixedFreeSpace: VolumeFreeSpaceProviding, @unchecked Sendable {
     private let lock = NSLock()
     private var values: [Int64?]
 
@@ -375,8 +375,11 @@ final class FixedFreeSpace: FreeSpaceProviding, @unchecked Sendable {
         self.values = values
     }
 
-    func availableBytes(atPath path: String) -> Int64? {
-        lock.withLock { values.count > 1 ? values.removeFirst() : values.first ?? nil }
+    func freeSpace(forVolumeContaining url: URL) -> VolumeFreeSpace? {
+        VolumeFreeSpace(
+            importantUsageBytes: Int64.max,
+            availableBytes: lock.withLock { values.count > 1 ? values.removeFirst() : values.first ?? nil }
+        )
     }
 }
 

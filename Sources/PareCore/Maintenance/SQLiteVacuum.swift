@@ -99,13 +99,13 @@ public struct SQLiteVacuumRunner: Sendable {
     static let requiredFreeSpaceMultiplier: Int64 = 2
 
     private let processRunner: any ProcessRunning
-    private let freeSpace: any FreeSpaceProviding
+    private let freeSpace: any VolumeFreeSpaceProviding
     private let runningApps: any RunningAppsProviding
     private let sqlite3Path: String
 
     public init(
         processRunner: any ProcessRunning,
-        freeSpace: any FreeSpaceProviding = StatfsFreeSpace(),
+        freeSpace: any VolumeFreeSpaceProviding = SystemVolumeFreeSpace(),
         runningApps: any RunningAppsProviding = WorkspaceRunningAppsProvider(),
         sqlite3Path: String = SQLiteVacuumRunner.defaultSQLite3Path
     ) {
@@ -116,9 +116,9 @@ public struct SQLiteVacuumRunner: Sendable {
     }
 
     public func vacuum(_ targets: [SQLiteVacuumTarget], log: @Sendable (String) -> Void) async -> [SQLiteVacuumResult] {
-        let volumePath = targets.first.map { URL(fileURLWithPath: $0.path).deletingLastPathComponent().path }
-        if let volumePath {
-            log("Free space before: \(Self.formatted(freeSpace.availableBytes(atPath: volumePath)))")
+        let volume = targets.first.map { URL(fileURLWithPath: $0.path).deletingLastPathComponent() }
+        if let volume {
+            log("Free space before: \(Self.formatted(freeSpace.bytesAvailableNow(forVolumeContaining: volume)))")
         }
         var results: [SQLiteVacuumResult] = []
         for target in targets {
@@ -132,8 +132,8 @@ public struct SQLiteVacuumRunner: Sendable {
             }
             results.append(SQLiteVacuumResult(name: target.ownerName ?? target.label, status: status))
         }
-        if let volumePath {
-            log("Free space after: \(Self.formatted(freeSpace.availableBytes(atPath: volumePath)))")
+        if let volume {
+            log("Free space after: \(Self.formatted(freeSpace.bytesAvailableNow(forVolumeContaining: volume)))")
         }
         return results
     }
@@ -145,8 +145,8 @@ public struct SQLiteVacuumRunner: Sendable {
             return (.ownerRunning, "quit \(target.ownerName ?? owner) first")
         }
         let needed = Self.requiredFreeSpaceMultiplier * (Self.fileSize(target.path) + Self.fileSize(target.path + "-wal"))
-        let directory = URL(fileURLWithPath: target.path).deletingLastPathComponent().path
-        guard let available = freeSpace.availableBytes(atPath: directory) else {
+        let directory = URL(fileURLWithPath: target.path).deletingLastPathComponent()
+        guard let available = freeSpace.bytesAvailableNow(forVolumeContaining: directory) else {
             return (.spaceUnknown, "free space could not be determined")
         }
         guard available >= needed else {

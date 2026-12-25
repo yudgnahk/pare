@@ -34,8 +34,8 @@ struct SystemStatusLine: Equatable {
                 candidates.append(.init(text: "CPU is busy.", severity: .notice))
             }
         }
-        if let volume, volume.totalBytes > 0,
-           volume.availableBytes < lowDiskBytes || Double(volume.availableBytes) / Double(volume.totalBytes) < lowDiskFraction {
+        if let available = volume?.availableBytes, let share = volume?.availableFraction,
+           available < lowDiskBytes || share < lowDiskFraction {
             candidates.append(.init(text: "Disk space is low.", severity: .warning))
         }
         // Stable sort keeps the listed order within a severity.

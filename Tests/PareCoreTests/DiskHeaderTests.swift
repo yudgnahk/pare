@@ -86,7 +86,7 @@ final class DiskHeaderTests: XCTestCase {
         let provider = SystemDiskHeaderProvider(
             swapUsedBytes: { nil },
             tmutil: { _ in "Snapshots for disk /:\ncom.apple.TimeMachine.2026-10-07-101112.local" },
-            capacity: { _ in (importantUsage: 100, available: 40) }
+            freeSpace: FixedVolumeFreeSpace(reading: VolumeFreeSpace(importantUsageBytes: 100, availableBytes: 40))
         )
 
         let snapshot = await provider.snapshot(volume: URL(fileURLWithPath: "/"))

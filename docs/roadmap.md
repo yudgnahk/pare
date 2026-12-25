@@ -109,8 +109,6 @@ Sizes come from field scans between 2026-09-28 and 2026-12-10.
 
 ### Engineering
 
-- [ ] One free-space seam: `FreeSpaceProviding` (statfs) and `VolumeFreeSpaceProviding`, plus private readers in
-      `DiskHeaderProvider`, `MemoryPressureRule` and `VolumeUsageModel`
 - [ ] One `lsof` field parser: `OpenFileSnapshot` and `DeletedOpenFilesRule` each have their own
 - [ ] `CrashLoopRule` keeps its facts only in `reason`; move them to `FindingAnnotation`
 - [ ] Never explained: on 2026-11-28 a clean left a `.safe` 509 MB Homebrew cache behind. Unticked by hand, or dropped as

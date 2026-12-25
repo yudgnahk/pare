@@ -41,7 +41,7 @@ public struct MaintenanceRunner: Sendable {
 
     private let processRunner: any ProcessRunning
     private let homeDirectory: URL
-    private let freeSpace: any FreeSpaceProviding
+    private let freeSpace: any VolumeFreeSpaceProviding
     private let runningApps: any RunningAppsProviding
     private let toolRegistry: ConfirmedToolRegistry
     private let boundedRunner: any BoundedCommandRunning
@@ -50,7 +50,7 @@ public struct MaintenanceRunner: Sendable {
     public init(
         processRunner: any ProcessRunning = SystemProcessRunner(),
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
-        freeSpace: any FreeSpaceProviding = StatfsFreeSpace(),
+        freeSpace: any VolumeFreeSpaceProviding = SystemVolumeFreeSpace(),
         runningApps: any RunningAppsProviding = WorkspaceRunningAppsProvider(),
         toolRegistry: ConfirmedToolRegistry = .shared,
         boundedRunner: any BoundedCommandRunning = ToolCommandRunner(),

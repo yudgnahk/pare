@@ -96,7 +96,7 @@ struct SystemVitalsPanel: View {
 
     @ViewBuilder
     private var secondRow: some View {
-        VitalCard(title: "Free space", value: volume.map { ScanReportPresenter.formatBytes($0.availableBytes) } ?? "—",
+        VitalCard(title: "Free space", value: volume?.availableText ?? "—",
                   detail: volume.map { "of " + ScanReportPresenter.formatBytes($0.totalBytes) })
         VitalCard(title: "Network", value: Self.rate(vitals?.networkInBytesPerSecond, arrow: "↓"),
                   detail: vitals?.networkOutBytesPerSecond.map { Self.rate($0, arrow: "↑") + (vitals?.networkInterface.map { " · " + $0 } ?? "") },

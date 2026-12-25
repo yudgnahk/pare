@@ -138,11 +138,11 @@ struct HeroScanView: View {
     private var diskLegend: some View {
         if let usage = volume.usage {
             HStack(spacing: 18) {
-                LegendDot(color: AppTheme.accentBright, label: "used", value: viewModel.formattedBytes(usage.usedBytes))
+                LegendDot(color: AppTheme.accentBright, label: "used", value: usage.usedText)
                 LegendDot(
                     color: isLowOnSpace(usage) ? AppTheme.warm : AppTheme.Fill.selected,
                     label: isLowOnSpace(usage) ? "available · running low" : "available",
-                    value: viewModel.formattedBytes(usage.availableBytes)
+                    value: usage.availableText
                 )
                 Text(usage.name)
                     .font(scale.font(12, weight: .medium))
@@ -152,7 +152,7 @@ struct HeroScanView: View {
     }
 
     private func isLowOnSpace(_ usage: VolumeUsage) -> Bool {
-        usage.totalBytes > 0 && Double(usage.availableBytes) / Double(usage.totalBytes) < StorageMeter.lowSpaceThreshold
+        usage.availableFraction.map { $0 < StorageMeter.lowSpaceThreshold } ?? false
     }
 
     private var trustChips: some View {
