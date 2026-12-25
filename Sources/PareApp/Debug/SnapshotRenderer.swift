@@ -25,6 +25,7 @@ enum SnapshotRenderer {
     static func runIfRequested() -> Bool {
         guard let dir = ProcessInfo.processInfo.environment[environmentKey] else { return false }
         PermissionCoachingModel.snapshotOverride = .init(status: .granted)
+        hideAppWindows()
         Task { @MainActor in
             await renderAll(to: URL(fileURLWithPath: dir, isDirectory: true))
             NSApp.terminate(nil)
@@ -66,6 +67,7 @@ enum SnapshotRenderer {
             backing: .buffered,
             defer: false
         )
+        window.identifier = sceneWindowIdentifier
         window.appearance = NSAppearance(named: appearance)
         window.backgroundColor = .windowBackgroundColor
         let host = NSHostingView(rootView: wrapped)

@@ -33,6 +33,12 @@ struct PareApp: App {
 
 /// Applies the brand Dock icon once AppKit is ready (Info.plist also references AppIcon).
 private final class PareAppDelegate: NSObject, NSApplicationDelegate {
+    #if DEBUG
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        SnapshotRenderer.goHeadlessIfRequested()
+    }
+    #endif
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         PareBrandLogo.applyDockIconIfAvailable()
         #if DEBUG

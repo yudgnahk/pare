@@ -105,6 +105,8 @@ PARE_SNAPSHOT_DIR=docs/design/screenshots/ui-wow .build/debug/PareApp   # DEBUG 
 ```
 
 - Add `PARE_SNAPSHOT_ONLY=01,03` to render some scenes. Run it outside the agent sandbox.
+- A snapshot run stays off the desktop: no Dock icon, no activation, and the app's own window is ordered out. Scene
+  windows sit far off screen.
 - Scenes are in `Sources/PareApp/Debug/SnapshotRenderer.swift`, canned data in `SnapshotFixtures`; nothing is scanned or
   cleaned. The disk usage in the ring is the real startup volume.
 - Materials are replaced with opaque fills, because offscreen capture can't blur. Committed PNGs have a reduced palette, so
