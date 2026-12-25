@@ -130,6 +130,19 @@ final class SystemHealthTests: XCTestCase {
         XCTAssertEqual(health(reading(), tree: busy, history: history([95, 95, 95])).detail, "Paseo Daemon uses 179% CPU.")
     }
 
+    /// Two branches of one name are said once, not "node and node".
+    func testTwoHoldersOfOneNameAreNamedOnce() {
+        let twins = tree([("node", 4, 0), ("node", 3, 0), ("Xcode", 1, 0)])
+        XCTAssertEqual(health(reading(pressure: .warning), tree: twins).detail,
+                       "Two node processes hold \(ProcessFormat.memory(7 << 30)).")
+    }
+
+    func testANearlyFullDiskIsAddedAfterTheHolders() {
+        let low = VolumeUsage(name: "HD", totalBytes: 228 << 30, availableBytes: LowDisk.limitBytes - 1)
+        XCTAssertEqual(health(reading(swap: heavySwap), volume: low, tree: tree([("Paseo Daemon", 6, 0)])).detail,
+                       "Paseo Daemon holds \(ProcessFormat.memory(6 << 30)), and the disk is nearly full.")
+    }
+
     func testCardFormatting() {
         XCTAssertEqual(SystemVitalsPanel.percent(nil), "—")
         XCTAssertEqual(SystemVitalsPanel.percent(31.4), "31%")

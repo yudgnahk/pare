@@ -97,9 +97,11 @@ struct SystemHealth: Equatable {
     private static func memoryHoldersLine(_ tree: ProcessTree, vitals: SystemVitalsReading?) -> String {
         let holders = ProcessHolders.memory(in: tree, totalBytes: vitals?.memoryTotalBytes)
         guard !holders.isEmpty else { return noHolderLine }
-        let names = holders.map(\.name).joined(separator: " and ")
-        let bytes = holders.reduce(0) { $0 + $1.branchFootprintBytes }
-        return "\(names) \(holders.count == 1 ? "holds" : "hold") \(ProcessFormat.memory(bytes))."
+        let size = ProcessFormat.memory(holders.reduce(0) { $0 + $1.branchFootprintBytes })
+        if holders.count == 1 { return "\(holders[0].name) holds \(size)." }
+        // At most two holders, see `ProcessHolders.maxMemoryHolders`.
+        if holders[0].name == holders[1].name { return "Two \(holders[0].name) processes hold \(size)." }
+        return "\(holders[0].name) and \(holders[1].name) hold \(size)."
     }
 
     private static func cpuVerdict(title: String, tree: ProcessTree, severity: Severity) -> SystemHealth {
