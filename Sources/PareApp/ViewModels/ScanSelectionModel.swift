@@ -29,6 +29,8 @@ struct ScanSelectionModel {
     var expandedToolGroups: Set<String> = []
     /// Clean categories the user flipped from their default (collapsed, for the session).
     var flippedCleanCategories: Set<String> = []
+    /// Rows drawn in a list opened past the first step; gone with the next scan.
+    var shownRowCounts: [CleanRowList: Int] = [:]
 
     /// Per-path size/risk for individual selections (rebuilt per scan).
     struct PathMeta: Sendable {

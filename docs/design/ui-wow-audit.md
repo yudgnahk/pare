@@ -90,6 +90,8 @@ not replay its spring. Budget: at most 1 % CPU on an idle tab.
   with one open card of the tray's findings, each with its path.
 - **Its Result is the same screen:** the headline as title, kept items one line per reason, and Undo, Open Trash and
   Clean the Rest in the footer. Clean the Rest opens a second Review and is off, with its reason, until the rescan is done.
+- **Long lists open in steps.** A category and its fold of small items draw 100 rows; `Show 100 more` (or the smaller
+  rest) draws the next ones, until every row is on screen. A new scan starts at 100 again.
 - **A category mark** covers every row in it, Review included, and has no checkbox when a click would do nothing.
 - **After a clean or undo** the old rows are outdated (`areResultsOutdated`): `ScanDashboardViewModel.screen` is
   `.start`, which draws the rescan, until a scan finishes. The Result stays on the task screen above it. Cancelling that

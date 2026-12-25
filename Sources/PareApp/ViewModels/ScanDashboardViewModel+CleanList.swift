@@ -189,6 +189,14 @@ extension ScanDashboardViewModel {
         count == 1 ? "1 small item" : "\(count) small items"
     }
 
+    /// `Show 100 more`, or the smaller rest.
+    static func showMoreTitle(left: Int) -> String { "Show \(min(left, CleanListing.defaultMaxRowsShown)) more" }
+
+    /// VoiceOver's name of that button, with the list it belongs to and all that is left.
+    static func showMoreLabel(left: Int, of list: CleanRowList) -> String {
+        "\(showMoreTitle(left: left)) of \(left) \(list.isSmall ? "small items" : "rows") left in \(cleanTitle(list.group))"
+    }
+
     // MARK: Expansion (every category starts collapsed; the user's choice holds for the session)
 
     func isCleanExpanded(_ group: CleanCategory) -> Bool {

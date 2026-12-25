@@ -295,9 +295,16 @@ final class ScanDashboardViewModel: ObservableObject {
         rebuildCleanSections()
     }
 
+    /// Draws the next rows of one list; no tick changes.
+    func showMoreRows(of list: CleanRowList) {
+        let step = CleanListing.defaultMaxRowsShown
+        selection.shownRowCounts[list] = (selection.shownRowCounts[list] ?? step) + step
+        rebuildCleanSections()
+    }
+
     private func rebuildCleanSections() {
         let visible = ownerFilter.map { id in cleanRows.filter { isRow($0, shownUnder: id) } }
-        cleanSections = CleanListing.sections(rows: visible ?? cleanRows)
+        cleanSections = CleanListing.sections(rows: visible ?? cleanRows, shownCounts: selection.shownRowCounts)
     }
 
     /// Bulk tick: the visible section's safe ids only; hot rows stay with their own checkbox.
@@ -599,6 +606,7 @@ final class ScanDashboardViewModel: ObservableObject {
         ownerByFolderPath = prepared.ownerByFolderPath
         appIconPathByOwnerKey = prepared.appIconPathByOwnerKey
         ownerFilter = nil
+        selection.shownRowCounts = [:]
         applyCleanRows(prepared.cleanRows)
         projectActivity = [:]
         heldProjectPaths = []

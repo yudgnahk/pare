@@ -21,6 +21,17 @@ public struct CleanRow: Identifiable, Equatable, Sendable {
     }
 }
 
+/// A list of the clean list that opens in steps: a category's rows, or its fold of small rows.
+public struct CleanRowList: Hashable, Sendable {
+    public let group: CleanCategory
+    public let isSmall: Bool
+
+    public init(group: CleanCategory, isSmall: Bool) {
+        self.group = group
+        self.isSmall = isSmall
+    }
+}
+
 /// One clean category: large rows listed, small rows folded, totals over every row.
 public struct CleanSection: Identifiable, Equatable, Sendable {
     public let group: CleanCategory
@@ -97,17 +108,26 @@ public enum CleanListing {
         }
     }
 
-    /// Sections in category order; empty categories are left out.
+    /// Sections in category order; empty categories are left out. `shownCounts` replaces the cap of the lists it names.
     public static func sections(
         rows: [CleanRow],
-        maxRowsShown: Int = defaultMaxRowsShown
+        maxRowsShown: Int = defaultMaxRowsShown,
+        shownCounts: [CleanRowList: Int] = [:]
     ) -> [CleanSection] {
-        Dictionary(grouping: rows, by: \.group)
-            .map { group, members in makeSection(group, members, cap: max(maxRowsShown, 0)) }
+        let cap = { (list: CleanRowList) in max(shownCounts[list] ?? maxRowsShown, 0) }
+        return Dictionary(grouping: rows, by: \.group)
+            .map { group, members in
+                makeSection(
+                    group, members, cap: cap(CleanRowList(group: group, isSmall: false)),
+                    smallCap: cap(CleanRowList(group: group, isSmall: true))
+                )
+            }
             .sorted { $0.group < $1.group }
     }
 
-    private static func makeSection(_ group: CleanCategory, _ members: [CleanRow], cap: Int) -> CleanSection {
+    private static func makeSection(
+        _ group: CleanCategory, _ members: [CleanRow], cap: Int, smallCap: Int
+    ) -> CleanSection {
         let sorted = members.sorted {
             $0.record.bytes != $1.record.bytes ? $0.record.bytes > $1.record.bytes : $0.id < $1.id
         }
@@ -119,8 +139,8 @@ public enum CleanListing {
             group: group,
             rows: Array(large.prefix(cap)),
             hiddenRowCount: max(large.count - cap, 0),
-            smallRows: Array(small.prefix(cap)),
-            hiddenSmallRowCount: max(small.count - cap, 0),
+            smallRows: Array(small.prefix(smallCap)),
+            hiddenSmallRowCount: max(small.count - smallCap, 0),
             folderIds: Set(selectable.map(\.id)),
             safeFolderIds: safeIds(selectable),
             smallFolderIds: Set(smallSelectable.map(\.id)),

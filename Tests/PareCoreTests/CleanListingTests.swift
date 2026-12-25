@@ -229,6 +229,30 @@ final class CleanListingTests: XCTestCase {
         XCTAssertEqual(slower.rows.map(\.record.bytes), slower.rows.map(\.record.bytes).sorted(by: >))
     }
 
+    func testAShownCountReplacesTheCapOfItsListOnly() {
+        let rows = [Int64(1), 2, 3].flatMap { number in
+            [("big", threshold), ("small", 0)].map { kind, base in
+                CleanRow(
+                    record: FolderRecord(
+                        id: "\(kind)\(number)", folderPath: "/Users/u/Code/\(kind)\(number)/dist",
+                        category: .projectArtifacts, bytes: base + number, itemCount: 1, riskLevel: .safe,
+                        hasPartialSize: false
+                    ),
+                    owner: .other, group: .projects
+                )
+            }
+        }
+
+        let section = CleanListing.sections(
+            rows: rows, maxRowsShown: 1, shownCounts: [CleanRowList(group: .projects, isSmall: false): 2]
+        ).first
+
+        XCTAssertEqual(section?.rows.map(\.id), ["big3", "big2"])
+        XCTAssertEqual(section?.hiddenRowCount, 1)
+        XCTAssertEqual(section?.smallRows.map(\.id), ["small3"])
+        XCTAssertEqual(section?.hiddenSmallRowCount, 2)
+    }
+
     func testPartialMemberMarksItsSectionAndFold() throws {
         let slower = try section(.developerTools, in: sections(findings))
 
