@@ -69,6 +69,26 @@ final class ProcessSearchTests: XCTestCase {
         XCTAssertTrue(result.opened.isEmpty)
     }
 
+    func testPickingShowsOnlyTheNamedProcessesAndTheirAncestors() {
+        let result = ProcessSearch.picking([Fixture.id(12), Fixture.id(20), Fixture.id(99)], in: tree)
+
+        XCTAssertEqual(result.matches, [Fixture.id(12), Fixture.id(20)], "99 is not in the tree")
+        XCTAssertEqual(Set(Fixture.pids(result.roots)), [10, 11, 12, 20])
+        XCTAssertEqual(result.opened, [Fixture.id(10), Fixture.id(11)])
+        XCTAssertEqual(result.matchedFootprintBytes, 450 << 20)
+        XCTAssertTrue(ProcessSearch.picking([], in: tree).roots.isEmpty)
+    }
+
+    func testAPickedProcessUnderAPickedOneIsNotHidden() {
+        let result = ProcessSearch.picking([Fixture.id(10), Fixture.id(13)], in: tree)
+
+        XCTAssertEqual(Fixture.pids(result.roots), [10, 13], "Claude Code was not asked for")
+        XCTAssertEqual(result.opened, [Fixture.id(10)])
+        XCTAssertEqual(result.roots.first?.branchFootprintBytes, 380 << 20)
+        XCTAssertEqual(result.matchedFootprintBytes, 380 << 20, "counted once")
+        XCTAssertEqual(Fixture.pids(ProcessSearch.picking([Fixture.id(11)], in: tree).roots), [10, 11, 12], "a pick keeps its subtree")
+    }
+
     func testAMatchInsideAMatchIsCountedOnce() {
         // "a" matches the daemon and, under it, Claude Code.
         let result = ProcessSearch.filter(tree, query: "a")
