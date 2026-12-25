@@ -24,7 +24,7 @@ extension SnapshotRenderer {
                 }
                 show(store, SnapshotFixtures.heavySwapReadings, tree: SnapshotFixtures.heavyProcessTree)
             },
-        ] + processRowScenes + processFilterScenes
+        ] + processRowScenes + processFilterScenes + processQuitScenes
     }
 
     /// Ticked rows and locks, the row under the pointer, the largest text, and no list at all.
@@ -92,7 +92,7 @@ extension SnapshotRenderer {
     }
 
     /// Two ticked apps among rows that can't be quit, with a browser open to show helpers without an icon.
-    private static func showTicked(_ store: AppModelStore) {
+    static func showTicked(_ store: AppModelStore) {
         store.processes.applySnapshotTree(
             SnapshotFixtures.heavyProcessTree, expanded: [SnapshotFixtures.paseoProcess, SnapshotFixtures.chromeProcess],
             readings: SnapshotFixtures.pressureReadings
@@ -102,7 +102,7 @@ extension SnapshotRenderer {
     }
 
     /// The whole shell, so what is set here sits inside the scale reader and wins over it.
-    private static func shell(_ store: AppModelStore, hovered: ProcessID? = nil, zoom: CGFloat? = nil) -> AnyView {
+    static func shell(_ store: AppModelStore, hovered: ProcessID? = nil, zoom: CGFloat? = nil) -> AnyView {
         let shell = MainShellView(selection: .constant(.processes), models: store)
             .environment(\.snapshotHoveredProcess, hovered)
         guard let zoom else { return AnyView(shell) }
@@ -110,7 +110,7 @@ extension SnapshotRenderer {
         return AnyView(shell.environment(\.pareDisplayScale, scale))
     }
 
-    private static func show(
+    static func show(
         _ store: AppModelStore, _ readings: [SystemVitalsReading], tree: ProcessTree = SnapshotFixtures.processTree
     ) {
         store.processes.applySnapshotTree(tree, expanded: SnapshotFixtures.processSnapshotExpanded, readings: readings)
