@@ -77,6 +77,26 @@ final class CleanRestTests: XCTestCase {
         XCTAssertEqual(models.flow.phase, .result)
     }
 
+    /// A spent activity budget reads as `unsafePath`, as a real refusal does, so only a tick after a new scan takes it.
+    func testAFolderTheGateRefusedIsNotTriedAgain() {
+        let refused = fx.finding(URL(fileURLWithPath: "/nonexistent/pare-rest/shop/node_modules"), risk: .review)
+        let open = fx.finding(URL(fileURLWithPath: "/nonexistent/pare-rest/blog/node_modules"), risk: .review)
+
+        let kept = CleanTaskResult.kept(
+            in: [
+                CleanupSkippedItem(path: refused.path, error: .unsafePath(refused.path)),
+                CleanupSkippedItem(path: open.path, error: .inUse(open.path, holder: "node (pid 77)")),
+            ],
+            risks: [refused.path: .review, open.path: .review]
+        )
+
+        XCTAssertEqual(kept, [CleanReview.Kept(path: open.path, risk: .review)])
+        let review = CleanReview.rest(
+            of: [CleanReview.Kept(path: refused.path, risk: .review)], in: [refused.path: refused], holds: .none
+        )
+        XCTAssertEqual(review.findings.map(\.path), [refused.path], "Only its reason keeps it out")
+    }
+
     // MARK: - Waiting for the new scan
 
     func testNothingOpensOnRowsFromBeforeTheClean() async throws {
