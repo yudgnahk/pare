@@ -10,7 +10,7 @@ struct BrewOperationSheet: View {
         VStack(spacing: 0) {
             header
             Divider()
-            logView
+            BrewLogView(lines: viewModel.operationLog)
             Divider()
             if !viewModel.repairs.isEmpty {
                 TerminalCommandRow(
@@ -108,42 +108,6 @@ struct BrewOperationSheet: View {
         }
     }
 
-    private var logView: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 1) {
-                    ForEach(Array(viewModel.operationLog.enumerated()), id: \.offset) { index, line in
-                        Text(line)
-                            .font(scale.font(11, design: .monospaced))
-                            .foregroundStyle(lineColor(line))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 1)
-                            .id(index)
-                    }
-                }
-                .padding(.vertical, 8)
-            }
-            .background(AppTheme.Fill.subtle)
-            .onChange(of: viewModel.operationLog.count) { _ in
-                if let last = viewModel.operationLog.indices.last {
-                    withAnimation(.linear(duration: 0.1)) {
-                        proxy.scrollTo(last, anchor: .bottom)
-                    }
-                }
-            }
-        }
-    }
-
-    private func lineColor(_ line: String) -> Color {
-        // Terminal-style output: system colors intentionally kept, not AppTheme tokens; they already adapt.
-        let lower = line.lowercased()
-        if lower.contains("error") || lower.contains("fail") { return .red.opacity(0.9) }
-        if lower.contains("warning") || lower.contains("warn") { return .yellow.opacity(0.9) }
-        if lower.contains("==>") { return .cyan.opacity(0.9) }
-        return AppTheme.textSecondary
-    }
-
     private var footer: some View {
         HStack {
             VStack(alignment: .leading, spacing: 3) {
@@ -182,37 +146,5 @@ struct BrewOperationSheet: View {
     private var isRunning: Bool {
         if case .running = viewModel.operationState { return true }
         return false
-    }
-}
-
-/// What went wrong, and the commands that put it right.
-private struct TerminalCommandRow: View {
-    let title: String
-    let commands: [String]
-    @Environment(\.pareDisplayScale) private var scale
-
-    private var text: String { commands.joined(separator: "\n") }
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title)
-                    .font(scale.font(12, weight: .semibold))
-                    .foregroundStyle(AppTheme.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(text)
-                    .font(scale.font(11, design: .monospaced))
-                    .foregroundStyle(AppTheme.textSecondary)
-                    .lineLimit(4)
-                    .textSelection(.enabled)
-            }
-            Spacer(minLength: 8)
-            SecondaryActionButton(title: "Copy Command", systemImage: "doc.on.doc") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(text, forType: .string)
-            }
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
     }
 }
