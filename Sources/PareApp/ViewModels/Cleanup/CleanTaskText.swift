@@ -179,6 +179,15 @@ enum CleanTaskText {
         return TaskHeaderModel(backTitle: AppDestination.smartScan.title, title: title, announcement: title)
     }
 
+    /// Named in the waiting line while the scan's labels have not landed.
+    static let checkingActivity = "Checking recent cache activity"
+    static let restoringQuitNotice = "Pare is still restoring. Quit again when it is done."
+
+    /// What a refused quit says while the clean or its Undo moves files.
+    static func quitNotice(isUndoing: Bool) -> String {
+        isUndoing ? restoringQuitNotice : TaskQuitGuard.cleanNotice
+    }
+
     // MARK: - Status
 
     static func reviewStatus() -> TaskStatus {

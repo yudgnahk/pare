@@ -83,6 +83,8 @@ final class ScanDashboardViewModel: ObservableObject {
     let permissions = PermissionCoachingModel()
     /// Cleanup lifecycle (pending sheet + engine calls + undo), shared with the Disk Analyzer.
     let cleanup: CleanupCoordinator
+    /// Runs after cache or project labels changed what the list holds back; an open clean Review looks again.
+    var onActivityLabelsApplied: () -> Void = {}
 
     /// Everything the scan found, held rows included; the hero line shows this.
     private(set) var foundCandidateStats = CandidateStats()
@@ -484,6 +486,7 @@ final class ScanDashboardViewModel: ObservableObject {
         cacheActivity = labels
         rebuildFolderActivity()
         selection.applyHotPaths(Set(labels.filter { $0.value.activity == .hot }.keys))
+        onActivityLabelsApplied()
     }
 
     /// Not a label that arrives later: nothing may clean such a row before the user ticks it.
@@ -507,6 +510,7 @@ final class ScanDashboardViewModel: ObservableObject {
         }
         heldProjectPaths = held
         selection.applyHotPaths(held)
+        onActivityLabelsApplied()
     }
 
     var currentScanGeneration: Int { scanGeneration }

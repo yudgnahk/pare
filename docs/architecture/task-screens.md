@@ -62,6 +62,21 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
   stop before, switches it off after the click and says in the footer what still finishes.
 - The engine-level guards stay as the second line.
 
+## A flow on a shared engine: the clean
+
+`CleanTaskModel` is the Smart Scan clean. It is not attached yet; the page still opens its sheet.
+
+- The Review is a `CleanReview`, frozen by `open()`. `start()` looks again first: if a row left, the Review stays and
+  shows it, and nothing starts until the next click. The engine gets `review.findings` and nothing else.
+- `CleanupCoordinator` also serves the Disk Analyzer's tray. Each clean that starts raises `cleanSerial` and sets `owner`,
+  both before `state`. The flow keeps the serial of the clean it started and follows the coordinator only while that
+  serial is the current one. Another clean takes the coordinator's Undo, so the flow's Result stays as a value and loses
+  its Undo; Done then leaves the coordinator's state alone.
+- `waitingFor` is what keeps the start, or the Undo of a Result, waiting: a scan, labels that have not landed, the
+  other page's clean, or the coordinator's `busyCheck`.
+- Labels that land (`ScanDashboardViewModel.onActivityLabelsApplied`) and paths excluded meanwhile
+  (`applyExclusions(of:)`) refresh an open Review, as `didReturn` does.
+
 ## Where state lives
 
 - View models stay the source of truth. Each flow derives a `TaskStatus?` from state it already has and publishes it as
@@ -121,9 +136,10 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
 
 ## Quitting during a task
 
-Until the full guard lands, `TaskQuitGuard` answers `applicationShouldTerminate` with cancel while an uninstall or its
-Undo is in Progress, reveals its destination and shows a `ShellNotice`. The words are the kind's own, or
-`TaskStatus.quitNotice` when the task says something else. `HomebrewQuitGuard` runs after it, unchanged.
+Until the full guard lands, `TaskQuitGuard` answers `applicationShouldTerminate` with cancel while an uninstall, a
+clean (`TaskKind.clean`) or the Undo of either is in Progress, reveals its destination and shows a `ShellNotice`. The
+words are the kind's own (`TaskQuitGuard.notice(for:)`), or `TaskStatus.quitNotice` when the task says something else.
+`HomebrewQuitGuard` runs after it, unchanged.
 
 One run gets one question. For a Homebrew task in Progress `TaskQuitGuard` only reveals the page and refuses nothing:
 `HomebrewQuitGuard` asks, stops brew with SIGINT and waits for it. A leave that still holds the app keeps Pare open, as before.
