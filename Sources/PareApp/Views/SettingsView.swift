@@ -45,6 +45,7 @@ struct SettingsView: View {
                 .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
                 .padding(.top, AppTheme.Spacing.sm)
                 .padding(.bottom, AppTheme.Spacing.pageVertical)
+                .roomForShellNotice()
             }
         }
         .onAppear { permissions.refresh() }

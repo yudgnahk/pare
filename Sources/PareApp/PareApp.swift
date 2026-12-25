@@ -107,6 +107,7 @@ struct MainShellView: View {
     var snapshotRoute: ((DetailRoute) -> AnyView?)? = nil
     #endif
     @Environment(\.pareDisplayScale) private var scale
+    @State private var noticeHeight: CGFloat = 0
 
     var body: some View {
         HStack(spacing: 0) {
@@ -121,7 +122,9 @@ struct MainShellView: View {
                     .modifier(DetailRouteHost(tasks: models.tasks, destination: selection, screen: routeScreen))
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .environment(\.shellNoticeRoom, BottomBarLayout.room(noticeHeight: noticeHeight))
             .overlayPreferenceValue(BottomBarKey.self) { ShellNoticeHost(tasks: models.tasks, bars: $0) }
+            .onPreferenceChange(ShellNoticeHeightKey.self) { noticeHeight = $0 }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(DestinationShortcuts(selection: $selection))

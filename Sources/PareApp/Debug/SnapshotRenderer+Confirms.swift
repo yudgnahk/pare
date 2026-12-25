@@ -69,7 +69,7 @@ extension SnapshotRenderer {
 
     private static let noPermission = "You don’t have permission to save the file “exclusions.json” in the folder “Pare”."
 
-    private static func askPrune(_ store: AppModelStore) {
+    static func askPrune(_ store: AppModelStore) {
         store.maintenance.applySnapshot(docker: LocalDockerEndpoint(context: "desktop-linux", host: "unix:///var/run/docker.sock"))
         ask(store, MaintenanceCatalog.dockerPrune)
     }

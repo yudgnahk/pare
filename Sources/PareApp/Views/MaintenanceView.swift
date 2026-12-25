@@ -6,6 +6,7 @@ struct MaintenanceView: View {
     @Environment(\.pareDisplayScale) private var scale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.runningTaskLabel) private var runningTask
+    @Environment(\.shellNoticeRoom) private var noticeRoom
 
     var body: some View {
         VStack(spacing: 0) {
@@ -21,9 +22,13 @@ struct MaintenanceView: View {
                         .padding(.bottom, AppTheme.Spacing.pageVertical)
                         .frame(maxWidth: .infinity)
                 }
+                // The view ends above a notice, so the scroll to a question stops above it too.
+                .padding(.bottom, noticeRoom)
                 .onChange(of: viewModel.pendingConfirmation?.id) { showQuestion(of: $0, with: proxy) }
                 // Its waiting line pushes the buttons down.
                 .onChange(of: runningTask) { _ in showQuestion(of: viewModel.pendingConfirmation?.id, with: proxy) }
+                // A notice that arrives under the question would cover its buttons.
+                .onChange(of: noticeRoom) { _ in showQuestion(of: viewModel.pendingConfirmation?.id, with: proxy) }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

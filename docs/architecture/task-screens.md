@@ -177,7 +177,8 @@ looked at again and whether Clean the Rest is offered. The action bar's button a
   that starts work (adopt and `brew cleanup` ask Homebrew again) cancels the one before it and keeps the primary off until
   it has answered; an armed footer confirm closes.
 - `ShellNoticeBar` shows `TaskCenter.notice` at the bottom of the content area, on every page. Set it with `show(_:)`. No
-  notice has a timer. A quit question without a task screen is drawn in its place and leaves with its reason.
+  notice has a timer. While one shows, scrolling pages add its height below their last row (`roomForShellNotice()`);
+  Maintenance ends its scroll view above it instead, so its scroll to an open question stops there too. A quit question without a task screen is drawn in its place and leaves with its reason.
 - Errors with nothing to decide are notices (`ErrorNotices.swift`): an exclusion that was not saved, a failed History or
   diagnostics export. So is the app copy Pare still holds after Leave Homebrew (`StrandedAppNotice`, once per start).
 - The newest notice is on top. An error (`staysUntilRead`) that it covers comes back when it goes, the newest first;

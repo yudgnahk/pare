@@ -96,6 +96,7 @@ struct TaskContentColumn<Content: View>: View {
             .prefersDefaultFocus(in: focusScope)
             .taskColumn()
             .padding(.vertical, scale.space(AppTheme.Spacing.lg))
+            .roomForShellNotice()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

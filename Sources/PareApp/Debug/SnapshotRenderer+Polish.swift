@@ -15,7 +15,19 @@ extension SnapshotRenderer {
                   width: width, height: height, root: largestText(.history)) { store in
                 store.history.applySnapshotTransactions(SnapshotFixtures.historyTransactions())
             },
+            Scene(name: "16d-notice-after-bottom-confirm", destination: .maintenance, width: width, height: height) { store in
+                askPrune(store)
+                showNotice(in: store)
+            },
         ]
+    }
+
+    /// After the question has opened, as an error that arrives under it does.
+    private static func showNotice(in store: AppModelStore) {
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_400_000_000)
+            store.tasks.show(.exclusionNotSaved("You don’t have permission to save “exclusions.json”."))
+        }
     }
 }
 #endif

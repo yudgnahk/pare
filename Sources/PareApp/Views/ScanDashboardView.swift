@@ -55,6 +55,7 @@ struct ScanDashboardView: View {
                 .padding(.top, AppTheme.Spacing.pageVertical)
                 // Room for the floating action bar so the last card never hides under it.
                 .padding(.bottom, scale.space(112))
+                .roomForShellNotice()
                 .frame(maxWidth: .infinity)
             }
         }

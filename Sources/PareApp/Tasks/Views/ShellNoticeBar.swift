@@ -84,6 +84,9 @@ struct ShellNoticeHost: View {
             GeometryReader { area in
                 ShellNoticeBar(notice: notice, onDismiss: { quitQuestion.map { $0.answer(false) } ?? tasks.dismissNotice() })
                     .id(notice.id)
+                    .background(GeometryReader { bar in
+                        Color.clear.preference(key: ShellNoticeHeightKey.self, value: bar.size.height)
+                    })
                     .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
                     .padding(.bottom, AppTheme.Spacing.md + lift(in: area))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)

@@ -124,6 +124,11 @@ final class ShellNoticeTests: XCTestCase {
 
     // MARK: - Above the bars
 
+    func testAScrollingPageGetsRoomForTheNoticeOnlyWhileOneShows() {
+        XCTAssertEqual(BottomBarLayout.room(noticeHeight: 0), 0)
+        XCTAssertEqual(BottomBarLayout.room(noticeHeight: 56), 56 + AppTheme.Spacing.md)
+    }
+
     func testANoticeRisesAboveTheHighestBar() {
         XCTAssertEqual(BottomBarLayout.lift(barTops: [], height: 640), 0)
         XCTAssertEqual(BottomBarLayout.lift(barTops: [560], height: 640), 80)
