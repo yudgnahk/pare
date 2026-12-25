@@ -133,6 +133,8 @@ struct ProcessRowModel: Identifiable, Equatable, Sendable {
     let helpText: String
     let eligibility: ProcessQuitEligibility?
     let isSelected: Bool
+    /// The quit bar asks about it, ticked or not.
+    let isQuitTarget: Bool
     /// Shown only because a match sits under it.
     let isSearchContext: Bool
     /// An agent that can be opened in Paseo.
@@ -148,8 +150,8 @@ struct ProcessRowModel: Identifiable, Equatable, Sendable {
     var lockHelp: String? { eligibility?.lockHelp }
 
     init(
-        _ row: ProcessRow, eligibility: ProcessQuitEligibility?, isSelected: Bool = false, isSearchContext: Bool = false,
-        canOpenPaseo: Bool = false, scale: ProcessBarScale, now: Date
+        _ row: ProcessRow, eligibility: ProcessQuitEligibility?, isSelected: Bool = false, isQuitTarget: Bool = false,
+        isSearchContext: Bool = false, canOpenPaseo: Bool = false, scale: ProcessBarScale, now: Date
     ) {
         let node = row.node
         id = node.id
@@ -173,6 +175,7 @@ struct ProcessRowModel: Identifiable, Equatable, Sendable {
         helpText = ProcessFormat.help(row, branch: branch, context: context, lock: eligibility?.lockHelp)
         self.eligibility = eligibility
         self.isSelected = isSelected
+        self.isQuitTarget = isQuitTarget
         self.isSearchContext = isSearchContext
         opensInPaseo = canOpenPaseo && node.paseoAgent != nil
         canReveal = node.executablePath != nil

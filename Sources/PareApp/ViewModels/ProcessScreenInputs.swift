@@ -29,8 +29,9 @@ struct ProcessScreenInputs {
     var selection: Set<ProcessID> = []
     var quitRequest: ProcessQuitRequest?
     var forceQuitRequest: ProcessQuitRequest?
-    var isQuitting = false
-    var quitMessage: String?
+    var quitting: ProcessQuitProgress?
+    /// Under an open force-quit question it already holds what the first quit did.
+    var quitResult: ProcessQuitResult?
 
     var isSearching: Bool { query.contains { !$0.isWhitespace } }
     var isFiltered: Bool { isSearching || focus != nil }
@@ -130,10 +131,14 @@ extension ProcessTree {
     }
 
     /// Branch memory of `ids`, counting one inside another once.
-    func branchFootprint(of ids: Set<ProcessID>) -> UInt64 {
+    func branchFootprint(of ids: Set<ProcessID>) -> UInt64 { branchTotal(of: ids, \.branchFootprintBytes) }
+
+    func branchResident(of ids: Set<ProcessID>) -> UInt64 { branchTotal(of: ids, \.branchResidentBytes) }
+
+    private func branchTotal(of ids: Set<ProcessID>, _ bytes: KeyPath<ProcessNode, UInt64>) -> UInt64 {
         func total(_ nodes: [ProcessNode]) -> UInt64 {
             nodes.reduce(0) { sum, node in
-                sum + (ids.contains(node.id) ? node.branchFootprintBytes : total(node.children))
+                sum + (ids.contains(node.id) ? node[keyPath: bytes] : total(node.children))
             }
         }
         return ids.isEmpty ? 0 : total(roots)

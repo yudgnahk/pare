@@ -29,6 +29,8 @@ struct ProcessScreenModel: Equatable {
     let selectedBytes: UInt64
     /// Something is ticked or a quit question is open, so every row shows its checkbox or lock.
     let isSelecting: Bool
+    /// Nil hides the floating bar.
+    let quitBar: ProcessQuitBarModel.State?
 
     init(_ inputs: ProcessScreenInputs = ProcessScreenInputs()) {
         let tree = inputs.tree
@@ -46,11 +48,13 @@ struct ProcessScreenModel: Equatable {
         search = found.map { Search(matchCount: $0.matches.count, footprintBytes: $0.matchedFootprintBytes) }
         focusText = inputs.focus?.line(found: found?.matches.count ?? 0)
         emptyText = inputs.emptyText(for: found)
+        let quitTargets = inputs.quitTargets
         rows = ProcessRow.flatten(found?.roots ?? inputs.ordered.roots, expanded: inputs.openRows(in: found)).map { row in
             ProcessRowModel(
                 row,
                 eligibility: inputs.eligibility[row.id],
                 isSelected: inputs.selection.contains(row.id),
+                isQuitTarget: quitTargets.contains(row.id),
                 isSearchContext: found.map { $0.opened.contains(row.id) && !$0.matches.contains(row.id) } ?? false,
                 canOpenPaseo: inputs.canOpenPaseo,
                 scale: scale,
@@ -58,7 +62,8 @@ struct ProcessScreenModel: Equatable {
             )
         }
         selectedBytes = tree.branchFootprint(of: inputs.selection)
-        isSelecting = !inputs.selection.isEmpty || inputs.quitRequest != nil || inputs.forceQuitRequest != nil
+        isSelecting = !inputs.selection.isEmpty || inputs.isAsking
+        quitBar = inputs.quitBar
     }
 
     /// False when the health card would have no number to show.

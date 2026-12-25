@@ -227,13 +227,9 @@ enum AppTheme {
     // MARK: - Sheets
 
     enum Sheet {
-        /// Single-purpose confirmations (Leave Homebrew).
-        static let narrowWidth: CGFloat = 460
-        /// Standard management sheets (exclusions, project paths, bulk confirm).
+        /// Standard management sheets (exclusions, project paths).
         static let standardWidth: CGFloat = 520
         static let standardHeight: CGFloat = 420
-        /// Fits under the title bar of the smallest window.
-        static let confirmMaxHeight: CGFloat = 560
     }
 
     // MARK: - Control sizes

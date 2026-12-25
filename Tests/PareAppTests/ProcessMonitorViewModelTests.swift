@@ -305,6 +305,12 @@ final class ProcessMonitorViewModelTests: XCTestCase {
         return model
     }
 
+    private let slackTarget = ProcessQuitRequest.Target(id: QuitInspector.slack, name: "Slack")
+
+    private func request(_ target: ProcessQuitRequest.Target) -> ProcessQuitRequest {
+        ProcessQuitRequest(targets: [target], memoryBytes: 1, residentBytes: 1)
+    }
+
     private func waitForQuit(_ model: ProcessMonitorViewModel) async {
         var tries = 0
         while model.isQuitting, tries < 400 {
@@ -340,14 +346,16 @@ final class ProcessMonitorViewModelTests: XCTestCase {
         model.requestQuit()
         XCTAssertEqual(model.quitRequest?.targets.map(\.name), ["Slack"])
         XCTAssertEqual(model.quitRequest?.memoryBytes, 300 << 20)
-        XCTAssertTrue(signals.calls.isEmpty, "nothing happens before the sheet is confirmed")
+        XCTAssertTrue(signals.calls.isEmpty, "nothing happens before the question is answered")
 
         model.confirmQuit()
         await waitForQuit(model)
 
         XCTAssertEqual(signals.calls, [false])
         XCTAssertNil(model.forceQuitRequest)
-        XCTAssertEqual(model.quitMessage, "Quit 1.")
+        XCTAssertEqual(model.quitResult?.quitNames, ["Slack"])
+        XCTAssertEqual(model.quitResult?.problems, [])
+        XCTAssertNil(model.quitResult?.freedBytes, "no meter was read, so nothing is claimed")
     }
 
     func testNoProcessIsSignalledWhileATaskIsInProgress() async {
@@ -363,19 +371,19 @@ final class ProcessMonitorViewModelTests: XCTestCase {
         model.confirmQuit()
         await waitForQuit(model)
         XCTAssertNil(model.quitRequest)
-        XCTAssertEqual(model.quitMessage, waiting)
+        XCTAssertEqual(model.quitResult?.problems, [waiting])
+        XCTAssertEqual(model.selection, [QuitInspector.slack], "the tick is still there to try again")
 
-        model.quitMessage = nil
-        model.forceQuitRequest = ProcessQuitRequest(targets: [.init(id: QuitInspector.slack, name: "Slack")], memoryBytes: 1)
+        model.quitResult = ProcessQuitResult().adding([.init(target: slackTarget, problem: .stillRunning)])
+        model.forceQuitRequest = request(slackTarget)
         model.confirmForceQuit()
         await waitForQuit(model)
         XCTAssertNil(model.forceQuitRequest)
-        XCTAssertEqual(model.quitMessage, waiting)
+        XCTAssertEqual(model.quitResult?.problems, [waiting, "Slack is still running."])
 
-        model.quitMessage = nil
         model.requestQuit()
         XCTAssertNil(model.quitRequest, "No question while nothing may be quit")
-        XCTAssertEqual(model.quitMessage, waiting)
+        XCTAssertEqual(model.quitResult?.problems, [waiting])
         XCTAssertTrue(signals.calls.isEmpty)
     }
 
@@ -383,17 +391,59 @@ final class ProcessMonitorViewModelTests: XCTestCase {
         let signals = QuitRecorder()
         let provider = SlackProvider(inspector: QuitInspector(alive: true, signals: signals))
         let model = quitModel(alive: true, signals: signals, provider: provider)
+        model.activate(host: UUID(), visible: true)
 
         model.requestQuit(only: QuitInspector.slack)
         model.confirmQuit()
         await waitForQuit(model)
 
         XCTAssertEqual(model.forceQuitRequest?.targets.map(\.id), [QuitInspector.slack])
-        XCTAssertEqual(model.quitMessage, "1 still running.")
+        XCTAssertEqual(model.quitResult?.problems, ["Slack is still running."])
+        XCTAssertEqual(signals.calls, [false], "force is only offered")
+
+        model.confirmQuit()
+        XCTAssertFalse(model.isQuitting, "the first answer cannot stand for the second")
 
         model.confirmForceQuit()
         await waitForQuit(model)
         XCTAssertEqual(signals.calls, [false, true])
+        XCTAssertNil(model.forceQuitRequest)
+        XCTAssertEqual(model.quitResult?.problems, ["Slack is still running."], "named once")
+    }
+
+    func testCancellingForceQuitSendsNothingAndKeepsTheResult() async {
+        let signals = QuitRecorder()
+        let provider = SlackProvider(inspector: QuitInspector(alive: true, signals: signals))
+        let model = quitModel(alive: true, signals: signals, provider: provider)
+        model.activate(host: UUID(), visible: true)
+        model.requestQuit(only: QuitInspector.slack)
+        model.confirmQuit()
+        await waitForQuit(model)
+
+        XCTAssertTrue(model.cancelQuestion())
+        model.confirmForceQuit()
+
+        XCTAssertFalse(model.isQuitting)
+        XCTAssertEqual(signals.calls, [false])
+        XCTAssertEqual(model.quitResult?.problems, ["Slack is still running."])
+        XCTAssertTrue(model.showsQuitBar)
+    }
+
+    func testNoForceQuitQuestionWaitsOnATabThatWasLeft() async {
+        let signals = QuitRecorder()
+        let provider = SlackProvider(inspector: QuitInspector(alive: true, signals: signals))
+        let model = quitModel(alive: true, signals: signals, provider: provider)
+        let host = UUID()
+        model.activate(host: host, visible: true)
+        model.requestQuit(only: QuitInspector.slack)
+        model.confirmQuit()
+
+        model.deactivate(host: host)
+        XCTAssertTrue(model.isQuitting, "an answer already given is carried out")
+        await waitForQuit(model)
+
+        XCTAssertNil(model.forceQuitRequest)
+        XCTAssertEqual(model.quitResult?.problems, ["Slack is still running."], "said when the user comes back")
     }
 
     func testQuitBarShowsForSelectionQuittingOrResult() {
@@ -404,18 +454,27 @@ final class ProcessMonitorViewModelTests: XCTestCase {
         XCTAssertTrue(model.showsQuitBar)
 
         model.clearSelection()
-        model.quitMessage = "Quit 1."
+        XCTAssertFalse(model.showsQuitBar)
+        model.requestQuit(only: QuitInspector.slack)
+        XCTAssertTrue(model.showsQuitBar, "a question about a row that is not ticked")
+
+        model.quitRequest = nil
+        model.forceQuitRequest = request(slackTarget)
+        XCTAssertTrue(model.showsQuitBar)
+
+        model.forceQuitRequest = nil
+        model.quitResult = ProcessQuitResult().adding([.init(target: slackTarget, problem: nil)])
         XCTAssertTrue(model.showsQuitBar, "the result stays on screen after the selection empties")
 
-        model.quitMessage = nil
-        model.isQuitting = true
+        model.quitResult = nil
+        model.update { $0.quitting = ProcessQuitProgress(targets: [self.slackTarget], isForced: false) }
         XCTAssertTrue(model.showsQuitBar)
     }
 
     func testQuitRequestsAreIgnoredWhileQuitting() {
         let model = quitModel(alive: false, signals: QuitRecorder())
         model.toggleSelection(QuitInspector.slack)
-        model.isQuitting = true
+        model.update { $0.quitting = ProcessQuitProgress(targets: [self.slackTarget], isForced: false) }
 
         model.requestQuit()
         model.requestQuit(only: QuitInspector.slack)
@@ -430,32 +489,6 @@ final class ProcessMonitorViewModelTests: XCTestCase {
         await model.refreshOnce()
 
         XCTAssertTrue(model.expanded.isEmpty)
-    }
-
-    func testQuitBarTitle() {
-        XCTAssertEqual(ProcessQuitBar.title(count: 0, memoryBytes: 0, isQuitting: true, message: "Quit 1."), "Quitting…")
-        XCTAssertEqual(ProcessQuitBar.title(count: 2, memoryBytes: 0, isQuitting: false, message: nil), "2 selected · 0 KB")
-        XCTAssertEqual(ProcessQuitBar.title(count: 0, memoryBytes: 0, isQuitting: false, message: "Quit 1."), "Quit 1.")
-        XCTAssertEqual(ProcessQuitBar.title(count: 0, memoryBytes: 0, isQuitting: false, message: nil), "Nothing selected")
-        XCTAssertNil(ProcessQuitBar.subtitle(count: 0, isQuitting: false, message: "Quit 1."), "the title already shows it")
-        XCTAssertEqual(ProcessQuitBar.subtitle(count: 1, isQuitting: false, message: "Quit 1."), "Quit 1.")
-    }
-
-    func testSummaryCountsRefusedProcesses() {
-        let outcomes: [ProcessID: ProcessQuitOutcome] = [
-            ProcessID(pid: 1, startMicros: 1): .signalled,
-            ProcessID(pid: 2, startMicros: 1): .blocked(.systemProcess),
-            ProcessID(pid: 3, startMicros: 1): .changed,
-            ProcessID(pid: 4, startMicros: 1): .signalled
-        ]
-        XCTAssertEqual(ProcessMonitorViewModel.summary(outcomes, survivors: 1), "Quit 1. 1 still running. 2 refused.")
-        XCTAssertEqual(ProcessMonitorViewModel.summary([:], survivors: 0), "Nothing to quit.")
-    }
-
-    func testSheetListsFiveNamesThenACount() {
-        let targets = (1...7).map { ProcessQuitRequest.Target(id: ProcessID(pid: Int32($0), startMicros: 1), name: "p\($0)") }
-        let lines = ProcessQuitSheets.lines(ProcessQuitRequest(targets: targets, memoryBytes: 0))
-        XCTAssertEqual(lines.map(\.text), ["p1, p2, p3, p4, p5, and 2 more"])
     }
 
     func testRowMenuQuitIgnoresBlockedProcesses() {

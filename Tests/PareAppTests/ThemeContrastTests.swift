@@ -191,6 +191,29 @@ final class ThemeContrastTests: XCTestCase {
         }
     }
 
+    /// The quit bar plain and in the review tint of a force quit; its border and symbols are graphics (3:1).
+    func testQuitBarIsReadablePlainAndTinted() {
+        let swatch = AppTheme.Swatch.self
+        let texts = [
+            ("title", swatch.textPrimary), ("detail", swatch.textSecondary), ("note", swatch.warning), ("amount", swatch.warmText)
+        ]
+        let sides: [(String, KeyPath<ThemeSwatch, RGBA>)] = [("light", \.light), ("dark", \.dark)]
+        for (mode, side) in sides {
+            let panel = swatch.panel[keyPath: side]
+            let wash = RGBA(swatch.review[keyPath: side].hex, alpha: FloatingBarStyle.washOpacity)
+            for (name, ground) in [("plain", panel), ("force quit", Self.composite(wash, over: panel))] {
+                for (text, color) in texts {
+                    let ratio = WCAG.contrastRatio(color[keyPath: side], ground)
+                    XCTAssertGreaterThanOrEqual(ratio, 4.5, "\(text) on the \(name) bar, \(mode): \(ratio)")
+                }
+                for tone in [ProcessQuitBarModel.Tone.success, .warning, .review] {
+                    let ratio = WCAG.contrastRatio(ProcessQuitBarStyle.swatch(tone)[keyPath: side], ground)
+                    XCTAssertGreaterThanOrEqual(ratio, 3.0, "\(tone) on the \(name) bar, \(mode): \(ratio)")
+                }
+            }
+        }
+    }
+
     func testOnlyATickedRowIsApricotAndOnlyAHotBarWarns() {
         XCTAssertEqual(ProcessRowStyle.memoryBar(isTicked: false).light, AppTheme.Swatch.accent.light)
         XCTAssertEqual(ProcessRowStyle.memoryBar(isTicked: true).light, AppTheme.Swatch.warmText.light)

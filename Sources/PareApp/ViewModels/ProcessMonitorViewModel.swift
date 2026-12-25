@@ -26,6 +26,8 @@ final class ProcessMonitorViewModel: ObservableObject {
     let makeQuitContext: () -> ProcessQuitContext
     /// Asked before a process is signalled; nil means go.
     var busyCheck: BusyCheck = { nil }
+    /// VoiceOver hears each quit question and result once; a sample alone says nothing.
+    var announce: @MainActor (String) -> Void = { TaskAnnouncer.post($0) }
     /// Read at each sample for the health verdict.
     var volumeUsage: () -> VolumeUsage? = { nil }
 
@@ -72,7 +74,9 @@ final class ProcessMonitorViewModel: ObservableObject {
         var next = inputs
         change(&next)
         inputs = next
+        let said = screen.quitBar?.announcement
         screen = ProcessScreenModel(next)
+        if let news = screen.quitBar?.announcement, news.key != said?.key { announce(news.text) }
     }
 
     // MARK: - Tree, order and search
@@ -112,7 +116,9 @@ final class ProcessMonitorViewModel: ObservableObject {
         update { $0 = $0.togglingCopies() }
     }
 
+    /// While a quit question is open this only answers Cancel.
     func toggle(_ id: ProcessID) {
+        guard !cancelQuestion() else { return }
         update { $0 = $0.toggling(id) }
     }
 
@@ -135,7 +141,7 @@ final class ProcessMonitorViewModel: ObservableObject {
 
     /// While true, rows keep their place so none moves under the pointer before a click.
     var isOrderFrozen: Bool {
-        !aims.isEmpty || !selection.isEmpty || quitRequest != nil || forceQuitRequest != nil
+        !aims.isEmpty || !selection.isEmpty || isAsking
     }
 
     /// Ignored for hosts not showing the tab, so a late report cannot hold the order for good.
@@ -153,13 +159,19 @@ final class ProcessMonitorViewModel: ObservableObject {
     /// True while at least one window shows the tab and is not minimised, hidden or fully covered.
     var hasVisibleHost: Bool { hosts.values.contains(true) }
 
+    /// At least one window shows the tab, visible or not.
+    var isShown: Bool { !hosts.isEmpty }
+
     func activate(host: UUID, visible: Bool) {
         updateHosts { $0[host] = visible }
     }
 
+    /// Also a tab switch and a closed window: both answer Cancel.
     func deactivate(host: UUID) {
+        guard hosts[host] != nil else { return }
         aims[host] = nil
         updateHosts { $0[host] = nil }
+        leaveQuitBar()
     }
 
     /// Ignored for hosts not showing the tab, so a late occlusion report cannot revive one.

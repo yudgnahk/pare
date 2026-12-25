@@ -6,11 +6,12 @@ struct ProcessesView: View {
     @ObservedObject var viewModel: ProcessMonitorViewModel
     /// Refreshed on appear; the verdict reads it through the view model at each sample.
     let volume: VolumeUsageModel
-    @Environment(\.runningTaskLabel) private var runningTask
     @Environment(\.pareDisplayScale) private var scale
     /// Each window's copy of the tab is its own sampling host; all windows share one view model.
     @State private var hostID = UUID()
     @State private var isWindowVisible = true
+    @State private var clickArea = OutsideClickArea()
+    @State private var quitBarHeight: CGFloat = 0
 
     private var screen: ProcessScreenModel { viewModel.screen }
 
@@ -21,31 +22,9 @@ struct ProcessesView: View {
                 .padding(.bottom, AppTheme.Spacing.pageVertical)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay(alignment: .bottom) {
-            if viewModel.showsQuitBar {
-                ProcessQuitBar(viewModel: viewModel)
-                    .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
-                    .padding(.bottom, AppTheme.Spacing.lg)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
+        .overlay(alignment: .bottom) { quitBar }
         .motionAwareAnimation(AppTheme.Motion.standard, value: viewModel.showsQuitBar)
-        .sheet(item: $viewModel.quitRequest) { request in
-            CleanConfirmationSheet(
-                config: ProcessQuitSheets.quit(request),
-                busyLabel: runningTask,
-                onCancel: { viewModel.quitRequest = nil },
-                onConfirm: { viewModel.confirmQuit() }
-            )
-        }
-        .sheet(item: $viewModel.forceQuitRequest) { request in
-            CleanConfirmationSheet(
-                config: ProcessQuitSheets.forceQuit(request),
-                busyLabel: runningTask,
-                onCancel: { viewModel.forceQuitRequest = nil },
-                onConfirm: { viewModel.confirmForceQuit() }
-            )
-        }
+        .background(OutsideClickReader(area: clickArea, isActive: viewModel.isAsking) { viewModel.cancelQuestion() })
         .background(WindowOcclusionReader { visible in
             isWindowVisible = visible
             viewModel.setWindowVisible(visible, host: hostID)
@@ -55,6 +34,19 @@ struct ProcessesView: View {
             viewModel.activate(host: hostID, visible: isWindowVisible)
         }
         .onDisappear { viewModel.deactivate(host: hostID) }
+    }
+
+    @ViewBuilder
+    private var quitBar: some View {
+        if let state = screen.quitBar {
+            ProcessQuitBar(viewModel: viewModel, state: state)
+                .background(OutsideClickQuestion(area: clickArea))
+                .background(GeometryReader { Color.clear.preference(key: ProcessQuitBarHeightKey.self, value: $0.size.height) })
+                .onPreferenceChange(ProcessQuitBarHeightKey.self) { quitBarHeight = $0 }
+                .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+                .padding(.bottom, AppTheme.Spacing.lg)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
     }
 
     @ViewBuilder
@@ -83,11 +75,14 @@ struct ProcessesView: View {
     /// Toolbar, chips, header and a few rows, before scale.
     private static let minListHeight: CGFloat = 240
 
+    /// The rows scroll clear of the floating bar, however tall its question is.
+    private var listInset: CGFloat { screen.quitBar == nil ? 0 : quitBarHeight + AppTheme.Spacing.lg }
+
     private func cards<List: View>(@ViewBuilder list: (ProcessListCard) -> List) -> some View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.md) {
             HealthCard(health: screen.health, vitals: screen.vitals, history: screen.history)
                 .equatable()
-            list(ProcessListCard(viewModel: viewModel, screen: screen, hostID: hostID))
+            list(ProcessListCard(viewModel: viewModel, screen: screen, hostID: hostID, bottomInset: listInset))
         }
     }
 }

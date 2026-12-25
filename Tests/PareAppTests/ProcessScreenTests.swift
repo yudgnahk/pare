@@ -13,6 +13,12 @@ final class ProcessScreenTests: XCTestCase {
         model.screen.rows.map(\.id.pid)
     }
 
+    private func barTexts(_ model: ProcessMonitorViewModel) -> [String] {
+        guard let state = model.screen.quitBar else { return [] }
+        let bar = ProcessQuitBarModel(state)
+        return [bar.title, bar.detail].compactMap { $0 }
+    }
+
     private func waitUntil(_ condition: () -> Bool) async {
         var tries = 0
         while !condition(), tries < 400 {
@@ -148,7 +154,7 @@ final class ProcessScreenTests: XCTestCase {
         model.quitRequest = nil
         XCTAssertFalse(model.screen.isSelecting)
 
-        model.forceQuitRequest = ProcessQuitRequest(targets: [.init(id: slack.id, name: "Slack")], memoryBytes: 1)
+        model.forceQuitRequest = ProcessQuitRequest(targets: [.init(id: slack.id, name: "Slack")], memoryBytes: 1, residentBytes: 1)
         XCTAssertTrue(model.screen.isSelecting)
     }
 
@@ -243,12 +249,12 @@ final class ProcessScreenTests: XCTestCase {
         XCTAssertEqual(model.quitRequest?.targets.map(\.name), ["Slack"])
         XCTAssertEqual(model.quitRequest?.memoryBytes, 300 << 20)
         XCTAssertEqual(model.quitRequest?.id, asked, "still the same question")
-        XCTAssertNil(model.quitMessage)
+        XCTAssertNil(model.quitResult)
 
         provider.set([])
         await model.refreshOnce()
         XCTAssertNil(model.quitRequest)
-        XCTAssertEqual(model.quitMessage, "Nothing was quit. Slack is no longer running.")
+        XCTAssertEqual(barTexts(model), ["Nothing was quit", "Slack is no longer running."])
     }
 
     func testATargetThatBecomesBlockedClosesTheQuestionWithTheReason() {
@@ -263,14 +269,14 @@ final class ProcessScreenTests: XCTestCase {
         )
 
         XCTAssertNil(model.quitRequest)
-        XCTAssertEqual(model.quitMessage, "Nothing was quit. Slack: Paseo agents run under it.")
+        XCTAssertEqual(barTexts(model), ["Nothing was quit", "Slack: Paseo agents run under it."])
     }
 
     func testAForceQuitTargetThatExitedCountsAsQuit() async {
         let provider = ScreenProvider([slack])
         let model = ProcessMonitorViewModel.fixture(provider)
         await model.refreshOnce()
-        model.forceQuitRequest = ProcessQuitRequest(targets: [.init(id: slack.id, name: "Slack")], memoryBytes: 300 << 20)
+        model.forceQuitRequest = ProcessQuitRequest(targets: [.init(id: slack.id, name: "Slack")], memoryBytes: 300 << 20, residentBytes: 1)
 
         await model.refreshOnce()
         XCTAssertNotNil(model.forceQuitRequest)
@@ -278,7 +284,7 @@ final class ProcessScreenTests: XCTestCase {
         provider.set([])
         await model.refreshOnce()
         XCTAssertNil(model.forceQuitRequest)
-        XCTAssertEqual(model.quitMessage, "Slack has quit.")
+        XCTAssertEqual(barTexts(model), ["Quit Slack"])
     }
 
     // MARK: - Intervals

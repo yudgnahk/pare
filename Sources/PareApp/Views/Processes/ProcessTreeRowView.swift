@@ -36,8 +36,8 @@ struct ProcessTreeRowView: View {
         .frame(minHeight: scale.space(32))
         .hoverableRow(
             isHovered: $isHovered, verticalPadding: 0,
-            hoverFill: row.isSelected ? ProcessRowStyle.tickedWash.color : AppTheme.Fill.subtle,
-            restFill: row.isSelected ? ProcessRowStyle.tickedWash.color : .clear
+            hoverFill: isMarked ? ProcessRowStyle.tickedWash.color : AppTheme.Fill.subtle,
+            restFill: isMarked ? ProcessRowStyle.tickedWash.color : .clear
         )
         .contentShape(Rectangle())
         .onTapGesture { if row.hasChildren { actions.toggle() } }
@@ -54,6 +54,9 @@ struct ProcessTreeRowView: View {
             }
         }
     }
+
+    /// Ticked, or named in the quit bar: two processes can share a name.
+    private var isMarked: Bool { row.isSelected || row.isQuitTarget }
 
     /// The context menu, and the same list as VoiceOver actions: nothing is only under the pointer.
     @ViewBuilder

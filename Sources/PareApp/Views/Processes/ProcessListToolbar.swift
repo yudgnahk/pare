@@ -40,7 +40,7 @@ struct ProcessListToolbar: View {
             placeholder: "Search processes",
             text: Binding(get: { viewModel.query }, set: { viewModel.query = $0 }),
             maxWidth: density == .tight ? .infinity : SearchField.defaultMaxWidth,
-            onEscape: screen.search == nil && viewModel.query.isEmpty ? nil : { viewModel.showAll() }
+            onEscape: viewModel.isAsking || screen.search != nil || !viewModel.query.isEmpty ? { viewModel.escape() } : nil
         )
     }
 

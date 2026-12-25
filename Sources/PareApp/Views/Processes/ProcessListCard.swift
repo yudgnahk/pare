@@ -8,6 +8,8 @@ struct ProcessListCard: View {
     let viewModel: ProcessMonitorViewModel
     let screen: ProcessScreenModel
     let hostID: UUID
+    /// What the floating quit bar covers at the bottom.
+    let bottomInset: CGFloat
 
     @Environment(\.pareDisplayScale) private var scale
     @Environment(\.snapshotHoveredProcess) private var snapshotHoveredProcess
@@ -126,7 +128,7 @@ struct ProcessListCard: View {
             }
             .padding(.vertical, AppTheme.Spacing.xs)
             // Room for the floating quit bar so the last row never hides under it.
-            .padding(.bottom, viewModel.showsQuitBar ? scale.space(88) : 0)
+            .padding(.bottom, bottomInset)
             .background {
                 GeometryReader { Color.clear.preference(key: RowsWidthKey.self, value: $0.size.width) }
             }
