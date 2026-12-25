@@ -684,29 +684,6 @@ final class HomebrewManagerViewModelTests: XCTestCase {
         XCTAssertEqual(message, "Waiting for “Uninstalling Tidepool”.")
     }
 
-    func testARunningBrewCleanupShowsInTheViewModel() async throws {
-        let vm = HomebrewManagerViewModel(runner: ScriptedBrew { _ in ScriptedBrew.ok("") }.runner, activity: HomebrewActivity())
-        // Never answers, so the cleanup runs until it is stopped.
-        let model = vm.makeCleanupModel(action: BrewCleanupAction(runner: ScriptedBrew { _ in nil }.runner))
-        XCTAssertFalse(vm.isCleaningUp)
-
-        model.startCleanUp()
-        try await UninstallTestKit.waitUntil { vm.isCleaningUp }
-        model.cancelCleanUp()
-        try await UninstallTestKit.waitUntil { !vm.isCleaningUp }
-    }
-
-    func testBrewCleanupWaitsForATask() async {
-        let brew = ScriptedBrew { _ in ScriptedBrew.ok("") }
-        let model = HomebrewCleanupModel(action: BrewCleanupAction(runner: brew.runner), busyCheck: { "Uninstalling Tidepool" })
-
-        model.startCleanUp()
-        await model.cleanUp()
-
-        XCTAssertEqual(model.phase, .previewing)
-        XCTAssertTrue(brew.commands.isEmpty)
-    }
-
     func testLeaveHomebrewRequestAndCancelResetState() {
         let vm = HomebrewManagerViewModel()
         let cask = makeCask(token: "zoom")

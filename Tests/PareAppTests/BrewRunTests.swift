@@ -418,14 +418,11 @@ final class BrewRunTests: XCTestCase {
         func label(isTask: Bool) -> String? {
             OutsideWork.label(
                 clean: .idle, isRestoring: false, maintenance: [:], brew: .running(label: "Uninstall Casks…"),
-                isBrewCleaningUp: false, brewRunIsTask: isTask
+                brewRunIsTask: isTask
             )
         }
         XCTAssertEqual(label(isTask: false), "Uninstall Casks")
         XCTAssertNil(label(isTask: true))
-        XCTAssertEqual(OutsideWork.label(
-            clean: .idle, isRestoring: false, maintenance: [:], brew: .idle, isBrewCleaningUp: true, brewRunIsTask: true
-        ), "Homebrew cleanup", "brew cleanup has no task screen yet")
     }
 
     func testAnUninstallWaitsForWorkWithoutATaskScreen() {
@@ -549,17 +546,15 @@ final class BrewRunTests: XCTestCase {
         }
     }
 
-    func testBrewCleanupWaitsForTheRun() async {
+    func testNoBrewCleanupOpensDuringTheRun() {
         let brew = ScriptedBrew { _ in ScriptedBrew.ok("") }
         let vm = modelShowing(.running(label: "Uninstall Casks…"), vlcRun)
-        let model = vm.makeCleanupModel(action: BrewCleanupAction(runner: brew.runner))
+        vm.cleanupAction = BrewCleanupAction(runner: brew.runner)
 
-        model.startCleanUp()
-        await model.cleanUp()
+        vm.requestCleanup()
 
-        XCTAssertNotEqual(model.phase, .running)
-        XCTAssertFalse(vm.isCleaningUp)
-        XCTAssertTrue(brew.commands.isEmpty, "Homebrew's own gate excuses its task; cleanup must not")
+        XCTAssertNil(vm.cleanup)
+        XCTAssertTrue(brew.commands.isEmpty, "Not even the preview runs beside another Homebrew task")
     }
 
     // MARK: - Quitting

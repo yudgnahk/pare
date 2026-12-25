@@ -65,10 +65,8 @@ final class HomebrewManagerViewModel: ObservableObject {
     @Published private(set) var isUpdatingList = false
     /// Newest line `brew update` printed.
     @Published private(set) var updateProgress: String?
-    /// Shows the `brew cleanup` preview sheet (old versions and downloads).
-    @Published var showCleanupSheet = false
-    /// True while `brew cleanup` deletes; its model lives in the sheet.
-    @Published private(set) var isCleaningUp = false
+    /// `brew cleanup` on the task screen, from its Review until Done.
+    @Published var cleanup: BrewCleanupTask?
     /// Asked before Homebrew changes anything; nil means go.
     var busyCheck: BusyCheck = { nil }
     /// Work without a task screen that a run on the task screen also waits for.
@@ -91,16 +89,19 @@ final class HomebrewManagerViewModel: ObservableObject {
     // MARK: - Private
 
     /// Homebrew can need a few seconds to end after Ctrl-C.
-    private static let stopTimeoutSeconds: TimeInterval = 15
+    static let stopTimeoutSeconds: TimeInterval = 15
 
     let runner: BrewRunner
-    private let activity: HomebrewActivity
+    let activity: HomebrewActivity
     private let runningApps: any RunningAppsProviding
     let makeLeaver: @Sendable () -> CaskLeaveHomebrew
     /// Apps in the staging folder of Leave Homebrew; read before and after a leave.
     let strandedApps: @Sendable () -> [URL]
     private var operationTask: Task<Void, Never>?
     var adoptCheck: Task<Void, Never>?
+    lazy var cleanupAction = BrewCleanupAction(runner: runner)
+    var cleanupPreview: Task<Void, Never>?
+    var cleanupRun: Task<Void, Never>?
     private let migrationAdvisor = MigrationAdvisor()
     private let appInventory = AppInventory()
     /// Streamed brew output pending publication (batched to avoid one
@@ -142,7 +143,7 @@ final class HomebrewManagerViewModel: ObservableObject {
 
     /// Fetches Homebrew's newest list, then reads everything again; never runs just because the screen opened.
     func refresh() {
-        guard !isUpdatingList, !isOperationRunning, loadState != .loading, !hasTaskRun else { return }
+        guard !isUpdatingList, !isOperationRunning, loadState != .loading, !hasTaskRun, cleanup == nil else { return }
         isUpdatingList = true
         updateProgress = nil
         updateTask = Task {
@@ -212,7 +213,7 @@ final class HomebrewManagerViewModel: ObservableObject {
     }
 
     func reloadFormulae() {
-        guard loadState == .loaded, !hasTaskRun else { return }
+        guard loadState == .loaded, !hasTaskRun, cleanup == nil else { return }
         Task {
             do {
                 (formulae, casks) = try await BrewInventory(runner: runner).scan(showAll: showAllFormulae)
@@ -229,7 +230,7 @@ final class HomebrewManagerViewModel: ObservableObject {
 
     func toggleSelection(id: String) {
         // The Result reads the list again, which would drop a tick made meanwhile.
-        guard !hasTaskRun else { return }
+        guard !hasTaskRun, cleanup == nil else { return }
         // Pinned outdated packages cannot be upgraded — keep selection aligned
         // with the action.
         if selectedTab == .outdated,
@@ -244,7 +245,7 @@ final class HomebrewManagerViewModel: ObservableObject {
     }
 
     func selectAllVisible() {
-        guard !hasTaskRun else { return }
+        guard !hasTaskRun, cleanup == nil else { return }
         tabSelections.union(visibleSelectableIDs(in: selectedTab), in: selectedTab)
     }
 
@@ -470,17 +471,6 @@ final class HomebrewManagerViewModel: ObservableObject {
         activityID = nil
     }
 
-    /// The model of the `brew cleanup` sheet, with this view model's gate; its run shows in `isCleaningUp`.
-    func makeCleanupModel(action: BrewCleanupAction = BrewCleanupAction()) -> HomebrewCleanupModel {
-        // Homebrew's own check excuses its task, which `brew cleanup` must wait for too.
-        let model = HomebrewCleanupModel(action: action, busyCheck: { [weak self] in
-            guard let self else { return OutsideWork.unknown }
-            return self.busyCheck() ?? (self.shownTask?.phase == .progress ? self.shownTask?.label : nil)
-        })
-        model.$phase.map { $0 == .running }.removeDuplicates().assign(to: &$isCleaningUp)
-        return model
-    }
-
     // MARK: - Batched operation log
 
     /// Buffer a streamed output line; the published log is updated at most
@@ -504,6 +494,12 @@ final class HomebrewManagerViewModel: ObservableObject {
         guard !pendingLogLines.isEmpty else { return }
         operationLog.append(contentsOf: pendingLogLines)
         pendingLogLines.removeAll()
+    }
+
+    /// `brew cleanup` shares the log, though not the operation state.
+    func clearLog() {
+        operationLog = []
+        pendingLogLines = []
     }
 }
 
@@ -533,6 +529,11 @@ extension HomebrewManagerViewModel {
         self.passwordCommands = passwordCommands
         self.repairs = repairs
         canStopOperation = isOperationRunning
+    }
+
+    func applySnapshotCleanup(_ task: BrewCleanupTask, log: [String] = []) {
+        cleanup = task
+        operationLog = log
     }
 
     func applySnapshotLeave(_ leaving: BrewLeaveTask, state: OperationState, log: [String], summary: [String] = []) {

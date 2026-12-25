@@ -87,18 +87,15 @@ final class TaskSerialisationTests: XCTestCase {
         XCTAssertNil(store.apps.busyCheck())
     }
 
-    func testOutsideWorkNamesARestoreAndABrewCleanup() {
-        func label(isRestoring: Bool = false, isBrewCleaningUp: Bool = false) -> String? {
-            OutsideWork.label(
-                clean: .idle, isRestoring: isRestoring, maintenance: [:], brew: .idle, isBrewCleaningUp: isBrewCleaningUp
-            )
+    func testOutsideWorkNamesARestore() {
+        func label(isRestoring: Bool = false) -> String? {
+            OutsideWork.label(clean: .idle, isRestoring: isRestoring, maintenance: [:], brew: .idle)
         }
         XCTAssertNil(label())
         XCTAssertEqual(label(isRestoring: true), "Restoring from History")
-        XCTAssertEqual(label(isBrewCleaningUp: true), "Homebrew cleanup")
         XCTAssertNil(OutsideWork.label(
             clean: .done(bytesFreed: 1, skippedCount: 0), isRestoring: false, maintenance: ["x": .failed("No.")],
-            brew: .stopped, isBrewCleaningUp: false
+            brew: .stopped
         ))
     }
 

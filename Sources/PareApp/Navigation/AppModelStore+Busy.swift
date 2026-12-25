@@ -4,20 +4,18 @@ import Foundation
 /// Work that moves files or changes what is installed but has no task screen yet.
 enum OutsideWork {
     static let restoring = "Restoring from History"
-    static let brewCleanup = "Homebrew cleanup"
     /// Said when the task center is gone, which must count as busy.
     static let unknown = "another task"
 
     static func label(
         clean: CleanupCoordinator.CleanupState, isRestoring: Bool, maintenance: [String: MaintenanceViewModel.ActionState],
-        brew: HomebrewManagerViewModel.OperationState, isBrewCleaningUp: Bool, brewRunIsTask: Bool = false
+        brew: HomebrewManagerViewModel.OperationState, brewRunIsTask: Bool = false
     ) -> String? {
         PageActivity.cleanup(clean)?.label
             ?? (isRestoring ? restoring : nil)
             ?? PageActivity.maintenance(maintenance)?.label
             // A run with a task screen is a task: counting it here too would make it wait for itself.
             ?? (brewRunIsTask ? nil : brewLabel(brew))
-            ?? (isBrewCleaningUp ? brewCleanup : nil)
     }
 
     /// "Uninstall Casks…" reads "Uninstall Casks" inside a sentence.
@@ -64,13 +62,13 @@ extension AppModelStore {
 
     /// Every value comes from the publisher: `@Published` sends in willSet.
     private var outsideWork: AnyPublisher<String?, Never> {
-        let brew = homebrew.$operationState.combineLatest(homebrew.$isCleaningUp, homebrew.$taskRun, homebrew.$leaving)
+        let brew = homebrew.$operationState.combineLatest(homebrew.$taskRun, homebrew.$leaving)
         return cleanup.$state
             .combineLatest(history.$restoringRecordID, maintenance.$states, brew)
             .map { clean, restoring, maintenance, brew in
                 OutsideWork.label(
                     clean: clean, isRestoring: restoring != nil, maintenance: maintenance,
-                    brew: brew.0, isBrewCleaningUp: brew.1, brewRunIsTask: brew.2 != nil || brew.3 != nil
+                    brew: brew.0, brewRunIsTask: brew.1 != nil || brew.2 != nil
                 )
             }
             .eraseToAnyPublisher()

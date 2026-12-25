@@ -4,7 +4,6 @@ import PareCore
 struct HomebrewManagerView: View {
     @ObservedObject var viewModel: HomebrewManagerViewModel
     @Environment(\.pareDisplayScale) private var scale
-    @Environment(\.runningTaskLabel) private var runningTask
 
     /// Resets list scroll when search, tab, or dependency toggle changes.
     private var listResetToken: String {
@@ -47,12 +46,6 @@ struct HomebrewManagerView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .homebrewOperationSheets(viewModel)
-        .sheet(isPresented: $viewModel.showCleanupSheet) {
-            HomebrewCleanupSheet(model: viewModel.makeCleanupModel(), busyLabel: runningTask) {
-                viewModel.showCleanupSheet = false
-                viewModel.load()
-            }
-        }
         .onAppear {
             viewModel.loadIfNeeded()
         }
@@ -118,7 +111,7 @@ struct HomebrewManagerView: View {
             }
             if viewModel.loadState == .loaded {
                 SecondaryActionButton(title: "Old Versions & Downloads", systemImage: "archivebox") {
-                    viewModel.showCleanupSheet = true
+                    viewModel.requestCleanup()
                 }
                 .help("Preview what brew cleanup would remove")
             }

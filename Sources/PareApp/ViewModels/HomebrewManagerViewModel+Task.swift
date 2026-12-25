@@ -53,10 +53,11 @@ enum BrewTaskText {
     /// Review while the question waits, then the run's own phase; nil when Homebrew has no task.
     static func status(
         pending: Pending?, run: BrewTaskRun?, state: HomebrewManagerViewModel.OperationState,
-        leaving: BrewLeaveTask? = nil, asksForceQuit: Bool = false
+        leaving: BrewLeaveTask? = nil, asksForceQuit: Bool = false, cleanup: BrewCleanupTask? = nil
     ) -> TaskStatus? {
         status(pending: pending)
             ?? BrewLeaveText.status(leaving: leaving, state: state, asksForceQuit: asksForceQuit)
+            ?? BrewCleanupText.status(cleanup)
             ?? run.flatMap { BrewRunText.status(run: $0, state: state) }
     }
 }
@@ -74,9 +75,9 @@ extension HomebrewManagerViewModel.ConfirmationAction {
 extension HomebrewManagerViewModel: TaskFlow {
     /// Built from the sent value: `@Published` sends before the property changes.
     var taskStatus: AnyPublisher<TaskStatus?, Never> {
-        let leave = $leaving.combineLatest($forceQuitQuestion.map { $0 != nil })
-        return $pendingConfirmation.combineLatest($taskRun, $operationState, leave)
-            .map { BrewTaskText.status(pending: $0, run: $1, state: $2, leaving: $3.0, asksForceQuit: $3.1) }
+        let others = $leaving.combineLatest($forceQuitQuestion.map { $0 != nil }, $cleanup)
+        return $pendingConfirmation.combineLatest($taskRun, $operationState, others)
+            .map { BrewTaskText.status(pending: $0, run: $1, state: $2, leaving: $3.0, asksForceQuit: $3.1, cleanup: $3.2) }
             .removeDuplicates()
             .eraseToAnyPublisher()
     }
@@ -88,7 +89,7 @@ extension HomebrewManagerViewModel: TaskFlow {
     var shownTask: TaskStatus? {
         BrewTaskText.status(
             pending: pendingConfirmation, run: taskRun, state: operationState,
-            leaving: leaving, asksForceQuit: forceQuitQuestion != nil
+            leaving: leaving, asksForceQuit: forceQuitQuestion != nil, cleanup: cleanup
         )
     }
 
@@ -100,6 +101,8 @@ extension HomebrewManagerViewModel: TaskFlow {
         } else if hasTaskRun {
             // Done reads Homebrew again like the sheet's button did; a run in Progress stays.
             dismissOperation()
+        } else if cleanup != nil {
+            closeCleanup()
         } else {
             return
         }
@@ -109,6 +112,7 @@ extension HomebrewManagerViewModel: TaskFlow {
 
     /// The casks say again whether their apps are on disk; an adopt asks Homebrew again. The targets stay as agreed.
     func refreshReview() {
+        if cleanup != nil { return refreshCleanupReview() }
         guard waitingReview != nil, let pending = pendingConfirmation else { return }
         guard pending.action == .adoptApps else { return pendingConfirmation = pending }
         pendingConfirmation = pending.rechecking()
