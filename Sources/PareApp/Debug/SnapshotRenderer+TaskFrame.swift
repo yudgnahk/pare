@@ -18,10 +18,7 @@ extension SnapshotRenderer {
                 width: AppTheme.Window.minWidth, height: AppTheme.Window.minHeight
             ) { store in
                 showApps(store)
-                store.tasks.show(ShellNotice(
-                    id: UUID(), text: "Pare still has a copy of Tidepool.app. Leaving Homebrew did not finish.",
-                    action: ShellNoticeAction(title: "Show in Finder", run: {})
-                ))
+                store.tasks.show(strandedNotice)
             },
             taskScene("12f-task-review-largest-text", phase: .review, zoom: TextZoomController.maxFactor),
             Scene(

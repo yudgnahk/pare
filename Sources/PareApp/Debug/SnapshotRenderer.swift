@@ -337,7 +337,7 @@ extension SnapshotRenderer {
             Scene(name: "09-settings", destination: .settings) { _ in },
             Scene(name: "09d-excluded-paths", destination: .settings, width: 2 * AppTheme.Sheet.standardWidth, height: AppTheme.Sheet.standardHeight, sheet: exclusionSheets) { _ in },
         ] + processScenes + fullDiskAccessScenes + homebrewScenes + taskFrameScenes + uninstallGroupScenes + uninstallUndoScenes + systemFilesScenes
-            + cleanTaskScenes + attentionScenes + reviewPickScenes + leftBehindScenes
+            + cleanTaskScenes + attentionScenes + reviewPickScenes + leftBehindScenes + inlineConfirmScenes + errorNoticeScenes
     }
 }
 #endif
