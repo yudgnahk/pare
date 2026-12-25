@@ -1,0 +1,69 @@
+# Task screens
+
+Work that used to open a sheet replaces the content area of the destination that started it. One frame draws every such
+task. This page is the contract for the slices that move a flow onto it. Code: `Sources/PareApp/Tasks/`.
+
+## Phases and keys
+
+| Phase | Back | Footer | Esc | Return |
+|---|---|---|---|---|
+| Review | cancel | extras, `Cancel`, primary | cancel | the primary, only when it is enabled and not destructive |
+| Progress | none | `Stop` when the flow gives one, else "Finishes by itself." | nothing | nothing |
+| Result | done | extras (`Undo`, `Try Again`), `Done` | done | done |
+
+- The frame adds `Cancel` and `Done` itself; both call `onLeave`. A flow supplies `primary` (Review only) and `secondary`.
+- A destructive primary never has Return. No visible button carries a shortcut: `TaskKeyPlan` decides, `TaskKeyCatcher` listens.
+- An open `InlineQuestionCard` takes Esc and Return in every phase, with its safe answer. An armed `InlineConfirm` takes
+  both with Cancel. The question wins over the confirm.
+- Leaving a running task is a sidebar click. The task keeps its slot, and its screen is there on return.
+
+## One task in Progress
+
+- Any number of tasks may wait in Review or Result. One may be in Progress, app-wide.
+- Before starting work, a view model asks `TaskCenter.busyLabel(excluding: self)`. Nil means go; a label means refuse and
+  show it. Pass `nil` when the asker is not a flow (History, Maintenance, Processes).
+- The excuse is by flow, not by destination: two flows can share a destination, and excusing the destination would let both
+  run. A weak `TaskCenter` that is gone must count as busy.
+- `TaskCenter.running` is the task in Progress, also when it holds no slot.
+- The engine-level guards stay as the second line.
+
+## Where state lives
+
+- View models stay the source of truth. Each flow derives a `TaskStatus?` from state it already has and publishes it as
+  `taskStatus`. `TaskCenter` only mirrors.
+- `TaskCenter` (in `AppModelStore.tasks`) holds flows weakly. The publisher must not complete: a completed or released
+  flow loses its slot at the next event.
+- One slot per destination. The first flow to claim it keeps it until its status goes to nil; a second claim waits and is
+  not shown. View models should refuse the second request and say why.
+- A task covers a sub-page of the same destination. The page returns when the task ends.
+- `TaskCenter` never changes the sidebar selection. A task that ends elsewhere only changes its status.
+- Assignments of an equal value do not publish.
+
+## The shell
+
+- `DetailRouteHost` keeps the page mounted under a route: invisible, no hit testing, hidden from VoiceOver, and
+  `.disabled`, which also switches off its `.keyboardShortcut` buttons and Tab stops. Page shortcuts must stay on
+  SwiftUI buttons; an `NSEvent` monitor would not be switched off.
+- A route with no screen in `MainShellView.routeScreen` leaves the page as it is.
+- `TaskCenter.didReturn(to:)` runs `refreshReview()` when the user comes back to a destination with a Review.
+- `ShellNoticeBar` shows `TaskCenter.notice` at the bottom of the content area. Set it with `show(_:)`.
+
+## Adding a flow
+
+1. Conform the view model to `TaskFlow`: `taskStatus`, `leaveTask()` (ignored in Progress), `refreshReview()`.
+2. Attach it in `AppModelStore.init`: `tasks.attach(model)`. Give it a busy check that passes itself as the asker.
+3. Build the screen with `TaskScreen(phase:header:footer:question:onLeave:content:)`. Use `TaskGroupCard` in Review and
+   `TaskItemList` in Progress and Result. The content column is 760 pt wide at most.
+4. Return the screen from `MainShellView.routeScreen` for its `DetailRoute`.
+5. Keep every check, warning and hold reason of the sheet it replaces. Reasons wrap; they are never cut.
+6. Add a snapshot scene at 980 × 640, and one at the largest text zoom when the layout is new.
+
+A sub-page uses `SubPageScreen` and `TaskCenter.open(_:in:)` / `closePage(in:)`. It has Back and Esc, no phases, no footer.
+
+## VoiceOver and motion
+
+- On appear and on each phase change the title gets VoiceOver focus and `TaskHeaderModel.announcement` is posted once.
+- A new inline question takes VoiceOver focus and is announced with its safe answer.
+- Keyboard focus starts in the content, never on the primary. Header, content and footer are three focus sections.
+- A route fades in with an 8 pt rise; a phase change cross-fades the column only. Both go through `MotionPolicy`.
+  No looping animation of our own: system `ProgressView` only. Row state changes are not animated above 30 rows.

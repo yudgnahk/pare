@@ -18,7 +18,7 @@ Sources/
     AppManager/ Homebrew/ Maintenance/ Docker/ Processes/ DiskHealth/ Growth/ CacheActivity/
     Owners/          # Which app, tool or project a path belongs to
     ProjectDiscovery/ ToolTrust/ Execution/   # project roots, git evidence; confirmed tools
-  PareApp/           # Navigation/, ViewModels/ (@MainActor), Views/, Theme/, Debug/ (snapshots)
+  PareApp/           # Navigation/, ViewModels/ (@MainActor), Views/, Tasks/, Theme/, Debug/ (snapshots)
   PareCLI/main.swift
 Tests/PareCoreTests, Tests/PareAppTests
 ```
@@ -117,6 +117,7 @@ Full model: [`docs/architecture/cleanup-safety.md`](docs/architecture/cleanup-sa
 | Gate order, routes, restore, exclusions, decisions | [`architecture/cleanup-safety.md`](docs/architecture/cleanup-safety.md) |
 | Scan order, sizing, path matching, ages, growth | [`architecture/scanning.md`](docs/architecture/scanning.md) |
 | Confirmed tools, git, brew, timeouts | [`architecture/external-tools.md`](docs/architecture/external-tools.md) |
+| Task screens, sub-pages, one task in Progress, keys | [`architecture/task-screens.md`](docs/architecture/task-screens.md) |
 | Package, Go and uv caches, `Library/Caches`, Xcode, project artifacts and discovery | [`features/phase-6-developer-breadth.md`](docs/features/phase-6-developer-breadth.md) |
 | Dependency folders | [`features/project-dependency-reclaim.md`](docs/features/project-dependency-reclaim.md) |
 | Old versions, upgrade backups, JetBrains, pnpm stores, Codex | [`features/old-versions.md`](docs/features/old-versions.md) |
