@@ -347,29 +347,33 @@ final class DiskAnalyzerViewModel: ObservableObject {
         volumeAccounting = nil
 
         loadTask?.cancel()
-        loadTask = Task {
-            do {
-                let level = try await levelLoader.load(directory: breadcrumb.current) { progress in
-                    Task { @MainActor in
-                        guard self.loadGeneration == generation else { return }
-                        self.loadingProgress = progress
-                    }
-                }
-                guard !Task.isCancelled, generation == loadGeneration else { return }
-                self.level = level
-                measuredBreadcrumb = breadcrumb
-                isLoading = false
-                loadingProgress = nil
-                await updateVolumeAccounting(for: breadcrumb.current, level: level, generation: generation)
-            } catch is CancellationError {
-                // Superseded by a newer navigation; drop silently.
-            } catch {
-                guard generation == loadGeneration else { return }
-                isLoading = false
-                loadingProgress = nil
-                errorMessage = "Could not read \(breadcrumb.current.path): \(error.localizedDescription)"
+        loadTask = Task { await measure(breadcrumb, generation: generation) }
+    }
+
+    private func measure(_ breadcrumb: DiskBreadcrumb, generation: UUID) async {
+        do {
+            let level = try await levelLoader.load(directory: breadcrumb.current) { progress in
+                Task { @MainActor in self.showProgress(progress, generation: generation) }
             }
+            guard !Task.isCancelled, generation == loadGeneration else { return }
+            self.level = level
+            measuredBreadcrumb = breadcrumb
+            isLoading = false
+            loadingProgress = nil
+            await updateVolumeAccounting(for: breadcrumb.current, level: level, generation: generation)
+        } catch is CancellationError {
+            // Superseded by a newer navigation; drop silently.
+        } catch {
+            guard generation == loadGeneration else { return }
+            isLoading = false
+            loadingProgress = nil
+            errorMessage = "Could not read \(breadcrumb.current.path): \(error.localizedDescription)"
         }
+    }
+
+    private func showProgress(_ progress: DiskLevelLoader.Progress, generation: UUID) {
+        guard loadGeneration == generation else { return }
+        loadingProgress = progress
     }
 
     /// Clears the tray and re-walks the current level so it reflects what cleanup just moved.

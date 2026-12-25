@@ -392,18 +392,7 @@ final class ScanDashboardViewModel: ObservableObject {
     func runScan(forceRescan: Bool = false) {
         guard !isScanning else { return }
 
-        scanGeneration += 1
-        let generation = scanGeneration
-        isLabelingCacheActivity = false
-        excludedDuringScan = []
-        state = .scanning
-        showEmptyScanCoaching = false
-        emptyScanCoachingStyle = .genuinelyEmpty
-        scanStep = 1
-        scanStepTitle = "Scanning system & app caches…"
-        scanRulesCompleted = 0
-        scanRulesTotal = 0
-        isFinalizingScan = false
+        let generation = beginScan()
         let startedAt = Date()
         let cache = scanCache
 
@@ -443,6 +432,22 @@ final class ScanDashboardViewModel: ObservableObject {
 
             await publishPostScanDetails(report: report, generation: generation)
         }
+    }
+
+    /// Clears the last scan's progress and coaching; returns the new scan's generation.
+    private func beginScan() -> Int {
+        scanGeneration += 1
+        isLabelingCacheActivity = false
+        excludedDuringScan = []
+        state = .scanning
+        showEmptyScanCoaching = false
+        emptyScanCoachingStyle = .genuinelyEmpty
+        scanStep = 1
+        scanStepTitle = "Scanning system & app caches…"
+        scanRulesCompleted = 0
+        scanRulesTotal = 0
+        isFinalizingScan = false
+        return scanGeneration
     }
 
     /// Growth recording and cache and project labeling run side by side; each lands only while its scan is current.
