@@ -65,7 +65,8 @@ send `docker builder prune` to any CLI plugin (#141).
 
 ### Result
 
-Each run ends with a `MaintenanceOutcome`; a stream that ends without one is "Failed".
+Each run ends with a `MaintenanceOutcome`; a stream that ends without one is "Failed". VoiceOver hears the end once, with its
+reason: "Restart Finder: Failed. …".
 
 | Badge | When |
 |---|---|

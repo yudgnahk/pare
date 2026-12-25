@@ -92,20 +92,37 @@ final class MaintenanceViewModelTests: XCTestCase {
         XCTAssertFalse(state.isRunning)
     }
 
+    func testVoiceOverHearsTheEndWithItsReason() {
+        typealias State = MaintenanceViewModel.ActionState
+        XCTAssertEqual(State.success.announcement(for: "Restart Finder"), "Restart Finder: Done.")
+        XCTAssertEqual(
+            State.partlyDone("Mail is open.").announcement(for: "Vacuum"), "Vacuum: Partly done. Mail is open."
+        )
+        XCTAssertEqual(
+            State.failed("Stopped before it finished.").announcement(for: "Vacuum"), "Vacuum: Failed. Stopped before it finished."
+        )
+        XCTAssertNil(State.running.announcement(for: "Vacuum"))
+        XCTAssertNil(State.idle.announcement(for: "Vacuum"))
+    }
+
     func testRunThatFoundNothingEndsAsNothingDone() async throws {
         let home = FileManager.default.temporaryDirectory.appending(path: "pare-maintenance-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: home) }
         let stub = RecordingProcessRunner()
         let viewModel = MaintenanceViewModel(runner: MaintenanceRunner(processRunner: stub, homeDirectory: home))
+        var spoken: [String] = []
+        viewModel.announce = { spoken.append($0) }
 
         viewModel.requestRun(MaintenanceCatalog.vacuumDatabases)
         XCTAssertNil(viewModel.pendingConfirmation)
+        XCTAssertEqual(spoken, [], "only the end is said")
         for _ in 0..<40 where viewModel.state(for: MaintenanceCatalog.vacuumDatabases).isRunning {
             try await Task.sleep(nanoseconds: 50_000_000)
         }
 
         XCTAssertEqual(viewModel.state(for: MaintenanceCatalog.vacuumDatabases), .nothingDone("No databases found."))
+        XCTAssertEqual(spoken, ["\(MaintenanceCatalog.vacuumDatabases.title): Nothing done. No databases found."])
         XCTAssertTrue(stub.executables.isEmpty)
     }
 

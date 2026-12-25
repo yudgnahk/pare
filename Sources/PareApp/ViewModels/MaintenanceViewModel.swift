@@ -17,11 +17,34 @@ final class MaintenanceViewModel: ObservableObject {
 
         var isRunning: Bool { self == .running }
 
+        /// The badge on the card; empty before the first run.
+        var title: String {
+            switch self {
+            case .idle: return ""
+            case .running: return "Running…"
+            case .success: return "Done"
+            case .stopped: return "Stopped"
+            case .partlyDone: return "Partly done"
+            case .nothingDone: return "Nothing done"
+            case .failed: return "Failed"
+            }
+        }
+
         /// Why a run did less than its title says; failures explain themselves in the log.
         var reason: String? {
             switch self {
             case .stopped(let reason), .partlyDone(let reason), .nothingDone(let reason): return reason
             case .idle, .running, .success, .failed: return nil
+            }
+        }
+
+        /// "Restart Finder: Failed. The reason."; nil while nothing has ended.
+        func announcement(for title: String) -> String? {
+            switch self {
+            case .idle, .running: return nil
+            case .success: return "\(title): \(self.title)."
+            case .stopped(let why), .partlyDone(let why), .nothingDone(let why), .failed(let why):
+                return "\(title): \(self.title). \(why)"
             }
         }
 
@@ -47,6 +70,7 @@ final class MaintenanceViewModel: ObservableObject {
     private var runningTasks: [String: Task<Void, Never>] = [:]
     /// Asked before an action runs; nil means go.
     var busyCheck: BusyCheck = { nil }
+    var announce: @MainActor (String) -> Void = { TaskAnnouncer.post($0) }
 
     init(runner: MaintenanceRunner = .shared, leftBehind: LeftBehindViewModel? = nil) {
         self.runner = runner
@@ -127,7 +151,7 @@ final class MaintenanceViewModel: ObservableObject {
     private func runAction(_ action: MaintenanceAction) {
         guard state(for: action) != .running else { return }
         if let running = busyCheck() {
-            states[action.id] = .nothingDone(TaskBusyText.waiting(for: running))
+            end(action, as: .nothingDone(TaskBusyText.waiting(for: running)))
             return
         }
         states[action.id] = .running
@@ -144,13 +168,19 @@ final class MaintenanceViewModel: ObservableObject {
                     case .finished(let outcome): finalState = ActionState(outcome: outcome)
                     }
                 }
-                states[action.id] = finalState
+                end(action, as: finalState)
             } catch {
                 logs[action.id, default: []].append("✗ \(error.localizedDescription)")
-                states[action.id] = .failed(error.localizedDescription)
+                end(action, as: .failed(error.localizedDescription))
             }
             runningTasks.removeValue(forKey: action.id)
         }
+    }
+
+    /// The card only draws how a run ended, so VoiceOver is told once.
+    private func end(_ action: MaintenanceAction, as state: ActionState) {
+        states[action.id] = state
+        state.announcement(for: action.title).map(announce)
     }
 
     #if DEBUG

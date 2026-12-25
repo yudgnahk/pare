@@ -191,28 +191,28 @@ private struct ActionCard: View {
                 ProgressView()
                     .scaleEffect(0.6)
                     .frame(width: 12, height: 12)
-                Text("Running…")
+                Text(state.title)
             }
             .font(scale.font(11, weight: .semibold))
             .foregroundStyle(AppTheme.accent)
         case .success:
-            Label("Done", systemImage: "checkmark.circle.fill")
+            Label(state.title, systemImage: "checkmark.circle.fill")
                 .font(scale.font(11, weight: .semibold))
                 .foregroundStyle(AppTheme.success)
         case .stopped:
-            Label("Stopped", systemImage: "checkmark.circle.fill")
+            Label(state.title, systemImage: "checkmark.circle.fill")
                 .font(scale.font(11, weight: .semibold))
                 .foregroundStyle(AppTheme.success)
         case .partlyDone:
-            Label("Partly done", systemImage: "exclamationmark.circle.fill")
+            Label(state.title, systemImage: "exclamationmark.circle.fill")
                 .font(scale.font(11, weight: .semibold))
                 .foregroundStyle(AppTheme.warning)
         case .nothingDone:
-            Label("Nothing done", systemImage: "minus.circle.fill")
+            Label(state.title, systemImage: "minus.circle.fill")
                 .font(scale.font(11, weight: .semibold))
                 .foregroundStyle(AppTheme.textSecondary)
         case .failed:
-            Label("Failed", systemImage: "xmark.circle.fill")
+            Label(state.title, systemImage: "xmark.circle.fill")
                 .font(scale.font(11, weight: .semibold))
                 .foregroundStyle(AppTheme.review)
         }
