@@ -86,7 +86,8 @@ final class BrowserCacheFolderTests: XCTestCase {
         let report = await scan()
 
         XCTAssertEqual(report.findings.map(\.path), [home.appending(path: "Library/Caches/Google/Chrome/Default/Cache").path])
-        XCTAssertEqual(report.incompleteRules.map(\.message), ["Couldn't read the cache folders of Chrome."])
+        XCTAssertEqual(report.unreadableLocations, [locked], "a refused folder is named with the other unread places")
+        XCTAssertEqual(report.incompleteRules.map(\.message), [])
     }
 
     func testAnExcludedCacheFolderIsNotOffered() async throws {
