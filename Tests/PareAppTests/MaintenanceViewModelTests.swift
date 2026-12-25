@@ -75,6 +75,12 @@ final class MaintenanceViewModelTests: XCTestCase {
         XCTAssertEqual(stub.executables, ["/usr/bin/killall"])
     }
 
+    func testBothHeadingsStayWithoutDocker() {
+        let viewModel = MaintenanceViewModel(runner: MaintenanceRunner(processRunner: RecordingProcessRunner()))
+        XCTAssertEqual(viewModel.visibleSections.map(\.title), ["Fix glitches", "Free up space"])
+        XCTAssertEqual(viewModel.visibleSections.last?.actions, [MaintenanceCatalog.vacuumDatabases])
+    }
+
     func testStoppedKeepsItsReason() {
         let state = MaintenanceViewModel.ActionState(outcome: .stopped("macOS starts it later."))
         XCTAssertEqual(state, .stopped("macOS starts it later."))

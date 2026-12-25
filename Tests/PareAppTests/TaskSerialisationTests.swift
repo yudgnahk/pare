@@ -83,6 +83,15 @@ final class TaskSerialisationTests: XCTestCase {
         XCTAssertNil(store.apps.busyCheck())
     }
 
+    func testEveryMaintenanceActionIsOutsideWorkWhileItRuns() {
+        for action in MaintenanceCatalog.all {
+            XCTAssertEqual(
+                OutsideWork.label(isRestoring: false, maintenance: [action.id: .running]), "Running: \(action.title)"
+            )
+            XCTAssertNil(OutsideWork.label(isRestoring: false, maintenance: [action.id: .stopped("Later.")]))
+        }
+    }
+
     func testOutsideWorkNamesARestore() {
         func label(isRestoring: Bool = false) -> String? {
             OutsideWork.label(isRestoring: isRestoring, maintenance: [:])

@@ -52,6 +52,19 @@ public struct MaintenanceAction: Identifiable, Sendable, Equatable {
     public var isDocker: Bool { id.hasPrefix("docker-") }
 }
 
+/// Actions shown together under one heading.
+public struct MaintenanceSection: Identifiable, Sendable, Equatable {
+    public let title: String
+    public let actions: [MaintenanceAction]
+
+    public var id: String { title }
+
+    public init(title: String, actions: [MaintenanceAction]) {
+        self.title = title
+        self.actions = actions
+    }
+}
+
 /// Every maintenance action; `docker-` ones stay hidden unless a local-socket Docker daemon answers.
 // No `docker builder prune`: a `builder` alias in config.json reroutes it to any plugin.
 // No Launch Services rebuild: it drops VPN tunnels and forces a Spotlight reindex.
@@ -78,7 +91,7 @@ public enum MaintenanceCatalog {
     public static let restartUniversalClipboard = MaintenanceAction(
         id: "restart-universal-clipboard",
         title: "Restart Universal Clipboard",
-        description: "For when copying between devices or Handoff stops working.",
+        description: "For failed copying between devices or Handoff.",
         detail: "Runs: \(ProcessRestart.universalClipboard.command.text)",
         systemImage: "doc.on.clipboard",
         estimatedSeconds: 5,
@@ -136,13 +149,16 @@ public enum MaintenanceCatalog {
     }
 
     /// All actions, including Docker ones; callers filter on availability.
-    public static let all: [MaintenanceAction] = [
-        restartFinder,
-        restartNotificationCenter,
-        restartUniversalClipboard,
-        restartInputMenu,
-        resetQuickLook,
-        vacuumDatabases,
-        dockerPrune,
+    public static let sections: [MaintenanceSection] = [
+        MaintenanceSection(title: "Fix glitches", actions: [
+            restartFinder,
+            restartNotificationCenter,
+            restartUniversalClipboard,
+            restartInputMenu,
+            resetQuickLook,
+        ]),
+        MaintenanceSection(title: "Free up space", actions: [vacuumDatabases, dockerPrune]),
     ]
+
+    public static let all: [MaintenanceAction] = sections.flatMap(\.actions)
 }

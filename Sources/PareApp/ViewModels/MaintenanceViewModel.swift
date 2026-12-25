@@ -49,8 +49,19 @@ final class MaintenanceViewModel: ObservableObject {
         self.runner = runner
     }
 
+    /// Headings whose actions are all hidden go with them.
+    var visibleSections: [MaintenanceSection] {
+        MaintenanceCatalog.sections
+            .map { section in
+                MaintenanceSection(
+                    title: section.title, actions: section.actions.filter { !$0.isDocker || dockerEndpoint != nil }
+                )
+            }
+            .filter { !$0.actions.isEmpty }
+    }
+
     var visibleActions: [MaintenanceAction] {
-        MaintenanceCatalog.all.filter { !$0.isDocker || dockerEndpoint != nil }
+        visibleSections.flatMap(\.actions)
     }
 
     func state(for action: MaintenanceAction) -> ActionState {

@@ -79,6 +79,17 @@ final class MaintenanceCatalogSafetyTests: XCTestCase {
         XCTAssertEqual(MaintenanceCatalog.all.filter { $0.confirmation?.command != nil }.map(\.id), ["docker-prune"])
     }
 
+    func testActionsAreGroupedByPurpose() {
+        XCTAssertEqual(MaintenanceCatalog.sections.map(\.title), ["Fix glitches", "Free up space"])
+        XCTAssertEqual(MaintenanceCatalog.sections.map { $0.actions.map(\.id) }, [
+            [
+                "restart-finder", "restart-notification-center", "restart-universal-clipboard", "restart-input-menu",
+                "reset-quick-look",
+            ],
+            ["vacuum-databases", "docker-prune"],
+        ])
+    }
+
     func testDockerTextNamesEverythingItDeletes() throws {
         let action = MaintenanceCatalog.dockerPrune
         for text in [action.description, try XCTUnwrap(action.confirmation?.message)] {

@@ -12,7 +12,7 @@ struct MaintenanceView: View {
                 subtitle: viewModel.visibleActions.contains(where: \.isDocker) ? "Docker prune skips the Trash." : nil
             )
             ScrollView {
-                actionCards
+                sections
                     .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
                     .padding(.top, AppTheme.Spacing.sm)
                     .padding(.bottom, AppTheme.Spacing.pageVertical)
@@ -45,7 +45,21 @@ struct MaintenanceView: View {
 
     // MARK: - Action cards
 
-    private var actionCards: some View {
+    private var sections: some View {
+        VStack(alignment: .leading, spacing: scale.space(AppTheme.Spacing.xl)) {
+            ForEach(viewModel.visibleSections) { section in
+                VStack(alignment: .leading, spacing: scale.space(AppTheme.Spacing.sm)) {
+                    Text(section.title)
+                        .font(scale.font(13, weight: .semibold))
+                        .foregroundStyle(AppTheme.textPrimary)
+                        .accessibilityAddTraits(.isHeader)
+                    cards(section.actions)
+                }
+            }
+        }
+    }
+
+    private func cards(_ actions: [MaintenanceAction]) -> some View {
         // Adaptive columns: 1 on compact 13–14", 2 on 15"+, 3 on wide desktops.
         LazyVGrid(
             columns: [
@@ -53,7 +67,7 @@ struct MaintenanceView: View {
             ],
             spacing: AppTheme.Spacing.lg
         ) {
-            ForEach(viewModel.visibleActions) { action in
+            ForEach(actions) { action in
                 ActionCard(action: action, viewModel: viewModel)
             }
         }
