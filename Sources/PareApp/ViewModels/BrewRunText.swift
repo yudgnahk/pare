@@ -14,6 +14,7 @@ enum BrewRunText {
     static let commandEnded = "Command ended. Not checked yet."
     static let notChecked = "Not checked. Homebrew may still be working."
     static let unverified = "Homebrew reported no error. Pare could not check."
+    static let completed = "Operation Completed"
     static let stillRunningTitle = "Homebrew has not stopped yet"
     static let repairSuffix = " Run this in Terminal:"
     static let passwordTitle = "Needs your password: run this in Terminal"
@@ -68,7 +69,7 @@ enum BrewRunText {
         let title = title(run: run, state: state)
         let facts = facts(run: run, state: state, summary: summary)
         return TaskHeaderModel(
-            backTitle: AppDestination.homebrew.title, title: title, facts: facts,
+            backTitle: AppDestination.homebrew.title, title: title, facts: facts.isEmpty ? nil : facts,
             announcement: ([title] + (phase(of: state) == .result ? shownLines(run: run, state: state, summary: summary) : [facts]))
                 .joined(separator: " ")
         )
@@ -77,7 +78,8 @@ enum BrewRunText {
     static func title(run: BrewTaskRun, state: State) -> String {
         switch state {
         case .idle, .running: return run.runningTitle
-        case .succeeded: return "Operation Completed"
+        // A run that did everything says what it did; the same line is then not repeated under it.
+        case .succeeded: return run.report == nil ? completed : resultLabel(run)
         case .partiallySucceeded: return "Completed with Errors"
         case .stopped: return run.report == nil ? stillRunningTitle : "Stopped"
         case .failed: return "Operation Failed"

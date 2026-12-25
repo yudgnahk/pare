@@ -290,8 +290,41 @@ final class BrewRunTests: XCTestCase {
         XCTAssertEqual(header.title, "Completed with Errors")
         XCTAssertEqual(header.facts, "Uninstalled 1 of 2.")
         XCTAssertEqual(Words.shownLines(run: partial, state: .partiallySucceeded, summary: summary), summary)
-        XCTAssertEqual(Words.title(run: partial, state: .succeeded), "Operation Completed")
         XCTAssertEqual(Words.shownLines(run: partial, state: .failed("No."), summary: []), ["No."])
+    }
+
+    func testAFullSuccessTitlesItselfWithWhatItDid() {
+        let one = run([wget]).reporting(report([wget], left: []))
+        let header = Words.header(run: one, state: .succeeded, summary: ["Uninstalled wget."])
+        XCTAssertEqual(header.title, "Uninstalled wget")
+        XCTAssertNil(header.facts, "The title already says it")
+        XCTAssertEqual(header.announcement, "Uninstalled wget")
+        XCTAssertEqual(Words.shownLines(run: one, state: .succeeded, summary: ["Uninstalled wget."]), [])
+
+        let unread = run([wget]).reporting(report([wget], left: nil, exitedCleanly: [wget]))
+        let lines = ["Uninstalled wget.", "Pare could not check the result."]
+        XCTAssertEqual(unread.report?.lines, lines)
+        let unchecked = Words.header(run: unread, state: .succeeded, summary: lines)
+        XCTAssertEqual(unchecked.title, "Uninstalled wget")
+        XCTAssertEqual(unchecked.facts, "Pare could not check the result.")
+
+        let apps = ["Tidepool", "Driftwood", "Lumen"].map { BrewTarget(name: $0, token: $0.lowercased(), isFormula: false) }
+        let casks = apps.map { BrewCask(token: $0.token, version: "1.0", autoUpdates: false, installedAppNames: [], installDate: nil) }
+        let adopted = BrewTaskRun(kind: .adopt, runningTitle: "Adopting 3 apps", targets: apps).reporting(BrewBatchReport(
+            kind: .adopt, targets: apps, exitedCleanly: [], outdatedBefore: [],
+            after: BrewState(formulae: [], casks: casks, outdated: []), wasStopped: false
+        ))
+        XCTAssertEqual(Words.title(run: adopted, state: .succeeded), "Adopted 3")
+        XCTAssertEqual(Words.status(run: adopted, state: .succeeded)?.label, "Adopted 3")
+    }
+
+    func testEveryOtherEndKeepsItsTitle() {
+        let read = run([wget, jq]).reporting(report([wget, jq], left: ["jq"]))
+        XCTAssertEqual(Words.title(run: read, state: .partiallySucceeded), "Completed with Errors")
+        XCTAssertEqual(Words.title(run: read, state: .failed("Nothing was uninstalled.")), "Operation Failed")
+        XCTAssertEqual(Words.title(run: read, state: .stopped), "Stopped")
+        XCTAssertEqual(Words.title(run: run([wget]), state: .stopped), "Homebrew has not stopped yet")
+        XCTAssertEqual(Words.title(run: run([wget]), state: .succeeded), "Operation Completed", "No report, so nothing to quote")
     }
 
     func testProgressSaysWhatHomebrewIsDoing() {
@@ -401,7 +434,7 @@ final class BrewRunTests: XCTestCase {
         store.maintenance.applySnapshot(states: [action.id: .running])
 
         XCTAssertEqual(store.homebrew.taskRunWaitsFor, "Running: \(action.title)")
-        XCTAssertNil(store.homebrew.busyCheck(), "Upgrade, adopt and leave keep their own gate")
+        XCTAssertNil(store.homebrew.busyCheck(), "Homebrew never waits for itself here")
         store.homebrew.confirmPendingOperation()
 
         XCTAssertNotNil(store.homebrew.pendingConfirmation, "The Review stays, with its button off")
