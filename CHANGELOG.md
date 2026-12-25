@@ -132,6 +132,7 @@ Changes since `v1.0.0-rc.2`: #99–#146, except #123. Ad-hoc signed, not notariz
 - When an exclusion cannot be saved, the row stays and the app says so.
 
 ### Safety
+- Check Updates stops reading an app's update feed after 5 MB and counts that app as not checked.
 - **Leave Homebrew no longer force quits an app that is asking about unsaved changes.** It asks the app to quit, waits up to 10 s, and force quits only after you confirm a second time.
 - Leave Homebrew could delete the app it promised to keep when Homebrew had renamed it, and Clean up could delete a live app shown as orphaned. Pare now follows Homebrew's install receipt, refuses unless every app is found and nothing else would be deleted, and keeps the staged copy when it can't be put back (#145). Pare does not quit before the app is back, and says at start when it still holds one.
 - npx and `pnpm dlx` folders are Review and never deleted for good: a tool can keep your only copy of its data there (#143).
