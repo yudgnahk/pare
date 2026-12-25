@@ -179,6 +179,8 @@ final class TaskQuitGuard {
                 tasks?.reveal(host.destination)
                 tasks?.dismissNotice()
             })
+            // The window may have been closed or hidden since the answer.
+            showWindow()
             return
         }
         quit()

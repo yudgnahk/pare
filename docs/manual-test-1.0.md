@@ -202,6 +202,9 @@ Copy any small app to `~/Library/Application Support/Pare/leaving/test/0/` and o
   open with "Pare did not quit.", and the Result still shows the steps for the system files or "Homebrew still lists this app."
 - Windows, during a clean: close the window (⌘W) and press ⌘Q; minimise it and quit from the Dock; hide Pare (⌘H) and quit from the Dock.
   Each time one window comes up with the question, and only one.
+- No window at all, on macOS 13 too: start a clean, press ⌘W, then right-click Pare in the Dock and choose **Quit**. A new window opens on
+  the clean's page with the question. Choose **Quit When Done** in a clean that will keep something (`tail -f` as above) and press ⌘W again:
+  when the clean ends, a window opens and says "Pare did not quit." Press ⌘W with nothing running and click Pare in the Dock: one window opens.
 - Logout, during a clean: macOS says Pare interrupted the logout, and the question is there. Nothing is lost, and a second logout after the
   clean goes through. **Write down what macOS says and whether it waits.**
 - Homebrew → Refresh, then ⌘Q at once: a notice at the bottom asks the same as the card. A restore of many items from History, then ⌘Q:

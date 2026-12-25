@@ -263,7 +263,9 @@ window goes to the task's destination and `TaskCenter.quitQuestion` (`QuitQuesti
 - **No task screen to stand on** (Homebrew's list update, the removal of a cask record, a Result closed under "has not stopped
   yet"): the same question is a shell notice, whose close button is the safe answer. It hides an error and gives it back.
 - **No window in sight:** `QuitWindow` unhides Pare, brings a window forward, takes one out of the Dock or opens a new one,
-  which starts at the question's destination. The quit stays cancelled if none can be shown.
+  which starts at the question's destination. The quit stays cancelled if none can be shown. "Pare did not quit." brings a window
+  the same way. The action that opens one comes from `WindowOpenerCommands`: menus outlive every window, and SwiftUI promises
+  nothing about an action read in a window that has closed.
 - **Logout and shutdown** are cancelled at once and macOS says that Pare interrupted them; the user logs out again. Never
   `.terminateLater`: AppKit then waits in a modal loop in which the card can't be clicked, and macOS gives up after a while anyway.
   Pare quitting by itself later does not resume the logout.

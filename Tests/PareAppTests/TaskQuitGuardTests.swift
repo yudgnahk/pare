@@ -147,10 +147,13 @@ final class TaskQuitGuardTests: XCTestCase {
         _ = kit.guardian.reply()
         kit.pressRisky()
 
+        XCTAssertEqual(kit.windowsShown, 1, "for the question")
+
         kit.flow.subject.send(uninstall(.result, hasProblems: true))
         try await kit.waitUntil { kit.center.notice != nil }
 
         XCTAssertEqual(kit.quits, 0)
+        XCTAssertEqual(kit.windowsShown, 2, "the window may be closed or hidden by now")
         XCTAssertEqual(kit.center.notice?.text, "Pare did not quit.")
         XCTAssertEqual(kit.center.notice?.detail, "Read “2 of 5 uninstalled” first.")
         XCTAssertEqual(kit.center.notice?.staysUntilRead, true)
@@ -169,6 +172,7 @@ final class TaskQuitGuardTests: XCTestCase {
         try await kit.waitUntil { kit.center.notice != nil }
 
         XCTAssertEqual(kit.quits, 0)
+        XCTAssertEqual(kit.windowsShown, 2)
         XCTAssertNil(kit.center.notice?.detail)
     }
 

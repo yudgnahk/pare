@@ -28,6 +28,7 @@ struct PareApp: App {
         .windowResizability(.contentMinSize)
         .defaultSize(width: AppTheme.Window.defaultWidth, height: AppTheme.Window.defaultHeight)
         .commands {
+            WindowOpenerCommands(delegate: appDelegate)
             SettingsCommand()
             TextZoomCommands(zoom: textZoom)
             DiagnosticsExportCommands(scanViewModel: models.scan, tasks: models.tasks)
@@ -39,12 +40,15 @@ struct PareApp: App {
 @MainActor
 private final class PareAppDelegate: NSObject, NSApplicationDelegate {
     private var quitGuard: TaskQuitGuard?
+    /// Works without a window; `WindowOpenerCommands` sets it.
+    var openWindow: () -> Void = {}
 
     /// Called by each window that opens; only the first one of a start brings the notice.
-    func connect(_ tasks: TaskCenter, openWindow: @escaping () -> Void) {
+    func connect(_ tasks: TaskCenter) {
         guard quitGuard == nil else { return }
         quitGuard = TaskQuitGuard(
-            tasks: tasks, showWindow: { QuitWindow.bringForward(openNew: openWindow) }, quit: { NSApp.terminate(nil) }
+            tasks: tasks, showWindow: { [weak self] in QuitWindow.bringForward { self?.openWindow() } },
+            quit: { NSApp.terminate(nil) }
         )
         #if DEBUG
         guard !SnapshotRenderer.isRequested else { return }
@@ -71,16 +75,30 @@ private final class PareAppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-/// Hands the delegate the store and a way to open a window when all of them are closed.
+/// Hands the delegate a way to open a window when all of them are closed. The menus live as long as the app;
+/// SwiftUI does not say that an action read in a window still works after that window closed.
+private struct WindowOpenerCommands: Commands {
+    let delegate: PareAppDelegate
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Commands {
+        let _ = connect()
+        CommandGroup(after: .newItem) {}
+    }
+
+    @MainActor
+    private func connect() {
+        delegate.openWindow = { [openWindow] in openWindow(id: PareApp.windowID) }
+    }
+}
+
+/// Hands the delegate the store.
 private struct QuitGuardConnection: ViewModifier {
     let delegate: PareAppDelegate
     let tasks: TaskCenter
-    @Environment(\.openWindow) private var openWindow
 
     func body(content: Content) -> some View {
-        content.onAppear { [openWindow] in
-            delegate.connect(tasks) { openWindow(id: PareApp.windowID) }
-        }
+        content.onAppear { delegate.connect(tasks) }
     }
 }
 
