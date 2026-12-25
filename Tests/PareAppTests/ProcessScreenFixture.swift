@@ -10,8 +10,9 @@ struct ScreenProcess {
     var mb: UInt64 = 100
     var cpu: Double? = nil
     var agent: PaseoAgentInfo? = nil
+    var start: UInt64 = 1
 
-    var id: ProcessID { ProcessID(pid: pid, startMicros: 1) }
+    var id: ProcessID { ProcessID(pid: pid, startMicros: start) }
     var path: String { "/Applications/\(name).app/Contents/MacOS/\(name)" }
 
     var record: ProcessRecord {

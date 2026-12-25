@@ -111,6 +111,16 @@ final class SystemHealthTests: XCTestCase {
         XCTAssertEqual(health(reading(pressure: nil, swap: heavySwap)).severity, .notice, "a known problem still shows")
     }
 
+    func testOnlyPressureAndSwapAreAboutMemory() {
+        XCTAssertTrue(health(reading(pressure: .warning)).isAboutMemory)
+        XCTAssertTrue(health(reading(pressure: .critical)).isAboutMemory)
+        XCTAssertTrue(health(reading(swap: heavySwap)).isAboutMemory)
+        XCTAssertFalse(health(reading()).isAboutMemory)
+        XCTAssertFalse(health(nil).isAboutMemory)
+        XCTAssertFalse(health(reading(thermal: .serious)).isAboutMemory)
+        XCTAssertFalse(health(reading(cpu: 95), history: history([95, 95, 95])).isAboutMemory)
+    }
+
     func testMemoryHolders() {
         let two = tree([("Paseo Daemon", 6, 0), ("Xcode", 2, 0), ("Figma", 1, 0)])
         XCTAssertEqual(health(reading(pressure: .warning), tree: two).detail,

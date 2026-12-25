@@ -17,9 +17,13 @@ struct ProcessScreenInputs {
     private(set) var ordered: ProcessTree = .empty
     private(set) var sort: ProcessSort = .memory
     private(set) var query = ""
+    /// Processes another page asked to show; never together with a query.
+    private(set) var focus: ProcessFocus?
+    private(set) var kinds: [ProcessKindTotal] = []
+    private(set) var copies = ManyCopiesDisclosure()
 
     var expanded: Set<ProcessID> = []
-    /// Rows the user opened or closed during this search; `expanded` comes back untouched after it.
+    /// Rows the user opened or closed while the list is filtered; `expanded` comes back untouched after it.
     private var searchToggled: Set<ProcessID> = []
 
     var selection: Set<ProcessID> = []
@@ -29,11 +33,19 @@ struct ProcessScreenInputs {
     var quitMessage: String?
 
     var isSearching: Bool { query.contains { !$0.isWhitespace } }
+    var isFiltered: Bool { isSearching || focus != nil }
 
-    /// Nil without a query.
+    /// Nil when the whole list is shown.
     var searchResult: ProcessSearchResult? {
-        isSearching ? ProcessSearch.filter(ordered, query: query) : nil
+        if let focus { return ProcessSearch.picking(focus.ids(in: ordered), in: ordered) }
+        return isSearching ? ProcessSearch.filter(ordered, query: query) : nil
     }
+
+    var health: SystemHealth {
+        SystemHealth.make(vitals: vitals, volume: volume, tree: tree, history: history)
+    }
+
+    var copiesMatter: Bool { ManyCopiesDisclosure.matters(health: health, kinds: kinds) }
 
     func openRows(in found: ProcessSearchResult?) -> Set<ProcessID> {
         found.map { $0.opened.symmetricDifference(searchToggled) } ?? expanded
@@ -41,7 +53,7 @@ struct ProcessScreenInputs {
 
     func toggling(_ id: ProcessID) -> ProcessScreenInputs {
         var next = self
-        if isSearching {
+        if isFiltered {
             next.searchToggled = searchToggled.symmetricDifference([id])
         } else {
             next.expanded = expanded.symmetricDifference([id])
@@ -49,10 +61,24 @@ struct ProcessScreenInputs {
         return next
     }
 
+    /// Ends a focus: the user asked for something else.
     func searching(_ query: String) -> ProcessScreenInputs {
         var next = self
         next.query = query
+        next.focus = nil
         next.searchToggled = []
+        return next
+    }
+
+    func focusing(on focus: ProcessFocus) -> ProcessScreenInputs {
+        var next = searching("")
+        next.focus = focus
+        return next
+    }
+
+    func togglingCopies() -> ProcessScreenInputs {
+        var next = self
+        next.copies = copies.toggled(whileItMatters: copiesMatter)
         return next
     }
 
@@ -70,11 +96,16 @@ struct ProcessScreenInputs {
     ) -> ProcessScreenInputs {
         var next = self
         next.tree = tree
+        // The chips stand above the rows: another line of them would move every row, like the order.
+        if !keepingOrder || self.tree.roots.isEmpty { next.kinds = ProcessKindSummary.top(in: tree) }
+        next.focus = focus?.checked()
         next.eligibility = eligibility
         next.ordered = ProcessTreeSorter.sorted(tree, by: sort, keeping: keepingOrder ? places : nil)
         next.expanded = expanded.filter { eligibility[$0] != nil }
         next.searchToggled = searchToggled.filter { eligibility[$0] != nil }
         next.selection = selection.filter { eligibility[$0] == .allowed }
+        // Opening moves the rows down, so never while the user is aiming at one.
+        if !keepingOrder { next.copies = copies.sampled(matters: next.copiesMatter) }
         return next.droppingLostTargets()
     }
 

@@ -44,7 +44,9 @@ struct FlowLayout: Layout {
         }
 
         for (index, subview) in subviews.enumerated() {
-            let size = subview.sizeThatFits(.unspecified)
+            let ideal = subview.sizeThatFits(.unspecified)
+            // Wider than a whole line: it has to shorten itself instead of leaving the layout.
+            let size = ideal.width > maxWidth ? subview.sizeThatFits(ProposedViewSize(width: maxWidth, height: nil)) : ideal
             if currentX > 0, currentX + size.width > maxWidth {
                 flushLine(endIndex: index, lineWidth: currentX - spacing)
                 currentX = 0

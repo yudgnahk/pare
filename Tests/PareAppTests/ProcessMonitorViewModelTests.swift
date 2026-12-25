@@ -260,15 +260,16 @@ final class ProcessMonitorViewModelTests: XCTestCase {
         XCTAssertTrue(ProcessFormat.accessibilityValue(.init(branchOf: node(1))).hasSuffix("CPU not measured yet"))
     }
 
-    func testChipExpandsEveryBranchHoldingACopy() {
+    func testAChipsNameInTheSearchShowsEveryCopy() {
         let model = ProcessMonitorViewModel.fixture()
         model.applySnapshotTree(SnapshotFixtures.processTree, expanded: [])
 
-        model.expandBranches(containing: "gitnexus mcp")
+        model.query = "gitnexus mcp"
 
         let visible = model.screen.rows.map(\.name)
         XCTAssertEqual(visible.filter { $0 == "gitnexus mcp" }.count, 3)
-        XCTAssertTrue(model.expanded.contains(ProcessID(pid: 900, startMicros: 1)))
+        XCTAssertEqual(model.screen.rows.first?.id, SnapshotFixtures.paseoProcess, "under the branch that holds them")
+        XCTAssertTrue(model.expanded.isEmpty, "the tree behind the search is as it was")
     }
 
     func testSnapshotPinsVitals() {

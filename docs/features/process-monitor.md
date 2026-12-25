@@ -105,10 +105,17 @@ frees swap and compressor space, not 1.41 GB of RAM.
 ## Many copies
 
 `ProcessKindSummary` totals processes by derived name (`ProcessNamer` output only, never arguments)
-across the whole forest, since MCP servers sit one per agent in different branches. One line of chips
-above the tree (`gitnexus mcp ×18 · 860 MB`) shows kinds with at least 2 processes and 100 MB
-footprint, heaviest first, at most 6; resident memory is in the tooltip, and clicking a chip expands
-every branch holding a copy.
+across the whole forest, since MCP servers sit one per agent in different branches. Chips
+above the tree (`gitnexus mcp ×18 · 860 MB`) show kinds with at least 2 processes and 100 MB
+footprint, heaviest first, at most 6; resident memory is in the tooltip. A chip puts its name in the search field, so a
+search by that name can also find a process the chip does not count (an executable or project of the same name).
+
+- The chips sit in the list card behind `Many copies N`, closed at first. They wrap, and a name longer than a line is cut in
+  its middle, never the numbers.
+- **They open by themselves** (`ManyCopiesDisclosure`) only when the verdict is about memory or swap
+  (`SystemHealth.isAboutMemory`) and one kind holds 1 GB or more. A sample never closes them. The user's choice lasts for the
+  session: chips closed during such a verdict stay closed; chips closed in calm may open again.
+- While the order is held, the chips neither open nor change, because every line of them moves the rows below.
 
 ## Machine readings (2026-12-06)
 
@@ -164,18 +171,37 @@ derived name: at most two with 10 % of physical memory each, or the busiest one 
 verdict. `VitalsHistory` keeps 60 readings in memory, cleared after a 10 s gap (the tab was left); a missing reading
 stays missing.
 
-## Sort and search (search has no field yet)
+## Sort and search
+
+- **Toolbar** (`ProcessListToolbar`): the search field (⌘F; Esc in it clears), the count (`19 processes`, or `3 of 51 · 351 MB`
+  with matches counted once) and Many copies. With large text the field takes its own line. The layout follows the list's width,
+  never the length of a text, so typing cannot drop the keyboard focus.
+- **No match:** `No process named “figmaa”.` with `Clear`.
+- **Small window, large text:** when both cards do not fit, the page scrolls and the list keeps 240 pt times the text scale.
 
 - **Sort:** a click on the Memory or CPU header, always descending; an arrow marks the current one and VoiceOver reads
   "Memory, sorted descending".
 - `ProcessTreeSorter`: siblings at every level by branch memory or CPU, descending; without a CPU reading, by
   memory. Given `keeping` places, rows stay put and new processes go to the end of their level.
-- **The order holds** while the pointer or keyboard focus is in the list, something is ticked or a quit question is open;
+- **The order holds** while the pointer is over the table (not the toolbar) or the keyboard focus in it, something is ticked or a quit question is open;
   values keep updating. The next sample after that sorts again. Choosing a sort applies at once.
 - `ProcessSearch`: every word must be found, ignoring case and accents, in one process's name, executable name or
   Paseo project. Matches keep their subtree; ancestors stay, opened, with their true totals. The result is for
   display only: quit eligibility always reads the whole tree, and ticks hidden by a search stay. Arguments are not
   kept, so they cannot be searched. A match starts closed; rows opened during a search do not change the tree behind it.
+
+## From Smart Scan
+
+A `Processes` button under "Needs your attention" calls `ProcessMonitorViewModel.show(pids:seenAt:)`.
+
+- With pids, the list shows only those processes and their ancestors (`ProcessSearch.picking`), and a line says so:
+  `Showing 2 processes from Smart Scan.` with `Show All`. Typing, a chip, Esc in the field or `Show All` ends it.
+- Without pids (swap, memory shortages) it clears any search and sorts everything by memory.
+- **It never ticks or quits anything.** Ticks the user made stay.
+- **A pid alone is not proof.** The finding has no start times, so a process counts only when it started no later than the
+  scan did (`ScanDashboardViewModel.lastScanStart`). One that is gone, came later under the same pid, or started while the
+  scan ran is counted as `1 more quit or restarted since.`; when none is left, the list says so.
+- Nothing is called gone before a new sample: until then the line reads `Looking for 2 processes from Smart Scan.`
 
 ## Quit (2026-12-06)
 

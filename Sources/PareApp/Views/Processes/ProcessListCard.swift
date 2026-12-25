@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import PareCore
 
-/// The outline with its sortable header, or why there is none.
+/// The toolbar and the outline with its sortable header, or why there is none.
 struct ProcessListCard: View {
     /// Not observed here: the page passes `screen` once per change.
     let viewModel: ProcessMonitorViewModel
@@ -24,11 +24,23 @@ struct ProcessListCard: View {
         }
         // A sample can arrive inside the quit bar's animation; rows, bars and numbers still snap.
         .transaction { $0.animation = nil }
-        .onHover { viewModel.setAiming($0, at: .pointer, host: hostID) }
+    }
+
+    private func content(_ columns: ProcessColumns, width: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            if screen.processCount > 0 {
+                ProcessListToolbar(viewModel: viewModel, screen: screen, density: columns.density)
+            }
+            // Always there, so the pointer is never left counted as over a table that is gone.
+            // Without the toolbar: a pointer resting on it would hold the order for nothing.
+            VStack(spacing: 0) { table(columns, width: width) }
+                .contentShape(Rectangle())
+                .onHover { viewModel.setAiming($0, at: .pointer, host: hostID) }
+        }
     }
 
     @ViewBuilder
-    private func content(_ columns: ProcessColumns, width: CGFloat) -> some View {
+    private func table(_ columns: ProcessColumns, width: CGFloat) -> some View {
         if case .error(let message) = screen.loadState, screen.processCount == 0 {
             ProcessesUnavailableView(title: nil, message: message)
         } else {
@@ -38,13 +50,22 @@ struct ProcessListCard: View {
                         .padding(.horizontal, AppTheme.Spacing.lg)
                         .padding(.vertical, AppTheme.Spacing.sm)
                 }
-                header(columns)
-                rows(columns)
-                    .onPreferenceChange(RowsWidthKey.self) { rows in
-                        scrollerInset = rows.map { max(0, width - $0) } ?? 0
-                    }
+                if let text = screen.emptyText {
+                    ProcessNoMatchView(text: text, buttonTitle: viewModel.query.isEmpty ? "Show All" : "Clear") { viewModel.showAll() }
+                } else {
+                    outline(columns, width: width)
+                }
             }
         }
+    }
+
+    @ViewBuilder
+    private func outline(_ columns: ProcessColumns, width: CGFloat) -> some View {
+        header(columns)
+        rows(columns)
+            .onPreferenceChange(RowsWidthKey.self) { rows in
+                scrollerInset = rows.map { max(0, width - $0) } ?? 0
+            }
     }
 
     // MARK: - Header
@@ -52,8 +73,7 @@ struct ProcessListCard: View {
     private func header(_ columns: ProcessColumns) -> some View {
         TableHeaderRow(spacing: ProcessColumns.spacing) {
             Color.clear.frame(width: columns.control, height: 1)
-            Text(screen.countText)
-                .monospacedDigit()
+            Text("Name")
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
             sortButton("Memory", by: .memory, width: columns.memory, help: ProcessFormat.memoryHelp)

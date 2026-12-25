@@ -7,6 +7,7 @@ struct ProcessesView: View {
     /// Refreshed on appear; the verdict reads it through the view model at each sample.
     let volume: VolumeUsageModel
     @Environment(\.runningTaskLabel) private var runningTask
+    @Environment(\.pareDisplayScale) private var scale
     /// Each window's copy of the tab is its own sampling host; all windows share one view model.
     @State private var hostID = UUID()
     @State private var isWindowVisible = true
@@ -68,16 +69,25 @@ struct ProcessesView: View {
                 tint: DestinationStyle.tint(for: .processes)
             )
         case (.error, _), (_, false):
-            VStack(alignment: .leading, spacing: AppTheme.Spacing.md) {
-                HealthCard(health: screen.health, vitals: screen.vitals, history: screen.history)
-                    .equatable()
-                if !screen.kinds.isEmpty {
-                    ProcessKindStrip(kinds: screen.kinds) { viewModel.expandBranches(containing: $0) }
-                }
-                ProcessListCard(viewModel: viewModel, screen: screen, hostID: hostID)
+            let listHeight = scale.scaled(Self.minListHeight)
+            // Large text in a small window: the page scrolls instead of leaving the list no row.
+            ViewThatFits(in: .vertical) {
+                cards { $0.frame(minHeight: listHeight) }
+                ScrollView { cards { $0.frame(height: listHeight) } }
             }
         case (_, true):
             LoadingStateView(message: "Reading processes…")
+        }
+    }
+
+    /// Toolbar, chips, header and a few rows, before scale.
+    private static let minListHeight: CGFloat = 240
+
+    private func cards<List: View>(@ViewBuilder list: (ProcessListCard) -> List) -> some View {
+        VStack(alignment: .leading, spacing: AppTheme.Spacing.md) {
+            HealthCard(health: screen.health, vitals: screen.vitals, history: screen.history)
+                .equatable()
+            list(ProcessListCard(viewModel: viewModel, screen: screen, hostID: hostID))
         }
     }
 }

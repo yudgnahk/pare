@@ -24,7 +24,7 @@ extension SnapshotRenderer {
                 }
                 show(store, SnapshotFixtures.heavySwapReadings, tree: SnapshotFixtures.heavyProcessTree)
             },
-        ] + processRowScenes
+        ] + processRowScenes + processFilterScenes
     }
 
     /// Ticked rows and locks, the row under the pointer, the largest text, and no list at all.
@@ -49,6 +49,45 @@ extension SnapshotRenderer {
                 $0.processes.applySnapshotFailure(readings: SnapshotFixtures.calmReadings)
             },
             Scene(name: "11n-processes-nothing-readable", destination: .processes) { $0.processes.applySnapshotFailure(readings: []) },
+        ]
+    }
+
+    /// Search, Many copies and what Smart Scan asked to show. `11b` and `11e` have the chips opened by pressure.
+    private static var processFilterScenes: [Scene] {
+        let smallest = (width: AppTheme.Window.minWidth, height: AppTheme.Window.minHeight)
+        return [
+            Scene(name: "11o-processes-search", destination: .processes) {
+                show($0, SnapshotFixtures.calmReadings)
+                $0.processes.query = "gitnexus"
+            },
+            Scene(name: "11p-processes-no-match", destination: .processes) {
+                show($0, SnapshotFixtures.calmReadings)
+                $0.processes.query = "figmaa"
+            },
+            // One of the three quit since the scan, and one holder sits under another.
+            Scene(name: "11q-processes-from-scan", destination: .processes) {
+                $0.processes.show(pids: [2000, 2001, 4000], seenAt: Date())
+                show($0, SnapshotFixtures.calmReadings)
+            },
+            Scene(name: "11r-processes-from-scan-smallest", destination: .processes, width: smallest.width, height: smallest.height) {
+                $0.processes.show(pids: [1102, 3200], seenAt: Date())
+                show($0, SnapshotFixtures.calmReadings)
+            },
+            Scene(name: "11s-processes-from-scan-gone", destination: .processes) {
+                $0.processes.show(pids: [4000], seenAt: Date())
+                show($0, SnapshotFixtures.calmReadings)
+            },
+            // Tall enough to see rows below the health card.
+            Scene(name: "11t-processes-search-largest-text", destination: .processes, width: smallest.width, height: 1_400,
+                  sheet: { shell($0, zoom: TextZoomController.maxFactor) }) {
+                show($0, SnapshotFixtures.pressureReadings, tree: SnapshotFixtures.heavyProcessTree)
+                $0.processes.query = "gitnexus"
+            },
+            // No room for both cards: the page scrolls.
+            Scene(name: "11u-processes-largest-text-smallest", destination: .processes, width: smallest.width, height: smallest.height,
+                  sheet: { shell($0, zoom: TextZoomController.maxFactor) }) {
+                show($0, SnapshotFixtures.pressureReadings, tree: SnapshotFixtures.heavyProcessTree)
+            },
         ]
     }
 

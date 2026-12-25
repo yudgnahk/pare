@@ -23,6 +23,8 @@ struct SystemHealth: Equatable {
     let detail: String
     var detailHelp: String? = nil
     let severity: Severity
+    /// Memory pressure or heavy swap: quitting something is what helps.
+    var isAboutMemory = false
 
     static func make(vitals: SystemVitalsReading?, volume: VolumeUsage?, tree: ProcessTree, history: VitalsHistory) -> SystemHealth {
         let candidates = [
@@ -57,7 +59,8 @@ struct SystemHealth: Equatable {
         return SystemHealth(
             title: tag.severity == .critical ? "Memory is critically low" : "Memory is under pressure",
             detail: memoryHoldersLine(tree, vitals: vitals),
-            severity: tag.severity
+            severity: tag.severity,
+            isAboutMemory: true
         )
     }
 
@@ -72,7 +75,7 @@ struct SystemHealth: Equatable {
         if let free = volume?.availableBytes, LowDisk.isReached(freeBytes: free) {
             detail = detail.dropLast() + ", and the disk is nearly full."
         }
-        return SystemHealth(title: "Heavy swap: \(ProcessFormat.memory(used))", detail: detail, severity: .notice)
+        return SystemHealth(title: "Heavy swap: \(ProcessFormat.memory(used))", detail: detail, severity: .notice, isAboutMemory: true)
     }
 
     private static func busyVerdict(_ history: VitalsHistory, tree: ProcessTree) -> SystemHealth? {

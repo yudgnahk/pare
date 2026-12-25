@@ -91,22 +91,29 @@ final class ProcessMonitorViewModel: ObservableObject {
     /// Changes only which rows are drawn, never what is ticked or may be quit.
     var query: String {
         get { inputs.query }
-        set { update { $0 = $0.searching(newValue) } }
+        // A text field also writes back what it already shows, which must not end a focus.
+        set { if newValue != inputs.query { update { $0 = $0.searching(newValue) } } }
+    }
+
+    /// Shows only the processes a scan saw at `seenAt`, or all of them by memory when it named none. Ticks nothing.
+    func show(pids: [Int32], seenAt: Date) {
+        update {
+            $0 = pids.isEmpty ? $0.searching("").sorted(by: .memory) : $0.focusing(on: ProcessFocus(pids: pids, seenAt: seenAt))
+        }
+    }
+
+    /// Ends a search or a focus.
+    func showAll() {
+        guard inputs.isFiltered || !query.isEmpty else { return }
+        update { $0 = $0.searching("") }
+    }
+
+    func toggleCopies() {
+        update { $0 = $0.togglingCopies() }
     }
 
     func toggle(_ id: ProcessID) {
         update { $0 = $0.toggling(id) }
-    }
-
-    /// Opens every branch down to each process named `name`, so a chip shows where its copies run.
-    func expandBranches(containing name: String) {
-        var opened: Set<ProcessID> = []
-        func visit(_ node: ProcessNode, path: [ProcessID]) {
-            if node.name == name { opened.formUnion(path) }
-            for child in node.children { visit(child, path: path + [node.id]) }
-        }
-        for root in tree.roots { visit(root, path: []) }
-        update { $0.expanded.formUnion(opened) }
     }
 
     // MARK: - Row actions
