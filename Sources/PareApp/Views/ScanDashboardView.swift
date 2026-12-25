@@ -214,11 +214,13 @@ struct ScanDashboardView: View {
                     CategoryBrowserList(viewModel: viewModel)
                 }
 
-                if let growth = viewModel.growthSinceLastScan {
-                    Text(growth)
+                if let growth = viewModel.growthLine {
+                    Text(growth.text)
                         .font(scale.caption)
                         .foregroundStyle(AppTheme.textTertiary)
                         .lineLimit(2)
+                        .help(growth.details)
+                        .accessibilityHint(growth.details)
                 }
             }
         }

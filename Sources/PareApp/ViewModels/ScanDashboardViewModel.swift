@@ -26,7 +26,7 @@ final class ScanDashboardViewModel: ObservableObject {
     /// The total is "at least" this much: some folder sizes stopped at their deadline.
     @Published private(set) var isTotalSizePartial = false
     /// "Grew since last scan: …" for the results summary; nil on the first scan or when nothing grew.
-    @Published private(set) var growthSinceLastScan: String?
+    @Published private(set) var growthChanges: [GrowthChange] = []
     @Published private(set) var scanWarnings: [String] = []
     /// What the last scan could not read, named for the warning or the Full Disk Access card.
     @Published private(set) var unreadablePlaces = UnreadablePlaces.none
@@ -490,7 +490,7 @@ final class ScanDashboardViewModel: ObservableObject {
         let growthJob = Task.detached(priority: .utility) { Self.recordGrowth(report: report, store: store) }
         await publishActivityLabels(generation: generation)
         let growth = await growthJob.value
-        if generation == scanGeneration, !Task.isCancelled { growthSinceLastScan = growth }
+        if generation == scanGeneration, !Task.isCancelled { growthChanges = growth }
     }
 
     private func publishActivityLabels(generation: Int) async {
@@ -594,7 +594,7 @@ final class ScanDashboardViewModel: ObservableObject {
         areResultsOutdated = false
         isLabelingCacheActivity = false
         needsActivityLabels = false
-        growthSinceLastScan = nil
+        growthChanges = []
         latestFindings = prepared.findings
         findingsByPath = prepared.findingsByPath
         permanentPaths = prepared.permanentPaths
@@ -727,6 +727,11 @@ extension ScanDashboardViewModel {
         applyPreparedScanResults(prepared, startedAt: finishedAt.addingTimeInterval(-duration), finishedAt: finishedAt)
         if !projectActivity.isEmpty { applyProjectActivity(projectActivity, generation: scanGeneration) }
         if !cacheActivity.isEmpty { applyCacheActivity(cacheActivity, generation: scanGeneration) }
+    }
+
+    /// What the last scan would have said grew; nothing is read or saved.
+    func applySnapshotGrowth(_ changes: [GrowthChange]) {
+        growthChanges = changes
     }
 
     /// Holds results in the window between the scan finishing and its labels landing.

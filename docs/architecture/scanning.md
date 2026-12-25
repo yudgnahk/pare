@@ -87,7 +87,8 @@ for `sourceApp(for:)`. `appRollups(from:)` gives totals per app with the 10 larg
 ## After the scan
 
 - **Growth.** Each scan saves a `GrowthSnapshot` (per category, plus reclaimable paths of at least 10 MB; the last 30 in
-  `~/Library/Application Support/Pare/growth`) for "Grew since last scan". Only a complete scan is a baseline: no failed
+  `~/Library/Application Support/Pare/growth`) for "Grew since last scan", which names at most three owners (the folder
+  name when none is known) and keeps the full list in its tooltip. Only a complete scan is a baseline: no failed
   or stopped rule, unreadable location or cut-short size.
 - **Regrowth.** `RegrowthDetector` moves a `.safe` cache that keeps coming back to `.review`. Items put back by Undo don't
   count.

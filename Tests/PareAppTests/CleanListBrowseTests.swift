@@ -538,6 +538,25 @@ final class CleanListBrowseTests: XCTestCase {
         XCTAssertEqual(try cleanSet(vm), [notes], "only its own tick")
     }
 
+    // MARK: - Growth line
+
+    func testGrowthNamesTheOwnerAndFallsBackToTheFolder() throws {
+        let vm = loaded()
+        XCTAssertNil(vm.growthLine)
+
+        vm.applySnapshotGrowth([
+            GrowthChange(path: chromeCache, name: "f1", grewBy: 300 * Self.mb, isNew: false),
+            GrowthChange(path: shopNext, name: ".next", grewBy: 200 * Self.mb, isNew: true),
+            GrowthChange(path: nil, name: "User Caches", grewBy: 100 * Self.mb, isNew: false),
+        ])
+
+        let format = ScanReportPresenter.formatBytes
+        XCTAssertEqual(
+            try XCTUnwrap(vm.growthLine).text,
+            "Grew since last scan: Chrome +\(format(300 * Self.mb)), shop new \(format(200 * Self.mb)), "
+                + "User Caches +\(format(100 * Self.mb))")
+    }
+
     // MARK: - Clean sheet copy
 
     func testCleanSelectedWarnsAgainAboutEachTickedOnlyCopy() throws {
