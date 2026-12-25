@@ -19,13 +19,13 @@ extension SnapshotRenderer {
                 unreadableExclusions(store)
             },
             Scene(name: "09g-excluded-paths-largest-text", destination: .smartScan,
-                  width: width, height: height, sheet: zoomedShell(.smartScan)) { open(.exclusions, in: .smartScan, $0) },
+                  width: width, height: height, root: zoomedShell(.smartScan)) { open(.exclusions, in: .smartScan, $0) },
             Scene(name: "09h-project-paths-settings", destination: .settings) { open(.projectPaths, in: .settings, $0) },
             Scene(name: "09i-project-paths-empty-smallest", destination: .smartScan, width: width, height: height) { store in
                 store.tasks.open(.projectPaths, in: .smartScan)
             },
             Scene(name: "09j-project-paths-largest-text", destination: .settings,
-                  width: width, height: height, sheet: zoomedShell(.settings)) { open(.projectPaths, in: .settings, $0) },
+                  width: width, height: height, root: zoomedShell(.settings)) { open(.projectPaths, in: .settings, $0) },
         ]
     }
 

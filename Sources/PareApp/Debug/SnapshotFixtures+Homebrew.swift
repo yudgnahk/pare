@@ -2,7 +2,7 @@
 import Foundation
 import PareCore
 
-/// Canned Homebrew lists and sheets; no brew process ever starts.
+/// Canned Homebrew lists and tasks; no brew process ever starts.
 extension SnapshotFixtures {
     /// Answers every command with a failure, so no scene can change or read the real Homebrew.
     private struct InertBrew: ProcessRunning {

@@ -9,7 +9,7 @@ extension SnapshotRenderer {
             resultsScene("14a-attention-four-rows", SnapshotFixtures.attentionFindings),
             resultsScene("14b-attention-one-row", SnapshotFixtures.attentionOneProblem),
             resultsScene("14c-attention-yours-only", SnapshotFixtures.attentionYoursOnly),
-            Scene(name: "14d-attention-narrow", destination: .smartScan, width: 560, height: 420, sheet: narrowBlocks) { _ in },
+            Scene(name: "14d-attention-narrow", destination: .smartScan, width: 560, height: 420, root: narrowBlocks) { _ in },
             detailScene("14e-attention-detail", height: 1100),
             detailScene("14f-attention-detail-smallest", height: AppTheme.Window.minHeight),
             Scene(

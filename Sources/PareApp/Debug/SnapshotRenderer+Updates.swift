@@ -101,7 +101,7 @@ extension SnapshotRenderer {
     ) -> Scene {
         Scene(
             name: name, destination: destination, width: AppTheme.Window.minWidth, height: height,
-            sheet: { store in
+            root: { store in
                 AnyView(MainShellView(selection: .constant(destination), models: store, snapshotRoute: { _ in
                     AnyView(UpdateTaskScreen(
                         model: store.updates, homebrew: store.homebrew, tasks: store.tasks, startsWithCommandsOpen: commandsOpen

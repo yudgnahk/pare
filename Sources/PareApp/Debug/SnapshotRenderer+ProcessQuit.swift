@@ -13,7 +13,7 @@ extension SnapshotRenderer {
             Scene(name: "11c-processes-quit", destination: .processes) { ask($0) },
             Scene(name: "11c1-processes-quit-smallest", destination: .processes, width: smallest.width, height: smallest.height) { ask($0) },
             Scene(name: "11c2-processes-quit-largest-text", destination: .processes, width: smallest.width, height: smallest.height,
-                  sheet: largestText) { ask($0) },
+                  root: largestText) { ask($0) },
             Scene(name: "11c3-processes-quit-three", destination: .processes) { store in
                 showTicked(store)
                 store.processes.toggleSelection(SnapshotFixtures.chromeProcess)
@@ -37,7 +37,7 @@ extension SnapshotRenderer {
             },
             Scene(name: "11c7-processes-force-quit", destination: .processes) { askForce($0) },
             Scene(name: "11c8-processes-force-quit-largest-text", destination: .processes, width: smallest.width, height: smallest.height,
-                  sheet: largestText) { askForce($0) },
+                  root: largestText) { askForce($0) },
             Scene(name: "11c9-processes-quit-problem", destination: .processes) { store in
                 show(store, SnapshotFixtures.calmReadings)
                 store.processes.quitResult = halfQuit
@@ -50,15 +50,15 @@ extension SnapshotRenderer {
                 show(store, SnapshotFixtures.calmReadings)
                 store.processes.quitResult = ProcessQuitResult().adding([.init(target: xcode, problem: nil)], freedBytes: 1_310 << 20)
             },
-            Scene(name: "11cC-processes-busy", destination: .processes, sheet: busyShell, prepare: showTicked),
+            Scene(name: "11cC-processes-busy", destination: .processes, root: busyShell, prepare: showTicked),
             // The task started while the question was open.
             Scene(name: "11cD-processes-busy-question-smallest", destination: .processes, width: smallest.width, height: smallest.height,
-                  sheet: busyShell) { ask($0) },
+                  root: busyShell) { ask($0) },
             Scene(name: "11cE-processes-quit-long-names", destination: .processes, width: smallest.width, height: smallest.height) { store in
                 askAboutLongNames(store)
             },
             Scene(name: "11cF-processes-quit-long-names-largest-text", destination: .processes, width: smallest.width, height: smallest.height,
-                  sheet: largestText) { store in
+                  root: largestText) { store in
                 askAboutLongNames(store)
             },
         ]

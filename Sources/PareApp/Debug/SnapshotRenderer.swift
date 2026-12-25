@@ -17,8 +17,8 @@ enum SnapshotRenderer {
         var settleSeconds: Double = 2.4
         var width: CGFloat = SnapshotRenderer.size.width
         var height: CGFloat = 800
-        /// Sheets open in their own window, so a scene with one renders it in place of the shell.
-        var sheet: (@MainActor (AppModelStore) -> AnyView)?
+        /// Drawn in place of the plain shell: one view alone, or a shell prepared for the scene.
+        var root: (@MainActor (AppModelStore) -> AnyView)?
         let prepare: @MainActor (AppModelStore) -> Void
     }
 
@@ -54,7 +54,7 @@ enum SnapshotRenderer {
         to url: URL
     ) async {
         let size = CGSize(width: scene.width, height: scene.height)
-        let root = scene.sheet?(store)
+        let root = scene.root?(store)
             ?? AnyView(MainShellView(selection: .constant(scene.destination), models: store))
         let wrapped = DisplayScaleReader { root }
             .environmentObject(TextZoomController())
@@ -226,8 +226,8 @@ extension SnapshotRenderer {
             Scene(name: "05d-disk-analyzer-measuring", destination: .disk) { store in
                 store.disk.applySnapshotMeasuring(URL(fileURLWithPath: "/"), progress: .init(scanned: 9, total: 23))
             },
-            Scene(name: "05e-disk-analyzer-not-checked", destination: .disk, width: 280, height: 560, sheet: notCheckedPane) { _ in },
-            Scene(name: "05c-review-tray", destination: .disk, sheet: reviewTray) { store in
+            Scene(name: "05e-disk-analyzer-not-checked", destination: .disk, width: 280, height: 560, root: notCheckedPane) { _ in },
+            Scene(name: "05c-review-tray", destination: .disk, root: reviewTray) { store in
                 store.scan.applySnapshotResults(SnapshotFixtures.onlyCopyReport, owners: SnapshotFixtures.ownerInputs)
                 SnapshotFixtures.trayEntries.forEach { store.disk.addToReview($0) }
             },
@@ -317,13 +317,13 @@ extension SnapshotRenderer {
             Scene(name: "08-history", destination: .history) { store in
                 store.history.applySnapshotTransactions(SnapshotFixtures.historyTransactions())
             },
-            Scene(name: "08b-history-expanded", destination: .history, sheet: expandedHistoryRecord) { _ in },
-            Scene(name: "04b-skip-reasons", destination: .smartScan, sheet: skipReasons) { _ in },
-            Scene(name: "09b-developer-tools", destination: .settings, width: 620, height: 360, sheet: developerToolsCard) { _ in },
+            Scene(name: "08b-history-expanded", destination: .history, root: expandedHistoryRecord) { _ in },
+            Scene(name: "04b-skip-reasons", destination: .smartScan, root: skipReasons) { _ in },
+            Scene(name: "09b-developer-tools", destination: .settings, width: 620, height: 360, root: developerToolsCard) { _ in },
             Scene(name: "09-settings", destination: .settings) { _ in },
         ] + processScenes + fullDiskAccessScenes + homebrewScenes + taskFrameScenes + uninstallGroupScenes + uninstallUndoScenes + systemFilesScenes
             + cleanTaskScenes + attentionScenes + reviewPickScenes + leftBehindScenes + inlineConfirmScenes + errorNoticeScenes
-            + pathPageScenes
+            + pathPageScenes + quitScenes
     }
 }
 #endif

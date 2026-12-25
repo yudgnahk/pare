@@ -24,6 +24,7 @@ struct DetailRouteHost: ViewModifier {
         ZStack {
             if let routeScreen {
                 routeScreen
+                    .environment(\.quitQuestion, tasks.quitQuestion(in: destination))
                     .transition(.opacity.combined(with: .offset(y: TaskScreenMetrics.routeRise)))
             }
         }

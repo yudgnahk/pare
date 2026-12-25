@@ -33,16 +33,16 @@ extension SnapshotRenderer {
         return [
             Scene(name: "11h-processes-selecting", destination: .processes, prepare: showTicked),
             Scene(name: "11i-processes-selecting-smallest", destination: .processes, width: smallest.width, height: smallest.height, prepare: showTicked),
-            Scene(name: "11j-processes-hover-agent", destination: .processes, sheet: { shell($0, hovered: SnapshotFixtures.agentProcess) }) {
+            Scene(name: "11j-processes-hover-agent", destination: .processes, root: { shell($0, hovered: SnapshotFixtures.agentProcess) }) {
                 show($0, SnapshotFixtures.calmReadings)
             },
             Scene(name: "11k-processes-hover-smallest", destination: .processes, width: smallest.width, height: smallest.height,
-                  sheet: { shell($0, hovered: SnapshotFixtures.chromeProcess) }) {
+                  root: { shell($0, hovered: SnapshotFixtures.chromeProcess) }) {
                 $0.processes.applySnapshotTree(SnapshotFixtures.processTree, expanded: [SnapshotFixtures.chromeProcess])
             },
             // Tall enough to see rows below the health card.
             Scene(name: "11l-processes-largest-text", destination: .processes, width: smallest.width, height: 1_100,
-                  sheet: { shell($0, zoom: TextZoomController.maxFactor) }) {
+                  root: { shell($0, zoom: TextZoomController.maxFactor) }) {
                 show($0, SnapshotFixtures.calmReadings)
             },
             Scene(name: "11m-processes-unavailable", destination: .processes) {
@@ -79,13 +79,13 @@ extension SnapshotRenderer {
             },
             // Tall enough to see rows below the health card.
             Scene(name: "11t-processes-search-largest-text", destination: .processes, width: smallest.width, height: 1_400,
-                  sheet: { shell($0, zoom: TextZoomController.maxFactor) }) {
+                  root: { shell($0, zoom: TextZoomController.maxFactor) }) {
                 show($0, SnapshotFixtures.pressureReadings, tree: SnapshotFixtures.heavyProcessTree)
                 $0.processes.query = "gitnexus"
             },
             // No room for both cards: the page scrolls.
             Scene(name: "11u-processes-largest-text-smallest", destination: .processes, width: smallest.width, height: smallest.height,
-                  sheet: { shell($0, zoom: TextZoomController.maxFactor) }) {
+                  root: { shell($0, zoom: TextZoomController.maxFactor) }) {
                 show($0, SnapshotFixtures.pressureReadings, tree: SnapshotFixtures.heavyProcessTree)
             },
         ]

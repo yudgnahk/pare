@@ -1,29 +1,206 @@
-import Foundation
+import AppKit
+import Combine
 
-/// Keeps Pare open while an uninstall or a clean moves files; the other tasks join when they get a task screen.
+/// Answers every quit, also a logout: at once when nothing runs, else with a question on the task's screen.
 @MainActor
-struct TaskQuitGuard {
-    static let uninstallNotice = "Pare is still uninstalling. Quit again when it is done."
-    static let cleanNotice = "Pare is still cleaning. Quit again when it is done."
+final class TaskQuitGuard {
+    private enum Blocker: Equatable {
+        case files(QuitQuestion.Host)
+        case restore
+        case homebrew(QuitQuestion.Host?)
+    }
 
-    /// Nil for a kind whose quit is asked about elsewhere, or not at all yet.
-    static func notice(for kind: TaskKind) -> String? {
-        switch kind {
-        case .uninstall: return uninstallNotice
-        case .clean, .diskReview: return cleanNotice
-        case .brewBatch, .leaveHomebrew, .brewCleanup, .appUpdates: return nil
+    /// Homebrew does not tell when it ends, so an open question about it looks.
+    private static let lookAgainNanoseconds: UInt64 = 500_000_000
+
+    private let tasks: TaskCenter
+    private let homebrew: HomebrewQuitGuard
+    private let showWindow: () -> Void
+    private let quit: () -> Void
+    /// Quit Anyway, only for the quit it asks for itself.
+    private var leavesHomebrewRunning = false
+    private var subscription: AnyCancellable?
+
+    init(
+        tasks: TaskCenter, homebrew: HomebrewQuitGuard = HomebrewQuitGuard(),
+        showWindow: @escaping () -> Void, quit: @escaping () -> Void
+    ) {
+        self.tasks = tasks
+        self.homebrew = homebrew
+        self.showWindow = showWindow
+        self.quit = quit
+        subscription = tasks.$running.map { _ in () }.merge(with: tasks.$outsideWork.map { _ in () })
+            .sink { [weak self] in
+                // Sent in willSet: the Result and what its flow does after it are in place one turn later.
+                Task { @MainActor in self?.workMayHaveEnded() }
+            }
+    }
+
+    /// Never `.terminateLater`: a card can't be answered while AppKit waits in its modal loop.
+    func reply() -> NSApplication.TerminateReply {
+        guard let blocker else {
+            if !homebrew.isWorking { homebrew.stopReading() }
+            return .terminateNow
+        }
+        // A second ⌘Q shows the open question again; it answers nothing.
+        if !isAsked(about: blocker) { ask(about: blocker) }
+        showQuestion()
+        return .terminateCancel
+    }
+
+    // MARK: - What is in the way
+
+    private var blocker: Blocker? {
+        let host = tasks.running.map { QuitQuestion.Host(destination: $0.destination, kind: $0.kind) }
+        if let host, host.kind.movesFiles { return .files(host) }
+        if tasks.outsideWork == OutsideWork.restoring { return .restore }
+        // A held app blocks every quit, whatever was agreed before.
+        guard homebrew.isWorking, !leavesHomebrewRunning || homebrew.isHoldingApp else { return nil }
+        return .homebrew(host)
+    }
+
+    private func isAsked(about blocker: Blocker) -> Bool {
+        guard let open = tasks.quitQuestion else { return false }
+        switch (blocker, open.step) {
+        case (.files(let host), .movingFiles), (.files(let host), .quitsWhenDone): return open.host == host
+        case (.restore, .restoring): return true
+        case (.homebrew, .homebrewWorking), (.homebrew, .stoppingHomebrew), (.homebrew, .appIsHeld),
+             (.homebrew(nil), .homebrewNotStopped): return true
+        default: return false
         }
     }
 
-    let tasks: TaskCenter
+    private func ask(about blocker: Blocker) {
+        switch blocker {
+        case .files(let host): ask(.movingFiles, host)
+        case .restore: ask(.restoring, nil)
+        case .homebrew(let host): ask(.homebrewWorking, host)
+        }
+    }
 
-    /// True when quitting has to wait; the window then shows the task and says why.
-    func refusesQuit() -> Bool {
+    // MARK: - The question
+
+    @discardableResult
+    private func ask(_ step: QuitQuestion.Step, _ host: QuitQuestion.Host?) -> UUID {
+        let id = UUID()
+        tasks.askQuit(QuitQuestion(id: id, step: step, host: host) { [weak self] in self?.answer($0, to: id) })
+        switch step {
+        case .homebrewWorking, .appIsHeld, .homebrewNotStopped: lookAgain(while: id)
+        case .stoppingHomebrew, .movingFiles, .quitsWhenDone, .restoring: break
+        }
+        return id
+    }
+
+    private func showQuestion() {
+        if let host = tasks.quitQuestion?.host { tasks.reveal(host.destination) }
+        showWindow()
+    }
+
+    /// Only the question that is open can be answered.
+    private func answer(_ isRisky: Bool, to id: UUID) {
+        guard let question = tasks.quitQuestion, question.id == id else { return }
+        guard isRisky else { return tasks.askQuit(nil) }
+        switch question.step {
+        case .homebrewWorking: stopHomebrewAndQuit(question.host)
+        case .homebrewNotStopped: quitLeavingHomebrewRunning(question.host)
+        case .movingFiles:
+            ask(.quitsWhenDone, question.host)
+            workMayHaveEnded()
+        case .stoppingHomebrew, .appIsHeld, .quitsWhenDone, .restoring: return
+        }
+    }
+
+    private func stopHomebrewAndQuit(_ host: QuitQuestion.Host?) {
+        let id = ask(.stoppingHomebrew, host)
+        Task { [weak self, homebrew] in
+            let outcome = await homebrew.stop()
+            // Don't Quit was the answer meanwhile.
+            guard let self, tasks.quitQuestion?.id == id else { return }
+            switch outcome {
+            case .stopped:
+                tasks.askQuit(nil)
+                return quit()
+            case .appIsHeld: ask(.appIsHeld, host)
+            case .stillRunning: ask(.homebrewNotStopped, host)
+            }
+            showQuestion()
+        }
+    }
+
+    private func quitLeavingHomebrewRunning(_ host: QuitQuestion.Host?) {
+        guard !homebrew.isHoldingApp else {
+            ask(.appIsHeld, host)
+            return
+        }
+        tasks.askQuit(nil)
+        leavesHomebrewRunning = true
+        quit()
+        // Still here: something else is in the way and asks its own question.
+        leavesHomebrewRunning = false
+    }
+
+    // MARK: - When the work ends
+
+    private func lookAgain(while id: UUID) {
+        Task { [weak self] in
+            while self?.tasks.quitQuestion?.id == id {
+                self?.workMayHaveEnded()
+                try? await Task.sleep(nanoseconds: Self.lookAgainNanoseconds)
+            }
+        }
+    }
+
+    /// An unanswered question goes with its reason and quits nothing.
+    private func workMayHaveEnded() {
+        guard let question = tasks.quitQuestion else { return }
+        let isOver: Bool
+        switch question.step {
+        case .movingFiles, .quitsWhenDone: isOver = !isRunning(question.host)
+        case .restoring: isOver = tasks.outsideWork != OutsideWork.restoring
+        case .homebrewWorking, .homebrewNotStopped: isOver = !homebrew.isWorking
+        case .appIsHeld: isOver = !homebrew.isHoldingApp
+        case .stoppingHomebrew: isOver = false
+        }
+        guard isOver else { return }
+        tasks.askQuit(nil)
+        if question.step == .quitsWhenDone, let host = question.host { quitAfter(host) }
+    }
+
+    private func isRunning(_ host: QuitQuestion.Host?) -> Bool {
         guard let running = tasks.running else { return false }
-        tasks.reveal(running.destination)
-        // Homebrew's run is asked about once, by `HomebrewQuitGuard`, which stops brew and waits for it.
-        guard let words = Self.notice(for: running.kind) else { return false }
-        tasks.show(ShellNotice(id: UUID(), text: running.quitNotice ?? words, isError: false, whileRunning: running.kind))
-        return true
+        return running.kind == host?.kind && running.destination == host?.destination
+    }
+
+    /// Only a Result without problems ends the app: the others are read on that screen and nowhere else.
+    private func quitAfter(_ host: QuitQuestion.Host) {
+        let status = tasks.statuses[host.destination].flatMap { $0.kind == host.kind ? $0 : nil }
+        guard let status, status.phase == .result, !status.hasProblems else {
+            tasks.show(.stayedOpen(for: status?.label) { [weak tasks] in
+                tasks?.reveal(host.destination)
+                tasks?.dismissNotice()
+            })
+            return
+        }
+        quit()
+    }
+}
+
+extension TaskKind {
+    /// Files are half way until it ends; Homebrew's own runs are stopped with brew's signal instead.
+    var movesFiles: Bool {
+        switch self {
+        case .clean, .diskReview, .uninstall: return true
+        case .brewBatch, .leaveHomebrew, .brewCleanup, .appUpdates: return false
+        }
+    }
+}
+
+extension ShellNotice {
+    /// Counts as an error, so it stays until it was read.
+    static func stayedOpen(for result: String?, show: @escaping () -> Void) -> ShellNotice {
+        ShellNotice(
+            id: UUID(), text: "Pare did not quit.", detail: result.map { "Read “\($0)” first." },
+            action: ShellNoticeAction(title: "Show", run: show)
+        )
     }
 }

@@ -73,15 +73,16 @@ struct ShellNoticeBar: View {
     }
 }
 
-/// Draws `TaskCenter.notice` above every bottom bar; nothing at all while there is none.
+/// Draws `TaskCenter.notice`, or a quit question without a task screen, above every bottom bar; nothing at all while there is none.
 struct ShellNoticeHost: View {
     @ObservedObject var tasks: TaskCenter
     let bars: [Anchor<CGPoint>]
 
     var body: some View {
-        if let notice = tasks.notice {
+        let quitQuestion = tasks.quitQuestionWithoutScreen
+        if let notice = quitQuestion?.notice ?? tasks.notice {
             GeometryReader { area in
-                ShellNoticeBar(notice: notice, onDismiss: tasks.dismissNotice)
+                ShellNoticeBar(notice: notice, onDismiss: { quitQuestion.map { $0.answer(false) } ?? tasks.dismissNotice() })
                     .id(notice.id)
                     .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
                     .padding(.bottom, AppTheme.Spacing.md + lift(in: area))

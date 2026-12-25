@@ -26,8 +26,6 @@ struct TaskStatus: Equatable, Sendable {
     var needsAnswer = false
     /// A Result with kept or failed items.
     var hasProblems = false
-    /// Said when a quit has to wait for this task; nil means the words of its kind.
-    var quitNotice: String? = nil
 }
 
 /// A view model whose work shows on a task screen.
@@ -186,11 +184,9 @@ struct ShellNotice: Identifiable, Equatable {
     var detail: String? = nil
     var isError = true
     var action: ShellNoticeAction? = nil
-    /// Set when the notice is only true while a task of this kind is in Progress; it leaves with it.
-    var whileRunning: TaskKind? = nil
 
     /// An error is only gone once the user closed it.
-    var staysUntilRead: Bool { isError && whileRunning == nil }
+    var staysUntilRead: Bool { isError }
 
     var spokenText: String { [text, detail].compactMap { $0 }.joined(separator: " ") }
 

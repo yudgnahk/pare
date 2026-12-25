@@ -8,7 +8,6 @@ enum UninstallTaskText {
     typealias State = AppManagerViewModel.UninstallState
 
     static let undoingTitle = "Undoing the uninstall"
-    static let undoingQuitNotice = "Pare is still putting items back. Quit again when it is done."
     static let stopNote = "Stop finishes the app it is on."
     static let stoppingNote = "Stopping. Finishes the app it is on."
 
@@ -21,7 +20,6 @@ enum UninstallTaskText {
             label: title(batch: batch, state: state, outcomes: outcomes, records: records)
         )
         if state == .uninstalling { status.fraction = fraction(batch: batch, outcomes: outcomes) }
-        if state == .undoing { status.quitNotice = undoingQuitNotice }
         if phase == .result { status.hasProblems = hasProblems(outcomes: outcomes, records: records) }
         return status
     }

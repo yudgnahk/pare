@@ -19,7 +19,7 @@ extension SnapshotRenderer {
             taskScene("12f-task-review-largest-text", phase: .review, zoom: TextZoomController.maxFactor),
             Scene(
                 name: "12g-sidebar-marks", destination: .maintenance,
-                width: AppTheme.Window.minWidth, height: AppTheme.Window.minHeight, sheet: sidebarMarksShell
+                width: AppTheme.Window.minWidth, height: AppTheme.Window.minHeight, root: sidebarMarksShell
             ) { store in
                 // Through the real feed: the spinner on the selected row.
                 store.maintenance.applySnapshot(states: [MaintenanceCatalog.restartFinder.id: .running])
@@ -49,7 +49,7 @@ extension SnapshotRenderer {
     private static func taskScene(_ name: String, phase: TaskPhase, zoom: CGFloat? = nil) -> Scene {
         Scene(
             name: name, destination: .apps, width: AppTheme.Window.minWidth, height: AppTheme.Window.minHeight,
-            sheet: { taskShell($0, phase: phase, zoom: zoom) }, prepare: showApps
+            root: { taskShell($0, phase: phase, zoom: zoom) }, prepare: showApps
         )
     }
 

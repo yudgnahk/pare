@@ -72,7 +72,7 @@ struct SidebarView: View {
     private func sidebarRow(_ destination: AppDestination) -> some View {
         let selected = selection == destination
         let isHovered = hovered == destination && !selected
-        let mark = SidebarMark(status: tasks.statuses[destination], activity: tasks.activities[destination])
+        let mark = SidebarMark(status: tasks.markedStatus(for: destination), activity: tasks.activities[destination])
         return Button {
             withAnimation(AppTheme.Motion.standard) {
                 selection = destination

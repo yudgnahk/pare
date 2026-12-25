@@ -20,7 +20,7 @@ extension SnapshotRenderer {
             ) { store in
                 store.homebrew.uninstall(cask: SnapshotFixtures.brewCasks[1])
             },
-            Scene(name: "10k-homebrew-uninstall-casks", destination: .homebrew, height: 900, sheet: openBatch) { store in
+            Scene(name: "10k-homebrew-uninstall-casks", destination: .homebrew, height: 900, root: openBatch) { store in
                 let casks = SnapshotFixtures.brewUninstallBatch
                 store.homebrew.requestConfirmation(
                     action: .uninstallCasks, steps: casks.map(BrewBulkPlanning.uninstallStep(for:)), casks: casks

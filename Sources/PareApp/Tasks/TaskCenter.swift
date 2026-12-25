@@ -13,6 +13,8 @@ final class TaskCenter: ObservableObject {
     @Published private(set) var notice: ShellNotice?
     /// Work that moves files but has no task screen yet; the store feeds it.
     @Published private(set) var outsideWork: String?
+    /// Set by `TaskQuitGuard` only.
+    @Published private(set) var quitQuestion: QuitQuestion?
     /// A destination every window should show; the center itself never changes a selection.
     let revealRequests = PassthroughSubject<AppDestination, Never>()
 
@@ -124,6 +126,33 @@ final class TaskCenter: ObservableObject {
         announcedNotices = announcedNotices.union([notice.id])
     }
 
+    // MARK: - Quitting
+
+    func askQuit(_ question: QuitQuestion?) {
+        guard question != nil || quitQuestion != nil else { return }
+        quitQuestion = question
+    }
+
+    /// The quit question about the task this destination shows, in Progress or already in its Result.
+    func quitQuestion(in destination: AppDestination) -> QuitQuestion? {
+        guard let question = quitQuestion, let host = question.host, host.destination == destination,
+              statuses[destination]?.kind == host.kind else { return nil }
+        return question
+    }
+
+    /// The same question where no task screen can show it.
+    var quitQuestionWithoutScreen: QuitQuestion? {
+        guard let question = quitQuestion else { return nil }
+        return question.host.flatMap { quitQuestion(in: $0.destination) } == nil ? question : nil
+    }
+
+    /// What the sidebar marks: a quit question needs an answer like one of the task's own.
+    func markedStatus(for destination: AppDestination) -> TaskStatus? {
+        guard var status = statuses[destination] else { return nil }
+        if quitQuestion(in: destination)?.step.asks == true { status.needsAnswer = true }
+        return status
+    }
+
     // MARK: - Mirror
 
     private func receive(_ status: TaskStatus?, from token: Int) {
@@ -156,6 +185,5 @@ final class TaskCenter: ObservableObject {
         if nextStatuses != statuses { statuses = nextStatuses }
         let nextRunning = claims.first { $0.1.phase == .progress }?.1
         if nextRunning != running { running = nextRunning }
-        if let kind = notice?.whileRunning, running?.kind != kind { dismissNotice() }
     }
 }

@@ -15,7 +15,7 @@ extension SnapshotRenderer {
             },
             Scene(
                 name: "06n-uninstall-review-largest-text", destination: .apps, width: minWidth, height: minHeight,
-                sheet: largestTextShell
+                root: largestTextShell
             ) { store in
                 showGrouped(store, batch: SnapshotFixtures.groupedBatch)
             },

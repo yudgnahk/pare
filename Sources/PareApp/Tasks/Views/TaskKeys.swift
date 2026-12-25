@@ -95,6 +95,8 @@ struct TaskCenterReader: ViewModifier {
         content
             .environment(\.runningTaskLabel, tasks.running?.label)
             .onReceive(tasks.revealRequests) { selection = $0 }
+            // A window opened for a quit question was not there when it was revealed.
+            .onAppear { if let host = tasks.quitQuestion?.host { selection = host.destination } }
     }
 }
 
@@ -123,7 +125,7 @@ enum TaskAnnouncer {
 enum TaskScreenMetrics {
     /// Calm at 1240 and still inside the smallest window next to the sidebar.
     static let contentMaxWidth: CGFloat = 760
-    /// One step above `DisplayScale.sheetTitle`.
+    /// One step above `DisplayScale.headlineTitle`.
     static let titleSize: CGFloat = 24
     /// Above this, row state changes are not animated: animations run again on scroll.
     static let animatedRowLimit = 30

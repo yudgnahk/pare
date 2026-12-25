@@ -13,14 +13,14 @@ extension SnapshotRenderer {
             Scene(name: "07h-maintenance-confirm-smallest", destination: .maintenance,
                   width: smallest.width, height: smallest.height, prepare: askPrune),
             Scene(name: "07i-maintenance-confirm-largest-text", destination: .maintenance,
-                  width: smallest.width, height: smallest.height, sheet: largestText(.maintenance), prepare: askPrune),
-            Scene(name: "07j-maintenance-confirm-busy", destination: .maintenance, sheet: busyShell(.maintenance), prepare: askPrune),
+                  width: smallest.width, height: smallest.height, root: largestText(.maintenance), prepare: askPrune),
+            Scene(name: "07j-maintenance-confirm-busy", destination: .maintenance, root: busyShell(.maintenance), prepare: askPrune),
             Scene(name: "07k-maintenance-confirm-finder", destination: .maintenance) { store in
                 store.maintenance.applySnapshot()
                 ask(store, MaintenanceCatalog.restartFinder)
             },
             Scene(name: "07l-maintenance-confirm-tall-card", destination: .maintenance,
-                  width: smallest.width, height: smallest.height, sheet: largestText(.maintenance)) { store in
+                  width: smallest.width, height: smallest.height, root: largestText(.maintenance)) { store in
                 let reason = "macOS has not started it again yet."
                 store.maintenance.applySnapshot(states: [MaintenanceCatalog.restartUniversalClipboard.id: .partlyDone(reason)])
                 ask(store, MaintenanceCatalog.restartUniversalClipboard)
@@ -29,8 +29,8 @@ extension SnapshotRenderer {
             Scene(name: "08d-history-clear-smallest", destination: .history,
                   width: smallest.width, height: smallest.height, prepare: askClear),
             Scene(name: "08e-history-clear-largest-text", destination: .history,
-                  width: smallest.width, height: smallest.height, sheet: largestText(.history), prepare: askClear),
-            Scene(name: "08f-history-clear-busy", destination: .history, sheet: busyShell(.history), prepare: askClear),
+                  width: smallest.width, height: smallest.height, root: largestText(.history), prepare: askClear),
+            Scene(name: "08f-history-clear-busy", destination: .history, root: busyShell(.history), prepare: askClear),
         ]
     }
 
@@ -41,7 +41,7 @@ extension SnapshotRenderer {
             Scene(name: "12i-notice-over-quit-bar-smallest", destination: .processes,
                   width: smallest.width, height: smallest.height, prepare: failOverQuitBar),
             Scene(name: "12j-notice-over-quit-bar-largest-text", destination: .processes,
-                  width: smallest.width, height: smallest.height, sheet: largestText(.processes), prepare: failOverQuitBar),
+                  width: smallest.width, height: smallest.height, root: largestText(.processes), prepare: failOverQuitBar),
             Scene(name: "12k-notice-over-clean-bar-smallest", destination: .smartScan,
                   width: smallest.width, height: smallest.height) { store in
                 store.scan.applySnapshotResults(SnapshotFixtures.scanReport, owners: SnapshotFixtures.ownerInputs)
@@ -56,7 +56,7 @@ extension SnapshotRenderer {
                 store.tasks.show(.diagnosticsNotSaved(noPermission))
             },
             Scene(name: "12m-stranded-app-largest-text", destination: .history,
-                  width: smallest.width, height: smallest.height, sheet: largestText(.history)) { store in
+                  width: smallest.width, height: smallest.height, root: largestText(.history)) { store in
                 store.history.applySnapshotTransactions(SnapshotFixtures.historyTransactions())
                 store.tasks.show(strandedNotice)
             },

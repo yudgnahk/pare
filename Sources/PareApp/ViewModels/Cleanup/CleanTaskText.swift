@@ -49,7 +49,7 @@ extension CleanOwner {
 /// Words of a clean on the task screen; pure, so each state can be tested.
 @MainActor
 enum CleanTaskText {
-    /// One line of the content, with the symbol the old sheet gave it.
+    /// One line of the content, with its symbol.
     struct Note: Identifiable, Equatable {
         enum Kind: String, CaseIterable {
             case plain, trash, review, reinstall, recent, spotlight, problem, whole
@@ -124,10 +124,10 @@ enum CleanTaskText {
         return review.isRest ? restFacts(review.totals.count) : review.totals.selectedLine
     }
 
-    /// `3 findings`, as the tray's sheet said.
+    /// `3 findings`: the tray counts findings, not items.
     static func trayFacts(_ count: Int) -> String { "\(count) finding\(count == 1 ? "" : "s")" }
 
-    /// Counts every Review finding, possible only copies too, as the tray's sheet did.
+    /// Counts every Review finding, possible only copies too.
     static func trayReviewNotice(_ review: CleanReview) -> String? {
         let count = review.findings.filter { $0.riskLevel == .review }.count
         return count == 0 ? nil : "Includes \(count) Review item\(count == 1 ? "" : "s")."
@@ -266,12 +266,6 @@ enum CleanTaskText {
 
     /// Named in the waiting line while the scan's labels have not landed.
     static let checkingActivity = "Checking recent cache activity"
-    static let restoringQuitNotice = "Pare is still restoring. Quit again when it is done."
-
-    /// What a refused quit says while the clean or its Undo moves files.
-    static func quitNotice(isUndoing: Bool) -> String {
-        isUndoing ? restoringQuitNotice : TaskQuitGuard.cleanNotice
-    }
 
     // MARK: - Status
 

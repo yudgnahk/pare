@@ -184,7 +184,7 @@ extension SnapshotRenderer {
     ) -> Scene {
         Scene(
             name: name, destination: owner.destination, width: AppTheme.Window.minWidth, height: height,
-            sheet: { store in
+            root: { store in
                 AnyView(MainShellView(selection: .constant(owner.destination), models: store, snapshotRoute: { route in
                     guard route == .task(owner.taskKind) else { return nil }
                     return AnyView(CleanTaskScreen(

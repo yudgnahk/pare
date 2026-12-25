@@ -107,7 +107,7 @@ struct ScanSummaryHero: View {
             .accessibilityElement(children: .combine)
         } else {
             Text(viewModel.heroEmptyTitle)
-                .font(scale.sheetTitle)
+                .font(scale.headlineTitle)
                 .foregroundStyle(AppTheme.textPrimary)
         }
     }

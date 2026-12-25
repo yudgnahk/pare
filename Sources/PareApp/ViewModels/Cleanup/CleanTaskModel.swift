@@ -102,16 +102,10 @@ final class CleanTaskModel: ObservableObject, TaskFlow {
         switch stage {
         case .idle: return nil
         case .review(let review): return CleanTaskText.reviewStatus(isRest: review.isRest, owner: owner)
-        case .cleaning: return progressStatus(isUndoing: false, owner: owner)
-        case .undoing: return progressStatus(isUndoing: true, owner: owner)
+        case .cleaning: return CleanTaskText.progressStatus(isUndoing: false, owner: owner)
+        case .undoing: return CleanTaskText.progressStatus(isUndoing: true, owner: owner)
         case .result(let result): return CleanTaskText.resultStatus(result, owner: owner)
         }
-    }
-
-    private static func progressStatus(isUndoing: Bool, owner: CleanOwner) -> TaskStatus {
-        var status = CleanTaskText.progressStatus(isUndoing: isUndoing, owner: owner)
-        status.quitNotice = CleanTaskText.quitNotice(isUndoing: isUndoing)
-        return status
     }
 
     /// What keeps the clean, or the Undo of a Result, from starting now; this flow's own work is never named.

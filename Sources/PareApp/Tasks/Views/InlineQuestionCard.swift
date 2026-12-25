@@ -31,12 +31,12 @@ struct InlineQuestionCard: View {
                 Spacer(minLength: 0)
                 SecondaryActionButton(
                     title: question.safe.title, systemImage: question.safe.symbol, role: .accent,
-                    isEnabled: question.safe.isEnabled, action: question.safe.run
+                    isEnabled: question.safe.isEnabled, action: once(question.safe)
                 )
                 if let risky = question.risky {
                     SecondaryActionButton(
                         title: risky.title, systemImage: risky.symbol,
-                        role: risky.isDestructive ? .destructive : .neutral, isEnabled: risky.isEnabled, action: risky.run
+                        role: risky.isDestructive ? .destructive : .neutral, isEnabled: risky.isEnabled, action: once(risky)
                     )
                 }
             }
@@ -49,5 +49,11 @@ struct InlineQuestionCard: View {
             isFocused = true
             TaskAnnouncer.post("\(question.title). \(question.detail) Return answers \(question.safe.title).")
         }
+    }
+
+    /// Another question can take this one's place under the pointer; a double click must not answer both.
+    @MainActor
+    private func once(_ answer: TaskAction) -> () -> Void {
+        { RepeatedClick.ignoring(answer.run) }
     }
 }

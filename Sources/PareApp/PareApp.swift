@@ -3,15 +3,17 @@ import SwiftUI
 
 @main
 struct PareApp: App {
+    static let windowID = "main"
+
     @NSApplicationDelegateAdaptor(PareAppDelegate.self) private var appDelegate
     @StateObject private var models = AppModelStore()
     @StateObject private var textZoom = TextZoomController()
 
     var body: some Scene {
-        WindowGroup("Pare") {
+        WindowGroup("Pare", id: Self.windowID) {
             ContentView(models: models)
                 // The store outlives every window, so the quit guard still sees a task after one closes.
-                .onAppear { appDelegate.connect(models.tasks) }
+                .modifier(QuitGuardConnection(delegate: appDelegate, tasks: models.tasks))
                 .environmentObject(textZoom)
                 .modifier(TextZoomKeyMonitor(zoom: textZoom))
                 .frame(
@@ -36,12 +38,14 @@ struct PareApp: App {
 /// Applies the brand Dock icon once AppKit is ready (Info.plist also references AppIcon).
 @MainActor
 private final class PareAppDelegate: NSObject, NSApplicationDelegate {
-    private var tasks: TaskCenter?
+    private var quitGuard: TaskQuitGuard?
 
     /// Called by each window that opens; only the first one of a start brings the notice.
-    func connect(_ tasks: TaskCenter) {
-        guard self.tasks == nil else { return }
-        self.tasks = tasks
+    func connect(_ tasks: TaskCenter, openWindow: @escaping () -> Void) {
+        guard quitGuard == nil else { return }
+        quitGuard = TaskQuitGuard(
+            tasks: tasks, showWindow: { QuitWindow.bringForward(openNew: openWindow) }, quit: { NSApp.terminate(nil) }
+        )
         #if DEBUG
         guard !SnapshotRenderer.isRequested else { return }
         #endif
@@ -62,9 +66,21 @@ private final class PareAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        // Also answers a logout: files are never left half moved.
-        if let tasks, TaskQuitGuard(tasks: tasks).refusesQuit() { return .terminateCancel }
-        return HomebrewQuitGuard().reply { sender.reply(toApplicationShouldTerminate: $0) }
+        // Without a guard no window has opened yet, so nothing runs.
+        quitGuard?.reply() ?? .terminateNow
+    }
+}
+
+/// Hands the delegate the store and a way to open a window when all of them are closed.
+private struct QuitGuardConnection: ViewModifier {
+    let delegate: PareAppDelegate
+    let tasks: TaskCenter
+    @Environment(\.openWindow) private var openWindow
+
+    func body(content: Content) -> some View {
+        content.onAppear { [openWindow] in
+            delegate.connect(tasks) { openWindow(id: PareApp.windowID) }
+        }
     }
 }
 

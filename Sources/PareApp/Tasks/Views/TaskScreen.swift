@@ -5,12 +5,15 @@ struct TaskScreen<Content: View>: View {
     let phase: TaskPhase
     let header: TaskHeaderModel
     let footer: TaskFooterModel
+    /// The task's own; a quit question can stand in front of it.
     var question: InlineQuestion? = nil
     /// Cancel in Review, Done in Result; never called in Progress.
     let onLeave: () -> Void
     @ViewBuilder var content: () -> Content
 
     @Environment(\.resetFocus) private var resetFocus
+    @Environment(\.quitQuestion) private var quitQuestion
+    @Environment(\.pareDisplayScale) private var scale
     @Namespace private var focusScope
     @AccessibilityFocusState private var titleFocused: Bool
     @State private var contentClaimsKeys = false
@@ -20,13 +23,18 @@ struct TaskScreen<Content: View>: View {
             TaskHeaderBar(header: header, onBack: phase == .progress ? nil : onLeave, titleFocus: $titleFocused)
                 .focusSection()
             TaskHairline()
+            // Above the scrolling column, so a long list never hides it.
+            if let shownQuestion {
+                InlineQuestionCard(question: shownQuestion)
+                    .id(shownQuestion.id)
+                    .taskColumn()
+                    .padding(.top, scale.space(AppTheme.Spacing.lg))
+                    .focusSection()
+            }
             // Only the column changes with the phase; the bars keep their place.
             ZStack {
                 TaskContentColumn(focusScope: focusScope) {
-                    if let question {
-                        InlineQuestionCard(question: question).id(question.id)
-                    }
-                    content().environment(\.taskQuestionOpen, question != nil)
+                    content().environment(\.taskQuestionOpen, shownQuestion != nil)
                 }
                 .id(phase)
                 .transition(.opacity)
@@ -49,9 +57,11 @@ struct TaskScreen<Content: View>: View {
         }
     }
 
+    private var shownQuestion: InlineQuestion? { QuitQuestion.shown(quit: quitQuestion, own: question) }
+
     private var keyPlan: TaskKeyPlan {
         TaskKeyPlan.plan(
-            phase: phase, primary: footer.primary, hasQuestion: question != nil, contentClaimsKeys: contentClaimsKeys
+            phase: phase, primary: footer.primary, hasQuestion: shownQuestion != nil, contentClaimsKeys: contentClaimsKeys
         )
     }
 
@@ -60,7 +70,7 @@ struct TaskScreen<Content: View>: View {
         case .nothing, .content: return nil
         case .leave: return onLeave
         case .primary: return footer.primary?.run
-        case .safeAnswer: return question?.safe.run
+        case .safeAnswer: return shownQuestion?.safe.run
         }
     }
 
