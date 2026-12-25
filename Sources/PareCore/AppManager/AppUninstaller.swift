@@ -165,8 +165,10 @@ public struct AppUninstaller: Sendable {
         URL(fileURLWithPath: path).pathComponents.contains { $0 == ".Trash" || $0 == ".Trashes" }
     }
 
+    static func sharedCopyPrefix(appName: String) -> String { "Shared with the copy of \(appName) at " }
+
     static func sharedCopyReason(appName: String, otherCopyPaths: [String]) -> String? {
-        otherCopyPaths.first.map { "Shared with the copy of \(appName) at \($0)" }
+        otherCopyPaths.first.map { sharedCopyPrefix(appName: appName) + $0 }
     }
 
     /// Set when `app`'s row is only a symlink, so uninstalling it would leave the real bundle installed.
