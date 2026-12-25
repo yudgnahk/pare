@@ -141,9 +141,20 @@ final class CleanListingTests: XCTestCase {
         try XCTUnwrap(sections.first { $0.group == group }, "\(group)")
     }
 
-    func testCategoriesAppearInOrderAndEmptyOnesAreLeftOut() {
-        XCTAssertEqual(sections(findings).map(\.group), [.appCaches, .developerTools, .siteData, .sizeOnly])
+    func testSectionsAppearLargestFirstWithSizeOnlyLastAndEmptyOnesLeftOut() {
+        XCTAssertEqual(sections(findings).map(\.group), [.siteData, .developerTools, .appCaches, .sizeOnly])
         XCTAssertEqual(sections([findings[3]]).map(\.group), [.developerTools])
+    }
+
+    func testSectionsOfOneSizeKeepTheCategoryOrder() {
+        let tied = [
+            finding(.browserCaches, .review, "/Users/u/Library/Application Support/Google/Chrome/Default/History", threshold),
+            finding(.developerPackageCaches, .safe, "/Users/u/.npm/_cacache/x", threshold),
+            finding(.userCaches, .safe, "/Users/u/Library/Caches/com.acme.one/x", threshold),
+        ]
+
+        XCTAssertEqual(sections(tied).map(\.group), [.appCaches, .developerTools, .siteData])
+        XCTAssertEqual(sections(tied.reversed()).map(\.group), [.appCaches, .developerTools, .siteData])
     }
 
     /// Safari and Firefox disk caches are Review; that alone must not put it beside sign-in data.

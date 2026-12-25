@@ -62,7 +62,8 @@ final class SnapshotFixturesTests: XCTestCase {
         vm.applySnapshotResults(SnapshotFixtures.scanReport, owners: SnapshotFixtures.ownerInputs)
         let sections = vm.cleanSections
 
-        XCTAssertEqual(sections.map(\.group), CleanCategory.allCases)
+        XCTAssertEqual(sections.map(\.group).sorted(), CleanCategory.allCases)
+        XCTAssertEqual(sections.last?.group, .sizeOnly)
         XCTAssertTrue(sections.contains { $0.smallRowCount > 0 })
         XCTAssertTrue(vm.cleanRows.contains { $0.record.riskLevel == .review })
         XCTAssertEqual(vm.appIconPath(for: FolderOwner(kind: .app, key: "app:com.acme.whisper", displayName: "Whisper")),

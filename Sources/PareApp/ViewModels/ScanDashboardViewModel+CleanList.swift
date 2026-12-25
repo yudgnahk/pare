@@ -289,7 +289,7 @@ extension ScanDashboardViewModel {
         reviewTargetCategory.map { "Shows \(Self.cleanTitle($0)). Ticks nothing." } ?? "Shows the list. Ticks nothing."
     }
 
-    /// Largest unticked Review total wins, then list order; ticked rows count only when nothing else is left.
+    /// Largest unticked Review total wins, then category order; ticked rows count only when nothing else is left.
     nonisolated static func reviewTarget(rows: [CleanRow], isTicked: (CleanRow) -> Bool) -> CleanCategory? {
         let review = rows.filter { $0.isSelectable && $0.record.riskLevel == .review }
         let open = review.filter { !isTicked($0) }

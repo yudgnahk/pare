@@ -17,7 +17,7 @@ extension ScanDashboardViewModel {
         CleanupRouteTotals(findings: findingsToClean(for: kind) ?? []) { permanentPaths.contains($0.path) ? .permanent : .trash }
     }
 
-    /// What a confirm of `kind` takes from each category, in list order; sums to `cleanTotals(for:)`.
+    /// What a confirm of `kind` takes from each category, in category order; sums to `cleanTotals(for:)`.
     func categoryTotals(for kind: CleanOwner) -> [CategoryTotal] {
         let groups = Dictionary(cleanRows.map { ($0.id, $0.group) }, uniquingKeysWith: { first, _ in first })
         var parts: [CleanCategory: CleanupRouteTotals.Part] = [:]

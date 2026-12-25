@@ -93,7 +93,7 @@ final class CleanListBrowseTests: XCTestCase {
     func testRowsLandInTheirCleanCategory() throws {
         let vm = loaded()
 
-        XCTAssertEqual(vm.cleanSections.map(\.group), [.appCaches, .developerTools, .projects, .siteData, .oldVersions, .system, .sizeOnly])
+        XCTAssertEqual(vm.cleanSections.map(\.group), [.siteData, .projects, .developerTools, .appCaches, .oldVersions, .system, .sizeOnly])
         XCTAssertEqual(try row(chromeCache, in: vm).group, .appCaches)
         XCTAssertEqual(try row(small, in: vm).group, .appCaches)
         XCTAssertEqual(try row(crashLog, in: vm).group, .system)
@@ -269,6 +269,16 @@ final class CleanListBrowseTests: XCTestCase {
         XCTAssertTrue(vm.isSelected(path: chromeCache))
     }
 
+    func testTickingNeverMovesASection() throws {
+        let vm = loaded()
+        let order = vm.cleanSections.map(\.group)
+
+        vm.clearSelection()
+        XCTAssertEqual(vm.cleanSections.map(\.group), order)
+        for path in reviewPaths { vm.toggleFolder(ScanDashboardViewModel.folderRow(try row(path, in: vm))) }
+        XCTAssertEqual(vm.cleanSections.map(\.group), order)
+    }
+
     // MARK: - Owner chips
 
     func testChipFilterShowsOneOwnerAndRecomputesSizes() throws {
@@ -278,7 +288,7 @@ final class CleanListBrowseTests: XCTestCase {
 
         XCTAssertEqual(vm.ownerFilter, "app:chrome")
         XCTAssertTrue(allRows(vm).allSatisfy { $0.owner.key == "app:chrome" })
-        XCTAssertEqual(vm.cleanSections.map(\.group), [.appCaches, .siteData])
+        XCTAssertEqual(vm.cleanSections.map(\.group), [.siteData, .appCaches])
         XCTAssertEqual(try section(.appCaches, in: vm).totalBytes, 200 * Self.mb)
         XCTAssertEqual(try section(.siteData, in: vm).totalBytes, 3_000 * Self.mb)
         XCTAssertEqual(vm.cleanSizeText(try section(.appCaches, in: vm)), ScanReportPresenter.formatBytes(200 * Self.mb))
@@ -406,7 +416,7 @@ final class CleanListBrowseTests: XCTestCase {
         vm.applySnapshotResults(report, owners: inputs)
 
         XCTAssertNil(vm.ownerFilter)
-        XCTAssertEqual(vm.cleanSections.map(\.group), [.appCaches, .developerTools, .projects, .siteData, .oldVersions, .system, .sizeOnly])
+        XCTAssertEqual(vm.cleanSections.map(\.group), [.siteData, .projects, .developerTools, .appCaches, .oldVersions, .system, .sizeOnly])
     }
 
     // MARK: - Clean sets

@@ -108,7 +108,7 @@ public enum CleanListing {
         }
     }
 
-    /// Sections in category order; empty categories are left out. `shownCounts` replaces the cap of the lists it names.
+    /// Largest section first, size only last, empty categories left out; `shownCounts` replaces the cap of the lists it names.
     public static func sections(
         rows: [CleanRow],
         maxRowsShown: Int = defaultMaxRowsShown,
@@ -122,7 +122,12 @@ public enum CleanListing {
                     smallCap: cap(CleanRowList(group: group, isSmall: true))
                 )
             }
-            .sorted { $0.group < $1.group }
+            .sorted(by: isListedBefore)
+    }
+
+    private static func isListedBefore(_ lhs: CleanSection, _ rhs: CleanSection) -> Bool {
+        if (lhs.group == .sizeOnly) != (rhs.group == .sizeOnly) { return rhs.group == .sizeOnly }
+        return lhs.totalBytes != rhs.totalBytes ? lhs.totalBytes > rhs.totalBytes : lhs.group < rhs.group
     }
 
     private static func makeSection(
