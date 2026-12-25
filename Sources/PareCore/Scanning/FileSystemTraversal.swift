@@ -8,22 +8,7 @@ public struct FileSystemTraversal: FileTraversing {
     }
 
     public func collectFilesReportingErrors(in directories: [URL]) async -> TraversalResult {
-        await withTaskGroup(of: TraversalResult.self) { group in
-            for directory in directories {
-                guard !Task.isCancelled else { break }
-                group.addTask {
-                    await self.collect(in: directory)
-                }
-            }
-
-            var allFiles: [ScannedFile] = []
-            var unreadable: Set<String> = []
-            for await result in group {
-                allFiles.append(contentsOf: result.files)
-                unreadable.formUnion(result.unreadablePaths)
-            }
-            return TraversalResult(files: allFiles, unreadablePaths: unreadable)
-        }
+        await TraversalResult.merging(directories) { await self.collect(in: $0) }
     }
 
     /// Direct single-directory traversal — no task group involved.
