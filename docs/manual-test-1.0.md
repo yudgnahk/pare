@@ -116,8 +116,8 @@ caches and the Docker VM disk (if present) can never be ticked.
 
 **9. Processes tab.**
 *Expected:* a process tree with Memory and CPU, each with a bar; CPU reads "—" for the first sample, then
-numbers. A click on either header sorts by it. The CPU, GPU, Memory, Swap, Free space, Network and Thermals cards and the health verdict fill
-in (an unknown value reads "—"). "Many copies" chips appear when a process runs 2+ times, and clicking
+numbers. A click on either header sorts by it. The health card shows a verdict, Memory, CPU and Swap with a short trend,
+and one line for GPU and network (an unknown value reads "—"). "Many copies" chips appear when a process runs 2+ times, and clicking
 one expands those branches. Point at `qtest-sleep`: a checkbox and **Quit** appear and no number moves. Tick it → **Quit…** →
 confirm: it exits. While something is ticked, Pare itself and system
 processes (for example anything under `/usr/libexec`) show a lock whose tooltip gives

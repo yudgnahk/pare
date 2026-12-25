@@ -109,7 +109,8 @@ enum TaskAnnouncer {
     /// One VoiceOver announcement; silent without a window, as in snapshot runs.
     @MainActor
     static func post(_ text: String) {
-        guard let window = NSApp.keyWindow ?? NSApp.mainWindow else { return }
+        // `NSApp` is nil until something creates the application, as in tests.
+        guard let window = NSApp?.keyWindow ?? NSApp?.mainWindow else { return }
         NSAccessibility.post(
             element: window, notification: .announcementRequested,
             userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue]

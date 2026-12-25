@@ -156,7 +156,7 @@ One card above the list: the verdict (below), three meters and one quiet line.
 | swap ≥ `HeavySwap.limitBytes` | Heavy swap: N GB | memory holders, plus "and the disk is nearly full" under `LowDisk` |
 | CPU ≥ 90 % for 3 samples in a row | CPU is busy | CPU holder |
 | pressure or swap unread | Health partly unknown | the first one missing |
-| otherwise | All normal | Nothing needs quitting. |
+| otherwise | All normal | Nothing needs quitting. Without a process list: Memory, swap and heat are fine. |
 
 Low disk alone gives no verdict: the sidebar meter shows it. Holders (`ProcessHolders`) are top-level branches by
 derived name: at most two with 10 % of physical memory each, or the busiest one from 50 % CPU. Two of one name read

@@ -48,7 +48,9 @@ final class SystemHealthTests: XCTestCase {
     }
 
     func testAllNormal() {
-        XCTAssertEqual(health(reading()), SystemHealth(title: "All normal", detail: "Nothing needs quitting.", severity: .normal))
+        let calm = tree([("Xcode", 1, 0)])
+        XCTAssertEqual(health(reading(), tree: calm), SystemHealth(title: "All normal", detail: "Nothing needs quitting.", severity: .normal))
+        XCTAssertEqual(health(reading()).detail, "Memory, swap and heat are fine.", "no process list, so no word about quitting")
     }
 
     func testMostSevereWins() {

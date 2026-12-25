@@ -33,7 +33,7 @@ struct SystemHealth: Equatable {
         ].compactMap { $0 }
         // The earlier line wins within a severity.
         let worst = candidates.enumerated().max { ($0.element.severity, -$0.offset) < ($1.element.severity, -$1.offset) }
-        return worst?.element ?? calmVerdict(vitals)
+        return worst?.element ?? calmVerdict(vitals, tree: tree)
     }
 
     static func memoryTag(_ pressure: MemoryPressure?) -> Tag? {
@@ -83,11 +83,13 @@ struct SystemHealth: Equatable {
     }
 
     /// "All normal" only when memory pressure, swap and heat (part of every reading) were read.
-    private static func calmVerdict(_ vitals: SystemVitalsReading?) -> SystemHealth {
+    private static func calmVerdict(_ vitals: SystemVitalsReading?, tree: ProcessTree) -> SystemHealth {
         let missing: String? = vitals?.memoryPressure == nil ? "Memory pressure unavailable."
             : vitals?.swapUsedBytes == nil ? "Swap unavailable." : nil
         guard let missing else {
-            return SystemHealth(title: "All normal", detail: "Nothing needs quitting.", severity: .normal)
+            // Without a process list nothing is known about what runs.
+            let detail = tree.roots.isEmpty ? "Memory, swap and heat are fine." : "Nothing needs quitting."
+            return SystemHealth(title: "All normal", detail: detail, severity: .normal)
         }
         return SystemHealth(title: "Health partly unknown", detail: missing, severity: .unknown)
     }
