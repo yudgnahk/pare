@@ -120,7 +120,7 @@ final class TaskQuitGuardTests: XCTestCase {
     /// Homebrew's own guard asks about its runs; a second refusal here would ask twice.
     func testOnlyUninstallAndCleanAreRefusedHere() {
         let refused = TaskKind.allCases.filter { TaskQuitGuard.notice(for: $0) != nil }
-        XCTAssertEqual(refused, [.clean, .uninstall])
+        XCTAssertEqual(refused, [.clean, .diskReview, .uninstall])
     }
 
     func testARunningUninstallOfTheRealFlowIsSeen() {

@@ -496,7 +496,7 @@ final class CleanListBrowseTests: XCTestCase {
 
         for path in [archive, notes] { vm.toggleFolder(ScanDashboardViewModel.folderRow(try row(path, in: vm))) }
 
-        XCTAssertEqual(CleanConfirmationSheet.InfoLine.onlyCopyLines(for: vm.selectedOnlyCopies).map(\.text), [
+        XCTAssertEqual(vm.selectedOnlyCopies.map { CleanTaskText.onlyCopyLine($0) }, [
             "Shop.xcarchive: may be your only copy of this build and its dSYMs",
             "my notes: may be your own folder, not Xcode's",
         ])
@@ -527,14 +527,6 @@ final class CleanListBrowseTests: XCTestCase {
         XCTAssertEqual(lines.reduce(0) { $0 + $1.part.count }, totals.count, line: line)
         XCTAssertEqual(lines.reduce(Int64(0)) { $0 + $1.part.bytes }, totals.bytes, line: line)
         XCTAssertEqual(totals.count, try cleanSet(vm).count, line: line)
-    }
-
-    func testOnlySiteDataWarnsAboutSignIn() {
-        let notes = CleanCategory.allCases.map {
-            CleanConfirmationSheet.CategoryLine(CategoryTotal(group: $0, part: .init(count: 1, bytes: 1))).note
-        }
-        XCTAssertEqual(notes.compactMap { $0 }, ["May sign you out."])
-        XCTAssertNotNil(notes[CleanCategory.siteData.rawValue])
     }
 
     func testTheReviewSaysSelectedAndHidesAZeroReviewCount() throws {

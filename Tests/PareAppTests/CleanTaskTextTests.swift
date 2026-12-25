@@ -409,7 +409,7 @@ final class CleanTaskTextTests: XCTestCase {
     func testAResultKindComesOnlyFromAStateThatHasOne() {
         typealias State = CleanupCoordinator.CleanupState
         let outcome = mixedOutcome()
-        let quiet: [State] = [.idle, .confirming, .cleaning, .undoing]
+        let quiet: [State] = [.idle, .cleaning, .undoing]
 
         for state in quiet {
             XCTAssertNil(CleanTaskResult.kind(of: state, outcome: outcome, undoReport: nil), "\(state)")

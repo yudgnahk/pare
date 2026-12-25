@@ -73,6 +73,51 @@ struct CleanTaskFixture {
         return Models(flow: CleanTaskModel(cleanup: cleanup, scan: scan), scan: scan, cleanup: cleanup, files: files)
     }
 
+    struct TrayModels {
+        let flow: CleanTaskModel
+        let disk: DiskAnalyzerViewModel
+        let scan: ScanDashboardViewModel
+        let cleanup: CleanupCoordinator
+        let files: [URL]
+    }
+
+    func entry(_ file: URL) -> DiskEntry {
+        DiskEntry(
+            id: file.path, url: file, name: file.lastPathComponent, isDirectory: false, isPackage: false,
+            sizeBytes: 4, itemCount: 1, modified: nil, kind: .other
+        )
+    }
+
+    /// The tray's flow wired as the store does it: the tray reads the scan model's findings and waits for its scans
+    /// and labels. Every file is a finding; the first `inTray` of them are in the tray.
+    func makeTrayModels(
+        _ names: [String] = ["one", "two"], inTray: Int? = nil, engine: CleanupEngine? = nil
+    ) throws -> TrayModels {
+        let files = try names.map { try makeCache($0) }
+        let router = CleanupRouter(homeDirectory: hermetic.homeDirectory)
+        let cleanup = CleanupCoordinator(engine: engine ?? hermetic.makeEngine(), router: router)
+        let scan = ScanDashboardViewModel(
+            cleanup: CleanupCoordinator(engine: hermetic.makeEngine(), router: router),
+            growthStore: GrowthSnapshotStore(directory: hermetic.root.appending(path: "growth")),
+            cacheActivityLabeler: { _ in [:] },
+            projectActivityLabeler: { _ in [:] }
+        )
+        scan.applySnapshotResults(report(files.map { finding($0) }))
+        let disk = DiskAnalyzerViewModel(
+            findingsProvider: { [scan] in scan.latestFindingsSnapshot },
+            smartScanRunning: scan.$state.combineLatest(scan.$isLabelingCacheActivity)
+                .map { $0 == .scanning || $1 }.eraseToAnyPublisher(),
+            coordinator: cleanup
+        )
+        files.prefix(inTray ?? files.count).forEach { disk.addToReview(entry($0)) }
+        return TrayModels(
+            flow: CleanTaskModel(cleanup: cleanup, scan: scan, tray: disk), disk: disk, scan: scan, cleanup: cleanup,
+            files: files
+        )
+    }
+
+    func trayPaths(_ models: TrayModels) -> [String] { models.disk.reviewTrayFindings.map(\.path).sorted() }
+
     /// What the tray hands the shared coordinator: its own findings, as `.diskReview`.
     func startTrayClean(_ cleanup: CleanupCoordinator, named name: String = "tray.bin") throws -> URL {
         let file = try hermetic.makeFile(named: name)
@@ -95,6 +140,15 @@ extension XCTestCase {
     /// Opens the Review, starts the clean and waits for its Result.
     @MainActor
     func runClean(_ models: CleanTaskFixture.Models, line: UInt = #line) async {
+        XCTAssertTrue(models.flow.open(), line: line)
+        models.flow.start()
+        XCTAssertEqual(models.flow.phase, .progress, line: line)
+        await waitForCleanupToFinish(models.cleanup)
+    }
+
+    /// Opens the tray's Review, starts the clean and waits for its Result.
+    @MainActor
+    func runClean(_ models: CleanTaskFixture.TrayModels, line: UInt = #line) async {
         XCTAssertTrue(models.flow.open(), line: line)
         models.flow.start()
         XCTAssertEqual(models.flow.phase, .progress, line: line)

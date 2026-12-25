@@ -67,17 +67,10 @@ final class TaskSerialisationTests: XCTestCase {
         let store = SnapshotFixtures.makeModelStore()
         XCTAssertNil(store.apps.busyCheck())
 
-        store.cleanup.applySnapshotState(.cleaning, owner: .diskReview)
-        XCTAssertEqual(store.apps.busyCheck(), "Cleaning")
-        XCTAssertNil(store.history.busyCheck(), "Only a task stops the other pages")
-        store.cleanup.applySnapshotState(.undoing)
-        XCTAssertEqual(store.apps.busyCheck(), "Undoing the last clean")
-        store.cleanup.applySnapshotState(.idle)
-        XCTAssertNil(store.apps.busyCheck())
-
         let action = MaintenanceCatalog.restartFinder
         store.maintenance.applySnapshot(states: [action.id: .running])
         XCTAssertEqual(store.apps.busyCheck(), "Running: \(action.title)")
+        XCTAssertNil(store.history.busyCheck(), "Only a task stops the other pages")
         store.maintenance.applySnapshot(states: [action.id: .success])
         XCTAssertNil(store.apps.busyCheck())
 
@@ -92,13 +85,11 @@ final class TaskSerialisationTests: XCTestCase {
 
     func testOutsideWorkNamesARestore() {
         func label(isRestoring: Bool = false) -> String? {
-            OutsideWork.label(clean: .idle, isRestoring: isRestoring, maintenance: [:])
+            OutsideWork.label(isRestoring: isRestoring, maintenance: [:])
         }
         XCTAssertNil(label())
         XCTAssertEqual(label(isRestoring: true), "Restoring from History")
-        XCTAssertNil(OutsideWork.label(
-            clean: .done(bytesFreed: 1, skippedCount: 0), isRestoring: false, maintenance: ["x": .failed("No.")]
-        ))
+        XCTAssertNil(OutsideWork.label(isRestoring: false, maintenance: ["x": .failed("No.")]))
     }
 
     // MARK: - Uninstall and its follow-ups wait
@@ -161,10 +152,6 @@ final class TaskSerialisationTests: XCTestCase {
         let findings = SnapshotFixtures.scanReport.findings
         let flow = startTask(in: store)
 
-        store.cleanup.request(.selected)
-        XCTAssertNil(store.cleanup.pending, "Smart Scan gets no confirmation")
-        store.cleanup.request(.diskReview)
-        XCTAssertNil(store.cleanup.pending, "The Disk Analyzer gets none either")
         store.cleanup.confirm(.selected, findings: findings)
         store.cleanup.confirm(.diskReview, findings: findings)
 
@@ -172,17 +159,93 @@ final class TaskSerialisationTests: XCTestCase {
         withExtendedLifetime(flow) {}
     }
 
-    func testAConfirmationThatWasOpenBeforeTheTaskDoesNotClean() {
+    /// Fills the tray with the first cleanable finding of the canned scan and returns its path.
+    private func fillTray(of store: AppModelStore) throws -> String {
+        store.scan.applySnapshotResults(SnapshotFixtures.scanReport, owners: SnapshotFixtures.ownerInputs)
+        let finding = try XCTUnwrap(SnapshotFixtures.scanReport.findings.first { $0.riskLevel == .safe })
+        let url = URL(fileURLWithPath: finding.path)
+        store.disk.addToReview(DiskEntry(
+            id: finding.path, url: url, name: url.lastPathComponent, isDirectory: true, isPackage: false,
+            sizeBytes: finding.sizeBytes, itemCount: 1, modified: nil, kind: .folder
+        ))
+        XCTAssertEqual(store.disk.reviewTrayFindings.map(\.path), [finding.path])
+        return finding.path
+    }
+
+    func testAReviewThatWasOpenBeforeTheTaskDoesNotClean() throws {
         let store = SnapshotFixtures.makeModelStore()
-        store.cleanup.request(.selected)
-        XCTAssertEqual(store.cleanup.pending, .selected)
+        _ = try fillTray(of: store)
+        XCTAssertTrue(store.cleanTask.open())
+        XCTAssertTrue(store.diskClean.open())
         let flow = startTask(in: store)
 
-        store.cleanup.confirm(.selected, findings: SnapshotFixtures.scanReport.findings)
+        store.cleanTask.start()
+        store.diskClean.start()
 
-        XCTAssertEqual(store.cleanup.state, .confirming)
-        XCTAssertEqual(store.cleanup.pending, .selected, "The confirmation stays, with its button off")
+        XCTAssertEqual(store.cleanup.state, .idle)
+        XCTAssertEqual(store.cleanup.cleanSerial, 0)
+        XCTAssertEqual(store.cleanTask.phase, .review, "The Review stays, with its button off")
+        XCTAssertEqual(store.diskClean.phase, .review)
+        XCTAssertEqual(store.diskClean.waitingFor, Self.label)
+        XCTAssertEqual(store.disk.reviewTrayCount, 1)
         withExtendedLifetime(flow) {}
+    }
+
+    /// The tray's clean is a task as well: it stops every page once and is not outside work on top.
+    func testATrayCleanIsCountedOnceAsATask() {
+        let store = SnapshotFixtures.makeModelStore()
+
+        store.cleanup.applySnapshotState(.cleaning, owner: .diskReview)
+        XCTAssertNil(store.tasks.outsideWork)
+        store.diskClean.applySnapshotStage(.cleaning)
+
+        XCTAssertNil(store.tasks.outsideWork)
+        XCTAssertEqual(store.tasks.running, CleanTaskModel.status(of: .cleaning, owner: .diskReview))
+        XCTAssertEqual(store.tasks.statuses[.disk]?.kind, .diskReview)
+        XCTAssertEqual(store.apps.busyCheck(), "Cleaning")
+        XCTAssertEqual(store.history.busyCheck(), "Cleaning")
+        XCTAssertTrue(TaskQuitGuard(tasks: store.tasks).refusesQuit())
+        XCTAssertEqual(store.tasks.notice?.text, "Pare is still cleaning. Quit again when it is done.")
+
+        store.diskClean.applySnapshotStage(.undoing)
+        XCTAssertEqual(store.apps.busyCheck(), "Undoing the last clean")
+        XCTAssertTrue(TaskQuitGuard(tasks: store.tasks).refusesQuit())
+        XCTAssertEqual(store.tasks.notice?.text, "Pare is still restoring. Quit again when it is done.")
+
+        store.diskClean.applySnapshotStage(.idle)
+        store.cleanup.applySnapshotState(.idle)
+        XCTAssertNil(store.tasks.running)
+        XCTAssertNil(store.apps.busyCheck())
+    }
+
+    /// The tray's Review needs the rows as they are, as the Smart Scan clean's does.
+    func testAScanAskedForFromTheDiskAnalyzerIsRefusedWhileTheTraysReviewIsOpen() throws {
+        let store = SnapshotFixtures.makeModelStore()
+        let path = try fillTray(of: store)
+        XCTAssertTrue(store.diskClean.open())
+
+        store.runSmartScanFromOtherPage()
+
+        XCTAssertEqual(store.scan.state, .success, "No scan started")
+        XCTAssertEqual(store.tasks.notice?.text, "Finish or cancel the clean to scan again.")
+        XCTAssertEqual(store.tasks.notice?.isError, false)
+        XCTAssertEqual(store.diskClean.review?.findings.map(\.path), [path])
+        XCTAssertEqual(store.tasks.statuses[.disk]?.phase, .review)
+        XCTAssertNil(store.tasks.statuses[.smartScan], "The Review covers only its own page")
+        store.diskClean.leaveTask()
+    }
+
+    func testAnExclusionReachesTheOpenReviewOfTheTray() throws {
+        let store = SnapshotFixtures.makeModelStore()
+        let path = try fillTray(of: store)
+        XCTAssertTrue(store.diskClean.open())
+
+        store.scan.applyExclusions(of: [path])
+
+        XCTAssertEqual(store.diskClean.review?.leftOut.map(\.finding.path), [path])
+        XCTAssertEqual(store.diskClean.review?.leftOut.map(\.reason), [.excluded])
+        XCTAssertEqual(store.disk.reviewTrayCount, 0)
+        XCTAssertEqual(store.tasks.statuses[.disk]?.phase, .review)
     }
 
     /// The Smart Scan clean is a task: it stops every page once and is not outside work on top.

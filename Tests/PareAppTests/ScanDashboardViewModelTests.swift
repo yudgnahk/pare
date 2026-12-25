@@ -61,21 +61,6 @@ final class ScanDashboardViewModelTests: XCTestCase {
         store.cleanTask.leaveTask()
     }
 
-    /// A Disk Analyzer request is never confirmed or cancelled through the Smart Scan flow.
-    func testTheCleanFlowLeavesADiskReviewRequestAlone() {
-        let coordinator = makeCoordinator()
-        let vm = ScanDashboardViewModel(cleanup: coordinator)
-        let flow = CleanTaskModel(cleanup: coordinator, scan: vm)
-        coordinator.request(.diskReview)
-
-        XCTAssertFalse(flow.open())
-        flow.start()
-        flow.leaveTask()
-
-        XCTAssertEqual(coordinator.pending, .diskReview)
-        XCTAssertEqual(coordinator.state, .confirming)
-    }
-
     func testFinalizeStateCapsProgressAndRelabelsUntilResultsApply() {
         let vm = ScanDashboardViewModel()
         vm.applySnapshotScanning(step: 3, completed: 36, total: 36, title: "Last rule")

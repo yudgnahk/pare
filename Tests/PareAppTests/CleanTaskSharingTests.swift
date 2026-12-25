@@ -3,7 +3,7 @@ import XCTest
 import PareCore
 @testable import PareApp
 
-/// The coordinator is shared with the Disk Analyzer: this flow shows and undoes only the clean it started.
+/// Both cleans share one coordinator: each flow shows, undoes and dismisses only the clean it started.
 @MainActor
 final class CleanTaskSharingTests: XCTestCase {
 
@@ -99,7 +99,7 @@ final class CleanTaskSharingTests: XCTestCase {
         XCTAssertTrue(fx.allExist(models.files))
     }
 
-    /// Until the Disk Analyzer shows only its own results, its banner can close the coordinator's state.
+    /// The coordinator's state closing elsewhere does not take this Result or its Undo with it.
     func testTheResultAndItsUndoOutliveADismissElsewhere() async throws {
         let models = try fx.makeModels()
         await runClean(models)
@@ -140,7 +140,7 @@ final class CleanTaskSharingTests: XCTestCase {
         XCTAssertTrue(fx.allExist(models.files))
     }
 
-    /// The old sheet still confirms through the dashboard until the screen replaces it.
+    /// A clean that did not start from this flow's Review is never its own.
     func testACleanConfirmedWithoutThisFlowNeverShowsHere() async throws {
         let models = try fx.makeModels()
         let log = TaskStatusLog(models.flow)
@@ -209,5 +209,90 @@ final class CleanTaskSharingTests: XCTestCase {
         XCTAssertNil(models.flow.phase)
         XCTAssertEqual(models.cleanup.state, .undone(restoredCount: 1, failedCount: 0), "The tray's result stays")
         XCTAssertEqual(log.phases, [nil, .review, .progress, .result, nil])
+    }
+
+    // MARK: - The other direction: the tray's flow beside a Smart Scan clean
+
+    func testASmartScanCleanAndItsUndoNeverShowOnTheTraysScreen() async throws {
+        let tray = try fx.makeTrayModels()
+        let log = TaskStatusLog(tray.flow)
+        let other = try fx.hermetic.makeFile(named: "selected.bin")
+
+        tray.cleanup.confirm(.selected, findings: [fx.finding(other)])
+        XCTAssertNil(tray.flow.phase)
+        await waitForCleanupToFinish(tray.cleanup)
+        XCTAssertFalse(fx.exists(other))
+
+        tray.flow.undo()
+        XCTAssertEqual(tray.cleanup.state, .done(bytesFreed: 4, skippedCount: 0), "Not this flow's to undo")
+        tray.flow.leaveTask()
+        XCTAssertEqual(tray.cleanup.state, .done(bytesFreed: 4, skippedCount: 0), "Not this flow's to close")
+
+        tray.cleanup.undoLastCleanup()
+        await waitForUndoToFinish(tray.cleanup)
+
+        XCTAssertTrue(fx.exists(other))
+        XCTAssertNil(tray.flow.phase)
+        XCTAssertEqual(log.all, [nil])
+        XCTAssertEqual(fx.trayPaths(tray), fx.sorted(tray.files))
+    }
+
+    func testASmartScanCleanUnderTheTraysResultTakesOnlyItsUndo() async throws {
+        let tray = try fx.makeTrayModels()
+        let log = TaskStatusLog(tray.flow)
+        await runClean(tray)
+        let mine = try XCTUnwrap(tray.flow.result)
+        XCTAssertTrue(mine.canUndo)
+        var kept = mine
+        kept.canUndo = false
+        let other = try fx.hermetic.makeFile(named: "selected.bin")
+
+        tray.cleanup.confirm(.selected, findings: [fx.finding(other)])
+
+        XCTAssertEqual(tray.flow.result, kept, "Readable as before, without Undo")
+        XCTAssertNil(tray.flow.ownedSerial)
+        await waitForCleanupToFinish(tray.cleanup)
+        XCTAssertEqual(tray.flow.result, kept)
+
+        tray.flow.undo()
+        XCTAssertFalse(tray.cleanup.isUndoing, "Never another clean's transaction")
+        tray.cleanup.undoLastCleanup()
+        await waitForUndoToFinish(tray.cleanup)
+        XCTAssertTrue(fx.exists(other))
+        XCTAssertFalse(tray.files.contains { fx.exists($0) }, "The tray's clean was not restored")
+
+        tray.flow.leaveTask()
+
+        XCTAssertNil(tray.flow.phase)
+        XCTAssertEqual(tray.cleanup.state, .undone(restoredCount: 1, failedCount: 0), "The other clean's result stays")
+        XCTAssertEqual(log.phases, [nil, .review, .progress, .result, nil])
+    }
+
+    /// Both flows on the one coordinator and the one scan, as the store builds them.
+    func testWithBothReviewsOpenOnlyOneCleanRunsAndOnlyItsFlowShowsIt() async throws {
+        let tray = try fx.makeTrayModels(["one", "two", "three"], inTray: 1)
+        let selected = CleanTaskModel(cleanup: tray.cleanup, scan: tray.scan)
+        let trayLog = TaskStatusLog(tray.flow)
+        let selectedLog = TaskStatusLog(selected)
+        XCTAssertTrue(tray.flow.open())
+        XCTAssertTrue(selected.open())
+
+        tray.flow.start()
+        XCTAssertEqual(selected.waitingFor, "Cleaning")
+        selected.start()
+        XCTAssertEqual(tray.cleanup.cleanSerial, 1, "One clean at a time")
+        await waitForCleanupToFinish(tray.cleanup)
+
+        XCTAssertEqual(try fx.cleanedPaths(), [tray.files[0].path], "Exactly the tray's frozen list")
+        XCTAssertEqual(tray.cleanup.owner, .diskReview)
+        XCTAssertEqual(selectedLog.phases, [nil, .review], "The other page's Review never becomes a Result")
+        XCTAssertNil(selected.ownedSerial)
+
+        selected.leaveTask()
+
+        XCTAssertNil(selected.phase)
+        XCTAssertEqual(tray.flow.phase, .result, "Cancel there closes nothing here")
+        XCTAssertEqual(tray.cleanup.state, .done(bytesFreed: 4, skippedCount: 0))
+        XCTAssertEqual(trayLog.phases, [nil, .review, .progress, .result])
     }
 }

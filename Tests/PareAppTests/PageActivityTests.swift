@@ -24,7 +24,7 @@ final class PageActivityTests: XCTestCase {
         XCTAssertEqual(PageActivity.cleanup(.cleaning)?.label, "Cleaning")
         XCTAssertEqual(PageActivity.cleanup(.undoing)?.label, "Undoing the last clean")
         for state in [
-            CleanupCoordinator.CleanupState.idle, .confirming, .done(bytesFreed: 1, skippedCount: 0),
+            CleanupCoordinator.CleanupState.idle, .done(bytesFreed: 1, skippedCount: 0),
             .undone(restoredCount: 1, failedCount: 0), .error("No."),
         ] {
             XCTAssertNil(PageActivity.cleanup(state))
@@ -81,21 +81,27 @@ final class PageActivityTests: XCTestCase {
         XCTAssertNil(store.tasks.activities[.maintenance])
     }
 
-    func testOnlyTheTraysCleanMarksItsPage() {
+    /// Both cleans are tasks: each marks its row as one, never as page activity.
+    func testNoCleanIsPageActivity() {
         let store = SnapshotFixtures.makeModelStore()
 
-        store.cleanup.applySnapshotState(.cleaning, owner: .selected)
-        XCTAssertTrue(store.tasks.activities.isEmpty, "The Smart Scan clean is a task, not page activity")
-        store.cleanup.applySnapshotState(.idle)
+        for owner in [CleanOwner.selected, .diskReview] {
+            store.cleanup.applySnapshotState(.cleaning, owner: owner)
+            XCTAssertTrue(store.tasks.activities.isEmpty, owner.rawValue)
+            store.cleanup.applySnapshotState(.undoing)
+            XCTAssertTrue(store.tasks.activities.isEmpty, owner.rawValue)
+            store.cleanup.applySnapshotState(.idle)
+        }
+    }
 
-        store.cleanup.request(.diskReview)
-        XCTAssertTrue(store.tasks.activities.isEmpty)
+    func testATrayCleanMarksTheDiskAnalyzerAsATask() {
+        let store = SnapshotFixtures.makeModelStore()
+
         store.cleanup.applySnapshotState(.cleaning, owner: .diskReview)
-        XCTAssertEqual(store.tasks.activities, [.disk: PageActivity(label: "Cleaning")])
-        store.cleanup.applySnapshotState(.undoing)
-        XCTAssertEqual(store.tasks.activities, [.disk: PageActivity(label: "Undoing the last clean")])
+        store.diskClean.applySnapshotStage(.cleaning)
 
-        store.cleanup.applySnapshotState(.idle)
+        XCTAssertEqual(store.tasks.statuses[.disk], CleanTaskModel.status(of: .cleaning, owner: .diskReview))
+        XCTAssertNil(store.tasks.statuses[.smartScan], "The other page shows nothing of it")
         XCTAssertTrue(store.tasks.activities.isEmpty)
     }
 

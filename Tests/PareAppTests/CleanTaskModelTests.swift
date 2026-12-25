@@ -39,7 +39,6 @@ final class CleanTaskModelTests: XCTestCase {
         XCTAssertEqual(log.all, [nil, CleanTaskText.reviewStatus()])
         XCTAssertNil(models.flow.waitingFor)
         XCTAssertEqual(models.cleanup.state, .idle)
-        XCTAssertNil(models.cleanup.pending, "No sheet is asked for")
         XCTAssertFalse(models.flow.open(), "One Review at a time")
     }
 
