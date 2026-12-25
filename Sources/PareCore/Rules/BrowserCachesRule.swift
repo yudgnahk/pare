@@ -1,13 +1,13 @@
 import Foundation
 
 /// Reports each browser disk cache folder (one per profile and cache type) as one item, so a clean is one move, not
-/// one per cached file. Locations live in `ScanPolicy.browserStores`.
+/// one per cached file. Locations live in `ScanPolicy.browserStores`, the `.safe` ones in `isSafeChromiumDiskCache`.
 public struct BrowserCachesRule: ScanRule {
     public let id = "browser-caches"
     public let title = "Browser Caches"
     public let reason = "Browser disk cache"
     public let category: ScanCategory = .browserCaches
-    public let riskLevel: RiskLevel = .review
+    public let riskLevel: RiskLevel = .review  // the default; a finding is `.safe` only where `ScanPolicy` says so
     public let confidence: Double = 0.88
     public let startsEarly = true
 
@@ -38,7 +38,7 @@ public struct BrowserCachesRule: ScanRule {
             denied.formUnion(listing.denied)
             findings += listing.folders
                 .filter { Self.isOfferable($0, home: environment.homeDirectory) }
-                .flatMap { self.findings(for: $0, store: store, root: root, sizeIndex: environment.sizeIndex) }
+                .flatMap { self.findings(for: $0, store: store, root: root, environment: environment) }
         }
         return ScanRuleResult(
             findings: findings,
@@ -110,15 +110,15 @@ public struct BrowserCachesRule: ScanRule {
     }
 
     private func findings(
-        for folder: URL, store: BrowserStore, root: URL, sizeIndex: DirectorySizeIndex
+        for folder: URL, store: BrowserStore, root: URL, environment: ScanEnvironment
     ) -> [ScanFinding] {
         ScanFindingBuilder.directoryFindings(
             at: folder,
             category: category,
-            riskLevel: riskLevel,
+            riskLevel: ScanPolicy.isSafeChromiumDiskCache(folder, home: environment.homeDirectory) ? .safe : riskLevel,
             reason: Self.reason(for: folder, store: store, root: root),
             confidence: confidence,
-            sizeIndex: sizeIndex
+            sizeIndex: environment.sizeIndex
         )
     }
 

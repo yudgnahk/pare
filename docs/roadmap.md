@@ -64,7 +64,8 @@ Reasons and rules: [`project-dependency-reclaim.md`](features/project-dependency
 
 ### Product
 
-- [ ] Browser disk caches as Safe while the browser is closed (Review today)
+- [x] Chromium disk caches are Safe; recently written ones start unticked, a running browser is still refused
+- [ ] Safari and Firefox disk caches as Safe (Review today)
 - [ ] "Safe Care", scan and clean in three clicks: [`plans/safe-care.md`](plans/safe-care.md)
 - [ ] App Manager: bulk update
 - [ ] uv reclaim: a native `uv cache prune` / `uv cache clean` Maintenance action, never `--force`, no Undo. Later: pip, Poetry

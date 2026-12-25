@@ -34,7 +34,8 @@ Changes since `v1.0.0-rc.2`: #99–#146, except #123. Ad-hoc signed, not notariz
 - Each Xcode archive is its own Review item, and its row says it may be your only copy of that build. Projects and archives with names like `LoginDemo` are listed too.
 - **Deep Clean never takes a possible only copy**: Xcode archives and a device's last (or last encrypted) backup need their own tick and Clean Selected.
 - **The Disk Analyzer names every possible only copy before a clean**, with the reason. Adding a parent folder leaves them out. Clean Selected repeats the reason too.
-- Browser disk caches are listed under App caches & logs, still Review. "May sign you out" is only said of site data, where it is true.
+- Browser disk caches are listed under App caches & logs. "May sign you out" is only said of site data, where it is true.
+- **Chrome, Brave, Edge and Opera disk caches are Safe.** They hold only what the browser downloads again, so the first page loads are slower and nobody is signed out. A cache written to in the last 3 days still starts unticked, a running browser still keeps its cache, and they go to the Trash. Safari and Firefox caches stay Review.
 - **Smart Scan is shorter.** The "Where space goes" chart is gone, because it repeated the owner chips. Only owners with at least 2 % of the total and 100 MB get a chip, five at most; the rest share one "Other" chip, which replaces the "More…" menu. The bar is hidden when no owner is that big. The chip for developer tools reads "Dev tools".
 - **The Smart Scan total says what it is**: "24,58 GB selected", with one line for what is left to review. With an owner chip active, the bottom bar counts the ticked items you do not see.
 - A category mark is a full tick only when everything in it is selected, one size replaces "3,32 GB / 3,32 GB", and a category you can only tick row by row has no empty circle.

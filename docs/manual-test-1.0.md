@@ -103,7 +103,8 @@ in Terminal and leave it running. Rescan, then Quick Clean again.
 line. If something else was cleaned, History shows the same lines on that record. Stop `tail` afterwards.
 
 **8. Never offered for Quick Clean (#104, #105, #118).** With Chrome (or Edge/Brave/Arc) used for a
-while, expand Site data. Browser disk caches are under App caches & logs, as Review.
+while, expand Site data. Browser disk caches are under App caches & logs: Safe for Chrome, Brave, Edge and Opera
+(unticked when written to in the last 3 days), Review for Safari and Firefox.
 *Expected:* `Service Worker` folders appear only as Review and stay in place after Quick Clean.
 Nothing under `~/Library/Mobile Documents` (iCloud Drive) is listed. OpenCode data, Google identity
 caches and the Docker VM disk (if present) can never be ticked.

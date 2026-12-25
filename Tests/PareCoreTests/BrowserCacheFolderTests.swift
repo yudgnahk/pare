@@ -38,7 +38,12 @@ final class BrowserCacheFolderTests: XCTestCase {
 
         XCTAssertEqual(Set(report.findings.map(\.path)), Set(expected.map { home.appending(path: $0).path }))
         XCTAssertEqual(report.findings.count, expected.count)
-        XCTAssertTrue(report.findings.allSatisfy { $0.riskLevel == .review && $0.isSizeComplete })
+        XCTAssertTrue(report.findings.allSatisfy(\.isSizeComplete))
+        let review = ["Library/Caches/com.apple.Safari", "Library/Caches/Firefox/Profiles/ab12.default-release/cache2"]
+        for finding in report.findings {
+            let isReview = review.contains { home.appending(path: $0).path == finding.path }
+            XCTAssertEqual(finding.riskLevel, isReview ? .review : .safe, finding.path)
+        }
         for finding in report.findings {
             XCTAssertEqual(finding.sizeBytes, FileSystemUtils.directorySize(url: URL(fileURLWithPath: finding.path)))
         }
@@ -93,6 +98,93 @@ final class BrowserCacheFolderTests: XCTestCase {
         XCTAssertEqual(report.findings.map(\.path), [code.path])
     }
 
+    // MARK: - Risk
+
+    func testEachChromiumBrowserOffersItsKnownCachesAsSafe() async throws {
+        let names = ["Cache", "Code Cache", "GPUCache", "Media Cache", "image_cache"]
+        XCTAssertEqual(Set(names.map { $0.lowercased() }), ScanPolicy.chromiumDiskCacheNames)
+        let stores = ScanPolicy.browserStores.filter { $0.layout == .chromium && $0.cacheRoot != nil }
+        XCTAssertEqual(stores.map(\.name), ["Chrome", "Brave", "Brave Beta", "Brave Nightly", "Microsoft Edge", "Opera"])
+        for store in stores {
+            let cacheRoot = try XCTUnwrap(store.cacheRoot)
+            for name in names {
+                try write("\(cacheRoot)/\(name)/f")
+                try write("\(cacheRoot)/Profile 2/\(name)/f")
+            }
+        }
+
+        let findings = await scan().findings
+
+        XCTAssertEqual(findings.count, stores.count * names.count * 2)
+        for finding in findings {
+            let name = URL(fileURLWithPath: finding.path).lastPathComponent
+            XCTAssertEqual(finding.riskLevel, name == "image_cache" ? .review : .safe, finding.path)
+            XCTAssertEqual(ScanPolicy.deletionRoute(for: finding, home: home), .trash, finding.path)
+        }
+    }
+
+    func testOnlyAKnownCacheFolderAtItsExactPlaceIsSafe() {
+        XCTAssertTrue(ScanPolicy.safeChromiumDiskCacheNames.isSubset(of: ScanPolicy.chromiumDiskCacheNames))
+        let cases: [(path: String, isSafe: Bool)] = [
+            ("Library/Caches/Google/Chrome/Default/Cache", true),
+            ("library/caches/google/chrome/PROFILE 1/code cache", true),
+            ("Library/Caches/Microsoft Edge/Guest Profile/GPUCache", true),
+            ("Library/Caches/BraveSoftware/Brave-Browser-Beta/Default/Media Cache", true),
+            ("Library/Caches/com.operasoftware.Opera/Cache", true),
+            // Not confirmed to hold only what the browser fetches again.
+            ("Library/Caches/Google/Chrome/Default/image_cache", false),
+            // Inside a cache, a profile, a root: never the item itself.
+            ("Library/Caches/Google/Chrome/Default/Cache/Cache_Data", false),
+            ("Library/Caches/Google/Chrome/Default", false),
+            ("Library/Caches/Google/Chrome", false),
+            // Look-alikes.
+            ("Library/Caches/Google/Chrome/Default/Cache2", false),
+            ("Library/Caches/Google/Chrome/Default/Cache Storage", false),
+            ("Library/Caches/Google/Chrome/Default/Code", false),
+            ("Library/Caches/Google/Chrome/Default/Local Storage", false),
+            ("Library/Caches/Google/Chrome/Other/Cache", false),
+            ("Library/Caches/Google/Chrome/Default/Default/Cache", false),
+            ("Library/Caches/Google/Chrome-headless/Default/Cache", false),
+            ("Library/Caches/Google/Default/Cache", false),
+            // Other layouts and places.
+            ("Library/Caches/com.apple.Safari", false),
+            ("Library/Caches/com.apple.Safari/Cache", false),
+            ("Library/Caches/Firefox/Profiles/x/cache2", false),
+            ("Library/Caches/Firefox/Default/Cache", false),
+            ("Library/Caches/Arc/Default/Cache", false),
+            ("Library/Application Support/Google/Chrome/Default/Cache", false),
+            ("Documents/Library/Caches/Google/Chrome/Default/Cache", false),
+        ]
+        for testCase in cases {
+            let url = home.appending(path: testCase.path)
+            XCTAssertEqual(ScanPolicy.isSafeChromiumDiskCache(url, home: home), testCase.isSafe, testCase.path)
+            XCTAssertFalse(ScanPolicy.isSafeChromiumDiskCache(url, home: root.appending(path: "other")), testCase.path)
+            if testCase.isSafe { XCTAssertTrue(ScanPolicy.isBrowserDiskCache(url, home: home), testCase.path) }
+        }
+    }
+
+    func testAReviewOnlyNameAnywhereInThePathKeepsACacheOnReview() {
+        let reviewHome = root.appending(path: "Service Worker/home")
+        let cache = reviewHome.appending(path: "Library/Caches/Google/Chrome/Default/Cache")
+
+        XCTAssertTrue(ScanPolicy.isBrowserDiskCache(cache, home: reviewHome))
+        XCTAssertFalse(ScanPolicy.isSafeChromiumDiskCache(cache, home: reviewHome))
+    }
+
+    func testQuickCleanTakesSafeCachesOnlyAndStillRefusesARunningBrowser() async throws {
+        let chrome = try write("Library/Caches/Google/Chrome/Default/Cache/f").deletingLastPathComponent()
+        let edge = try write("Library/Caches/Microsoft Edge/Default/Cache/f").deletingLastPathComponent()
+        let safari = try write("Library/Caches/com.apple.Safari/WebKitCache/index")
+        let findings = await scan().findings
+
+        let result = try await makeEngine(running: [Self.chrome]).quickClean(findings: findings, profileName: "test")
+
+        XCTAssertEqual(result.succeeded.map(\.originalPath), [edge.path])
+        XCTAssertEqual(result.skipped.map(\.path), [chrome.path])
+        XCTAssertTrue(result.skipped.first?.reason.contains("quit Chrome first") == true, "\(result.skipped)")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: safari.path))
+    }
+
     // MARK: - Site data
 
     func testOnlyRowsTheEnginePathGateAcceptsAreOffered() async throws {
@@ -117,6 +209,7 @@ final class BrowserCacheFolderTests: XCTestCase {
 
         XCTAssertEqual(Set(findings.map(\.path)), Set(kept.map { home.appending(path: $0).path } + [webData.path]))
         XCTAssertTrue(findings.allSatisfy { ScanPolicy.isCleanupPersonaPath(URL(fileURLWithPath: $0.path)) })
+        XCTAssertTrue(findings.allSatisfy { $0.riskLevel == .review })
     }
 
     // MARK: - Locations

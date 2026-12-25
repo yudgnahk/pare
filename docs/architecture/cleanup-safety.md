@@ -156,6 +156,10 @@ Undo and History both use `CleanupEngine.restore` (`TrashRestorer`), which marks
 - **A folder holding an excluded path is not offered** by any whole-folder rule: the engine always refuses it, whole.
 - **A browser cache is one item.** One exclusion inside it keeps the whole folder, and Undo cannot put it back once
   the browser has made a new one.
+- **Chromium disk caches in `Library/Caches` are Safe, Safari's and Firefox's are Review**
+  (`ScanPolicy.isSafeChromiumDiskCache`, [browser policy](../features/browser-local-storage-policy.md)). The label only
+  pre-ticks a row that was not written to recently. Every gate above still runs, a running browser still blocks it, and
+  the route stays the Trash: `Library/Caches` is not in `permanentlyDeletableCachePaths`.
 - **DerivedData is one item per folder.** A project (`<Name>-<hash>`) or one of Xcode's shared caches (`ModuleCache`,
   `SDKStatCaches`, `SymbolCache`, `CompilationCache`) is Safe, on the Trash route. A folder with any other name, `*.noindex`
   included, is Review and a possible only copy: someone may have put it there. One exclusion inside a project keeps the
