@@ -10,6 +10,10 @@ public enum CaskLeaveError: Error, LocalizedError, Equatable {
     case stillOpen([String])
     /// Homebrew would end this app with a signal; it can be another copy.
     case quitFirst(String)
+    /// Something runs from these apps right before `brew uninstall`; they were closed when the copy began.
+    case openedMeanwhile([String])
+    /// The process list could not be read, so nobody knows whether these apps are open.
+    case cannotCheckOpen([String])
     case stageFailed(path: String, message: String)
     case uninstallFailed(message: String)
     case restoreFailed(path: String, message: String)
@@ -25,6 +29,12 @@ public enum CaskLeaveError: Error, LocalizedError, Equatable {
             return "\(names.joined(separator: ", ")) \(names.count == 1 ? "is" : "are") still open. Nothing was changed."
         case .quitFirst(let name):
             return "Quit \(name) first."
+        case .openedMeanwhile(let names):
+            let (verb, them) = names.count == 1 ? ("was", "it") : ("were", "them")
+            return "\(names.joined(separator: ", ")) \(verb) opened while Pare worked. Quit \(them) and try again. Nothing was changed."
+        case .cannotCheckOpen(let names):
+            let verb = names.count == 1 ? "is" : "are"
+            return "Pare could not check whether \(names.joined(separator: ", ")) \(verb) open. Nothing was changed."
         case .stageFailed(let path, let message):
             return "Could not stage \(path): \(message)"
         case .uninstallFailed(let message):
@@ -68,6 +78,8 @@ public struct CaskLeaveHomebrew {
     private let fileManager: FileManager
     private let uninstall: UninstallRunner
     let runningApps: any RunningAppsProviding
+    /// The second look before `brew uninstall`; unlike the app list it can say "unknown".
+    let runningExecutables: any RunningExecutablesProviding
     let quitter: any OpenAppQuitting
     let sleep: Sleep
     private let stagingParent: URL
@@ -85,16 +97,18 @@ public struct CaskLeaveHomebrew {
             _ = try await BrewRunner.shared.run(["uninstall", "--cask", token])
         }
         self.runningApps = WorkspaceRunningAppsProvider()
+        self.runningExecutables = LibprocRunningExecutablesProvider()
         self.quitter = quitter
         self.sleep = { try await Task.sleep(nanoseconds: $0) }
     }
 
-    /// Testable initializer with injectable dependencies.
+    /// Testable initializer with injectable dependencies; without `runningExecutables` the app list is asked twice.
     public init(
         applicationSearchPaths: [String],
         fileManager: FileManager,
         uninstall: @escaping UninstallRunner,
         runningApps: any RunningAppsProviding,
+        runningExecutables: (any RunningExecutablesProviding)? = nil,
         quitter: any OpenAppQuitting,
         sleep: @escaping Sleep = { try await Task.sleep(nanoseconds: $0) }
     ) {
@@ -103,6 +117,7 @@ public struct CaskLeaveHomebrew {
         self.stagingParent = fileManager.temporaryDirectory
         self.uninstall = uninstall
         self.runningApps = runningApps
+        self.runningExecutables = runningExecutables ?? OpenAppExecutables(apps: runningApps)
         self.quitter = quitter
         self.sleep = sleep
     }
@@ -285,6 +300,11 @@ public struct CaskLeaveHomebrew {
         if cask.sendsSignals, let app = cask.appToQuit(among: runningApps.runningApps()) {
             try? fileManager.removeItem(at: stagingRoot)
             throw CaskLeaveError.quitFirst(app.name)
+        }
+        // Looked at again by path: `brew uninstall` would delete the app under whatever runs from it.
+        if let refusal = await refusalBeforeUninstall(of: appPaths) {
+            try? fileManager.removeItem(at: stagingRoot)
+            throw refusal
         }
 
         onProgress("Running brew uninstall --cask \(cask.token) (no zap)…")
