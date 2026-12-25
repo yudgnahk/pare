@@ -107,7 +107,8 @@ looked at again and whether Clean the Rest is offered. The action bar's button a
   a row.
 - Scans under the flow: the covered page takes no clicks, so only the Disk Analyzer's "Run Smart Scan" can ask for one.
   `AppModelStore.runSmartScanFromOtherPage` refuses it with a `ShellNotice` while either flow's Review is open or its
-  clean or Undo runs (`scanRefusal`). The rescan after the other page's clean is not refused; it lands under the Review
+  clean or Undo runs (`scanRefusal`). A scan that does start closes the sub-page open on Smart Scan, so the scan is
+  what shows; a task stays. The rescan after the other page's clean is not refused; it lands under the Review
   and refreshes it.
 - The model does not publish `waitingFor`: it sends `objectWillChange` when the scan or the coordinator may have changed
   it, and the screen reads `\.runningTaskLabel` for the tasks of other flows.

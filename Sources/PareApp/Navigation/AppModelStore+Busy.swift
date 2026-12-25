@@ -62,9 +62,14 @@ extension AppModelStore {
     }
 
     /// A scan asked for outside Smart Scan; refused while a clean's Review or run needs the rows as they are.
-    func runSmartScanFromOtherPage() {
-        guard let reason = cleanTask.scanRefusal ?? diskClean.scanRefusal else { return scan.runScan() }
-        tasks.show(ShellNotice(id: UUID(), text: reason, isError: false))
+    func runSmartScanFromOtherPage(start: (() -> Void)? = nil) {
+        if let reason = cleanTask.scanRefusal ?? diskClean.scanRefusal {
+            tasks.show(ShellNotice(id: UUID(), text: reason, isError: false))
+            return
+        }
+        // A sub-page left open there would hide the scan; a task stays.
+        tasks.closePage(in: .smartScan)
+        if let start { start() } else { scan.runScan() }
     }
 
     /// Every value comes from the publisher: `@Published` sends in willSet.

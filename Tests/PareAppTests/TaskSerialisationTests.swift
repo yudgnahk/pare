@@ -244,6 +244,34 @@ final class TaskSerialisationTests: XCTestCase {
         XCTAssertNil(store.apps.busyCheck())
     }
 
+    func testAScanAskedForElsewhereClosesTheSubPageOfSmartScanOnly() {
+        let store = SnapshotFixtures.makeModelStore()
+        store.tasks.open(.attention, in: .smartScan)
+        store.tasks.open(.exclusions, in: .settings)
+        var starts = 0
+
+        store.runSmartScanFromOtherPage { starts += 1 }
+
+        XCTAssertEqual(starts, 1)
+        XCTAssertNil(store.tasks.route(for: .smartScan))
+        XCTAssertEqual(store.tasks.pages[.settings], .exclusions)
+    }
+
+    func testARefusedScanLeavesTheTaskAndItsSubPageAsTheyAre() throws {
+        let store = SnapshotFixtures.makeModelStore()
+        _ = try fillTray(of: store)
+        XCTAssertTrue(store.diskClean.open())
+        store.tasks.open(.attention, in: .smartScan)
+        var starts = 0
+
+        store.runSmartScanFromOtherPage { starts += 1 }
+
+        XCTAssertEqual(starts, 0)
+        XCTAssertEqual(store.tasks.pages[.smartScan], .attention)
+        XCTAssertEqual(store.tasks.statuses[.disk]?.phase, .review)
+        store.diskClean.leaveTask()
+    }
+
     /// The tray's Review needs the rows as they are, as the Smart Scan clean's does.
     func testAScanAskedForFromTheDiskAnalyzerIsRefusedWhileTheTraysReviewIsOpen() throws {
         let store = SnapshotFixtures.makeModelStore()
