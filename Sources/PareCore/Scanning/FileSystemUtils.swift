@@ -48,6 +48,16 @@ public enum FileSystemUtils {
         return .orderedSame
     }
 
+    /// Folders directly in `parent`, symlinks left out; empty when it cannot be listed.
+    static func realSubdirectories(of parent: URL) -> [URL] {
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey]
+        let children = (try? FileManager.default.contentsOfDirectory(at: parent, includingPropertiesForKeys: keys)) ?? []
+        return children.filter {
+            let values = try? $0.resourceValues(forKeys: Set(keys))
+            return values?.isDirectory == true && values?.isSymbolicLink != true
+        }
+    }
+
     public static func directorySize(url: URL) -> Int64 {
         measureDirectory(url: url).usage.allocatedBytes
     }

@@ -34,7 +34,7 @@ public struct GoToolchainsRule: ScanRule {
     public func customScan(environment scan: ScanEnvironment) async -> [ScanFinding]? {
         var findings: [ScanFinding] = []
         let golangOrg = moduleCache(home: scan.homeDirectory).appending(path: "golang.org")
-        let toolchains = Self.directories(in: golangOrg)
+        let toolchains = FileSystemUtils.realSubdirectories(of: golangOrg)
             .compactMap { url in Self.toolchainVersion(url.lastPathComponent).map { (url, $0) } }
         let olderToolchains = Self.allButNewest(toolchains)
         if !olderToolchains.isEmpty {
@@ -48,7 +48,7 @@ public struct GoToolchainsRule: ScanRule {
                 ))
             }
         }
-        let sdks = Self.directories(in: scan.homeDirectory.appending(path: "sdk"))
+        let sdks = FileSystemUtils.realSubdirectories(of: scan.homeDirectory.appending(path: "sdk"))
             .compactMap { url in Self.sdkVersion(url.lastPathComponent).map { (url, $0) } }
         for (url, _) in Self.allButNewest(sdks) {
             let sized = scan.sizeIndex.directorySizeResult(url: url)
@@ -106,14 +106,5 @@ public struct GoToolchainsRule: ScanRule {
             return l.lexicographicallyPrecedes(r) || (l == r && lhs.0.path < rhs.0.path)
         }
         return Array(sorted.dropLast())
-    }
-
-    static func directories(in url: URL) -> [URL] {
-        let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey]
-        let children = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: keys)) ?? []
-        return children.filter {
-            let values = try? $0.resourceValues(forKeys: Set(keys))
-            return values?.isDirectory == true && values?.isSymbolicLink != true
-        }
     }
 }

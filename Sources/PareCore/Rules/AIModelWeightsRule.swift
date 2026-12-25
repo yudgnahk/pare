@@ -57,7 +57,7 @@ public struct AIModelWeightsRule: ScanRule {
         }
 
         for hub in huggingFaceHubs(home: home) where !Task.isCancelled {
-            for model in Self.directories(in: hub) where model.lastPathComponent.hasPrefix("models--") {
+            for model in FileSystemUtils.realSubdirectories(of: hub) where model.lastPathComponent.hasPrefix("models--") {
                 let sized = scan.sizeIndex.directorySizeResult(url: model)
                 add(model, bytes: sized.bytes, complete: sized.isComplete,
                     headline: "Hugging Face model \"\(Self.huggingFaceName(model.lastPathComponent))\"",
@@ -119,15 +119,6 @@ public struct AIModelWeightsRule: ScanRule {
     /// `models--org--name` → `org/name`.
     static func huggingFaceName(_ folder: String) -> String {
         folder.dropFirst("models--".count).components(separatedBy: "--").joined(separator: "/")
-    }
-
-    static func directories(in url: URL) -> [URL] {
-        let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey]
-        let children = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: keys)) ?? []
-        return children.filter {
-            let values = try? $0.resourceValues(forKeys: Set(keys))
-            return values?.isDirectory == true && values?.isSymbolicLink != true
-        }
     }
 
     /// Folders holding weight files of at least `weightFileMinimumBytes`, with those files' total; a bounded walk.
