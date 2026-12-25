@@ -57,4 +57,15 @@ extension ScanDashboardViewModel {
         let noun = count == 1 ? "1 recent item" : "\(count) recent items"
         return selected ? "Leave Out \(noun)" : "Include \(noun)"
     }
+
+    func cacheActivityText(path: String) -> String? {
+        cacheActivity[path]?.text(now: Date())
+    }
+
+    /// The most recent write wins; an unknown date only when nothing in the folder has one.
+    nonisolated static func newestLabel(_ labels: [CacheActivityLabel]) -> CacheActivityLabel? {
+        labels.max { lhs, rhs in
+            (lhs.newestEntryDate ?? .distantPast) < (rhs.newestEntryDate ?? .distantPast)
+        }
+    }
 }

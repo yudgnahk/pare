@@ -93,15 +93,15 @@ final class ScanDashboardViewModel: ObservableObject {
     private(set) var findingsByPath: [String: ScanFinding] = [:]
     /// Findings the engine would delete for good, indexed once per scan so view bodies never walk every finding.
     private(set) var permanentPaths: Set<String> = []
-    /// Private path expansion map — never exposed to SwiftUI views.
-    private var pathsByFolderId: [String: [String]] = [:]
+    /// Path expansion map: SwiftUI views must never read it.
+    private(set) var pathsByFolderId: [String: [String]] = [:]
     /// Owners resolved at scan finish, replayed when an exclusion rebuilds the groups.
     private var ownerByFolderPath: [String: FolderOwner] = [:]
     /// Every clean-list row of the scan, unfiltered.
     private(set) var cleanRows: [CleanRow] = []
     /// Installed app bundle path per app owner key, for row and chip icons.
     private(set) var appIconPathByOwnerKey: [String: String] = [:]
-    private let exclusionStore: ExclusionStore
+    let exclusionStore: ExclusionStore
     /// Excluded after the running scan read the list, so its results still hold them.
     private var excludedDuringScan: [String] = []
     /// Precomputed at scan finish (background pass) — see `existingPaths`.
@@ -168,76 +168,6 @@ final class ScanDashboardViewModel: ObservableObject {
     var scanProgress: Double {
         guard scanRulesTotal > 0 else { return 0 }
         return Double(scanRulesCompleted) / Double(scanRulesTotal) * Self.finalizingProgressCap
-    }
-
-    var cleanupState: CleanupCoordinator.CleanupState { cleanup.state }
-
-    /// Whether clean actions may be requested; the request methods silently ignore clicks otherwise.
-    var canRequestCleanup: Bool {
-        Self.cleanupActionsEnabled(
-            state: state, isCleaning: cleanup.isCleaning, isUndoing: cleanup.isUndoing,
-            isLabelingCacheActivity: isLabelingCacheActivity
-        )
-    }
-
-    /// Mirrors the guard in `requestQuickClean`/`requestDeepClean`/`requestCleanSelected`.
-    static func cleanupActionsEnabled(
-        state: ScanState, isCleaning: Bool, isUndoing: Bool, isLabelingCacheActivity: Bool
-    ) -> Bool {
-        state == .success && !isCleaning && !isUndoing && !isLabelingCacheActivity
-    }
-    var isCleaning: Bool { cleanup.isCleaning }
-    var isUndoing: Bool { cleanup.isUndoing }
-    var canUndo: Bool { cleanup.canUndo }
-
-    /// Drives the single cleanup confirmation sheet (`.sheet(item:)`); hides Disk Analyzer requests.
-    var pendingCleanup: PendingCleanup? {
-        get { cleanup.pending.flatMap { $0.isSmartScan ? $0 : nil } }
-        set {
-            if let newValue {
-                guard newValue.isSmartScan else { return }
-                cleanup.pending = newValue
-            } else if pendingCleanup != nil {
-                // Escape nils the binding before onDismiss, so this path must reset state too.
-                cleanup.cancelPending()
-            }
-        }
-    }
-
-    /// Number of safe-risk findings from the last scan (Quick Clean candidates).
-    var quickCleanCandidatesCount: Int { candidateStats.safeCount }
-    var quickCleanCandidatesBytes: Int64 { candidateStats.safeBytes }
-
-    /// Deep Clean candidates: safe + review-risk findings.
-    var deepCleanCandidatesCount: Int { candidateStats.deepCount }
-    var deepCleanCandidatesBytes: Int64 { candidateStats.deepBytes }
-
-    var reviewRiskCandidatesCount: Int { candidateStats.reviewCount }
-
-    var selectedCandidatesCount: Int { selection.selectedCount }
-    var selectedCandidatesBytes: Int64 { selection.selectedBytes }
-    var selectedReviewCount: Int { selection.selectedReviewCount }
-
-    /// True when a quick clean is large enough that Spotlight may busy-update for a while.
-    var quickCleanMayTriggerSpotlightWork: Bool {
-        ScanPolicy.shouldWarnAboutSpotlightIndexing(
-            itemCount: quickCleanCandidatesCount,
-            totalBytes: quickCleanCandidatesBytes
-        )
-    }
-
-    var deepCleanMayTriggerSpotlightWork: Bool {
-        ScanPolicy.shouldWarnAboutSpotlightIndexing(
-            itemCount: deepCleanCandidatesCount,
-            totalBytes: deepCleanCandidatesBytes
-        )
-    }
-
-    var selectedCleanMayTriggerSpotlightWork: Bool {
-        ScanPolicy.shouldWarnAboutSpotlightIndexing(
-            itemCount: selectedCandidatesCount,
-            totalBytes: selectedCandidatesBytes
-        )
     }
 
     // MARK: - Selection (forwarded to ScanSelectionModel)
@@ -377,61 +307,15 @@ final class ScanDashboardViewModel: ObservableObject {
     }
 
     /// Expand folder ids → findings only when cleaning (not during scroll/UI).
-    private func selectedFindingsForClean() -> [ScanFinding] {
+    func selectedFindingsForClean() -> [ScanFinding] {
         selection.selectedFindingPaths(pathsByFolderId: pathsByFolderId)
             .compactMap { findingsByPath[$0] }
             .filter { $0.riskLevel != .advanced }
     }
 
     /// Quick and Deep Clean ignore the selection but still leave hot rows to their own checkbox.
-    private var bulkCleanFindings: [ScanFinding] {
+    var bulkCleanFindings: [ScanFinding] {
         latestFindings.filter { !selection.hotPaths.contains($0.path) }
-    }
-
-    // MARK: - Category browser (folder-only)
-
-    func folderRows(for category: ScanCategory) -> [CategoryFolderRow] {
-        categoryFolderRows[category] ?? []
-    }
-
-    func toolGroups(for category: ScanCategory) -> [CategoryToolGroup] {
-        categoryToolGroups[category] ?? []
-    }
-
-    /// Categories that show tool children first (owner names).
-    func usesToolGrouping(for category: ScanCategory) -> Bool {
-        switch category {
-        case .developerPackageCaches, .browserCaches, .aiToolCaches, .userCaches:
-            return true
-        default:
-            // Use tool groups when we already built 2+ named tools for this category.
-            return (categoryToolGroups[category]?.count ?? 0) >= 2
-        }
-    }
-
-    func folderRows(for group: CategoryToolGroup) -> [CategoryFolderRow] {
-        let rows = categoryFolderRows[group.category] ?? []
-        return rows.filter { group.folderIds.contains($0.id) }
-            .sorted { $0.totalBytes > $1.totalBytes }
-    }
-
-    /// The 40 largest findings; hot labelling covers every finding, not just these.
-    var largestItems: [FindingItem] {
-        Array(topFindings.prefix(40))
-    }
-
-    /// Largest reclaimable findings by size, then ordered SAFE group → REVIEW group
-    /// (each group still size-sorted) so both risk tiers appear when they make the cut.
-    nonisolated static func largestItemsSorted(from findings: [ScanFinding], limit: Int) -> [FindingItem] {
-        ScanReportPresenter.largestItems(from: findings, limit: limit)
-            .map(FindingItem.init(finding:))
-    }
-
-    var deviceBackupFindings: [FindingItem] {
-        latestFindings
-            .filter { $0.category == .deviceBackups }
-            .sorted { $0.sizeBytes > $1.sizeBytes }
-            .map(FindingItem.init)
     }
 
     // MARK: - Scan lifecycle
@@ -631,10 +515,6 @@ final class ScanDashboardViewModel: ObservableObject {
 
     var currentScanGeneration: Int { scanGeneration }
 
-    func cacheActivityText(path: String) -> String? {
-        cacheActivity[path]?.text(now: Date())
-    }
-
     private func rebuildFolderActivity() {
         guard !cacheActivity.isEmpty else {
             activityByFolderId = [:]
@@ -643,35 +523,6 @@ final class ScanDashboardViewModel: ObservableObject {
         activityByFolderId = pathsByFolderId.compactMapValues { paths in
             Self.newestLabel(paths.compactMap { cacheActivity[$0] })
         }
-    }
-
-    /// The most recent write wins; an unknown date only when nothing in the folder has one.
-    nonisolated static func newestLabel(_ labels: [CacheActivityLabel]) -> CacheActivityLabel? {
-        labels.max { lhs, rhs in
-            (lhs.newestEntryDate ?? .distantPast) < (rhs.newestEntryDate ?? .distantPast)
-        }
-    }
-
-    /// Compares with the last complete snapshot, saves this scan's, and returns the top growth as one line.
-    nonisolated private static func recordGrowth(report: ScanReport, store: GrowthSnapshotStore) -> String? {
-        let current = GrowthSnapshot(report: report)
-        let previous = store.latestComplete()
-        do {
-            try store.save(current)
-        } catch {
-            NSLog("Saving growth snapshot failed: \(error.localizedDescription)")
-        }
-        guard let previous else { return nil }
-        let delta = GrowthDelta.compute(previous: previous, current: current)
-        let pathNames = Dictionary(
-            report.findings.map { (GrowthSnapshot.key($0.path), URL(fileURLWithPath: $0.path).lastPathComponent) },
-            uniquingKeysWith: { first, _ in first }
-        )
-        let top = (delta.paths.isEmpty ? delta.categories : delta.paths).prefix(5).map { entry in
-            let size = ScanReportPresenter.formatBytes(entry.grewBy)
-            return "\(pathNames[entry.key] ?? entry.key) " + (entry.isNew ? "new \(size)" : "+\(size)")
-        }
-        return top.isEmpty ? nil : "Grew since last scan: " + top.joined(separator: ", ")
     }
 
     /// Rule callbacks hop to the main actor unstructured, so one can land after finalize began; drop it.
@@ -766,86 +617,7 @@ final class ScanDashboardViewModel: ObservableObject {
         revealablePaths.contains(path)
     }
 
-    // MARK: - Cleanup actions
-
-    func requestQuickClean() {
-        guard !latestFindings.isEmpty, canRequestScanCleanup else { return }
-        cleanup.request(.quick)
-    }
-
-    func requestDeepClean() {
-        guard !latestFindings.isEmpty, canRequestScanCleanup else { return }
-        cleanup.request(.deep)
-    }
-
-    func requestCleanSelected() {
-        guard selectedCandidatesCount > 0, canRequestScanCleanup else { return }
-        cleanup.request(.selected)
-    }
-
-    private var canRequestScanCleanup: Bool { state == .success && !isLabelingCacheActivity }
-
-    /// One confirm path for all three cleanup kinds (was three duplicate bodies).
-    func confirmPendingCleanup() {
-        guard let kind = pendingCleanup else { return }
-        guard state == .success else {
-            cleanup.pending = nil
-            return
-        }
-        guard let findings = findingsToClean(for: kind) else { return }
-        cleanup.confirm(kind, findings: findings)
-    }
-
-    /// What `confirmPendingCleanup` sends the engine; nil while labels are pending, so no hot row is sent unlabeled.
-    func findingsToClean(for kind: PendingCleanup) -> [ScanFinding]? {
-        guard !isLabelingCacheActivity else { return nil }
-        switch kind {
-        case .quick, .deep:
-            return bulkCleanFindings
-        case .selected:
-            // Expand folder ids → paths only here (background-friendly), not during UI scroll.
-            return selectedFindingsForClean()
-        case .diskReview:
-            return nil
-        }
-    }
-
-    func cancelPendingCleanup() {
-        guard pendingCleanup != nil else { return }
-        cleanup.cancelPending()
-    }
-
-    func undoLastCleanup() {
-        cleanup.undoLastCleanup()
-    }
-
-    func dismissCleanupResult() {
-        cleanup.dismissResult()
-    }
-
     // MARK: - Exclusion
-
-    /// Excludes the findings a row stands for; its folder may be a rolled-up parent such as `~/Downloads`.
-    func excludeRow(folderId: String) {
-        exclude(paths: pathsByFolderId[folderId] ?? [])
-    }
-
-    /// Excludes a finding; every current finding the entry covers leaves the results.
-    func exclude(path: String) {
-        exclude(paths: [path])
-    }
-
-    private func exclude(paths: [String]) {
-        guard !paths.isEmpty else { return }
-        do {
-            try exclusionStore.addEntries(paths.map { ExclusionEntry(path: $0) })
-        } catch {
-            // The rows stay: the next scan would offer them again.
-            exclusionError = error.localizedDescription
-            return
-        }
-        applyExclusions(of: paths)
-    }
 
     /// For paths already saved to the exclusion list, wherever they were added.
     func applyExclusions(of paths: [String]) {
@@ -892,71 +664,6 @@ final class ScanDashboardViewModel: ObservableObject {
         rebuildFolderActivity()
         candidateStats = CandidateStats.compute(from: bulkCleanFindings)
         foundCandidateStats = CandidateStats.compute(from: latestFindings)
-    }
-
-    /// Same as the scanner: what an exclusion covers goes, and so does a cleanable folder that holds one.
-    nonisolated static func findings(_ findings: [ScanFinding], heldBy excludedPaths: [String]) -> [ScanFinding] {
-        let roots = Set(excludedPaths.flatMap { [$0.lowercased(), ScanPolicy.canonicalPathKey($0)] })
-        let holders = Set(roots.flatMap(ancestors))
-        return findings.filter {
-            isCovered($0.path, byAnyOf: roots) || ($0.riskLevel != .advanced && holders.contains($0.path.lowercased()))
-        }
-    }
-
-    nonisolated private static func ancestors(of path: String) -> [String] {
-        let components = path.split(separator: "/")
-        return components.indices.map { "/" + components[..<$0].joined(separator: "/") }
-    }
-
-    /// Ancestor walk against lowercased roots: O(depth) per finding however many paths a row excludes.
-    nonisolated static func isCovered(_ path: String, byAnyOf roots: Set<String>) -> Bool {
-        var url = URL(fileURLWithPath: path.lowercased())
-        while url.path != "/" {
-            if roots.contains(url.path) { return true }
-            url = url.deletingLastPathComponent()
-        }
-        return roots.contains("/")
-    }
-
-    /// Category totals after `excluded` leave; a category with no findings left drops out.
-    nonisolated static func summaries(
-        _ current: [SummaryItem],
-        removing excluded: [ScanFinding],
-        remaining: [ScanFinding],
-        folderRows: [ScanCategory: [CategoryFolderRow]]
-    ) -> [SummaryItem] {
-        let byCategory = Dictionary(grouping: excluded, by: \.category)
-        let partialCategories = ScanReport.categoriesWithPartialSizes(in: remaining)
-        return current.compactMap { item in
-            var reclaimable = item.reclaimableBytes
-            var fileCount = item.fileCount
-            if let removed = byCategory[item.category] {
-                fileCount = max(0, fileCount - removed.count)
-                let bytes = removed.filter { $0.riskLevel != .advanced }.reduce(Int64(0)) { $0 + $1.sizeBytes }
-                reclaimable = max(0, reclaimable - bytes)
-                guard fileCount > 0 else { return nil }
-            }
-            return SummaryItem(
-                summary: ScanCategorySummary(category: item.category, reclaimableBytes: reclaimable, fileCount: fileCount),
-                folderCount: folderRows[item.category]?.count ?? 0,
-                hasPartialSize: partialCategories.contains(item.category)
-            )
-        }
-    }
-
-    // MARK: - Formatting
-
-    func formattedBytes(_ bytes: Int64) -> String {
-        ScanReportPresenter.formatBytes(bytes)
-    }
-
-    /// "≥ X" or "size unknown" when a member finding's sizing stopped at its deadline.
-    func formattedFolderSize(_ row: CategoryFolderRow) -> String {
-        ScanReportPresenter.formatFindingSize(bytes: row.totalBytes, isComplete: !row.hasPartialSize)
-    }
-
-    func formattedDate(_ date: Date?) -> String {
-        date.map(AppDateFormat.dayAndTime) ?? "Unknown"
     }
 }
 
