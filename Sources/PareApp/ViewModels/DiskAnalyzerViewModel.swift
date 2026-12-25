@@ -210,7 +210,7 @@ final class DiskAnalyzerViewModel: ObservableObject {
 
     /// The latest scan's findings, as the tray is compared with them.
     var latestFindingsByPath: [String: ScanFinding] {
-        Dictionary(findingsProvider().map { ($0.path, $0) }, uniquingKeysWith: { _, latest in latest })
+        FindingPathIndex.make(findingsProvider())
     }
 
     /// Brings the tray up to the latest scan and returns what left it: findings the scan dropped or only measures now.

@@ -40,7 +40,7 @@ extension ScanDashboardViewModel {
         let resolver = owners.map { ownerResolver(for: base, inputs: $0) }
         let owned = ownerResults(aggregate: base, findings: findings, resolver: resolver, home: router.homeDirectory)
         let aggregate = owned.aggregate
-        let pathIndex = Dictionary(findings.map { ($0.path, $0) }, uniquingKeysWith: { _, last in last })
+        let pathIndex = FindingPathIndex.make(findings)
         let partialCategories = ScanReport.categoriesWithPartialSizes(in: findings)
         let summaries: [SummaryItem] = report.summaries.map { summary in
             SummaryItem(
