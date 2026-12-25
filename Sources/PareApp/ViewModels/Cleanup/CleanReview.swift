@@ -1,0 +1,146 @@
+import Foundation
+import PareCore
+
+/// What a Smart Scan clean takes, fixed when its Review opened; the engine gets `findings` and nothing else.
+struct CleanReview: Sendable {
+    /// Paths the list holds back, as read at one moment.
+    struct Holds: Equatable, Sendable {
+        /// Written to recently, by its cache label.
+        var hot: Set<String> = []
+        /// Hot with no known last write; the "written to" line does not count them, as on the list.
+        var undated: Set<String> = []
+        var projectHeld: Set<String> = []
+        var onlyCopies: Set<String> = []
+
+        static let none = Holds()
+
+        func limited(to paths: Set<String>) -> Holds {
+            Holds(
+                hot: hot.intersection(paths), undated: undated.intersection(paths),
+                projectHeld: projectHeld.intersection(paths), onlyCopies: onlyCopies.intersection(paths)
+            )
+        }
+    }
+
+    /// The scan as it stands when the Review is looked at again.
+    struct Current: Equatable, Sendable {
+        var holds = Holds.none
+        /// Paths whose finding is `.advanced` now.
+        var advanced: Set<String> = []
+        var excluded: Set<String> = []
+        /// Paths the scan no longer lists, for a reason other than an exclusion.
+        var missing: Set<String> = []
+    }
+
+    /// Why a row left the Review after it opened; the order is the one they are said in.
+    enum LeftOutReason: Int, CaseIterable, Comparable, Sendable {
+        case excluded, missing, sizeOnly, onlyCopy, projectHeld, hot
+
+        static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
+    }
+
+    struct LeftOut: Sendable {
+        let finding: ScanFinding
+        let reason: LeftOutReason
+    }
+
+    let findings: [ScanFinding]
+    /// Frozen paths the engine's rule deletes for good.
+    let permanentPaths: Set<String>
+    /// The holds at the freeze: a row in them was ticked knowing it.
+    let holds: Holds
+    /// Rows a refresh took out; they never come back.
+    let leftOut: [LeftOut]
+    /// The list's rows that hold a frozen path, by folder id.
+    let rowsById: [String: CleanRow]
+    let folderIdByPath: [String: String]
+
+    init(
+        findings: [ScanFinding], permanentPaths: Set<String>, holds: Holds = .none,
+        rows: [CleanRow] = [], folderIdByPath: [String: String] = [:]
+    ) {
+        // The engine refuses `.advanced` too; a Review must not even show one.
+        let frozen = findings.filter { $0.riskLevel != .advanced }
+        let paths = Set(frozen.map(\.path))
+        let folders = folderIdByPath.filter { paths.contains($0.key) }
+        let folderIds = Set(folders.values)
+        self.init(
+            findings: frozen, permanentPaths: permanentPaths.intersection(paths), holds: holds.limited(to: paths),
+            leftOut: [],
+            rowsById: Dictionary(
+                rows.filter { folderIds.contains($0.id) }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }
+            ),
+            folderIdByPath: folders
+        )
+    }
+
+    private init(
+        findings: [ScanFinding], permanentPaths: Set<String>, holds: Holds, leftOut: [LeftOut],
+        rowsById: [String: CleanRow], folderIdByPath: [String: String]
+    ) {
+        self.findings = findings
+        self.permanentPaths = permanentPaths
+        self.holds = holds
+        self.leftOut = leftOut
+        self.rowsById = rowsById
+        self.folderIdByPath = folderIdByPath
+    }
+
+    // MARK: - What the Review says
+
+    /// True when a refresh left nothing to clean.
+    var isEmpty: Bool { findings.isEmpty }
+
+    func route(for finding: ScanFinding) -> DeletionRoute {
+        permanentPaths.contains(finding.path) ? .permanent : .trash
+    }
+
+    var totals: CleanupRouteTotals { CleanupRouteTotals(findings: findings, route: route(for:)) }
+
+    /// Possible only copies in the clean; each is named on its own.
+    var onlyCopies: [ScanFinding] {
+        findings.filter { holds.onlyCopies.contains($0.path) }.sorted { $0.path < $1.path }
+    }
+
+    /// Review items without a warning line of their own.
+    var reviewCount: Int {
+        findings.filter { $0.riskLevel == .review && !holds.onlyCopies.contains($0.path) }.count
+    }
+
+    /// Rows ticked although written to or edited recently.
+    var hotCount: Int {
+        let counted = holds.hot.union(holds.projectHeld).subtracting(holds.onlyCopies).subtracting(holds.undated)
+        return findings.filter { counted.contains($0.path) }.count
+    }
+
+    var mayTriggerSpotlightWork: Bool {
+        let totals = totals
+        return ScanPolicy.shouldWarnAboutSpotlightIndexing(itemCount: totals.count, totalBytes: totals.bytes)
+    }
+
+    // MARK: - Looking again
+
+    /// Takes out every row that changed for the worse since the freeze; never adds one, never brings one back.
+    func refreshed(_ current: Current) -> CleanReview {
+        let fresh = findings.compactMap { finding in
+            newReason(for: finding.path, in: current).map { LeftOut(finding: finding, reason: $0) }
+        }
+        guard !fresh.isEmpty else { return self }
+        let gone = Set(fresh.map(\.finding.path))
+        return CleanReview(
+            findings: findings.filter { !gone.contains($0.path) }, permanentPaths: permanentPaths.subtracting(gone),
+            holds: holds, leftOut: leftOut + fresh, rowsById: rowsById, folderIdByPath: folderIdByPath
+        )
+    }
+
+    /// Nil for a row that is as it was at the freeze.
+    private func newReason(for path: String, in current: Current) -> LeftOutReason? {
+        if current.excluded.contains(path) { return .excluded }
+        if current.missing.contains(path) { return .missing }
+        if current.advanced.contains(path) { return .sizeOnly }
+        if current.holds.onlyCopies.contains(path), !holds.onlyCopies.contains(path) { return .onlyCopy }
+        if current.holds.projectHeld.contains(path), !holds.projectHeld.contains(path) { return .projectHeld }
+        if current.holds.hot.contains(path), !holds.hot.contains(path) { return .hot }
+        return nil
+    }
+}
