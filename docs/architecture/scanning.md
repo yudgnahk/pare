@@ -15,6 +15,8 @@ afterwards is in [cleanup-safety.md](cleanup-safety.md).
 - `FindingDeduplicator` counts each path once when rules overlap. `.advanced` findings never count as reclaimable.
 - An exclusion list that exists but can't be read leaves nothing `.safe`.
 - `FullDiskAccessChecker` guesses from unreadable Library folders whether Full Disk Access is missing, for the card in the app.
+- `FullDiskAccessGuide` picks the card's text, button name and links by macOS version: before 27.3 the link opens the list
+  with Pare in it; from 27.3 the user adds Pare by hand, so the card lists five steps. An unknown newer macOS gets the steps.
 
 ## Order and concurrency
 

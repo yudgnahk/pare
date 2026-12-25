@@ -72,7 +72,7 @@ Changes since `v1.0.0-rc.2`: #99–#146, except #123. Ad-hoc signed, not notariz
 - **Excluded Paths has Add Folder…**, so a folder can be excluded without finding it in a scan first. It leaves the results on screen at once, and a folder that can't be saved says so.
 - Small grey text (bundle IDs, descriptions, paths, dates) in Apps, Homebrew, History and the Homebrew sheets is easier to read in both appearances.
 - The uninstall sheet asks "Clean leftovers of …?" whenever no app will move, also with several apps selected.
-- The Full Disk Access card says what to do: "Open System Settings", then "Turn on Pare, then reopen it." It no longer offers Rescan before the first scan.
+- The Full Disk Access card says what to do: "Open Full Disk Access", then "Turn on Pare in the list, then reopen it." On macOS 27.3 and later it lists the five steps macOS now needs, with "Open Privacy & Security". It no longer offers Rescan before the first scan.
 - An item no scan rule covers now says "Pare only cleans what Smart Scan checked. Show in Finder to remove it yourself." The second sentence is left out for macOS files and for data Pare protects, such as VM disks.
 - The uninstall sheet opens at once and shows "Checking leftovers…"; Move to Trash waits until the check ends (#131).
 
