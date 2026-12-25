@@ -8,8 +8,8 @@ final class ProcessSearchTests: XCTestCase {
         ProcessTreeFixture.input(10, name: "Paseo Daemon", executable: "Paseo Helper", mb: 100),
         ProcessTreeFixture.input(11, parent: 10, name: "Claude Code", executable: "claude", mb: 200,
                                  cwd: "/Users/dev/Projects/acme/Storefront"),
-        ProcessTreeFixture.input(12, parent: 11, name: "gitnexus mcp", executable: "node", mb: 50,
-                                 path: "/opt/tools/bin/node"),
+        ProcessTreeFixture.input(12, parent: 11, name: "gitnexus mcp", executable: "node",
+                                 path: "/opt/tools/bin/node", mb: 50),
         ProcessTreeFixture.input(13, parent: 10, name: "zsh", executable: "zsh", mb: 30),
         ProcessTreeFixture.input(20, name: "Café Notes", executable: "Cafe Notes", mb: 400)
     ])
