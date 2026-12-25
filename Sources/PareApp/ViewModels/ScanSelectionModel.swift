@@ -285,6 +285,55 @@ struct ScanSelectionModel {
         selectedPaths.remove(path)
     }
 
+    // MARK: - Review picks
+
+    /// Ticks a pick's folders without their held members; a row it ticks no longer counts as clicked by the user.
+    mutating func addFolders(_ folderIds: Set<String>) {
+        let added = addableFolderIds(folderIds)
+        guard !added.isEmpty else { return }
+        selectedFolderIds.formUnion(added)
+        touchedFolderIds.subtract(added)
+        touchedPaths = touchedPaths.filter { path in
+            hotPaths.contains(path) || !(folderIdByPath[path].map(added.contains) ?? false)
+        }
+        recomputeMetrics()
+    }
+
+    /// Unticks what `addFolders` can tick in these folders; held members the user ticked stay.
+    mutating func removeFolders(_ folderIds: Set<String>) {
+        let bulk = bulkFolderIds(folderIds)
+        selectedFolderIds.subtract(bulk)
+        selectedPaths = selectedPaths.filter { path in
+            hotPaths.contains(path) || !(folderIdByPath[path].map(bulk.contains) ?? false)
+        }
+        recomputeMetrics()
+    }
+
+    /// What `addFolders` would add to `selectedCount` and `selectedBytes`; same rules as `recomputeMetrics`.
+    func addable(_ folderIds: Set<String>) -> (count: Int, bytes: Int64) {
+        let added = addableFolderIds(folderIds)
+        var count = 0
+        var bytes: Int64 = 0
+        for id in added {
+            guard let meta = metaByFolderId[id] else { continue }
+            let hot = (hotPathsByFolderId[id] ?? []).compactMap { pathMetaByPath[$0] }
+            count += meta.itemCount - hot.count
+            bytes += meta.bytes - hot.reduce(0) { $0 + $1.bytes }
+        }
+        // A member ticked on its own is counted already.
+        for path in selectedPaths where !hotPaths.contains(path) {
+            guard let id = folderIdByPath[path], added.contains(id) else { continue }
+            guard let meta = pathMetaByPath[path], meta.riskLevel != .advanced else { continue }
+            count -= 1
+            bytes -= meta.bytes
+        }
+        return (count, bytes)
+    }
+
+    private func addableFolderIds(_ folderIds: Set<String>) -> Set<String> {
+        bulkFolderIds(folderIds).filter { metaByFolderId[$0] != nil && !selectedFolderIds.contains($0) }
+    }
+
     // MARK: - Private
 
     private func isTouched(_ path: String) -> Bool {
