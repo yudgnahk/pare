@@ -47,3 +47,50 @@ extension HomebrewManagerViewModel {
         question.reply.resume(returning: isConfirmed)
     }
 }
+
+// MARK: - Leaving
+
+extension HomebrewManagerViewModel {
+    /// Detach cask from Homebrew while keeping the app on disk (no zap).
+    func confirmLeaveHomebrew() {
+        guard let cask = leaveConfirmCask else { return }
+        let quitsApp = leaveQuitsApp
+        cancelLeaveHomebrew()
+
+        startOperation(label: "Leaving Homebrew: \(cask.token)…", holdsApp: true) { [self] in
+            await leave(cask, quitsApp: quitsApp)
+        }
+    }
+
+    private func leave(_ cask: BrewCask, quitsApp: Bool) async {
+        do {
+            let result = try await makeLeaver().leave(
+                cask: cask, quitRunning: quitsApp, confirmForceQuit: { [self] in await askForceQuit(of: $0) }
+            ) { [self] line in
+                Task { @MainActor in self.appendLog(line) }
+            }
+            casks.removeAll { $0.token == result.token }
+            operationSummary = ["\(result.token) left Homebrew. The app stays."]
+            operationState = .succeeded
+        } catch {
+            appendLog(error.localizedDescription)
+            // A failed restore is the one case where the app is not back in its place.
+            if Task.isCancelled, !Self.isRestoreFailure(error) {
+                operationSummary = ["Stopped. The app stays installed."]
+                operationState = .stopped
+            } else if case .forceQuitDeclined = error as? CaskLeaveError {
+                operationSummary = [error.localizedDescription]
+                operationState = .stopped
+            } else {
+                operationState = .failed(error.localizedDescription)
+            }
+        }
+        flushLogNow()
+        finishedReload = .everything
+    }
+
+    private static func isRestoreFailure(_ error: Error) -> Bool {
+        if case .restoreFailed = error as? CaskLeaveError { return true }
+        return false
+    }
+}
