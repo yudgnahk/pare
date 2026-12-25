@@ -45,8 +45,8 @@ final class HomebrewManagerViewModel: ObservableObject {
     @Published private(set) var canStopOperation = false
     @Published var showOperationSheet = false
 
-    @Published var leaveConfirmCask: BrewCask?
-    @Published var leaveQuitsApp = false
+    /// The leave on the task screen, from its Review until Done.
+    @Published var leaving: BrewLeaveTask?
     /// Asked while a leave waits; nothing has changed yet.
     @Published var forceQuitQuestion: ForceQuitQuestion?
     @Published var pendingConfirmation: PendingConfirmation?
@@ -85,6 +85,9 @@ final class HomebrewManagerViewModel: ObservableObject {
         return false
     }
 
+    /// A run, or its unread Result, holds the task screen.
+    var hasTaskRun: Bool { taskRun != nil || leaving?.isStarted == true }
+
     // MARK: - Private
 
     /// Homebrew can need a few seconds to end after Ctrl-C.
@@ -94,6 +97,8 @@ final class HomebrewManagerViewModel: ObservableObject {
     private let activity: HomebrewActivity
     private let runningApps: any RunningAppsProviding
     let makeLeaver: @Sendable () -> CaskLeaveHomebrew
+    /// Apps in the staging folder of Leave Homebrew; read before and after a leave.
+    let strandedApps: @Sendable () -> [URL]
     private var operationTask: Task<Void, Never>?
     var adoptCheck: Task<Void, Never>?
     private let migrationAdvisor = MigrationAdvisor()
@@ -122,12 +127,14 @@ final class HomebrewManagerViewModel: ObservableObject {
     init(
         runner: BrewRunner = .shared, activity: HomebrewActivity = .shared, updater: BrewCatalogUpdater? = nil,
         runningApps: any RunningAppsProviding = WorkspaceRunningAppsProvider(),
-        makeLeaver: @escaping @Sendable () -> CaskLeaveHomebrew = { HomebrewManagerViewModel.leaver() }
+        makeLeaver: @escaping @Sendable () -> CaskLeaveHomebrew = { HomebrewManagerViewModel.leaver() },
+        strandedApps: @escaping @Sendable () -> [URL] = { CaskLeaveHomebrew.strandedApps() }
     ) {
         self.runner = runner
         self.activity = activity
         self.runningApps = runningApps
         self.makeLeaver = makeLeaver
+        self.strandedApps = strandedApps
         self.updater = updater ?? BrewCatalogUpdater(runner: runner)
     }
 
@@ -135,7 +142,7 @@ final class HomebrewManagerViewModel: ObservableObject {
 
     /// Fetches Homebrew's newest list, then reads everything again; never runs just because the screen opened.
     func refresh() {
-        guard !isUpdatingList, !isOperationRunning, loadState != .loading, taskRun == nil else { return }
+        guard !isUpdatingList, !isOperationRunning, loadState != .loading, !hasTaskRun else { return }
         isUpdatingList = true
         updateProgress = nil
         updateTask = Task {
@@ -205,7 +212,7 @@ final class HomebrewManagerViewModel: ObservableObject {
     }
 
     func reloadFormulae() {
-        guard loadState == .loaded, taskRun == nil else { return }
+        guard loadState == .loaded, !hasTaskRun else { return }
         Task {
             do {
                 (formulae, casks) = try await BrewInventory(runner: runner).scan(showAll: showAllFormulae)
@@ -222,7 +229,7 @@ final class HomebrewManagerViewModel: ObservableObject {
 
     func toggleSelection(id: String) {
         // The Result reads the list again, which would drop a tick made meanwhile.
-        guard taskRun == nil else { return }
+        guard !hasTaskRun else { return }
         // Pinned outdated packages cannot be upgraded — keep selection aligned
         // with the action.
         if selectedTab == .outdated,
@@ -237,7 +244,7 @@ final class HomebrewManagerViewModel: ObservableObject {
     }
 
     func selectAllVisible() {
-        guard taskRun == nil else { return }
+        guard !hasTaskRun else { return }
         tabSelections.union(visibleSelectableIDs(in: selectedTab), in: selectedTab)
     }
 
@@ -276,6 +283,7 @@ final class HomebrewManagerViewModel: ObservableObject {
         finishedReload = nil
         operationState = .idle
         taskRun = nil
+        if leaving?.isStarted == true { leaving = nil }
         operationLog = []
         operationSummary = []
         passwordCommands = []
@@ -438,13 +446,14 @@ final class HomebrewManagerViewModel: ObservableObject {
         if let running = busyCheck() {
             // A run on the task screen goes back to its Review, which says what it waits for.
             if taskRun != nil { return taskRun = nil }
+            if leaving != nil { return }
             operationState = .failed(TaskBusyText.waiting(for: running))
             showOperationSheet = true
             return
         }
         operationState = .running(label: label)
         canStopOperation = true
-        showOperationSheet = taskRun == nil
+        showOperationSheet = taskRun == nil && leaving == nil
         let task = Task {
             await work()
             endActivity()
@@ -524,6 +533,11 @@ extension HomebrewManagerViewModel {
         self.passwordCommands = passwordCommands
         self.repairs = repairs
         canStopOperation = isOperationRunning
+    }
+
+    func applySnapshotLeave(_ leaving: BrewLeaveTask, state: OperationState, log: [String], summary: [String] = []) {
+        self.leaving = leaving
+        applySnapshotOperation(state, log: log, summary: summary)
     }
 }
 #endif

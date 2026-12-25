@@ -2,7 +2,7 @@
 import PareCore
 import SwiftUI
 
-/// The Homebrew tabs and sheets with canned data.
+/// The Homebrew tabs and the sheets of an upgrade with canned data.
 extension SnapshotRenderer {
     static var homebrewScenes: [Scene] {
         [
@@ -22,7 +22,6 @@ extension SnapshotRenderer {
             },
             Scene(name: "10g-homebrew-upgrade-sheets", destination: .homebrew, width: 1100, height: 460, sheet: upgradeSheets) { _ in },
             Scene(name: "10i-homebrew-operation-sheets", destination: .homebrew, width: 1300, height: 1500, sheet: operationSheets) { _ in },
-            Scene(name: "10j-homebrew-leave-sheets", destination: .homebrew, width: 1000, height: 320, sheet: leaveSheets) { _ in },
             Scene(name: "10k-homebrew-uninstall-casks", destination: .homebrew, height: 900, sheet: openBatch) { store in
                 let casks = SnapshotFixtures.brewUninstallBatch
                 store.homebrew.requestConfirmation(
@@ -36,7 +35,7 @@ extension SnapshotRenderer {
             tab("10m-homebrew-remove-record", .casks, width: AppTheme.Window.minWidth) { model in
                 model.casks.first(where: \.removesLoginItems).map(model.uninstall(cask:))
             },
-        ] + homebrewRunScenes + homebrewAdoptScenes
+        ] + homebrewRunScenes + homebrewAdoptScenes + homebrewLeaveScenes
     }
 
     private static func tab(
@@ -77,15 +76,6 @@ extension SnapshotRenderer {
 
     private static func upgradeSheets(_: AppModelStore) -> AnyView {
         confirmations([{ $0.requestUpgradeAll() }, { $0.requestUpgradeSelfUpdating() }])
-    }
-
-    private static func leaveSheets(_: AppModelStore) -> AnyView {
-        let casks = SnapshotFixtures.brewCasks
-        return AnyView(HStack(alignment: .top, spacing: 12) {
-            ForEach([casks[1], casks.first(where: \.removesLaunchItems)].compactMap { $0 }) { cask in
-                LeaveHomebrewConfirmSheet(cask: cask, quitsApp: .constant(false), onCancel: {}, onConfirm: {})
-            }
-        }.padding(12))
     }
 
     private static func operationSheets(_: AppModelStore) -> AnyView {

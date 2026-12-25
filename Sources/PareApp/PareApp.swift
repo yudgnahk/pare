@@ -113,6 +113,7 @@ struct MainShellView: View {
         switch route {
         case .task(.uninstall): return AnyView(UninstallTaskScreen(viewModel: models.apps, tasks: models.tasks))
         case .task(.brewBatch): return AnyView(BrewTaskScreen(viewModel: models.homebrew, tasks: models.tasks))
+        case .task(.leaveHomebrew): return AnyView(BrewLeaveScreen(viewModel: models.homebrew, tasks: models.tasks))
         default: return nil
         }
     }

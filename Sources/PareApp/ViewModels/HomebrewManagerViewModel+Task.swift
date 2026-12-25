@@ -47,8 +47,13 @@ enum BrewTaskText {
     static func closeFirst(_ label: String) -> String { "Close “\(label)” first." }
 
     /// Review while the question waits, then the run's own phase; nil when Homebrew has no task.
-    static func status(pending: Pending?, run: BrewTaskRun?, state: HomebrewManagerViewModel.OperationState) -> TaskStatus? {
-        status(pending: pending) ?? run.flatMap { BrewRunText.status(run: $0, state: state) }
+    static func status(
+        pending: Pending?, run: BrewTaskRun?, state: HomebrewManagerViewModel.OperationState,
+        leaving: BrewLeaveTask? = nil, asksForceQuit: Bool = false
+    ) -> TaskStatus? {
+        status(pending: pending)
+            ?? BrewLeaveText.status(leaving: leaving, state: state, asksForceQuit: asksForceQuit)
+            ?? run.flatMap { BrewRunText.status(run: $0, state: state) }
     }
 }
 
@@ -65,8 +70,9 @@ extension HomebrewManagerViewModel.ConfirmationAction {
 extension HomebrewManagerViewModel: TaskFlow {
     /// Built from the sent value: `@Published` sends before the property changes.
     var taskStatus: AnyPublisher<TaskStatus?, Never> {
-        $pendingConfirmation.combineLatest($taskRun, $operationState)
-            .map { BrewTaskText.status(pending: $0, run: $1, state: $2) }
+        let leave = $leaving.combineLatest($forceQuitQuestion.map { $0 != nil })
+        return $pendingConfirmation.combineLatest($taskRun, $operationState, leave)
+            .map { BrewTaskText.status(pending: $0, run: $1, state: $2, leaving: $3.0, asksForceQuit: $3.1) }
             .removeDuplicates()
             .eraseToAnyPublisher()
     }
@@ -76,13 +82,18 @@ extension HomebrewManagerViewModel: TaskFlow {
 
     /// The task that holds the screen: a Review, a run or its unread Result.
     var shownTask: TaskStatus? {
-        BrewTaskText.status(pending: pendingConfirmation, run: taskRun, state: operationState)
+        BrewTaskText.status(
+            pending: pendingConfirmation, run: taskRun, state: operationState,
+            leaving: leaving, asksForceQuit: forceQuitQuestion != nil
+        )
     }
 
     func leaveTask() {
         if waitingReview != nil {
             cancelConfirmation()
-        } else if taskRun != nil {
+        } else if leaving?.isStarted == false {
+            cancelLeaveHomebrew()
+        } else if hasTaskRun {
             // Done reads Homebrew again like the sheet's button did; a run in Progress stays.
             dismissOperation()
         } else {

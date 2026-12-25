@@ -47,15 +47,6 @@ struct HomebrewManagerView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .homebrewOperationSheets(viewModel)
-        .sheet(item: $viewModel.leaveConfirmCask) { cask in
-            LeaveHomebrewConfirmSheet(
-                cask: cask,
-                quitsApp: $viewModel.leaveQuitsApp,
-                busyLabel: runningTask,
-                onCancel: { viewModel.cancelLeaveHomebrew() },
-                onConfirm: { viewModel.confirmLeaveHomebrew() }
-            )
-        }
         .sheet(isPresented: $viewModel.showCleanupSheet) {
             HomebrewCleanupSheet(model: viewModel.makeCleanupModel(), busyLabel: runningTask) {
                 viewModel.showCleanupSheet = false

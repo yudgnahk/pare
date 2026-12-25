@@ -50,7 +50,7 @@ extension HomebrewManagerViewModel {
     static let busyText = "Homebrew is busy. Try again in a moment."
     private static let busyAnswer = AppUpdateAnswer.unavailable(busyText)
 
-    private var isBusy: Bool { isOperationRunning || isUpdatingList || pendingConfirmation != nil || taskRun != nil }
+    private var isBusy: Bool { isOperationRunning || isUpdatingList || pendingConfirmation != nil || taskRun != nil || leaving != nil }
 
     /// The cask that put an app at this exact path, else one that names no path but carries the app's name.
     private static func cask(of app: InstalledApp, in casks: [BrewCask]) -> BrewCask? {

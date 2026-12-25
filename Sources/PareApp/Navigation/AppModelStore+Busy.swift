@@ -38,7 +38,7 @@ extension AppModelStore {
         history.busyCheck = taskIsRunning
         maintenance.busyCheck = taskIsRunning
         processes.busyCheck = taskIsRunning
-        // A flow excuses itself; an upgrade or a leave still shows in the old sheet and counts as outside work.
+        // A flow excuses itself; an upgrade still shows in the old sheet and counts as outside work.
         homebrew.busyCheck = { [weak tasks, weak homebrew] in
             guard let tasks else { return OutsideWork.unknown }
             return tasks.busyLabel(excluding: homebrew)
@@ -64,13 +64,13 @@ extension AppModelStore {
 
     /// Every value comes from the publisher: `@Published` sends in willSet.
     private var outsideWork: AnyPublisher<String?, Never> {
-        let brew = homebrew.$operationState.combineLatest(homebrew.$isCleaningUp, homebrew.$taskRun)
+        let brew = homebrew.$operationState.combineLatest(homebrew.$isCleaningUp, homebrew.$taskRun, homebrew.$leaving)
         return cleanup.$state
             .combineLatest(history.$restoringRecordID, maintenance.$states, brew)
             .map { clean, restoring, maintenance, brew in
                 OutsideWork.label(
                     clean: clean, isRestoring: restoring != nil, maintenance: maintenance,
-                    brew: brew.0, isBrewCleaningUp: brew.1, brewRunIsTask: brew.2 != nil
+                    brew: brew.0, isBrewCleaningUp: brew.1, brewRunIsTask: brew.2 != nil || brew.3 != nil
                 )
             }
             .eraseToAnyPublisher()
