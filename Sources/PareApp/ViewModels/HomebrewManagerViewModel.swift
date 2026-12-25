@@ -214,7 +214,8 @@ final class HomebrewManagerViewModel: ObservableObject {
         isLoadingMigrationCandidates = true
         Task {
             defer { isLoadingMigrationCandidates = false }
-            let apps = await appInventory.scan()
+            // The Adopt list shows no size.
+            let apps = await appInventory.scan(measuresSizes: false)
             migrationCandidates = await migrationAdvisor.candidates(for: apps)
             tabSelections.clear(.migrate)
         }
