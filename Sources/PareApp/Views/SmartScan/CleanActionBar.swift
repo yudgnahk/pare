@@ -5,7 +5,6 @@ struct CleanActionBar: View {
     @ObservedObject var viewModel: ScanDashboardViewModel
 
     @Environment(\.pareDisplayScale) private var scale
-    @Environment(\.isSnapshotRendering) private var isSnapshotRendering
 
     private var hasSelection: Bool { viewModel.selectedCandidatesCount > 0 }
     private var actionsEnabled: Bool { viewModel.canRequestCleanup }
@@ -25,10 +24,7 @@ struct CleanActionBar: View {
                 }
             }
         }
-        .padding(.horizontal, scale.space(AppTheme.Spacing.lg))
-        .padding(.vertical, scale.space(AppTheme.Spacing.md))
-        .background(barBackground)
-        .shadow(color: AppTheme.Shadow.card.opacity(AppTheme.Elevation.floating.opacity), radius: AppTheme.Elevation.floating.radius, y: AppTheme.Elevation.floating.y)
+        .floatingBar()
     }
 
     private var subtitle: String {
@@ -146,19 +142,5 @@ struct CleanActionBar: View {
         .disabled(!actionsEnabled)
         .help("Quick Clean or Deep Clean, even unticked items")
         .accessibilityLabel("More clean options")
-    }
-
-    @ViewBuilder
-    private var barBackground: some View {
-        let shape = RoundedRectangle(cornerRadius: AppTheme.Radius.hero, style: .continuous)
-        ZStack {
-            if isSnapshotRendering {
-                shape.fill(AppTheme.panel)
-            } else {
-                shape.fill(.regularMaterial)
-                shape.fill(AppTheme.cardFill.opacity(0.55))
-            }
-            shape.strokeBorder(AppTheme.Hairline.strong, lineWidth: 1)
-        }
     }
 }

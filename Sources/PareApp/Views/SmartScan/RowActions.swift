@@ -53,6 +53,39 @@ struct RowSizeText: View {
     }
 }
 
+/// Folder button at the end of a row.
+struct RevealButton: View {
+    let title: String
+    let canReveal: Bool
+    let action: () -> Void
+    @Environment(\.pareDisplayScale) private var scale
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "folder")
+                .font(scale.font(12, weight: .semibold))
+                .foregroundStyle(canReveal ? AppTheme.accent : AppTheme.textTertiary)
+        }
+        .buttonStyle(.plain)
+        .disabled(!canReveal)
+        .help("Show folder in Finder")
+        .accessibilityLabel("Show \(title) in Finder")
+    }
+}
+
+extension View {
+    /// Padding, panel and context menu of a folder row.
+    func folderRowChrome(verticalPadding: CGFloat, menu: RowContextMenu) -> some View {
+        padding(.horizontal, 10)
+            .padding(.vertical, verticalPadding)
+            .background(
+                RoundedRectangle(cornerRadius: AppTheme.Radius.sm, style: .continuous)
+                    .fill(AppTheme.panelSecondary.opacity(0.55))
+            )
+            .contextMenu { menu }
+    }
+}
+
 /// Shared context menu for folder rows: select, reveal, held members, exclude.
 struct RowContextMenu: View {
     let isSelectable: Bool

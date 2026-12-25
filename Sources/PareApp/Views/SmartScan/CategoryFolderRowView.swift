@@ -77,24 +77,11 @@ struct CategoryFolderRowView: View, Equatable {
 
             RowSizeText(sizeText: sizeText, activityText: actions.activityText)
 
-            Button(action: onReveal) {
-                Image(systemName: "folder")
-                    .font(scale.font(12, weight: .semibold))
-                    .foregroundStyle(canReveal ? AppTheme.accent : AppTheme.textTertiary)
-            }
-            .buttonStyle(.plain)
-            .disabled(!canReveal)
-            .help("Show folder in Finder")
-            .accessibilityLabel("Show \(label ?? row.displayPath) in Finder")
+            RevealButton(title: label ?? row.displayPath, canReveal: canReveal, action: onReveal)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(
-            RoundedRectangle(cornerRadius: AppTheme.Radius.sm, style: .continuous)
-                .fill(AppTheme.panelSecondary.opacity(0.55))
-        )
-        .contextMenu {
-            RowContextMenu(
+        .folderRowChrome(
+            verticalPadding: 8,
+            menu: RowContextMenu(
                 isSelectable: row.isSelectable,
                 isSelected: selectionState == .all,
                 canReveal: canReveal,
@@ -102,7 +89,7 @@ struct CategoryFolderRowView: View, Equatable {
                 onToggle: onToggle,
                 onReveal: onReveal
             )
-        }
+        )
     }
 
     private var metaText: String {
