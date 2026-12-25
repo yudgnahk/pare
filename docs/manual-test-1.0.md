@@ -123,6 +123,9 @@ Update: `brew install --cask` an app, then Check Updates in Apps. On a row marke
 upgrade the row shows the new version; "Upgraded" never appears while the version is still the old one.
 Move the app of another small cask from `/Applications` to `~/Applications` and open it there. Homebrew → Casks calls it orphaned;
 **Clean up** then says "Quit … first." and the app stays open.
+Open an editor installed as a small cask and type without saving. Homebrew → Casks → Leave Homebrew, tick "Quit the app if it is running": after
+10 s Pare says it "didn't quit". Return cancels, and the app and your text are still there. Again with **Force Quit**: the app closes, stays in
+Applications, and `brew list --cask` no longer has it.
 Copy any small app to `~/Library/Application Support/Pare/leaving/test/0/` and open Pare: it says it still has a copy, and
 **Show in Finder** selects it. Delete the `test` folder and reopen Pare: no message.
 

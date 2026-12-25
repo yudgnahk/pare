@@ -18,6 +18,23 @@ public protocol BundleProcessQuitting: Sendable {
     func quit(appAt path: String) async -> BundleQuitResult
 }
 
+/// What asking one open app to quit led to.
+public enum OpenAppQuitResult: Sendable, Equatable {
+    case quit
+    /// Asked, but still there; it may be waiting for an answer about unsaved work.
+    case stillRunning([ProcessID])
+    /// Pare may not quit it, or could not ask.
+    case refused
+}
+
+/// Quits the open app itself and leaves its background helpers alone.
+public protocol OpenAppQuitting: Sendable {
+    /// `pids` are the running copies of the app at `path`.
+    func quit(_ pids: [Int32], ofAppAt path: String) async -> OpenAppQuitResult
+    /// Only processes `quit` asked before; true once none of them is left.
+    func forceQuit(_ ids: [ProcessID], ofAppAt path: String) async -> Bool
+}
+
 /// Tells an app's own processes from programs in its bundle that something else started.
 enum BundleProcessOwner {
     /// Climbs to the process launchd started: an app's descendants end at the app, a job in Terminal ends at Terminal.
@@ -37,10 +54,12 @@ enum BundleProcessOwner {
     }
 }
 
-/// Asks an app's own processes to quit, never by force.
+/// Asks an app's own processes to quit; force is only for an open app the user confirmed (`OpenAppQuitting`).
 public struct BundleProcessQuitter: BundleProcessQuitting {
     /// The app first, then what it left running, then what that left.
     static let maxRounds = 3
+    /// Long enough for an app that saves on its way out.
+    static let openAppTimeoutNanos: UInt64 = 10_000_000_000
 
     private let processes: any ProcessSnapshotProviding
     private let quitter: ProcessQuitter
@@ -109,5 +128,21 @@ public struct BundleProcessQuitter: BundleProcessQuitting {
             ScanPolicy.isEqualToOrDescendant(path: ScanPolicy.physicalAppPath($0.executablePath ?? ""), rootPath: main)
         }
         return apps.isEmpty ? roots : apps
+    }
+}
+
+extension BundleProcessQuitter: OpenAppQuitting {
+    public func quit(_ pids: [Int32], ofAppAt path: String) async -> OpenAppQuitResult {
+        guard let all = try? processes.listProcesses() else { return .refused }
+        let ids = all.map(\.id).filter { pids.contains($0.pid) }
+        let outcomes = await quitter.quit(ids, context: makeContext(), inside: path)
+        guard outcomes.values.allSatisfy({ $0 == .signalled || $0 == .gone }) else { return .refused }
+        let left = await quitter.survivors(of: ids, timeoutNanos: Self.openAppTimeoutNanos)
+        return left.isEmpty ? .quit : .stillRunning(left)
+    }
+
+    public func forceQuit(_ ids: [ProcessID], ofAppAt path: String) async -> Bool {
+        _ = await quitter.forceQuit(ids, context: makeContext(), inside: path)
+        return await quitter.survivors(of: ids).isEmpty
     }
 }

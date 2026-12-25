@@ -4,7 +4,7 @@ import SwiftUI
 struct LeaveHomebrewConfirmSheet: View {
     @Environment(\.pareDisplayScale) private var scale
     let cask: BrewCask
-    @Binding var forceQuit: Bool
+    @Binding var quitsApp: Bool
     let onCancel: () -> Void
     let onConfirm: () -> Void
 
@@ -29,7 +29,7 @@ struct LeaveHomebrewConfirmSheet: View {
                 if let sideEffect = Self.sideEffect(of: cask) { bullet(sideEffect) }
             }
 
-            Toggle("Force quit the app if it is running", isOn: $forceQuit)
+            Toggle("Quit the app if it is running", isOn: $quitsApp)
                 .toggleStyle(.checkbox)
                 .font(scale.font(13))
 
@@ -37,7 +37,7 @@ struct LeaveHomebrewConfirmSheet: View {
                 Spacer()
                 Button("Cancel", action: onCancel)
                     .keyboardShortcut(.cancelAction)
-                // No default-key shortcut: with force quit ticked, Return must not quit an app.
+                // No default-key shortcut: with the box ticked, Return must not quit an app.
                 Button("Leave Homebrew", action: onConfirm)
                     .buttonStyle(.borderedProminent)
             }

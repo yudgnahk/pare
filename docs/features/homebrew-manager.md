@@ -81,8 +81,8 @@ of the app's maker, the sheet says "Matched by name only."
 ## Leave Homebrew
 
 The inverse of adopt: stop Homebrew managing a cask but keep the app, so a terminal
-`brew upgrade --greedy` can't replace it. `CaskLeaveHomebrew` refuses while the app runs (or
-force-quits after confirmation), stages the `.app` aside, runs `brew uninstall --cask` (never `--zap`)
+`brew upgrade --greedy` can't replace it. `CaskLeaveHomebrew` refuses while the app runs, or
+with "Quit the app if it is running" quits it first (see below), stages the `.app` aside, runs `brew uninstall --cask` (never `--zap`)
 and puts the app back. `brew uninstall` also follows the cask's own steps: it can quit apps by
 bundle ID and remove launch agents or login items, and the sheet says so for such a cask. It deletes for good whatever was not staged, so it refuses unless apps are
 all the cask installed (`BrewCaskApps`), every one is found at the path Homebrew reports, and the install receipt
@@ -97,6 +97,13 @@ would delete an app that came back.
 Apps are staged in `~/Library/Application Support/Pare/leaving`,
 and a copy that can't be put back stays there. While one is there, each start names it and offers Show in Finder
 (`StrandedAppNotice`); Pare never moves or deletes it by itself. Per cask only, never bulk.
+
+**Quitting the app** (`CaskLeaveHomebrew+Quit.swift`) ends before anything is staged. `BundleProcessQuitter` (`OpenAppQuitting`)
+asks the open app itself, not its background helpers, with a normal Quit and never SIGTERM, and waits up to 10 s. If the app is
+still open, for example at "Save changes?", a dialog over the operation sheet asks to force quit it; Cancel is the default.
+Only a process that was asked, has the same pid and start time and still runs from that bundle is forced. An app opened again
+since, or one that survives, stops the leave with "X is still open. Nothing was changed.", and one Pare may not quit (started from
+Terminal, or Paseo) with "Quit X first." Stop, or quitting Pare, ends the wait and counts as Cancel.
 
 ## `brew cleanup`
 

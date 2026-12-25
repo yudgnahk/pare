@@ -191,7 +191,9 @@ final class HomebrewManagerViewModel: ObservableObject {
     @Published var showOperationSheet = false
 
     @Published var leaveConfirmCask: BrewCask?
-    @Published var leaveForceQuit = false
+    @Published var leaveQuitsApp = false
+    /// Asked while a leave waits; nothing has changed yet.
+    @Published var forceQuitQuestion: ForceQuitQuestion?
     @Published var pendingConfirmation: PendingConfirmation?
     @Published private(set) var tabSelections = TabState()
     /// One line per fact about the finished operation.
@@ -278,6 +280,7 @@ final class HomebrewManagerViewModel: ObservableObject {
     let runner: BrewRunner
     private let activity: HomebrewActivity
     private let runningApps: any RunningAppsProviding
+    private let makeLeaver: @Sendable () -> CaskLeaveHomebrew
     private var operationTask: Task<Void, Never>?
     private var adoptCheck: Task<Void, Never>?
     private let migrationAdvisor = MigrationAdvisor()
@@ -304,11 +307,13 @@ final class HomebrewManagerViewModel: ObservableObject {
 
     init(
         runner: BrewRunner = .shared, activity: HomebrewActivity = .shared, updater: BrewCatalogUpdater? = nil,
-        runningApps: any RunningAppsProviding = WorkspaceRunningAppsProvider()
+        runningApps: any RunningAppsProviding = WorkspaceRunningAppsProvider(),
+        makeLeaver: @escaping @Sendable () -> CaskLeaveHomebrew = { HomebrewManagerViewModel.leaver() }
     ) {
         self.runner = runner
         self.activity = activity
         self.runningApps = runningApps
+        self.makeLeaver = makeLeaver
         self.updater = updater ?? BrewCatalogUpdater(runner: runner)
     }
 
@@ -429,33 +434,22 @@ final class HomebrewManagerViewModel: ObservableObject {
         requestConfirmation(action: .uninstallCasks, steps: [BrewBulkPlanning.uninstallStep(for: cask)], casks: [cask])
     }
 
-    /// Begin Leave Homebrew flow — shows confirmation sheet.
-    func requestLeaveHomebrew(cask: BrewCask) {
-        guard !isOperationRunning, !isUpdatingList else { return }
-        leaveForceQuit = false
-        leaveConfirmCask = cask
-    }
-
-    func cancelLeaveHomebrew() {
-        leaveConfirmCask = nil
-        leaveForceQuit = false
-    }
-
     /// Detach cask from Homebrew while keeping the app on disk (no zap).
     func confirmLeaveHomebrew() {
         guard let cask = leaveConfirmCask else { return }
-        let forceQuit = leaveForceQuit
-        leaveConfirmCask = nil
-        leaveForceQuit = false
+        let quitsApp = leaveQuitsApp
+        cancelLeaveHomebrew()
 
         startOperation(label: "Leaving Homebrew: \(cask.token)…", holdsApp: true) { [self] in
-            await leave(cask, forceQuit: forceQuit)
+            await leave(cask, quitsApp: quitsApp)
         }
     }
 
-    private func leave(_ cask: BrewCask, forceQuit: Bool) async {
+    private func leave(_ cask: BrewCask, quitsApp: Bool) async {
         do {
-            let result = try await CaskLeaveHomebrew().leave(cask: cask, forceQuitRunning: forceQuit) { [self] line in
+            let result = try await makeLeaver().leave(
+                cask: cask, quitRunning: quitsApp, confirmForceQuit: { [self] in await askForceQuit(of: $0) }
+            ) { [self] line in
                 Task { @MainActor in self.appendLog(line) }
             }
             casks.removeAll { $0.token == result.token }
@@ -466,6 +460,9 @@ final class HomebrewManagerViewModel: ObservableObject {
             // A failed restore is the one case where the app is not back in its place.
             if Task.isCancelled, !Self.isRestoreFailure(error) {
                 operationSummary = ["Stopped. The app stays installed."]
+                operationState = .stopped
+            } else if case .forceQuitDeclined = error as? CaskLeaveError {
+                operationSummary = [error.localizedDescription]
                 operationState = .stopped
             } else {
                 operationState = .failed(error.localizedDescription)

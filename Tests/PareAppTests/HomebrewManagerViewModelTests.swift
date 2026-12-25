@@ -692,11 +692,72 @@ final class HomebrewManagerViewModelTests: XCTestCase {
 
         vm.requestLeaveHomebrew(cask: cask)
         XCTAssertEqual(vm.leaveConfirmCask?.token, "zoom")
-        XCTAssertFalse(vm.leaveForceQuit)
+        XCTAssertFalse(vm.leaveQuitsApp)
 
-        vm.leaveForceQuit = true
+        vm.leaveQuitsApp = true
         vm.cancelLeaveHomebrew()
         XCTAssertNil(vm.leaveConfirmCask)
-        XCTAssertFalse(vm.leaveForceQuit)
+        XCTAssertFalse(vm.leaveQuitsApp)
+    }
+
+    private struct StubbornApp: OpenAppQuitting {
+        func quit(_ pids: [Int32], ofAppAt path: String) async -> OpenAppQuitResult { .stillRunning([ProcessID(pid: 10, startMicros: 1)]) }
+        func forceQuit(_ ids: [ProcessID], ofAppAt path: String) async -> Bool { false }
+    }
+
+    /// Leaves with the box ticked, up to the second question.
+    private func makeLeaveWaitingForAnAnswer(activity: HomebrewActivity) async throws -> HomebrewManagerViewModel {
+        let app = FileManager.default.temporaryDirectory.appendingPathComponent("LeaveAsk-\(UUID().uuidString)/Paint.app")
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: app.deletingLastPathComponent()) }
+        let open = FixedRunningApps(apps: [RunningApp(bundleIdentifier: nil, name: "Paint", bundleURL: app, processID: 10)])
+        let vm = HomebrewManagerViewModel(
+            runner: ScriptedBrew { _ in ScriptedBrew.ok("") }.runner, activity: activity,
+            makeLeaver: {
+                CaskLeaveHomebrew(
+                    applicationSearchPaths: [], fileManager: .default, uninstall: { _ in XCTFail("nothing may be uninstalled") },
+                    runningApps: open, quitter: StubbornApp()
+                )
+            }
+        )
+        vm.requestLeaveHomebrew(cask: BrewCask(
+            token: "paint", version: "1", autoUpdates: false, installedAppNames: ["Paint.app"], installDate: nil,
+            installedAppPaths: [app.path], canLeaveHomebrew: true
+        ))
+        vm.leaveQuitsApp = true
+        vm.confirmLeaveHomebrew()
+        try await waitUntil { vm.forceQuitQuestion != nil }
+        XCTAssertEqual(vm.forceQuitQuestion?.title, "Paint didn't quit")
+        XCTAssertEqual(vm.forceQuitQuestion?.message, "Force quit it? Unsaved changes will be lost.")
+        return vm
+    }
+
+    func testTheSecondQuestionDecidesTheLeave() async throws {
+        for isConfirmed in [false, true] {
+            let vm = try await makeLeaveWaitingForAnAnswer(activity: HomebrewActivity())
+
+            vm.answerForceQuit(isConfirmed)
+            try await waitUntil { !vm.isOperationRunning }
+
+            XCTAssertNil(vm.forceQuitQuestion)
+            switch vm.operationState {
+            case .stopped where !isConfirmed: XCTAssertEqual(vm.operationSummary, ["Paint is still open. Nothing was changed."])
+            case .failed(let message) where isConfirmed: XCTAssertEqual(message, "Paint is still open. Nothing was changed.")
+            default: XCTFail("\(isConfirmed): \(vm.operationState)")
+            }
+        }
+    }
+
+    /// Quitting Pare stops the leave while the question is still open.
+    func testStoppingAnswersTheSecondQuestionWithNo() async throws {
+        let activity = HomebrewActivity()
+        let vm = try await makeLeaveWaitingForAnAnswer(activity: activity)
+
+        activity.stopAll()
+        try await waitUntil { !vm.isOperationRunning && !activity.isChanging }
+
+        XCTAssertNil(vm.forceQuitQuestion)
+        XCTAssertEqual(vm.operationSummary, ["Stopped. The app stays installed."])
+        XCTAssertFalse(activity.isChanging)
     }
 }

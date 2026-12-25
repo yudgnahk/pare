@@ -81,7 +81,10 @@ public actor ProcessQuitter {
         return outcomes
     }
 
-    public func forceQuit(_ ids: [ProcessID], context: ProcessQuitContext) -> [ProcessID: ProcessQuitOutcome] {
+    /// With `bundlePath`, only what still runs from inside that app is ended.
+    public func forceQuit(
+        _ ids: [ProcessID], context: ProcessQuitContext, inside bundlePath: String? = nil
+    ) -> [ProcessID: ProcessQuitOutcome] {
         self.context = context
         var outcomes: [ProcessID: ProcessQuitOutcome] = [:]
         for id in ids {
@@ -90,7 +93,7 @@ public actor ProcessQuitter {
                 continue
             }
             asked.remove(id)
-            outcomes[id] = signal(id, force: true)
+            outcomes[id] = signal(id, force: true, inside: bundlePath)
         }
         return outcomes
     }

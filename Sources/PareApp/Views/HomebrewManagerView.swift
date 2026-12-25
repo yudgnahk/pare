@@ -70,7 +70,7 @@ struct HomebrewManagerView: View {
         .sheet(item: $viewModel.leaveConfirmCask) { cask in
             LeaveHomebrewConfirmSheet(
                 cask: cask,
-                forceQuit: $viewModel.leaveForceQuit,
+                quitsApp: $viewModel.leaveQuitsApp,
                 onCancel: { viewModel.cancelLeaveHomebrew() },
                 onConfirm: { viewModel.confirmLeaveHomebrew() }
             )

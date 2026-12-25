@@ -84,7 +84,7 @@ extension SnapshotRenderer {
         let casks = SnapshotFixtures.brewCasks
         return AnyView(HStack(alignment: .top, spacing: 12) {
             ForEach([casks[1], casks.first(where: \.removesLaunchItems)].compactMap { $0 }) { cask in
-                LeaveHomebrewConfirmSheet(cask: cask, forceQuit: .constant(false), onCancel: {}, onConfirm: {})
+                LeaveHomebrewConfirmSheet(cask: cask, quitsApp: .constant(false), onCancel: {}, onConfirm: {})
             }
         }.padding(12))
     }

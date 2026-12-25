@@ -28,6 +28,21 @@ struct BrewOperationSheet: View {
         .frame(width: AppTheme.Sheet.operationWidth, height: AppTheme.Sheet.operationHeight)
         .background(.regularMaterial)
         .interactiveDismissDisabled(isRunning)
+        .confirmationDialog(
+            viewModel.forceQuitQuestion?.title ?? "", isPresented: forceQuitAsked, titleVisibility: .visible,
+            presenting: viewModel.forceQuitQuestion
+        ) { _ in
+            Button("Force Quit", role: .destructive) { viewModel.answerForceQuit(true) }
+            // Return cancels: losing unsaved work must be a deliberate click.
+            Button("Cancel", role: .cancel) { viewModel.answerForceQuit(false) }
+                .keyboardShortcut(.defaultAction)
+        } message: { question in
+            Text(question.message)
+        }
+    }
+
+    private var forceQuitAsked: Binding<Bool> {
+        Binding(get: { viewModel.forceQuitQuestion != nil }, set: { if !$0 { viewModel.answerForceQuit(false) } })
     }
 
     private var header: some View {

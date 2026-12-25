@@ -1,10 +1,13 @@
 import Foundation
-import AppKit
 
 /// Errors raised while detaching a cask from Homebrew without deleting the app.
 public enum CaskLeaveError: Error, LocalizedError, Equatable {
     case cannotKeepApp(token: String)
     case appsRunning([String])
+    /// The user chose not to force quit these.
+    case forceQuitDeclined([String])
+    /// Survived the force quit, or opened again.
+    case stillOpen([String])
     /// Homebrew would end this app with a signal; it can be another copy.
     case quitFirst(String)
     case stageFailed(path: String, message: String)
@@ -17,7 +20,9 @@ public enum CaskLeaveError: Error, LocalizedError, Equatable {
             return "Pare can't find everything \(token) installed, so leaving Homebrew could delete it. Nothing was changed."
         case .appsRunning(let names):
             let list = names.joined(separator: ", ")
-            return "Quit \(list) before leaving Homebrew, or choose Force Quit."
+            return "Quit \(list) before leaving Homebrew, or let Pare quit it."
+        case .forceQuitDeclined(let names), .stillOpen(let names):
+            return "\(names.joined(separator: ", ")) \(names.count == 1 ? "is" : "are") still open. Nothing was changed."
         case .quitFirst(let name):
             return "Quit \(name) first."
         case .stageFailed(let path, let message):
@@ -55,17 +60,23 @@ public struct CaskLeaveHomebrew {
     public static let stagingFolder = PareStorage.homeDirectory.appending(path: "leaving", directoryHint: .isDirectory)
 
     public typealias UninstallRunner = @Sendable (String) async throws -> Void
+    /// Gets the names of the apps that did not quit; true only when the user agrees to lose their unsaved changes.
+    public typealias ForceQuitPrompt = @Sendable ([String]) async -> Bool
+    public typealias Sleep = @Sendable (UInt64) async throws -> Void
 
     private let applicationSearchPaths: [String]
     private let fileManager: FileManager
     private let uninstall: UninstallRunner
-    private let runningApps: any RunningAppsProviding
+    let runningApps: any RunningAppsProviding
+    let quitter: any OpenAppQuitting
+    let sleep: Sleep
     private let stagingParent: URL
 
     /// Production initializer — uses `BrewRunner` and `NSWorkspace`.
     public init(
         applicationSearchPaths: [String] = CaskLeaveHomebrew.defaultApplicationSearchPaths,
-        fileManager: FileManager = .default
+        fileManager: FileManager = .default,
+        quitter: any OpenAppQuitting
     ) {
         self.applicationSearchPaths = applicationSearchPaths
         self.fileManager = fileManager
@@ -74,6 +85,8 @@ public struct CaskLeaveHomebrew {
             _ = try await BrewRunner.shared.run(["uninstall", "--cask", token])
         }
         self.runningApps = WorkspaceRunningAppsProvider()
+        self.quitter = quitter
+        self.sleep = { try await Task.sleep(nanoseconds: $0) }
     }
 
     /// Testable initializer with injectable dependencies.
@@ -81,13 +94,17 @@ public struct CaskLeaveHomebrew {
         applicationSearchPaths: [String],
         fileManager: FileManager,
         uninstall: @escaping UninstallRunner,
-        runningApps: any RunningAppsProviding
+        runningApps: any RunningAppsProviding,
+        quitter: any OpenAppQuitting,
+        sleep: @escaping Sleep = { try await Task.sleep(nanoseconds: $0) }
     ) {
         self.applicationSearchPaths = applicationSearchPaths
         self.fileManager = fileManager
         self.stagingParent = fileManager.temporaryDirectory
         self.uninstall = uninstall
         self.runningApps = runningApps
+        self.quitter = quitter
+        self.sleep = sleep
     }
 
     // MARK: - Path helpers (pure / testable)
@@ -220,37 +237,22 @@ public struct CaskLeaveHomebrew {
 
     // MARK: - Leave
 
-    /// Detaches `cask` from Homebrew; `forceQuitRunning` kills its running apps first, otherwise they refuse it.
+    /// Detaches `cask` from Homebrew; `quitRunning` asks its open apps to quit first, otherwise they refuse it.
     public func leave(
         cask: BrewCask,
-        forceQuitRunning: Bool = false,
+        quitRunning: Bool = false,
+        confirmForceQuit: @escaping ForceQuitPrompt = { _ in false },
         onProgress: @escaping @Sendable (String) -> Void = { _ in }
     ) async throws -> CaskLeaveResult {
         var messages: [String] = []
 
         let appPaths = try appsToKeep(of: cask)
 
-        let running = Self.runningApps(
-            among: appPaths,
-            runningPaths: runningAppPaths()
-        )
-        if !running.isEmpty {
-            if forceQuitRunning {
-                onProgress("Force-quitting: \(running.joined(separator: ", "))…")
-                await Self.quitApps(at: appPaths)
-                try Task.checkCancellation()
-                // Re-check after quit attempt.
-                let stillRunning = Self.runningApps(
-                    among: appPaths,
-                    runningPaths: runningAppPaths()
-                )
-                if !stillRunning.isEmpty {
-                    throw CaskLeaveError.appsRunning(stillRunning)
-                }
-                messages.append("Force-quit: \(running.joined(separator: ", "))")
-            } else {
-                throw CaskLeaveError.appsRunning(running)
-            }
+        if quitRunning {
+            messages += try await quitOpenApps(at: appPaths, confirmForceQuit: confirmForceQuit, onProgress: onProgress)
+        } else {
+            let running = Self.runningApps(among: appPaths, runningPaths: runningApps.runningApps().compactMap { $0.bundleURL?.path })
+            guard running.isEmpty else { throw CaskLeaveError.appsRunning(running) }
         }
 
         let stagingRoot = stagingParent
@@ -326,27 +328,5 @@ public struct CaskLeaveHomebrew {
             preservedAppPaths: preserved,
             messages: messages
         )
-    }
-
-    // MARK: - Private
-
-    private func runningAppPaths() -> [String] { runningApps.runningApps().compactMap { $0.bundleURL?.path } }
-
-    @MainActor
-    private static func quitApps(at paths: [URL]) async {
-        let targets = Set(paths.map { $0.standardizedFileURL.path })
-        let apps = NSWorkspace.shared.runningApplications.filter { app in
-            guard let path = app.bundleURL?.standardizedFileURL.path else { return false }
-            return targets.contains(path)
-        }
-        for app in apps {
-            app.terminate()
-        }
-        try? await Task.sleep(nanoseconds: 800_000_000)
-        guard !Task.isCancelled else { return }
-        for app in apps where !app.isTerminated {
-            app.forceTerminate()
-        }
-        try? await Task.sleep(nanoseconds: 300_000_000)
     }
 }

@@ -7,11 +7,13 @@ public struct RunningApp: Sendable, Equatable {
     public let bundleIdentifier: String?
     public let name: String
     public let bundleURL: URL?
+    public let processID: Int32?
 
-    public init(bundleIdentifier: String?, name: String, bundleURL: URL? = nil) {
+    public init(bundleIdentifier: String?, name: String, bundleURL: URL? = nil, processID: Int32? = nil) {
         self.bundleIdentifier = bundleIdentifier
         self.name = name
         self.bundleURL = bundleURL
+        self.processID = processID
     }
 }
 
@@ -25,15 +27,19 @@ public struct WorkspaceRunningAppsProvider: RunningAppsProviding {
 
     public func runningApps() -> [RunningApp] {
         NSWorkspace.shared.runningApplications.map { app in
-            Self.app(bundleIdentifier: app.bundleIdentifier, localizedName: app.localizedName, bundleURL: app.bundleURL)
+            Self.app(
+                bundleIdentifier: app.bundleIdentifier, localizedName: app.localizedName, bundleURL: app.bundleURL,
+                processID: app.processIdentifier
+            )
         }
     }
 
-    static func app(bundleIdentifier: String?, localizedName: String?, bundleURL: URL?) -> RunningApp {
+    static func app(bundleIdentifier: String?, localizedName: String?, bundleURL: URL?, processID: Int32? = nil) -> RunningApp {
         RunningApp(
             bundleIdentifier: bundleIdentifier,
             name: localizedName ?? bundleIdentifier ?? bundleURL?.lastPathComponent ?? "",
-            bundleURL: bundleURL
+            bundleURL: bundleURL,
+            processID: processID
         )
     }
 }
