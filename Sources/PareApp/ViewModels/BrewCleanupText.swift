@@ -22,6 +22,8 @@ struct BrewCleanupTask: Equatable {
     /// The footer asks its question; only a click on its button starts the run.
     private(set) var isConfirmArmed = false
     private(set) var isStopping = false
+    /// The run found more to delete than the user had seen, so nothing ran and the Review shows the new list.
+    private(set) var hasChangedList = false
 
     var phase: TaskPhase {
         guard isStarted else { return .review }
@@ -39,6 +41,7 @@ struct BrewCleanupTask: Equatable {
         var next = self
         next.step = step
         next.isConfirmArmed = false
+        next.hasChangedList = false
         return next
     }
 
@@ -52,6 +55,14 @@ struct BrewCleanupTask: Equatable {
     func started() -> BrewCleanupTask {
         var next = showing(.running)
         next.isStarted = true
+        return next
+    }
+
+    func backToReview(with preview: BrewCleanupPreview) -> BrewCleanupTask {
+        var next = showing(.ready(preview))
+        next.isStarted = false
+        next.isStopping = false
+        next.hasChangedList = true
         return next
     }
 
@@ -80,6 +91,7 @@ enum BrewCleanupText {
     static let primaryTitle = "Clean Up with Homebrew"
     static let primarySymbol = "sparkles"
     static let confirmTitle = "Clean Up"
+    static let listChanged = "The list changed after you confirmed. Nothing was deleted. Look at it again."
     static let notViaTrash = "Not via the Trash."
     /// The busy line of other tasks: "Waiting for “Homebrew cleanup”."
     static let runningLabel = "Homebrew cleanup"
@@ -187,7 +199,7 @@ enum BrewCleanupText {
     }
 
     static func header(_ task: BrewCleanupTask) -> TaskHeaderModel {
-        let said = task.preview.map(total) ?? message(task)
+        let said = task.hasChangedList ? listChanged : task.preview.map(total) ?? message(task)
         return TaskHeaderModel(
             backTitle: AppDestination.homebrew.title, title: title(task), facts: facts(task),
             announcement: [title(task), facts(task), said].compactMap { $0 }.joined(separator: " ")
@@ -206,6 +218,7 @@ enum BrewCleanupText {
             primary: TaskAction(
                 title: primaryTitle, symbol: primarySymbol, isDestructive: true, isEnabled: waitingFor == nil
             ) { arm(true) },
+            warnings: task.hasChangedList ? [listChanged] : [],
             confirm: TaskConfirm(
                 question: question(preview), confirmTitle: confirmTitle,
                 isArmed: task.isConfirmArmed && waitingFor == nil, setArmed: arm, run: confirm

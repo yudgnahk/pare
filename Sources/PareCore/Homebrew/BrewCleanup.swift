@@ -16,6 +16,11 @@ public struct BrewCleanupPreview: Sendable, Equatable {
     public var totalBytes: Int64 { reportedTotalBytes ?? items.reduce(0) { $0 + $1.bytes } }
     public var isEmpty: Bool { items.isEmpty }
 
+    /// Fewer items are fine: the user agreed to delete all of them.
+    func hasPaths(missingFrom reviewed: BrewCleanupPreview) -> Bool {
+        !Set(items.map(\.path)).isSubset(of: reviewed.items.map(\.path))
+    }
+
     /// Parses `Would remove: <path> (<N files, >size)` lines and the `would free approximately <size>` summary.
     public static func parse(_ output: String) -> BrewCleanupPreview {
         var items: [BrewCleanupItem] = []
@@ -63,12 +68,15 @@ public struct BrewCleanupPreview: Sendable, Equatable {
 public enum BrewCleanupError: Error, LocalizedError, Equatable {
     case notConfirmed
     case nothingToClean
+    /// Homebrew would now delete something the user did not see; nothing was deleted.
+    case listChanged(BrewCleanupPreview)
     case timedOut(seconds: Int)
 
     public var errorDescription: String? {
         switch self {
         case .notConfirmed: return "Homebrew cleanup needs confirmation first."
         case .nothingToClean: return "Homebrew has nothing to clean up."
+        case .listChanged: return "The list changed after you confirmed. Nothing was deleted."
         case .timedOut(let seconds): return "Homebrew did not finish within \(seconds) seconds and was stopped."
         }
     }
@@ -103,12 +111,15 @@ public struct BrewCleanupAction: Sendable {
         }
     }
 
-    /// Re-runs the preview, then `brew cleanup`, and returns that preview; needs explicit confirmation.
+    /// Asks for the list again, then runs `brew cleanup` and returns that list. `reviewed` is the list the user confirmed,
+    /// nil when nobody did; a path that is not on it stops the run.
     /// Cancelling the task or hitting the timeout terminates brew and throws.
-    public func run(confirmed: Bool, onLine: @escaping @Sendable (String) -> Void) async throws -> BrewCleanupPreview {
-        guard confirmed else { throw BrewCleanupError.notConfirmed }
+    public func run(confirming reviewed: BrewCleanupPreview?, onLine: @escaping @Sendable (String) -> Void) async throws -> BrewCleanupPreview {
+        guard let reviewed else { throw BrewCleanupError.notConfirmed }
         let fresh = try await preview()
+        try Task.checkCancellation()
         guard !fresh.isEmpty else { throw BrewCleanupError.nothingToClean }
+        guard !fresh.hasPaths(missingFrom: reviewed) else { throw BrewCleanupError.listChanged(fresh) }
         let runner = runner
         try await Self.withTimeout(seconds: cleanupTimeoutSeconds) {
             for try await line in runner.stream(Self.cleanupArguments) {

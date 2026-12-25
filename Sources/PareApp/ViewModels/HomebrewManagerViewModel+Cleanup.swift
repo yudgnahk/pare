@@ -43,12 +43,12 @@ extension HomebrewManagerViewModel {
 
     /// Only from the armed footer: Homebrew deletes outside the Trash.
     func confirmCleanup() {
-        guard let task = cleanup, task.isConfirmArmed, task.preview != nil else { return }
+        guard let task = cleanup, task.isConfirmArmed, let reviewed = task.preview else { return }
         // Refused at the last moment: the Review stays and says what it waits for.
         guard taskRunWaitsFor == nil else { return cleanup = task.armed(false) }
         clearLog()
         cleanup = task.started()
-        cleanupRun = Task { await runCleanup() }
+        cleanupRun = Task { await runCleanup(of: reviewed) }
     }
 
     /// Stops a running `brew cleanup`; whatever Homebrew already deleted stays deleted.
@@ -58,15 +58,19 @@ extension HomebrewManagerViewModel {
         cleanupRun?.cancel()
     }
 
-    private func runCleanup() async {
+    private func runCleanup(of reviewed: BrewCleanupPreview) async {
         let step: BrewCleanupTask.Step
         do {
-            let actedOn = try await cleanupAction.run(confirmed: true) { [weak self] line in
+            let actedOn = try await cleanupAction.run(confirming: reviewed) { [weak self] line in
                 Task { @MainActor in self?.appendLog(line) }
             }
             step = .finished(freedBytes: actedOn.totalBytes)
         } catch BrewCleanupError.nothingToClean {
             step = .nothingToClean
+        } catch BrewCleanupError.listChanged(let fresh) {
+            cleanupRun = nil
+            cleanup = cleanup?.backToReview(with: fresh)
+            return
         } catch {
             let hasExited = await activity.waitForCommands(seconds: Self.stopTimeoutSeconds)
             step = hasExited ? BrewCleanupText.end(of: error) : .stillRunning

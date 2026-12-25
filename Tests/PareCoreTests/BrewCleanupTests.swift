@@ -59,7 +59,7 @@ final class BrewCleanupTests: XCTestCase {
         let action = BrewCleanupAction(runner: BrewRunner(brewPath: "/fake/bin/brew", processRunner: stub))
 
         do {
-            _ = try await action.run(confirmed: false) { _ in }
+            _ = try await action.run(confirming: nil) { _ in }
             XCTFail("must refuse without confirmation")
         } catch {
             XCTAssertEqual(error as? BrewCleanupError, .notConfirmed)
@@ -75,7 +75,7 @@ final class BrewCleanupTests: XCTestCase {
         let action = BrewCleanupAction(runner: BrewRunner(brewPath: "/fake/bin/brew", processRunner: stub))
         let log = LineCollector()
 
-        let actedOn = try await action.run(confirmed: true) { log.append($0) }
+        let actedOn = try await action.run(confirming: BrewCleanupPreview.parse(Self.preview)) { log.append($0) }
 
         XCTAssertEqual(stub.invocations.map(\.arguments), [["cleanup", "-n"], ["cleanup"]])
         XCTAssertEqual(actedOn.items.count, 4)
@@ -86,7 +86,7 @@ final class BrewCleanupTests: XCTestCase {
         let stub = StubProcessRunner(result: ProcessResult(standardOutput: Self.preview, standardError: "", exitCode: 0))
         let action = BrewCleanupAction(runner: BrewRunner(brewPath: "/fake/bin/brew", processRunner: stub))
 
-        _ = try await action.run(confirmed: true) { _ in }
+        _ = try await action.run(confirming: BrewCleanupPreview.parse(Self.preview)) { _ in }
 
         XCTAssertEqual(stub.environments.count, 2)
         for env in stub.environments {
@@ -101,12 +101,31 @@ final class BrewCleanupTests: XCTestCase {
         for (name, stub, expected) in [("empty", empty, BrewCleanupError.nothingToClean as Error?), ("failing", failing, nil)] {
             let action = BrewCleanupAction(runner: BrewRunner(brewPath: "/fake/bin/brew", processRunner: stub))
             do {
-                _ = try await action.run(confirmed: true) { _ in }
+                _ = try await action.run(confirming: BrewCleanupPreview.parse(Self.preview)) { _ in }
                 XCTFail("\(name): must not run")
             } catch {
                 if let expected { XCTAssertEqual(error as? BrewCleanupError, expected as? BrewCleanupError, name) }
             }
             XCTAssertEqual(stub.invocations.map(\.arguments), [["cleanup", "-n"]], name)
+        }
+    }
+
+    /// Fewer items than confirmed are fine; one that nobody saw is not.
+    func testAPathThatWasNotReviewedStopsTheRun() async throws {
+        let reviewed = BrewCleanupPreview.parse(Self.preview)
+        let extra = "Would remove: /opt/homebrew/Cellar/wget/1.24.5 (91 files, 4.5MB)"
+        let fewer = Self.preview.split(separator: "\n").filter { $0.hasPrefix("Would remove: ") }.prefix(1).joined(separator: "\n")
+        for (name, output, runs) in [("more", Self.preview + "\n" + extra, false), ("another", extra, false), ("fewer", fewer, true)] {
+            let stub = StubProcessRunner(result: ProcessResult(standardOutput: output, standardError: "", exitCode: 0))
+            let action = BrewCleanupAction(runner: BrewRunner(brewPath: "/fake/bin/brew", processRunner: stub))
+            do {
+                _ = try await action.run(confirming: reviewed) { _ in }
+                XCTAssertTrue(runs, name)
+            } catch {
+                XCTAssertFalse(runs, name)
+                XCTAssertEqual(error as? BrewCleanupError, .listChanged(BrewCleanupPreview.parse(output)), name)
+            }
+            XCTAssertEqual(stub.invocations.map(\.arguments), [["cleanup", "-n"]] + (runs ? [["cleanup"]] : []), name)
         }
     }
 
@@ -131,7 +150,7 @@ final class BrewCleanupTests: XCTestCase {
                                        cleanupTimeoutSeconds: 0.2)
 
         do {
-            _ = try await action.run(confirmed: true) { _ in }
+            _ = try await action.run(confirming: BrewCleanupPreview.parse(Self.preview)) { _ in }
             XCTFail("a hung cleanup must time out")
         } catch {
             guard case .timedOut = error as? BrewCleanupError else { return XCTFail("expected .timedOut, got \(error)") }
@@ -143,7 +162,7 @@ final class BrewCleanupTests: XCTestCase {
     func testCancelledCleanupThrowsInsteadOfFinishing() async throws {
         let hanging = HangingProcessRunner(previewOutput: Self.preview)
         let action = BrewCleanupAction(runner: BrewRunner(brewPath: "/fake/bin/brew", processRunner: hanging))
-        let task = Task { try await action.run(confirmed: true) { _ in } }
+        let task = Task { try await action.run(confirming: BrewCleanupPreview.parse(Self.preview)) { _ in } }
         try await Task.sleep(nanoseconds: 200_000_000)
 
         task.cancel()

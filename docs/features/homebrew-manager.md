@@ -256,7 +256,7 @@ Terminal, or Paseo) with "Quit X first." Stop, or quitting Pare, ends the wait a
 ## `brew cleanup`
 
 `BrewCleanup` previews with `brew cleanup -n` and runs only after confirmation. Before running it
-re-runs the preview and refuses when nothing is left. Never `--prune=all`, never sudo. It deletes
+re-runs the preview and refuses when nothing is left, or when it lists a path the user did not see. Never `--prune=all`, never sudo. It deletes
 directly, not through the Trash, and has no Undo: Homebrew owns those files, and moving kegs behind
 its back would leave stale links.
 
@@ -271,10 +271,11 @@ Screen: `BrewCleanupScreen`.
 - **Second look.** `Clean Up with Homebrew` never has Return. It turns the footer into "Deletes 6 items (~X). Not via
   the Trash." with `Cancel` and `Clean Up` (`TaskFooterModel.confirm`, drawn by `InlineConfirm`). Esc and Return cancel;
   `Clean Up` needs a click. `confirmCleanup` does nothing unless the question is open over a list on screen.
-- **What the run may delete.** As before: `BrewCleanupAction.run` asks Homebrew for the list again and stops when it is
-  empty; then Homebrew decides. The new list is not compared with the one on screen. To keep the two close, coming back to
-  the Review from another page asks again (`refreshReview`): the question closes and the button is gone until the new list
-  is there.
+- **What the run may delete.** `BrewCleanupAction.run(confirming:)` gets the list on screen and asks Homebrew for it again.
+  A path that was not on screen stops the run before it deletes anything: the Review comes back with the new list and "The list
+  changed after you confirmed. Nothing was deleted. Look at it again." Fewer items are fine, and an empty list ends the task.
+  Coming back to the Review from another page also asks again (`refreshReview`): the question closes and the button is gone
+  until the new list is there.
 - **Start.** Waits for a task in Progress and for work without a task screen (`taskRunWaitsFor`); the Review then stays,
   with "Waiting for “…”." Progress is published in the same step as the click, so nothing starts in between.
 - **Progress.** The log, open, and `Stop`. Stop cancels the run, which sends brew SIGINT; Pare waits up to 15 s for brew

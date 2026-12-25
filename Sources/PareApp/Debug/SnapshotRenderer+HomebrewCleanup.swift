@@ -2,13 +2,16 @@
 import PareCore
 import SwiftUI
 
-/// `brew cleanup` on the task screen: the preview, the armed question, nothing to clean and a finished run; `10za` to `10zd`.
+/// `brew cleanup` on the task screen: the preview, the armed question, nothing to clean and a finished run; `10za` to `10ze`.
 extension SnapshotRenderer {
     static var homebrewCleanupScenes: [Scene] {
         let ready = BrewCleanupTask().showing(.ready(cleanupPreview))
         return [
             cleanup("10za-homebrew-cleanup-preview") { $0.applySnapshotCleanup(ready) },
             cleanup("10zb-homebrew-cleanup-confirm") { $0.applySnapshotCleanup(ready.armed(true)) },
+            cleanup("10ze-homebrew-cleanup-list-changed") {
+                $0.applySnapshotCleanup(ready.started().backToReview(with: cleanupPreview))
+            },
             cleanup("10zc-homebrew-cleanup-nothing") { $0.applySnapshotCleanup(BrewCleanupTask().showing(.nothingToClean)) },
             cleanup("10zd-homebrew-cleanup-done") { model in
                 model.applySnapshotCleanup(

@@ -292,6 +292,25 @@ final class BrewCleanupTaskTests: XCTestCase {
         try await waitUntil { vm.loadState != .loading }
     }
 
+    func testAListThatGrewComesBackToTheReview() async throws {
+        let longer = BrewCleanupFixture.listing + "\nWould remove: /opt/homebrew/Cellar/wget/1.24.5 (91 files, 4.5MB)"
+        let brew = scripted(preview: { ScriptedBrew.ok($0 == 1 ? BrewCleanupFixture.listing : longer) })
+        let vm = try await makeReadyModel(brew)
+        vm.armCleanupConfirm(true)
+        vm.confirmCleanup()
+        try await waitUntil { vm.cleanup?.phase == .review }
+
+        XCTAssertFalse(brew.commands.contains(["cleanup"]), "Nothing was deleted")
+        XCTAssertEqual(vm.cleanup?.preview, BrewCleanupPreview.parse(longer))
+        XCTAssertEqual(try footer(of: vm).warnings, [Text.listChanged])
+        XCTAssertEqual(try footer(of: vm).confirm?.isArmed, false, "The new list needs its own two clicks")
+
+        vm.armCleanupConfirm(true)
+        vm.confirmCleanup()
+        try await waitUntil { vm.cleanup?.phase == .result }
+        XCTAssertEqual(brew.commands.last, ["cleanup"], "The same list again runs")
+    }
+
     func testARunThatFindsNothingLeftDeletesNothing() async throws {
         let brew = scripted(preview: { $0 == 1 ? ScriptedBrew.ok(BrewCleanupFixture.listing) : ScriptedBrew.ok("") })
         let vm = try await makeReadyModel(brew)

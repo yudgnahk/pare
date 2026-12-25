@@ -167,6 +167,8 @@ largest (⌘+), a click on **Export** still opens its menu, also with Keyboard N
 **12. Homebrew and App Manager.** Homebrew: preview `brew cleanup` (don't run it on your main Mac).
 App Manager: uninstall a small throwaway app only.
 *Expected:* the cleanup preview lists exactly what it will delete, and a run can be stopped.
+On a spare Mac, open that preview, `brew upgrade` a formula in Terminal, then confirm: the list comes back with the old version
+in it and "The list changed after you confirmed.", and nothing is gone yet.
 On a spare Mac, upgrade a large cask and press Stop right after the log says "Removing App": the Result does not say
 "Upgraded", names the missing app, and its `brew reinstall --cask --force …` command brings the app back.
 Uninstall shows an app's files in groups: "Goes to the Trash", "Your choice", "Stays on this Mac". "Show paths" opens a
