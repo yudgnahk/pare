@@ -30,6 +30,10 @@ struct ProcessQuitBarModel: Equatable {
 
         /// Ends processes, so it takes a deliberate click and never a key.
         var isDestructive: Bool { action == .quit || action == .forceQuit }
+
+        /// How long the button takes no mouse click after its question appears. `Force Quit` comes by itself, seconds later,
+        /// where the waiting button was.
+        var clickDelay: TimeInterval { action == .forceQuit ? 1 : ClickArming.delay }
     }
 
     static let maxListedNames = 5

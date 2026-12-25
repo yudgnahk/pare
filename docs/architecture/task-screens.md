@@ -56,7 +56,8 @@ button was. Two rules, both only for the mouse; keys and VoiceOver pass:
 The footer arms on each phase change and, in Review, when its title, facts, warnings, primary or whether that is on changes
 (`TaskFooterContent`). `Cancel` has only `RepeatedClick`. `ClickArming` also guards the risky answers of `InlineConfirm` and
 `InlineQuestionCard`, the action of a shell notice, `Quit and Continue` and `Remove From Homebrew` in an uninstall Result,
-and `Eject`. Give it to every new button that starts work and can appear by itself or in the place of another:
+`Eject`, and `Quit` and `Force Quit` in the Processes bar; `Force Quit` waits 1 s, because it appears by itself. Give it to
+every new button that starts work and can appear by itself or in the place of another:
 `armsClicks(_:for:)` and `arming.press`.
 
 ## One task in Progress

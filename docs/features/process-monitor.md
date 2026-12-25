@@ -289,6 +289,8 @@ picks the state: a running quit, then the open question, the last result, the ti
 - **At most five names**, then `and 2 more`; the tooltip has them all. The warning wraps and is never cut.
 - **Nothing destructive has a key.** Return and Esc answer `Cancel`, wherever the focus is. ⌘⌫ only asks, and still deletes text in a
   text field. The second click of a double click never confirms, because `Quit 2` appears where `Quit…` was.
+  For the same reason neither risky button takes a mouse click at once: `Quit` after 0.5 s, `Force Quit` after 1 s, because it
+  appears by itself where the waiting button was (`ClickArming`).
 - **Cancel** is also a click elsewhere, another tab and a closed window. The click that cancels does nothing else on the
   page: `OutsideClickReader` swallows it, and `toggleSelection` and `toggle` only cancel while a question is open. No timer answers.
 - **One question at a time.** A second request while one is open, or during a quit, is ignored. A row's `Quit` asks about that

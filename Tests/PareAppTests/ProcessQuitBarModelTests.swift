@@ -38,6 +38,15 @@ final class ProcessQuitBarModelTests: XCTestCase {
         XCTAssertTrue(model.buttons.allSatisfy(\.isEnabled))
     }
 
+    /// `Force Quit` replaces the waiting button by itself, so an impatient click must not reach it.
+    func testTheRiskyButtonsTakeNoClickAtOnce() throws {
+        let quit = try XCTUnwrap(Model(.ask(request(["Figma"]))).buttons.first(where: \.isDestructive))
+        let force = try XCTUnwrap(Model(.askForce(request(["Figma"]))).buttons.first(where: \.isDestructive))
+        XCTAssertEqual(quit.clickDelay, 0.5)
+        XCTAssertEqual(force.action, .forceQuit)
+        XCTAssertEqual(force.clickDelay, 1)
+    }
+
     func testFiveNamesThenACount() {
         let names = (1...7).map { "p\($0)" }
         XCTAssertEqual(Model(.selected(names: names, memoryBytes: 0)).names, "p1, p2, p3, p4, p5, and 2 more")

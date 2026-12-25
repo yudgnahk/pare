@@ -11,6 +11,7 @@ struct ProcessQuitBar: View {
     @Environment(\.runningTaskLabel) private var runningTask
     @FocusState private var focused: ProcessQuitBarModel.Action?
     @AccessibilityFocusState private var spokenFocus: ProcessQuitBarModel.Action?
+    @State private var arming = ClickArming()
 
     var body: some View {
         let model = ProcessQuitBarModel(state, busyLabel: runningTask)
@@ -29,6 +30,7 @@ struct ProcessQuitBar: View {
         .floatingBar(tint: model.tone == .review ? AppTheme.review : nil)
         .bottomBar()
         .background(keys(model))
+        .armsClicks(arming, for: state.questionID)
         .onAppear { focusSafeAnswer(state.questionID) }
         .onChange(of: state.questionID, perform: focusSafeAnswer)
     }
@@ -111,9 +113,13 @@ struct ProcessQuitBar: View {
     }
 
     private func perform(_ button: ProcessQuitBarModel.Button) {
-        // A double click on "Quit…" lands on "Quit 2", which appears in its place: that is one answer, not two.
-        if button.isDestructive, RepeatedClick.isOne(NSApp?.currentEvent) { return }
-        switch button.action {
+        // "Quit 2" appears where "Quit…" was, and "Force Quit" where the waiting button was.
+        guard button.isDestructive else { return run(button.action) }
+        arming.press(after: button.clickDelay) { run(button.action) }
+    }
+
+    private func run(_ action: ProcessQuitBarModel.Action) {
+        switch action {
         case .clear: viewModel.clearSelection()
         case .ask: viewModel.requestQuit()
         case .cancel: viewModel.cancelQuestion()

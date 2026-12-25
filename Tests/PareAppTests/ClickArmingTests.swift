@@ -84,6 +84,14 @@ final class ClickArmingTests: XCTestCase {
         XCTAssertFalse(arming.accepts(try? click(at: 120.1)), "the page has not been drawn again yet")
     }
 
+    func testALongerMomentHoldsLonger() throws {
+        let arming = armed()
+        time = 100.8
+        XCTAssertFalse(arming.accepts(try click(at: 100.8), after: 1))
+        time = 101.2
+        XCTAssertTrue(arming.accepts(try click(at: 101.2), after: 1))
+    }
+
     // MARK: - What the footer arms for
 
     private func content(

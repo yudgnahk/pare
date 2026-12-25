@@ -124,6 +124,7 @@ cancel, and that click ticks and opens nothing. Double-click **Quit…**: it onl
 `Quit qtest-sleep` until **Done**.
 Force quit: run `/bin/bash -c 'trap "" TERM; while :; do sleep 1; done' &`, search `bash` and **Quit** the row of that PID (in its
 tooltip). After 5 s the bar turns red with `bash didn't quit`. **Cancel** leaves it running; asked again, only **Force Quit** ends it.
+Ask a third time and click the waiting button now and then until the bar turns red: that click force quits nothing.
 While something is ticked, Pare itself and system processes (for example anything under `/usr/libexec`) show a lock whose tooltip gives
 the reason ("Can't quit: Part of macOS.", "Can't quit: This is Pare."). With Paseo running, agents
 show their project, and "Open in Paseo" under the pointer; they get a lock too ("Close it in Paseo.").
