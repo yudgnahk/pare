@@ -35,7 +35,7 @@ extension SnapshotRenderer {
             tab("10m-homebrew-remove-record", .casks, width: AppTheme.Window.minWidth) { model in
                 model.casks.first(where: \.removesLoginItems).map(model.uninstall(cask:))
             },
-        ] + homebrewRunScenes + homebrewAdoptScenes + homebrewLeaveScenes
+        ] + homebrewRunScenes + homebrewAdoptScenes + homebrewLeaveScenes + homebrewCleanupScenes
     }
 
     private static func tab(
