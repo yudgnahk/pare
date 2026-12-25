@@ -15,7 +15,7 @@ Sources/
     Scanning/        # ScanRule, ScanRunner, RuleCatalog, ScanPolicy(+*), folder sizing
     Rules/           # One file per ScanRule
     Cleanup/         # CleanupEngine (actor), transactions, restore, exclusions, in-use checks
-    AppManager/ Homebrew/ Maintenance/ Docker/ Processes/ DiskHealth/ Growth/ CacheActivity/
+    AppManager/ AppUpdate/ Homebrew/ Maintenance/ Docker/ Processes/ DiskHealth/ Growth/ CacheActivity/
     Owners/          # Which app, tool or project a path belongs to
     ProjectDiscovery/ ToolTrust/ Execution/   # project roots, git evidence; confirmed tools
   PareApp/           # Navigation/, ViewModels/ (@MainActor), Views/, Tasks/, Theme/, Debug/ (snapshots)
