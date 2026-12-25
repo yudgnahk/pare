@@ -147,14 +147,9 @@ extension SnapshotRenderer {
         ))
     }
 
-    /// Quick Clean, Deep Clean and Clean Selected side by side.
-    private static func cleanSheets(_ store: AppModelStore) -> AnyView {
+    private static func cleanSheet(_ store: AppModelStore) -> AnyView {
         let view = ScanDashboardView(viewModel: store.scan, volume: store.volume, exclusions: store.exclusions)
-        return AnyView(HStack(spacing: 0) {
-            sheet(view.quickCleanConfig)
-            sheet(view.deepCleanConfig)
-            sheet(view.selectedCleanConfig)
-        }.fixedSize(horizontal: false, vertical: true))
+        return AnyView(sheet(view.selectedCleanConfig).fixedSize(horizontal: false, vertical: true))
     }
 
     private static func sheet(_ config: CleanConfirmationSheet.Config) -> AnyView {
@@ -235,7 +230,7 @@ extension SnapshotRenderer {
                 store.scan.setOwnerFilter(ScanDashboardViewModel.otherChipId)
                 store.scan.cleanSections.forEach { store.scan.toggleCleanExpanded($0.group) }
             },
-            Scene(name: "03h-clean-sheets-all-categories", destination: .smartScan, width: 1400, height: 700, sheet: cleanSheets) { store in
+            Scene(name: "03h-clean-sheet-all-categories", destination: .smartScan, width: 480, height: 700, sheet: cleanSheet) { store in
                 store.scan.applySnapshotResults(
                     SnapshotFixtures.scanReport, cacheActivity: SnapshotFixtures.cacheActivity, owners: SnapshotFixtures.ownerInputs
                 )
@@ -262,7 +257,7 @@ extension SnapshotRenderer {
                 CleanCategory.allCases.forEach(store.scan.toggleCleanExpanded)
                 store.scan.toggleSmallRowsExpanded(.appCaches)
             },
-            Scene(name: "03e-clean-sheets", destination: .smartScan, width: 1400, sheet: cleanSheets) { store in
+            Scene(name: "03e-clean-sheet", destination: .smartScan, width: 480, sheet: cleanSheet) { store in
                 store.scan.applySnapshotResults(SnapshotFixtures.onlyCopyReport, owners: SnapshotFixtures.ownerInputs)
                 // One safe cache unticked, every Review row ticked.
                 let cache = store.scan.cleanRows.first { $0.record.riskLevel == .safe }

@@ -3,8 +3,6 @@ import PareCore
 
 /// Which cleanup confirmation sheet is pending.
 enum PendingCleanup: String, Identifiable, Equatable {
-    case quick
-    case deep
     case selected
     /// Disk Analyzer tray; distinct from `.selected` so neither screen can confirm the other's request.
     case diskReview
@@ -118,24 +116,9 @@ final class CleanupCoordinator: ObservableObject {
         let permanently = router.deletesCachesPermanently
         Task(priority: .userInitiated) {
             do {
-                let result: CleanupResult
-                switch kind {
-                case .quick:
-                    result = try await engine.quickClean(
-                        findings: findings, profileName: "all", deletesCachesPermanently: permanently
-                    )
-                case .deep:
-                    result = try await engine.deepClean(
-                        findings: findings,
-                        profileName: "all",
-                        confirmed: true,
-                        deletesCachesPermanently: permanently
-                    )
-                case .selected, .diskReview:
-                    result = try await engine.clean(
-                        findings: findings, profileName: "all", deletesCachesPermanently: permanently
-                    )
-                }
+                let result = try await engine.clean(
+                    findings: findings, profileName: "all", deletesCachesPermanently: permanently
+                )
                 undoTransaction = result.transaction.flatMap(CleanupUndoPlan.restorable(in:))
                 lastResult = result
                 lastOutcome = CleanupOutcome(result: result)

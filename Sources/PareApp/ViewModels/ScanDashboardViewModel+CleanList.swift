@@ -267,7 +267,7 @@ extension ScanDashboardViewModel {
 
     /// Replaces the big number when nothing is ticked.
     var heroEmptyTitle: String {
-        foundCandidateStats.deepCount == 0 ? "Nothing to clean" : "Nothing selected"
+        foundCandidateStats.cleanableCount == 0 ? "Nothing to clean" : "Nothing selected"
     }
 
     /// Ticked items the active owner chip hides; a clean still takes them.

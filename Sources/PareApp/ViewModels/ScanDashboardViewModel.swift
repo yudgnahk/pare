@@ -84,8 +84,6 @@ final class ScanDashboardViewModel: ObservableObject {
     /// Cleanup lifecycle (pending sheet + engine calls + undo), shared with the Disk Analyzer.
     let cleanup: CleanupCoordinator
 
-    /// Cached clean-candidate totals (recomputed per scan / exclusion — not per sheet render).
-    private(set) var candidateStats = CandidateStats()
     /// Everything the scan found, held rows included; the hero line shows this.
     private(set) var foundCandidateStats = CandidateStats()
 
@@ -318,11 +316,6 @@ final class ScanDashboardViewModel: ObservableObject {
             .filter { $0.riskLevel != .advanced }
     }
 
-    /// Quick and Deep Clean ignore the selection but still leave hot rows to their own checkbox.
-    var bulkCleanFindings: [ScanFinding] {
-        latestFindings.filter { !selection.hotPaths.contains($0.path) }
-    }
-
     // MARK: - Scan lifecycle
 
     /// Back to the previous results when they still hold; after a clean they do not, so nothing in them can be cleaned.
@@ -491,7 +484,6 @@ final class ScanDashboardViewModel: ObservableObject {
         cacheActivity = labels
         rebuildFolderActivity()
         selection.applyHotPaths(Set(labels.filter { $0.value.activity == .hot }.keys))
-        candidateStats = CandidateStats.compute(from: bulkCleanFindings)
     }
 
     /// Not a label that arrives later: nothing may clean such a row before the user ticks it.
@@ -499,7 +491,6 @@ final class ScanDashboardViewModel: ObservableObject {
         heldOnlyCopyPaths = Set(latestFindings.filter { $0.riskLevel != .advanced && $0.mayBeOnlyCopy }.map(\.path))
         guard !heldOnlyCopyPaths.isEmpty else { return }
         selection.applyHotPaths(heldOnlyCopyPaths)
-        candidateStats = CandidateStats.compute(from: bulkCleanFindings)
     }
 
     /// Unticks artifact rows of projects edited recently; a project with no label counts as active.
@@ -516,7 +507,6 @@ final class ScanDashboardViewModel: ObservableObject {
         }
         heldProjectPaths = held
         selection.applyHotPaths(held)
-        candidateStats = CandidateStats.compute(from: bulkCleanFindings)
     }
 
     var currentScanGeneration: Int { scanGeneration }
@@ -584,7 +574,6 @@ final class ScanDashboardViewModel: ObservableObject {
         unreadablePlaces = prepared.unreadablePlaces
         summaries = prepared.summaries
         topFindings = prepared.sortedTopFindings
-        candidateStats = prepared.candidateStats
         foundCandidateStats = prepared.candidateStats
         // Default: all SAFE *folders* (dozens of ids) — never 25k file paths.
         selection.updateContext(
@@ -669,7 +658,6 @@ final class ScanDashboardViewModel: ObservableObject {
             resetToSafeSelection: false
         )
         rebuildFolderActivity()
-        candidateStats = CandidateStats.compute(from: bulkCleanFindings)
         foundCandidateStats = CandidateStats.compute(from: latestFindings)
     }
 }

@@ -1,7 +1,7 @@
 import PareCore
 import SwiftUI
 
-/// The one confirmation sheet for Quick Clean, Deep Clean and Clean Selected.
+/// The one confirmation sheet for a clean, from Smart Scan or the Disk Analyzer.
 struct CleanConfirmationSheet: View {
     struct InfoLine: Identifiable {
         let id = UUID()
@@ -235,24 +235,24 @@ struct CleanConfirmationSheet_Previews: PreviewProvider {
         Group {
             CleanConfirmationSheet(
                 config: .init(
-                    title: "Quick Clean",
-                    subtitle: "128 items, Safe only",
-                    headerIcon: "checkmark.shield.fill",
-                    headerTint: AppTheme.success,
+                    title: "Clean Selected",
+                    subtitle: "128 items selected",
+                    headerIcon: "checkmark.circle.fill",
+                    headerTint: AppTheme.accent,
                     infoLines: CleanConfirmationSheet.InfoLine.routeLines(for: permanentOnly)
                 )
                 .confirming(permanentOnly),
                 onCancel: {},
                 onConfirm: {}
             )
-            .previewDisplayName("Quick Clean")
+            .previewDisplayName("Deleted for good")
 
             CleanConfirmationSheet(
                 config: .init(
-                    title: "Deep Clean",
-                    subtitle: "212 items, 34 Review",
+                    title: "Review & Clean",
+                    subtitle: "212 items in the tray",
                     subtitleColor: AppTheme.review,
-                    headerIcon: "bolt.fill",
+                    headerIcon: "tray.full.fill",
                     headerTint: AppTheme.review,
                     infoLines: CleanConfirmationSheet.InfoLine.routeLines(for: mixed),
                     confirmTint: AppTheme.review,
@@ -262,7 +262,7 @@ struct CleanConfirmationSheet_Previews: PreviewProvider {
                 onCancel: {},
                 onConfirm: {}
             )
-            .previewDisplayName("Deep Clean")
+            .previewDisplayName("Review tint")
         }
     }
 }

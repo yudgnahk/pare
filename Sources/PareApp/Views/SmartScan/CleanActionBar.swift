@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Floating bottom bar that owns every clean action; each one still opens its confirmation sheet.
+/// Floating bottom bar: what is selected, and the one clean, which opens its confirmation sheet.
 struct CleanActionBar: View {
     @ObservedObject var viewModel: ScanDashboardViewModel
 
@@ -68,11 +68,11 @@ struct CleanActionBar: View {
 
     @ViewBuilder
     private var selectionItems: some View {
-        Button("Select All Safe Items") {
+        Button("Safe Items") {
             viewModel.collapseBrowserSections()
             viewModel.selectAllSafe()
         }
-        Button("Clear Selection") {
+        Button("Nothing") {
             // Collapse expanded trees first so Clear doesn't re-diff huge views.
             viewModel.collapseBrowserSections()
             viewModel.clearSelection()
@@ -92,56 +92,22 @@ struct CleanActionBar: View {
         .help("Change which items are selected")
     }
 
-    private var hasBulkClean: Bool {
-        viewModel.quickCleanCandidatesCount > 0 || viewModel.reviewRiskCandidatesCount > 0
-    }
-
     /// `PrimaryActionButton` derives "Cleaning…" from the word "Clean".
     private var cleanTitle: String {
         viewModel.isCleaning ? CleanupRouteTotals.empty.actionTitle : viewModel.selectedTotals.actionTitle
     }
 
-    /// The selection's clean, with the Quick and Deep bulk cleans one click away; each opens its sheet.
     private var cleanButton: some View {
-        HStack(spacing: 4) {
-            PrimaryActionButton(
-                title: cleanTitle,
-                systemImage: viewModel.selectedTotals.icon,
-                isLoading: viewModel.isCleaning,
-                style: .compact,
-                tint: .success,
-                isEnabled: hasSelection && actionsEnabled && runningTask == nil
-            ) {
-                viewModel.requestCleanSelected()
-            }
-            .waits(for: runningTask, help: "Selected items only")
-            if hasBulkClean {
-                bulkCleanMenu.waits(for: runningTask)
-            }
+        PrimaryActionButton(
+            title: cleanTitle,
+            systemImage: viewModel.selectedTotals.icon,
+            isLoading: viewModel.isCleaning,
+            style: .compact,
+            tint: .success,
+            isEnabled: hasSelection && actionsEnabled && runningTask == nil
+        ) {
+            viewModel.requestCleanSelected()
         }
-    }
-
-    private var bulkCleanMenu: some View {
-        Menu {
-            if viewModel.quickCleanCandidatesCount > 0 {
-                Button("Quick Clean: All Safe Items…") { viewModel.requestQuickClean() }
-            }
-            if viewModel.reviewRiskCandidatesCount > 0 {
-                Button("Deep Clean: Safe + Review…", role: .destructive) { viewModel.requestDeepClean() }
-            }
-        } label: {
-            Image(systemName: "chevron.down")
-                .font(scale.font(11, weight: .bold))
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .padding(.horizontal, scale.space(8))
-        .frame(minHeight: scale.space(AppTheme.Control.secondaryHeight))
-        .background(Capsule(style: .continuous).fill(AppTheme.Fill.control))
-        .overlay(Capsule(style: .continuous).strokeBorder(AppTheme.Hairline.strong, lineWidth: 1))
-        .disabled(!actionsEnabled)
-        .help("Quick Clean or Deep Clean, even unticked items")
-        .accessibilityLabel("More clean options")
+        .waits(for: runningTask, help: "Selected items only")
     }
 }

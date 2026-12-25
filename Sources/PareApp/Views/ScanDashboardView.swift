@@ -31,16 +31,9 @@ struct ScanDashboardView: View {
         // No global animations on the results tree — they re-run during scroll and lag hard.
         .sheet(item: $viewModel.pendingCleanup, onDismiss: {
             viewModel.cancelPendingCleanup()
-        }) { pending in
-            let config: CleanConfirmationSheet.Config = {
-                switch pending {
-                case .quick: return quickCleanConfig
-                case .deep: return deepCleanConfig
-                case .selected, .diskReview: return selectedCleanConfig
-                }
-            }()
+        }) { _ in
             CleanConfirmationSheet(
-                config: config,
+                config: selectedCleanConfig,
                 busyLabel: runningTask,
                 onCancel: { viewModel.cancelPendingCleanup() },
                 onConfirm: { viewModel.confirmPendingCleanup() }

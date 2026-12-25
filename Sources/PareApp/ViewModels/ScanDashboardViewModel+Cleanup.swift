@@ -14,7 +14,7 @@ extension ScanDashboardViewModel {
         )
     }
 
-    /// Mirrors the guard in `requestQuickClean`/`requestDeepClean`/`requestCleanSelected`.
+    /// Mirrors the guard in `requestCleanSelected`.
     static func cleanupActionsEnabled(
         state: ScanState, isCleaning: Bool, isUndoing: Bool, isLabelingCacheActivity: Bool
     ) -> Bool {
@@ -38,35 +38,11 @@ extension ScanDashboardViewModel {
         }
     }
 
-    /// Number of safe-risk findings from the last scan (Quick Clean candidates).
-    var quickCleanCandidatesCount: Int { candidateStats.safeCount }
-    var quickCleanCandidatesBytes: Int64 { candidateStats.safeBytes }
-
-    /// Deep Clean candidates: safe + review-risk findings.
-    var deepCleanCandidatesCount: Int { candidateStats.deepCount }
-    var deepCleanCandidatesBytes: Int64 { candidateStats.deepBytes }
-
-    var reviewRiskCandidatesCount: Int { candidateStats.reviewCount }
-
     var selectedCandidatesCount: Int { selection.selectedCount }
     var selectedCandidatesBytes: Int64 { selection.selectedBytes }
     var selectedReviewCount: Int { selection.selectedReviewCount }
 
-    /// True when a quick clean is large enough that Spotlight may busy-update for a while.
-    var quickCleanMayTriggerSpotlightWork: Bool {
-        ScanPolicy.shouldWarnAboutSpotlightIndexing(
-            itemCount: quickCleanCandidatesCount,
-            totalBytes: quickCleanCandidatesBytes
-        )
-    }
-
-    var deepCleanMayTriggerSpotlightWork: Bool {
-        ScanPolicy.shouldWarnAboutSpotlightIndexing(
-            itemCount: deepCleanCandidatesCount,
-            totalBytes: deepCleanCandidatesBytes
-        )
-    }
-
+    /// True when the clean is large enough that Spotlight may busy-update for a while.
     var selectedCleanMayTriggerSpotlightWork: Bool {
         ScanPolicy.shouldWarnAboutSpotlightIndexing(
             itemCount: selectedCandidatesCount,
@@ -78,16 +54,6 @@ extension ScanDashboardViewModel {
 // MARK: - Cleanup actions
 
 extension ScanDashboardViewModel {
-    func requestQuickClean() {
-        guard !latestFindingsSnapshot.isEmpty, canRequestScanCleanup else { return }
-        cleanup.request(.quick)
-    }
-
-    func requestDeepClean() {
-        guard !latestFindingsSnapshot.isEmpty, canRequestScanCleanup else { return }
-        cleanup.request(.deep)
-    }
-
     func requestCleanSelected() {
         guard selectedCandidatesCount > 0, canRequestScanCleanup else { return }
         cleanup.request(.selected)
@@ -95,7 +61,6 @@ extension ScanDashboardViewModel {
 
     private var canRequestScanCleanup: Bool { state == .success && !isLabelingCacheActivity }
 
-    /// One confirm path for all three cleanup kinds (was three duplicate bodies).
     func confirmPendingCleanup() {
         guard let kind = pendingCleanup else { return }
         guard state == .success else {
@@ -110,8 +75,6 @@ extension ScanDashboardViewModel {
     func findingsToClean(for kind: PendingCleanup) -> [ScanFinding]? {
         guard !isLabelingCacheActivity else { return nil }
         switch kind {
-        case .quick, .deep:
-            return bulkCleanFindings
         case .selected:
             // Expand folder ids → paths only here (background-friendly), not during UI scroll.
             return selectedFindingsForClean()
