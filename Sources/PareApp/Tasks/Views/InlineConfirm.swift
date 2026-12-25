@@ -20,6 +20,7 @@ struct InlineConfirm<Idle: View>: View {
     @Environment(\.inlineConfirmArea) private var clickArea
     @FocusState private var cancelFocused: Bool
     @AccessibilityFocusState private var cancelSpoken: Bool
+    @State private var arming = ClickArming()
 
     var body: some View {
         Group {
@@ -43,6 +44,7 @@ struct InlineConfirm<Idle: View>: View {
         .background(TaskKeyCatcher(onEscape: safeAnswer, onReturn: safeAnswer))
         .background { if let clickArea { OutsideClickQuestion(area: clickArea) } }
         .onAppear(perform: focusSafeAnswer)
+        .armsClicks(arming, for: [question, waitingFor ?? ""] + details)
     }
 
     private var texts: some View {
@@ -90,7 +92,7 @@ struct InlineConfirm<Idle: View>: View {
         SecondaryActionButton(
             title: confirmTitle, role: isDestructive ? .destructive : .neutral, isEnabled: waitingFor == nil
         ) {
-            RepeatedClick.ignoring {
+            arming.press {
                 // The flow reads the armed state before it starts, so it closes after.
                 onConfirm()
                 isArmed = false

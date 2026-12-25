@@ -38,11 +38,26 @@ these.") and the footer of `brew cleanup`.
 - Arming moves the focus to Cancel (`SafeAnswerFocus`, shared with the quit bar: VoiceOver always, the keyboard only with
   Keyboard Navigation on, and a text field gives it up either way). Esc, Return, a click elsewhere on the page and leaving the page answer Cancel; no timer.
   The page adds `inlineConfirmPage(isArmed:cancel:)` for the last two; `TaskScreen` has it.
-- The risky button needs a click. The second click of a double click never counts (`RepeatedClick`, shared with the quit bar).
+- The risky button needs a click, and not one that came too soon ([below](#a-click-that-came-too-soon)).
 - While a task runs (`waitingFor`) the risky button is off and the waiting line stands under the text.
 - `details` wrap and are never cut; at large text the buttons move under them. Maintenance scrolls to the open question.
 - Clear History's question opens under the header: `PageHeader` lays its actions out twice (`ViewThatFits`), and the question
   must exist once. A Docker question closes when the Docker context changes under it.
+
+## A click that came too soon
+
+A button can appear under a click that was meant for what stood there before: the footer's primary lies where the page's
+button was. Two rules, both only for the mouse; keys and VoiceOver pass:
+
+- `RepeatedClick`: the second and third click of a double or triple click never count. Every footer button has it.
+- `ClickArming`: a button takes no click in the first 0.5 s after it appears or after its content changes. A press starts
+  the moment again. Nothing is drawn differently. The time is the click's own, so one that waited in the queue is dropped too.
+
+The footer arms on each phase change and, in Review, when its title, facts, warnings, primary or whether that is on changes
+(`TaskFooterContent`). `Cancel` has only `RepeatedClick`. `ClickArming` also guards the risky answers of `InlineConfirm` and
+`InlineQuestionCard`, the action of a shell notice, `Quit and Continue` and `Remove From Homebrew` in an uninstall Result,
+and `Eject`. Give it to every new button that starts work and can appear by itself or in the place of another:
+`armsClicks(_:for:)` and `arming.press`.
 
 ## One task in Progress
 

@@ -54,6 +54,8 @@ private struct DiskImageRow: View {
     let onEject: () -> Void
     @Environment(\.runningTaskLabel) private var runningTask
     @Environment(\.pareDisplayScale) private var scale
+    /// The rows land above others when the check ends, perhaps under a click.
+    @State private var arming = ClickArming()
 
     var body: some View {
         HStack(spacing: AppTheme.Spacing.md) {
@@ -86,9 +88,10 @@ private struct DiskImageRow: View {
         case .ready:
             SecondaryActionButton(
                 title: "Eject", systemImage: "eject.fill", role: .accent, isEnabled: runningTask == nil,
-                accessibilityName: "Eject \(image.name)", action: onEject
-            )
+                accessibilityName: "Eject \(image.name)"
+            ) { arming.press(onEject) }
             .waits(for: runningTask, help: LeftBehindText.ejectHelp(for: image))
+            .armsClicks(arming)
         case .ejecting:
             SecondaryActionButton(
                 title: "Ejecting…", isLoading: true, role: .accent, accessibilityName: "Ejecting \(image.name)", action: {}

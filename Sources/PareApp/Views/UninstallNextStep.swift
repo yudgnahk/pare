@@ -14,6 +14,8 @@ struct UninstallNextStep: View {
     let onRemoveRecord: () -> Void
 
     @Environment(\.pareDisplayScale) private var scale
+    /// Both buttons land in the row when a check ends, perhaps under a click.
+    @State private var arming = ClickArming()
 
     var body: some View {
         if showsFinder {
@@ -22,15 +24,17 @@ struct UninstallNextStep: View {
             }
         }
         if canQuit, outcome != nil {
-            SecondaryActionButton(title: "Quit and Continue", isEnabled: waitingFor == nil, action: onQuit)
+            SecondaryActionButton(title: "Quit and Continue", isEnabled: waitingFor == nil) { arming.press(onQuit) }
                 .waits(for: waitingFor)
+                .armsClicks(arming)
         }
         if let homebrew {
             HStack(spacing: 8) {
                 line(homebrew.text, color: AppTheme.textSecondary)
                 if homebrew.token != nil {
-                    SecondaryActionButton(title: "Remove From Homebrew", isEnabled: waitingFor == nil, action: onRemoveRecord)
+                    SecondaryActionButton(title: "Remove From Homebrew", isEnabled: waitingFor == nil) { arming.press(onRemoveRecord) }
                         .waits(for: waitingFor, help: "Removes Homebrew's record")
+                        .armsClicks(arming)
                 }
             }
         }

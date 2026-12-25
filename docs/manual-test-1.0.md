@@ -206,6 +206,11 @@ Copy any small app to `~/Library/Application Support/Pare/leaving/test/0/` and o
   "Pare is still restoring. Quit again when it is done.", which goes away by itself.
 - Nothing running: ⌘Q quits at once, also with a Review or a Result open.
 
+**12c. Clicks that come too soon.** With the window at its smallest size, tick only the test folder and double-click **Clean** on Smart
+Scan's bar, on its lower half; then triple-click it, then click twice quickly while moving the pointer a little. *Expected:* each time the
+Review opens and stays, nothing is cleaned. After a moment one click on the Review's button starts the clean. With VoiceOver on, its button
+works as soon as you reach it.
+
 **13. Opened from Finder; Disk Analyzer and Settings in light and dark.** Quit Pare, open it from
 Applications and Scan. Switch appearance and visit every tab.
 *Expected:* uv cache and Go caches (report-only) appear as they do from Terminal. Disk Analyzer only

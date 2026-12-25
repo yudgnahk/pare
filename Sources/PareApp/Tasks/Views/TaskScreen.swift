@@ -42,7 +42,7 @@ struct TaskScreen<Content: View>: View {
             .motionAwareAnimation(AppTheme.Motion.standard, value: phase)
             .focusSection()
             TaskHairline()
-            TaskFooterBar(phase: phase, footer: footer, onLeave: onLeave)
+            TaskFooterBar(phase: phase, header: header, footer: footer, onLeave: onLeave)
                 .focusSection()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

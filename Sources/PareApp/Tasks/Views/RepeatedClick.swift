@@ -4,8 +4,12 @@ import AppKit
 enum RepeatedClick {
     /// Keys and VoiceOver never are.
     static func isOne(_ event: NSEvent?) -> Bool {
-        guard let event, event.type == .leftMouseUp || event.type == .leftMouseDown else { return false }
+        guard let event, isClick(event) else { return false }
         return event.clickCount > 1
+    }
+
+    static func isClick(_ event: NSEvent) -> Bool {
+        event.type == .leftMouseUp || event.type == .leftMouseDown
     }
 
     /// Runs `action` unless the click that is being handled is a repeated one.

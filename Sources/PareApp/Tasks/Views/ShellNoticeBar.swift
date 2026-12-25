@@ -7,6 +7,7 @@ struct ShellNoticeBar: View {
     let onDismiss: () -> Void
 
     @Environment(\.pareDisplayScale) private var scale
+    @State private var arming = ClickArming()
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: AppTheme.Radius.md, style: .continuous)
@@ -33,12 +34,14 @@ struct ShellNoticeBar: View {
         .overlay(shape.strokeBorder(AppTheme.Hairline.strong, lineWidth: 1))
         .shadow(color: AppTheme.Shadow.card, radius: AppTheme.Elevation.raised.radius, y: AppTheme.Elevation.raised.y)
         .frame(maxWidth: TaskScreenMetrics.contentMaxWidth)
+        // The next step of a quit question puts another button under the pointer.
+        .armsClicks(arming, for: notice.id)
     }
 
     @ViewBuilder
     private var textAndAction: some View {
         if let action = notice.action {
-            let button = SecondaryActionButton(title: action.title, action: action.run).fixedSize()
+            let button = SecondaryActionButton(title: action.title) { arming.press(action.run) }.fixedSize()
             // Large text: the button moves under the words instead of squeezing them.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: scale.space(10)) {

@@ -6,6 +6,7 @@ struct InlineQuestionCard: View {
 
     @Environment(\.pareDisplayScale) private var scale
     @AccessibilityFocusState private var isFocused: Bool
+    @State private var arming = ClickArming()
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: AppTheme.Radius.md, style: .continuous)
@@ -31,13 +32,13 @@ struct InlineQuestionCard: View {
                 Spacer(minLength: 0)
                 SecondaryActionButton(
                     title: question.safe.title, systemImage: question.safe.symbol, role: .accent,
-                    isEnabled: question.safe.isEnabled, action: once(question.safe)
-                )
+                    isEnabled: question.safe.isEnabled
+                ) { RepeatedClick.ignoring(question.safe.run) }
                 if let risky = question.risky {
                     SecondaryActionButton(
                         title: risky.title, systemImage: risky.symbol,
-                        role: risky.isDestructive ? .destructive : .neutral, isEnabled: risky.isEnabled, action: once(risky)
-                    )
+                        role: risky.isDestructive ? .destructive : .neutral, isEnabled: risky.isEnabled
+                    ) { arming.press(risky.run) }
                 }
             }
         }
@@ -45,15 +46,11 @@ struct InlineQuestionCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(AppTheme.warning.opacity(0.08), in: shape)
         .overlay(shape.strokeBorder(AppTheme.warning.opacity(0.24), lineWidth: 1))
+        // Another question can take this one's place under the pointer.
+        .armsClicks(arming, for: question.id)
         .onAppear {
             isFocused = true
             TaskAnnouncer.post("\(question.title). \(question.detail) Return answers \(question.safe.title).")
         }
-    }
-
-    /// Another question can take this one's place under the pointer; a double click must not answer both.
-    @MainActor
-    private func once(_ answer: TaskAction) -> () -> Void {
-        { RepeatedClick.ignoring(answer.run) }
     }
 }

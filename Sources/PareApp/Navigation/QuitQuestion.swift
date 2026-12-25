@@ -47,10 +47,7 @@ struct QuitQuestion: Identifiable {
         let title = step.riskyTitle ?? (step.asks ? nil : step.safeTitle)
         return ShellNotice(
             id: id, text: step.title + ".", detail: step.detail, isError: step.asks,
-            action: title.map { title in
-                // The next step puts another button under the pointer.
-                ShellNoticeAction(title: title) { RepeatedClick.ignoring { answer(step.riskyTitle != nil) } }
-            }
+            action: title.map { title in ShellNoticeAction(title: title) { answer(step.riskyTitle != nil) } }
         )
     }
 }
