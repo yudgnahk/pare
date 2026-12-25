@@ -1,5 +1,4 @@
 import SwiftUI
-import AppKit
 import PareCore
 
 struct AppManagerView: View {
@@ -31,7 +30,7 @@ struct AppManagerView: View {
                     .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
                     .padding(.top, scale.space(AppTheme.Spacing.md))
                     .padding(.bottom, scale.space(AppTheme.Spacing.sm))
-                metricsRow
+                AppManagerMetricsRow(viewModel: viewModel)
                     .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
                     .padding(.bottom, scale.space(AppTheme.Spacing.md))
                     // Reserve a constant strip so chips appearing/disappearing
@@ -121,81 +120,12 @@ struct AppManagerView: View {
         .frame(maxWidth: .infinity, minHeight: scale.space(36), alignment: .leading)
     }
 
-    // MARK: - Metrics Row
-
-    private var metricsRow: some View {
-        HStack(spacing: 12) {
-            metricChip(
-                label: "\(viewModel.listedApps.count)",
-                sub: "apps",
-                color: AppTheme.accent
-            )
-            metricChip(
-                label: ScanReportPresenter.formatExactBytes(viewModel.totalSizeBytes),
-                sub: "total",
-                color: AppTheme.textSecondary
-            )
-            if viewModel.checkingUpdates {
-                metricChip(label: "Checking…", sub: "for updates", color: AppTheme.warning)
-            } else if viewModel.outdatedCount > 0 {
-                metricChip(
-                    label: "\(viewModel.outdatedCount)",
-                    sub: viewModel.outdatedCount == 1 ? "update available" : "updates available",
-                    color: AppTheme.warning
-                )
-            }
-            if let last = viewModel.lastUninstall {
-                metricChip(
-                    label: last.undoSaved
-                        ? "\(last.trashedItems) trashed\(last.problems > 0 ? ", \(last.problems) failed" : "")"
-                        : "Undo could not be fully saved",
-                    sub: "last uninstall",
-                    color: last.problems > 0 || !last.undoSaved ? AppTheme.review : AppTheme.success
-                )
-            }
-            Spacer(minLength: 0)
-        }
-    }
-
-    private func metricChip(label: String, sub: String, color: Color) -> some View {
-        HStack(spacing: 6) {
-            Text(label)
-                .font(scale.chip)
-                .foregroundStyle(color)
-            Text(sub)
-                .font(scale.chipSub)
-                .foregroundStyle(AppTheme.textSecondary)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background(AppTheme.Fill.subtle, in: RoundedRectangle(cornerRadius: AppTheme.Radius.row, style: .continuous))
-    }
-
     // MARK: - App Table
 
     private var appTable: some View {
         VStack(spacing: 0) {
             if let feedback = viewModel.updateFeedback {
-                HStack(spacing: 10) {
-                    Image(systemName: "info.circle.fill")
-                        .foregroundStyle(AppTheme.accent)
-                    Text(feedback)
-                        .font(scale.body)
-                        .foregroundStyle(AppTheme.textPrimary)
-                        .lineLimit(2)
-                    Spacer(minLength: 8)
-                    Button {
-                        viewModel.dismissUpdateFeedback()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(scale.font(11, weight: .semibold))
-                            .foregroundStyle(AppTheme.textSecondary)
-                    }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Dismiss")
-                }
-                .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
-                .padding(.vertical, 8)
+                feedbackBanner(feedback)
             }
 
             Group {
@@ -210,12 +140,35 @@ struct AppManagerView: View {
                     if viewModel.filteredApps.isEmpty {
                         emptyPrompt(icon: emptyIcon, text: emptyMessage)
                     } else {
-                        appList
+                        AppManagerList(viewModel: viewModel, resetToken: listResetToken)
                     }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
+    }
+
+    private func feedbackBanner(_ message: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "info.circle.fill")
+                .foregroundStyle(AppTheme.accent)
+            Text(message)
+                .font(scale.body)
+                .foregroundStyle(AppTheme.textPrimary)
+                .lineLimit(2)
+            Spacer(minLength: 8)
+            Button {
+                viewModel.dismissUpdateFeedback()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(scale.font(11, weight: .semibold))
+                    .foregroundStyle(AppTheme.textSecondary)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Dismiss")
+        }
+        .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+        .padding(.vertical, 8)
     }
 
     private var emptyIcon: String {
@@ -238,44 +191,6 @@ struct AppManagerView: View {
         return "No apps match the current filters"
     }
 
-    private var appList: some View {
-        StableListContainer(resetToken: listResetToken) {
-            tableHeader
-        } content: {
-            ForEach(viewModel.filteredApps) { app in
-                AppRow(
-                    app: app,
-                    isUpdating: viewModel.updatingAppIDs.contains(app.id),
-                    isSelected: Binding(
-                        get: { viewModel.selectedAppIDs.contains(app.id) },
-                        set: { viewModel.setApp(app, selected: $0) }
-                    ),
-                    onUpdate: { viewModel.updateApp(app) },
-                    onUninstall: { viewModel.requestUninstall(for: app) }
-                )
-            }
-        }
-    }
-
-    private var tableHeader: some View {
-        TableHeaderRow(spacing: 0) {
-            Spacer().frame(width: scale.scaled(AppRow.checkboxWidth))
-            Text("Application")
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Text("Version")
-                .frame(width: scale.colVersion, alignment: .leading)
-            Text("Size")
-                .frame(width: scale.colSize, alignment: .trailing)
-            if scale.sizeClass != .compact {
-                Text("Installed")
-                    .frame(width: scale.colDate, alignment: .trailing)
-            }
-            Text("Last Used")
-                .frame(width: scale.colDate, alignment: .trailing)
-            Spacer().frame(width: scale.scaled(AppRow.actionsWidth))
-        }
-    }
-
     private var loadingPlaceholder: some View {
         LoadingStateView(message: "Scanning installed applications…")
     }
@@ -283,193 +198,4 @@ struct AppManagerView: View {
     private func emptyPrompt(icon: String, text: String) -> some View {
         EmptyStateView(icon: icon, message: text)
     }
-}
-
-// MARK: - AppRow
-
-private struct AppRow: View {
-    static let checkboxWidth: CGFloat = 28
-    static let actionsWidth: CGFloat = 140
-
-    let app: InstalledApp
-    var isUpdating: Bool = false
-    @Binding var isSelected: Bool
-    var onUpdate: (() -> Void)? = nil
-    let onUninstall: () -> Void
-    @Environment(\.pareDisplayScale) private var scale
-    @State private var isHovered = false
-
-    private var hasUpdate: Bool { app.updateInfo?.hasUpdate == true }
-
-    var body: some View {
-        HStack(spacing: 0) {
-            Toggle("", isOn: $isSelected)
-                .toggleStyle(.checkbox)
-                .labelsHidden()
-                .disabled(app.isSystemApp)
-                .help(app.isSystemApp ? "System app (protected)" : "")
-                .accessibilityLabel("Select \(app.name)")
-                .frame(width: scale.scaled(Self.checkboxWidth), alignment: .leading)
-
-            HStack(spacing: 10) {
-                appIcon
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(app.name)
-                            .font(scale.rowTitle)
-                            .foregroundStyle(AppTheme.textPrimary)
-                            .lineLimit(1)
-                        if app.isSystemApp {
-                            Badge(text: "SIP", color: AppTheme.textSecondary)
-                        }
-                        if app.isMAS {
-                            Badge(text: "MAS", color: AppTheme.accent)
-                        }
-                        if app.isHomebrewManaged {
-                            Badge(text: "brew", color: AppTheme.success)
-                        }
-                        if hasUpdate, let available = app.updateInfo?.displayVersion {
-                            Badge(text: "→ \(available)", color: AppTheme.warning)
-                        }
-                    }
-                    if let bundleID = app.bundleID {
-                        Text(bundleID)
-                            .font(scale.font(10, weight: .regular, design: .monospaced))
-                            .foregroundStyle(AppTheme.textTertiary)
-                            .lineLimit(1)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            Text(app.version.isEmpty ? "—" : app.version)
-                .font(scale.rowMono)
-                .foregroundStyle(AppTheme.textSecondary)
-                .frame(width: scale.colVersion, alignment: .leading)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .help(app.version)
-
-            Text(ScanReportPresenter.formatExactBytes(app.sizeBytes))
-                .font(scale.font(12, weight: .semibold, design: .rounded))
-                .foregroundStyle(app.sizeBytes > 500_000_000 ? AppTheme.warmText : AppTheme.textPrimary)
-                .frame(width: scale.colSize, alignment: .trailing)
-
-            if scale.sizeClass != .compact {
-                Text(AppDateFormat.shortDay(app.installDate))
-                    .font(scale.rowMeta)
-                    .foregroundStyle(AppTheme.textSecondary)
-                    .frame(width: scale.colDate, alignment: .trailing)
-            }
-
-            // Always retain Last Used as a table column, even in compact windows.
-            Text(AppDateFormat.shortDay(app.lastUsed))
-                .font(scale.rowMeta)
-                .foregroundStyle(app.lastUsed == nil ? AppTheme.textTertiary : AppTheme.textSecondary)
-                .frame(width: scale.colDate, alignment: .trailing)
-                .help(app.lastUsed == nil ? "macOS has no date for this app" : "")
-
-            HStack(spacing: 8) {
-                if hasUpdate {
-                    updateButton
-                }
-
-                Button {
-                    NSWorkspace.shared.selectFile(app.path, inFileViewerRootedAtPath: "")
-                } label: {
-                    Image(systemName: "folder")
-                        .foregroundStyle(AppTheme.textSecondary)
-                }
-                .buttonStyle(.borderless)
-                .help("Show in Finder")
-                .accessibilityLabel("Show \(app.name) in Finder")
-
-                Button(action: onUninstall) {
-                    Image(systemName: "trash")
-                        .foregroundStyle(app.isSystemApp ? AppTheme.textTertiary : AppTheme.review)
-                }
-                .buttonStyle(.borderless)
-                .disabled(app.isSystemApp)
-                .help(app.isSystemApp ? "System app (protected)" : "Uninstall \(app.name)")
-                .accessibilityLabel(app.isSystemApp ? "Uninstall \(app.name), protected system app" : "Uninstall \(app.name)")
-            }
-            .frame(width: scale.scaled(AppRow.actionsWidth), alignment: .trailing)
-            .opacity(isHovered || hasUpdate ? 1 : 0.6)
-        }
-        .hoverableRow(isHovered: $isHovered, verticalPadding: scale.space(10))
-        .contextMenu {
-            if hasUpdate {
-                Button("Update…") { onUpdate?() }
-            }
-            Button("Open") {
-                NSWorkspace.shared.openApplication(
-                    at: URL(fileURLWithPath: app.path),
-                    configuration: NSWorkspace.OpenConfiguration()
-                )
-            }
-            Button("Show in Finder") {
-                NSWorkspace.shared.selectFile(app.path, inFileViewerRootedAtPath: "")
-            }
-            Divider()
-            Button("Uninstall…", role: .destructive) { onUninstall() }
-                .disabled(app.isSystemApp)
-        }
-    }
-
-    @ViewBuilder
-    private var updateButton: some View {
-        Button {
-            onUpdate?()
-        } label: {
-            HStack(spacing: 4) {
-                if isUpdating {
-                    ProgressView()
-                        .controlSize(.small)
-                        .scaleEffect(0.7)
-                } else {
-                    Image(systemName: app.isHomebrewManaged ? "arrow.up.circle.fill" : "arrow.down.circle.fill")
-                }
-                Text(isUpdating ? "Checking" : "Update")
-                    .font(scale.micro)
-                    .lineLimit(1)
-                    .fixedSize()
-            }
-            .foregroundStyle(AppTheme.warning)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(
-                Capsule(style: .continuous)
-                    .fill(AppTheme.warning.opacity(0.16))
-            )
-        }
-        .buttonStyle(.borderless)
-        .disabled(isUpdating || onUpdate == nil)
-        .help(updateHelpText)
-    }
-
-    private var updateHelpText: String {
-        guard let info = app.updateInfo else { return "Update" }
-        if app.isHomebrewManaged {
-            return "Update \(app.name) with Homebrew"
-        }
-        switch info.channel {
-        case .mas:
-            return "Open Mac App Store to update \(app.name) (\(info.displayVersion))"
-        case .sparkle:
-            return "Download update for \(app.name) (\(info.displayVersion))"
-        }
-    }
-
-    private var appIcon: some View {
-        Group {
-            let icon = NSWorkspace.shared.icon(forFile: app.path)
-            let side = scale.scaled(32)
-            Image(nsImage: icon)
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .frame(width: side, height: side)
-                .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.chipCompact, style: .continuous))
-        }
-    }
-
 }
