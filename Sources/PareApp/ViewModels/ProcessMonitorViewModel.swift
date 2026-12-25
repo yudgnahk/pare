@@ -18,6 +18,8 @@ final class ProcessMonitorViewModel: ObservableObject {
     /// The only published value, so a sample redraws the tab once.
     @Published private(set) var screen = ProcessScreenModel()
     private(set) var inputs = ProcessScreenInputs()
+    /// Per window showing the tab.
+    private(set) var rowFocus: [UUID: ProcessRowFocus] = [:]
 
     private let monitor: ProcessMonitor
     private let vitalsMonitor: SystemVitalsMonitor?
@@ -27,7 +29,7 @@ final class ProcessMonitorViewModel: ObservableObject {
     let makeQuitContext: @Sendable () -> ProcessQuitContext
     /// Asked before a process is signalled; nil means go.
     var busyCheck: BusyCheck = { nil }
-    /// VoiceOver hears each quit question and result once; a sample alone says nothing.
+    /// VoiceOver hears each quit question, each result and each change of the verdict's severity once.
     var announce: @MainActor (String) -> Void = { TaskAnnouncer.post($0) }
     /// Read at each sample for the health verdict.
     var volumeUsage: () -> VolumeUsage? = { nil }
@@ -75,9 +77,28 @@ final class ProcessMonitorViewModel: ObservableObject {
         var next = inputs
         change(&next)
         inputs = next
-        let said = screen.quitBar?.announcement
-        screen = ProcessScreenModel(next)
-        if let news = screen.quitBar?.announcement, news.key != said?.key { announce(news.text) }
+        let shown = screen
+        let drawn = ProcessScreenModel(next)
+        rowFocus = rowFocus.mapValues { focus in
+            focus.following(from: shown.rows, to: drawn.rows) { next.eligibility[$0] != nil }
+        }
+        screen = drawn.ringing(rowFocus)
+        announceNews(since: shown)
+    }
+
+    /// Nil when the list of this window is gone.
+    func setRowFocus(_ focus: ProcessRowFocus?, host: UUID) {
+        rowFocus[host] = focus
+        let next = screen.ringing(rowFocus)
+        if next.focusedRows != screen.focusedRows { screen = next }
+    }
+
+    private func announceNews(since shown: ProcessScreenModel) {
+        // The first reading is no change.
+        if shown.vitals != nil, screen.health.severity != shown.health.severity {
+            announce("\(screen.health.title). \(screen.health.detail)")
+        }
+        if let news = screen.quitBar?.announcement, news.key != shown.quitBar?.announcement?.key { announce(news.text) }
     }
 
     // MARK: - Tree, order and search
@@ -163,6 +184,8 @@ final class ProcessMonitorViewModel: ObservableObject {
     /// At least one window shows the tab, visible or not.
     var isShown: Bool { !hosts.isEmpty }
 
+    func isShown(in host: UUID) -> Bool { hosts[host] != nil }
+
     func activate(host: UUID, visible: Bool) {
         updateHosts { $0[host] = visible }
     }
@@ -171,6 +194,7 @@ final class ProcessMonitorViewModel: ObservableObject {
     func deactivate(host: UUID) {
         guard hosts[host] != nil else { return }
         aims[host] = nil
+        setRowFocus(nil, host: host)
         updateHosts { $0[host] = nil }
         leaveQuitBar()
     }

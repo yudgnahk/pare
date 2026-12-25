@@ -8,6 +8,8 @@ struct ProcessTreeRowView: View {
     /// Every row shows its checkbox or lock, not only the one under the pointer.
     let isSelecting: Bool
     let isQuitting: Bool
+    /// The keyboard is on it: it shows what the pointer would, why it is locked, and a ring.
+    let isFocused: Bool
     let actions: ProcessRowActions
 
     @Environment(\.pareDisplayScale) private var scale
@@ -15,12 +17,13 @@ struct ProcessTreeRowView: View {
 
     init(
         row: ProcessRowModel, columns: ProcessColumns, isSelecting: Bool, isQuitting: Bool,
-        startsHovered: Bool = false, actions: ProcessRowActions
+        isFocused: Bool = false, startsHovered: Bool = false, actions: ProcessRowActions
     ) {
         self.row = row
         self.columns = columns
         self.isSelecting = isSelecting
         self.isQuitting = isQuitting
+        self.isFocused = isFocused
         self.actions = actions
         _isHovered = State(initialValue: startsHovered)
     }
@@ -37,8 +40,9 @@ struct ProcessTreeRowView: View {
         .hoverableRow(
             isHovered: $isHovered, verticalPadding: 0,
             hoverFill: isMarked ? ProcessRowStyle.tickedWash.color : AppTheme.Fill.subtle,
-            restFill: isMarked ? ProcessRowStyle.tickedWash.color : .clear
+            restFill: isMarked ? ProcessRowStyle.tickedWash.color : isFocused ? AppTheme.Fill.subtle : .clear
         )
+        .overlay { if isFocused { focusRing } }
         .contentShape(Rectangle())
         .onTapGesture { if row.hasChildren { actions.toggle() } }
         .help(row.helpText)
@@ -57,6 +61,14 @@ struct ProcessTreeRowView: View {
 
     /// Ticked, or named in the quit bar: two processes can share a name.
     private var isMarked: Bool { row.isSelected || row.isQuitTarget }
+
+    private var showsActions: Bool { isHovered || isFocused }
+
+    private var focusRing: some View {
+        RoundedRectangle(cornerRadius: AppTheme.Radius.row, style: .continuous)
+            .strokeBorder(ProcessRowStyle.focusRing.color, lineWidth: 2)
+            .allowsHitTesting(false)
+    }
 
     /// The context menu, and the same list as VoiceOver actions: nothing is only under the pointer.
     @ViewBuilder
@@ -78,7 +90,7 @@ struct ProcessTreeRowView: View {
 
     @ViewBuilder
     private var control: some View {
-        if row.canQuit, isHovered || isSelecting || row.isSelected {
+        if row.canQuit, showsActions || isSelecting || row.isSelected {
             Button(action: actions.select) {
                 Image(systemName: row.isSelected ? "checkmark.square.fill" : "square")
                     .font(scale.font(15, weight: .medium))
@@ -87,7 +99,7 @@ struct ProcessTreeRowView: View {
             }
             .buttonStyle(.plain)
             .help(row.isSelected ? "Deselect" : "Select to quit")
-        } else if isSelecting, let reason = row.lockHelp {
+        } else if isSelecting || isFocused, let reason = row.lockHelp {
             Image(systemName: "lock.fill")
                 .font(scale.font(11, weight: .medium))
                 .foregroundStyle(AppTheme.textTertiary)
@@ -106,18 +118,58 @@ struct ProcessTreeRowView: View {
             disclosure
                 .frame(width: columns.disclosure)
             if let size = columns.icon { ProcessIconView(source: row.icon, size: size) }
-            // The state goes first, and whole: a cut "quiet 4…" would be a wrong number.
-            ViewThatFits(in: .horizontal) {
-                nameLine(project: .full, showsState: true)
-                nameLine(project: .full)
-                nameLine(project: .cut)
-                nameLine(project: .hidden)
-                nameLine(project: .hidden, showsCount: false)
+            if isFocused, let reason = row.lockReason {
+                nameWithReason(reason)
+            } else {
+                fittingName
+                if showsActions { rowAction }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if isHovered { hoverAction }
         }
         .padding(.leading, columns.indent(depth: row.depth))
+    }
+
+    /// The state goes first, and whole: a cut "quiet 4…" would be a wrong number.
+    private var fittingName: some View {
+        ViewThatFits(in: .horizontal) {
+            nameLine(project: .full, showsState: true)
+            nameLine(project: .full)
+            nameLine(project: .cut)
+            nameLine(project: .hidden)
+            nameLine(project: .hidden, showsCount: false)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The reason is never cut: without room beside the name it gets a line of its own.
+    private func nameWithReason(_ reason: String) -> some View {
+        ViewThatFits(in: .horizontal) {
+            beside(reason) { nameLine(project: .full, showsState: true) }
+            beside(reason) { nameLine(project: .full) }
+            beside(reason) { nameLine(project: .hidden) }
+            beside(reason) { nameLine(project: .hidden, showsCount: false) }
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: ProcessColumns.nameSpacing) {
+                    fittingName
+                    rowAction
+                }
+                lockNote(reason).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.vertical, scale.space(AppTheme.Spacing.xs))
+        }
+    }
+
+    private func beside<Name: View>(_ reason: String, @ViewBuilder name: () -> Name) -> some View {
+        HStack(spacing: ProcessColumns.nameSpacing) {
+            name().frame(maxWidth: .infinity, alignment: .leading)
+            lockNote(reason).fixedSize()
+            rowAction
+        }
+    }
+
+    private func lockNote(_ reason: String) -> some View {
+        Label(reason, systemImage: "lock.fill")
+            .font(scale.rowMeta)
+            .foregroundStyle(AppTheme.textSecondary)
     }
 
     @ViewBuilder
@@ -204,7 +256,7 @@ struct ProcessTreeRowView: View {
     }
 
     @ViewBuilder
-    private var hoverAction: some View {
+    private var rowAction: some View {
         let showsTitle = columns.density == .wide
         if row.canQuit {
             ProcessRowButton(title: "Quit", symbol: "xmark", tint: AppTheme.textPrimary, showsTitle: showsTitle, action: actions.quit)
@@ -257,7 +309,8 @@ struct ProcessTreeRowView: View {
 extension ProcessTreeRowView: Equatable {
     /// The actions only name the row, so equal data means an equal row.
     nonisolated static func == (lhs: ProcessTreeRowView, rhs: ProcessTreeRowView) -> Bool {
-        lhs.row == rhs.row && lhs.columns == rhs.columns && lhs.isSelecting == rhs.isSelecting && lhs.isQuitting == rhs.isQuitting
+        lhs.row == rhs.row && lhs.columns == rhs.columns && lhs.isSelecting == rhs.isSelecting
+            && lhs.isQuitting == rhs.isQuitting && lhs.isFocused == rhs.isFocused
     }
 }
 
@@ -303,6 +356,8 @@ enum ProcessRowStyle {
     static let tickedWash = ThemeSwatch(
         light: RGBA(AppTheme.Swatch.warm.light.hex, alpha: 0.14), dark: RGBA(AppTheme.Swatch.warm.dark.hex, alpha: 0.12)
     )
+
+    static let focusRing = AppTheme.Swatch.accent
 
     static func memoryBar(isTicked: Bool) -> ThemeSwatch {
         isTicked ? AppTheme.Swatch.warmText : AppTheme.Swatch.accent

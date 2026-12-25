@@ -31,6 +31,8 @@ struct ProcessScreenModel: Equatable {
     let isSelecting: Bool
     /// Nil hides the floating bar.
     let quitBar: ProcessQuitBarModel.State?
+    /// The row with the keyboard focus in each window whose list has it.
+    private(set) var focusedRows: [UUID: ProcessID] = [:]
 
     init(_ inputs: ProcessScreenInputs = ProcessScreenInputs()) {
         let tree = inputs.tree
@@ -64,6 +66,15 @@ struct ProcessScreenModel: Equatable {
         selectedBytes = tree.branchFootprint(of: inputs.selection)
         isSelecting = !inputs.selection.isEmpty || inputs.isAsking
         quitBar = inputs.quitBar
+    }
+
+    /// Formats nothing again: only the rings change.
+    func ringing(_ focus: [UUID: ProcessRowFocus]) -> ProcessScreenModel {
+        var next = self
+        next.focusedRows = focus.compactMapValues { focus in
+            focus.isActive ? rows.first { $0.id == focus.row }?.id : nil
+        }
+        return next
     }
 
     /// False when the health card would have no number to show.

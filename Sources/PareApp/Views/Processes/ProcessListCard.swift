@@ -13,6 +13,9 @@ struct ProcessListCard: View {
 
     @Environment(\.pareDisplayScale) private var scale
     @Environment(\.snapshotHoveredProcess) private var snapshotHoveredProcess
+    @Environment(\.snapshotFocusedProcess) private var snapshotFocusedProcess
+    /// Follows the keyboard's row, on a key only: a sample never moves VoiceOver.
+    @AccessibilityFocusState private var spokenRow: ProcessID?
     /// What a scroll bar that is always shown takes from the rows; the header leaves it out too.
     @State private var scrollerInset: CGFloat = 0
 
@@ -35,9 +38,40 @@ struct ProcessListCard: View {
             }
             // Always there, so the pointer is never left counted as over a table that is gone.
             // Without the toolbar: a pointer resting on it would hold the order for nothing.
-            VStack(spacing: 0) { table(columns, width: width) }
-                .contentShape(Rectangle())
-                .onHover { viewModel.setAiming($0, at: .pointer, host: hostID) }
+            ScrollViewReader { scroller in
+                VStack(spacing: 0) { table(columns, width: width) }
+                    .contentShape(Rectangle())
+                    .onHover { viewModel.setAiming($0, at: .pointer, host: hostID) }
+                    .background(keyReader(scroller))
+            }
+        }
+    }
+
+    // MARK: - Keyboard
+
+    private func keyReader(_ scroller: ScrollViewProxy) -> some View {
+        ProcessListKeyReader(
+            hasRows: !screen.rows.isEmpty,
+            isAsking: screen.quitBar?.questionID != nil,
+            asksNow: { viewModel.isAsking },
+            onFocus: { isFocused, arrived in
+                viewModel.setListFocused(isFocused, host: hostID)
+                if isFocused, arrived { reveal(in: scroller) }
+            },
+            onKey: { key in
+                guard viewModel.press(key, host: hostID) else { return false }
+                reveal(in: scroller)
+                return true
+            }
+        )
+    }
+
+    /// Once the rows of this change are laid out.
+    private func reveal(in scroller: ScrollViewProxy) {
+        DispatchQueue.main.async {
+            guard let row = viewModel.screen.focusedRows[hostID] else { return }
+            scroller.scrollTo(row)
+            spokenRow = row
         }
     }
 
@@ -116,23 +150,25 @@ struct ProcessListCard: View {
     // MARK: - Rows
 
     private func rows(_ columns: ProcessColumns) -> some View {
-        ScrollView {
+        let focused = screen.focusedRows[hostID] ?? snapshotFocusedProcess
+        return ScrollView {
             LazyVStack(spacing: 0) {
                 ForEach(screen.rows) { row in
                     ProcessTreeRowView(
                         row: row, columns: columns, isSelecting: screen.isSelecting, isQuitting: viewModel.isQuitting,
-                        startsHovered: snapshotHoveredProcess == row.id, actions: actions(for: row.id)
+                        isFocused: focused == row.id, startsHovered: snapshotHoveredProcess == row.id, actions: actions(for: row.id)
                     )
                     .equatable()
+                    .accessibilityFocused($spokenRow, equals: row.id)
                 }
             }
             .padding(.vertical, AppTheme.Spacing.xs)
-            // Room for the floating quit bar so the last row never hides under it.
-            .padding(.bottom, bottomInset)
             .background {
                 GeometryReader { Color.clear.preference(key: RowsWidthKey.self, value: $0.size.width) }
             }
         }
+        // Room for the floating quit bar; an inset, so a row scrolled into view stops above it.
+        .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: bottomInset) }
     }
 
     private func actions(for id: ProcessID) -> ProcessRowActions {

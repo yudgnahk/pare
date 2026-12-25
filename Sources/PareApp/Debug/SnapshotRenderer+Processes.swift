@@ -24,7 +24,7 @@ extension SnapshotRenderer {
                 }
                 show(store, SnapshotFixtures.heavySwapReadings, tree: SnapshotFixtures.heavyProcessTree)
             },
-        ] + processRowScenes + processFilterScenes + processQuitScenes
+        ] + processRowScenes + processFilterScenes + processQuitScenes + processFocusScenes
     }
 
     /// Ticked rows and locks, the row under the pointer, the largest text, and no list at all.
@@ -50,6 +50,35 @@ extension SnapshotRenderer {
             },
             Scene(name: "11n-processes-nothing-readable", destination: .processes) { $0.processes.applySnapshotFailure(readings: []) },
         ]
+    }
+
+    /// The keyboard on a row that may be quit, and on locked ones with their reason.
+    private static var processFocusScenes: [Scene] {
+        let smallest = (width: AppTheme.Window.minWidth, height: AppTheme.Window.minHeight)
+        let rows: [(name: String, id: ProcessID)] = [
+            ("11v-processes-focus", SnapshotFixtures.xcodeProcess), ("11w-processes-focus-locked", SnapshotFixtures.paseoProcess)
+        ]
+        return rows.flatMap { row in
+            [
+                Scene(name: row.name, destination: .processes, root: { shell($0, focused: row.id) }, prepare: showBranches),
+                Scene(name: row.name + "-smallest", destination: .processes, width: smallest.width, height: smallest.height,
+                      root: { shell($0, focused: row.id) }, prepare: showBranches),
+            ]
+        } + [
+            // A locked agent keeps its project and Open in Paseo beside the reason.
+            Scene(name: "11x-processes-focus-agent", destination: .processes,
+                  root: { shell($0, focused: SnapshotFixtures.agentProcess) }) { show($0, SnapshotFixtures.calmReadings) },
+            Scene(name: "11y-processes-focus-ticked", destination: .processes,
+                  root: { shell($0, focused: SnapshotFixtures.xcodeProcess) }, prepare: showTicked),
+            // No room beside the name: the reason gets its own line.
+            Scene(name: "11z-processes-focus-locked-largest-text", destination: .processes, width: smallest.width, height: 1_100,
+                  root: { shell($0, focused: SnapshotFixtures.paseoProcess, zoom: TextZoomController.maxFactor) }, prepare: showBranches),
+        ]
+    }
+
+    /// Every top-level branch closed, so the smallest window still shows the focused row.
+    private static func showBranches(_ store: AppModelStore) {
+        store.processes.applySnapshotTree(SnapshotFixtures.processTree, expanded: [], readings: SnapshotFixtures.calmReadings)
     }
 
     /// Search, Many copies and what Smart Scan asked to show. `11b` and `11e` have the chips opened by pressure.
@@ -102,9 +131,10 @@ extension SnapshotRenderer {
     }
 
     /// The whole shell, so what is set here sits inside the scale reader and wins over it.
-    static func shell(_ store: AppModelStore, hovered: ProcessID? = nil, zoom: CGFloat? = nil) -> AnyView {
+    static func shell(_ store: AppModelStore, hovered: ProcessID? = nil, focused: ProcessID? = nil, zoom: CGFloat? = nil) -> AnyView {
         let shell = MainShellView(selection: .constant(.processes), models: store)
             .environment(\.snapshotHoveredProcess, hovered)
+            .environment(\.snapshotFocusedProcess, focused)
         guard let zoom else { return AnyView(shell) }
         let scale = DisplayScale(sizeClass: .compact, baseFactor: DisplayScale.compactBase, userZoom: zoom)
         return AnyView(shell.environment(\.pareDisplayScale, scale))
