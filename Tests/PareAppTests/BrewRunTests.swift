@@ -140,13 +140,11 @@ final class BrewRunTests: XCTestCase {
 
         vm.confirmPendingOperation()
         XCTAssertNil(vm.pendingConfirmation)
-        XCTAssertFalse(vm.showOperationSheet, "The uninstall never opens the operation sheet")
         try await waitUntil { !vm.isOperationRunning && !vm.operationSummary.isEmpty }
 
         XCTAssertEqual(seen.map { $0?.phase }, [nil, .review, .progress, .result])
         XCTAssertEqual(seen.last ?? nil, status(.result, "Uninstalled Paint"))
         XCTAssertEqual(brew.commands.filter { $0.first == "uninstall" }, [["uninstall", "--cask", "paint"]])
-        XCTAssertFalse(vm.showOperationSheet)
         XCTAssertEqual(try rows(vm).map(\.title), ["Paint"])
         XCTAssertEqual(try rows(vm).map(\.state), [.done(note: "Uninstalled")])
         XCTAssertNotNil(vm.finishedReload, "Done still has to read Homebrew again")
@@ -466,7 +464,6 @@ final class BrewRunTests: XCTestCase {
         XCTAssertNil(vm.taskRun)
         XCTAssertFalse(vm.isOperationRunning)
         XCTAssertNil(Words.phase(of: vm.operationState), "Not a finished run")
-        XCTAssertFalse(vm.showOperationSheet)
         XCTAssertTrue(vm.operationSummary.isEmpty)
         XCTAssertTrue(brew.commands.isEmpty)
         XCTAssertEqual(seen, [nil, status(.review, "Uninstall wget")])

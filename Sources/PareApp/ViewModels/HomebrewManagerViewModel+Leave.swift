@@ -21,8 +21,6 @@ extension HomebrewManagerViewModel {
     /// Opens the Review of a leave on the task screen.
     func requestLeaveHomebrew(cask: BrewCask) {
         guard !refusesWhileTaskShows(), !isOperationRunning, !isUpdatingList else { return }
-        // An upgrade's sheet, asking or showing its report, still owns the operation state.
-        guard pendingConfirmation == nil, !showOperationSheet else { return }
         leaving = BrewLeaveTask(cask: cask)
     }
 

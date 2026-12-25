@@ -81,21 +81,23 @@ final class TaskSerialisationTests: XCTestCase {
         store.maintenance.applySnapshot(states: [action.id: .success])
         XCTAssertNil(store.apps.busyCheck())
 
-        store.homebrew.applySnapshotOperation(.running(label: "Uninstall Casks…"), log: [])
-        XCTAssertEqual(store.apps.busyCheck(), "Uninstall Casks")
-        store.homebrew.applySnapshotOperation(.succeeded, log: [])
+        // Homebrew is no outside work: its run is a task, named by the task center.
+        let run = BrewTaskRun(kind: .upgrade, runningTitle: "Upgrading wget", targets: [BrewTarget(token: "wget", isFormula: true)])
+        store.homebrew.applySnapshotOperation(.running(label: "Upgrade Packages…"), log: [], run: run)
+        XCTAssertNil(store.tasks.outsideWork)
+        XCTAssertEqual(store.apps.busyCheck(), "Upgrading wget")
+        store.homebrew.applySnapshotOperation(.succeeded, log: [], run: run)
         XCTAssertNil(store.apps.busyCheck())
     }
 
     func testOutsideWorkNamesARestore() {
         func label(isRestoring: Bool = false) -> String? {
-            OutsideWork.label(clean: .idle, isRestoring: isRestoring, maintenance: [:], brew: .idle)
+            OutsideWork.label(clean: .idle, isRestoring: isRestoring, maintenance: [:])
         }
         XCTAssertNil(label())
         XCTAssertEqual(label(isRestoring: true), "Restoring from History")
         XCTAssertNil(OutsideWork.label(
-            clean: .done(bytesFreed: 1, skippedCount: 0), isRestoring: false, maintenance: ["x": .failed("No.")],
-            brew: .stopped
+            clean: .done(bytesFreed: 1, skippedCount: 0), isRestoring: false, maintenance: ["x": .failed("No.")]
         ))
     }
 

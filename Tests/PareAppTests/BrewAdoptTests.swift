@@ -247,7 +247,6 @@ final class BrewAdoptTests: XCTestCase {
 
         vm.migrate(candidate: app)
 
-        XCTAssertNil(vm.sheetConfirmation, "Adopt has no sheet any more")
         XCTAssertEqual(vm.pendingConfirmation?.isChecking, true)
         XCTAssertEqual(vm.waitingReview, "Adopt VLC")
         try await waitUntil { vm.pendingConfirmation?.isChecking == false }
@@ -338,7 +337,6 @@ final class BrewAdoptTests: XCTestCase {
         vm.confirmPendingOperation()
         XCTAssertNil(vm.pendingConfirmation)
         XCTAssertEqual(vm.taskRun?.kind, .adopt)
-        XCTAssertFalse(vm.showOperationSheet, "Adopt never opens the operation sheet")
         try await waitUntil { !vm.isOperationRunning && !vm.operationSummary.isEmpty }
 
         XCTAssertEqual(seen, [nil, status(.review, "Adopt VLC"), status(.progress, "Adopting VLC"), status(.result, "Adopted VLC")])
@@ -351,7 +349,6 @@ final class BrewAdoptTests: XCTestCase {
         let header = BrewRunText.header(run: run, state: vm.operationState, summary: vm.operationSummary)
         XCTAssertEqual(header.title, "Adopted VLC")
         XCTAssertNil(header.facts)
-        XCTAssertFalse(vm.showOperationSheet)
 
         vm.leaveTask()
         XCTAssertNil(vm.taskRun)

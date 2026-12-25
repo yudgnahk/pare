@@ -7,21 +7,13 @@ enum OutsideWork {
     /// Said when the task center is gone, which must count as busy.
     static let unknown = "another task"
 
+    /// Homebrew is not here: each of its operations is a task, and counting one twice would make it wait for itself.
     static func label(
-        clean: CleanupCoordinator.CleanupState, isRestoring: Bool, maintenance: [String: MaintenanceViewModel.ActionState],
-        brew: HomebrewManagerViewModel.OperationState, brewRunIsTask: Bool = false
+        clean: CleanupCoordinator.CleanupState, isRestoring: Bool, maintenance: [String: MaintenanceViewModel.ActionState]
     ) -> String? {
         PageActivity.cleanup(clean)?.label
             ?? (isRestoring ? restoring : nil)
             ?? PageActivity.maintenance(maintenance)?.label
-            // A run with a task screen is a task: counting it here too would make it wait for itself.
-            ?? (brewRunIsTask ? nil : brewLabel(brew))
-    }
-
-    /// "Uninstall Casks…" reads "Uninstall Casks" inside a sentence.
-    private static func brewLabel(_ state: HomebrewManagerViewModel.OperationState) -> String? {
-        guard case .running(let label) = state else { return nil }
-        return label.hasSuffix("…") ? String(label.dropLast()) : label
     }
 }
 
@@ -36,7 +28,7 @@ extension AppModelStore {
         history.busyCheck = taskIsRunning
         maintenance.busyCheck = taskIsRunning
         processes.busyCheck = taskIsRunning
-        // A flow excuses itself; an upgrade still shows in the old sheet and counts as outside work.
+        // A flow excuses itself; an upgrade is the update flow's task and is refused before this is asked.
         homebrew.busyCheck = { [weak tasks, weak homebrew] in
             guard let tasks else { return OutsideWork.unknown }
             return tasks.busyLabel(excluding: homebrew)
@@ -46,9 +38,11 @@ extension AppModelStore {
             guard let tasks else { return OutsideWork.unknown }
             return tasks.outsideWork
         }
-        homebrew.onRefusedRequest = { [weak tasks] reason in
+        homebrew.onRefusedRequest = { [weak tasks, weak homebrew] reason in
+            // An upgrade asked for in Apps waits there.
+            let destination = homebrew?.shownTask?.destination ?? .homebrew
             tasks?.show(ShellNotice(id: UUID(), text: reason, isError: false, action: ShellNoticeAction(title: "Show") {
-                tasks?.reveal(.homebrew)
+                tasks?.reveal(destination)
                 tasks?.dismissNotice()
             }))
         }
@@ -62,15 +56,9 @@ extension AppModelStore {
 
     /// Every value comes from the publisher: `@Published` sends in willSet.
     private var outsideWork: AnyPublisher<String?, Never> {
-        let brew = homebrew.$operationState.combineLatest(homebrew.$taskRun, homebrew.$leaving)
-        return cleanup.$state
-            .combineLatest(history.$restoringRecordID, maintenance.$states, brew)
-            .map { clean, restoring, maintenance, brew in
-                OutsideWork.label(
-                    clean: clean, isRestoring: restoring != nil, maintenance: maintenance,
-                    brew: brew.0, brewRunIsTask: brew.1 != nil || brew.2 != nil
-                )
-            }
+        cleanup.$state
+            .combineLatest(history.$restoringRecordID, maintenance.$states)
+            .map { OutsideWork.label(clean: $0, isRestoring: $1 != nil, maintenance: $2) }
             .eraseToAnyPublisher()
     }
 }

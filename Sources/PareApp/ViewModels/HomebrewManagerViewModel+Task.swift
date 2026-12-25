@@ -10,9 +10,9 @@ enum BrewTaskText {
     /// Every SF Symbol this type names; a test checks that each one exists.
     static let symbols = [uninstallSymbol]
 
-    /// Upgrades belong to the updates task and never get a status here.
+    /// Upgrades are reviewed on the update screen and never wait here.
     static func status(pending: Pending?) -> TaskStatus? {
-        guard let pending, pending.action.opensReview, let title = reviewTitle(pending) else { return nil }
+        guard let pending, pending.action != .upgradePackages, let title = reviewTitle(pending) else { return nil }
         return TaskStatus(destination: .homebrew, kind: .brewBatch, phase: .review, label: title)
     }
 
@@ -62,22 +62,14 @@ enum BrewTaskText {
     }
 }
 
-extension HomebrewManagerViewModel.ConfirmationAction {
-    /// True when the task screen asks; an upgrade still opens the confirmation sheet.
-    var opensReview: Bool {
-        switch self {
-        case .uninstallFormulae, .uninstallCasks, .adoptApps: return true
-        case .upgradePackages: return false
-        }
-    }
-}
-
 extension HomebrewManagerViewModel: TaskFlow {
     /// Built from the sent value: `@Published` sends before the property changes.
     var taskStatus: AnyPublisher<TaskStatus?, Never> {
         let others = $leaving.combineLatest($forceQuitQuestion.map { $0 != nil }, $cleanup)
         return $pendingConfirmation.combineLatest($taskRun, $operationState, others)
             .map { BrewTaskText.status(pending: $0, run: $1, state: $2, leaving: $3.0, asksForceQuit: $3.1, cleanup: $3.2) }
+            // An upgrade's run belongs to the update screen, so one run has one owner.
+            .map { $0?.kind == .appUpdates ? nil : $0 }
             .removeDuplicates()
             .eraseToAnyPublisher()
     }
@@ -85,12 +77,12 @@ extension HomebrewManagerViewModel: TaskFlow {
     /// The label of a Review that waits for its answer.
     var waitingReview: String? { BrewTaskText.status(pending: pendingConfirmation)?.label }
 
-    /// The task that holds the screen: a Review, a run or its unread Result.
+    /// The task that holds the engine: a Review, a run or its unread Result, also when the update screen draws it.
     var shownTask: TaskStatus? {
         BrewTaskText.status(
             pending: pendingConfirmation, run: taskRun, state: operationState,
             leaving: leaving, asksForceQuit: forceQuitQuestion != nil, cleanup: cleanup
-        )
+        ) ?? updateReview()
     }
 
     func leaveTask() {
@@ -98,8 +90,8 @@ extension HomebrewManagerViewModel: TaskFlow {
             cancelConfirmation()
         } else if leaving?.isStarted == false {
             cancelLeaveHomebrew()
-        } else if hasTaskRun {
-            // Done reads Homebrew again like the sheet's button did; a run in Progress stays.
+        } else if hasTaskRun, taskRun?.taskKind != .appUpdates {
+            // Done reads Homebrew again; a run in Progress stays.
             dismissOperation()
         } else if cleanup != nil {
             closeCleanup()
@@ -124,11 +116,5 @@ extension HomebrewManagerViewModel: TaskFlow {
         guard let shown = shownTask else { return false }
         onRefusedRequest(shown.phase == .result ? BrewTaskText.closeFirst(shown.label) : BrewTaskText.finishFirst(shown.label))
         return true
-    }
-
-    /// The confirmation that still opens as a sheet: an upgrade.
-    var sheetConfirmation: PendingConfirmation? {
-        get { pendingConfirmation.flatMap { $0.action.opensReview ? nil : $0 } }
-        set { if newValue == nil, sheetConfirmation != nil { cancelConfirmation() } }
     }
 }

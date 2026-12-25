@@ -11,8 +11,6 @@ struct BrewTaskScreen: View {
     var startsWithLogOpen = false
 
     @State private var isLogOpen = false
-    /// Log lines already searched for a failure.
-    @State private var checkedLines = 0
 
     private enum Stage {
         case review(HomebrewManagerViewModel.PendingConfirmation, BrewUninstallReviewText)
@@ -31,7 +29,8 @@ struct BrewTaskScreen: View {
     private var stage: Stage? {
         if let pending = viewModel.pendingConfirmation, let text = BrewUninstallReviewText(pending) { return .review(pending, text) }
         if let text = viewModel.pendingConfirmation.flatMap({ BrewAdoptReviewText($0) }) { return .adopt(text) }
-        guard let run = viewModel.taskRun, let phase = BrewRunText.phase(of: viewModel.operationState) else { return nil }
+        guard let run = viewModel.taskRun, run.taskKind == .brewBatch,
+              let phase = BrewRunText.phase(of: viewModel.operationState) else { return nil }
         return .run(run, phase)
     }
 
@@ -44,48 +43,14 @@ struct BrewTaskScreen: View {
                 case .adopt(let text):
                     BrewAdoptReview(text: text)
                 case .run(let run, let phase):
-                    runContent(run, phase)
+                    BrewRunStage(run: run, viewModel: viewModel).content(phase, isLogOpen: $isLogOpen)
                 }
             }
             // An app can come back, or change, while Pare is in the background.
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 viewModel.refreshReview()
             }
-            .onAppear { openLogOnFailure(from: 0) }
-            .onChange(of: viewModel.operationLog.count) { _ in openLogOnFailure(from: checkedLines) }
-            .onChange(of: stage.phase) { _ in openLogOnFailure(from: checkedLines) }
-        }
-    }
-
-    /// The log opens by itself when something failed; closing it again is the user's choice.
-    private func openLogOnFailure(from start: Int) {
-        let log = viewModel.operationLog
-        let fresh = log.dropFirst(min(start, log.count))
-        checkedLines = log.count
-        let hasFailed: Bool
-        switch viewModel.operationState {
-        case .failed, .partiallySucceeded: hasFailed = viewModel.taskRun != nil
-        case .idle, .running, .succeeded, .stopped: hasFailed = false
-        }
-        if startsWithLogOpen || hasFailed || fresh.contains(where: BrewLogView.isFailure) { isLogOpen = true }
-    }
-
-    private func runContent(_ run: BrewTaskRun, _ phase: TaskPhase) -> some View {
-        let state = viewModel.operationState
-        let lines = phase == .result
-            ? Array(BrewRunText.shownLines(run: run, state: state, summary: viewModel.operationSummary).dropFirst()) : []
-        return BrewRunContent(
-            lines: lines, lineColor: lineColor,
-            items: BrewRunText.items(run: run, state: state, canStop: viewModel.canStopOperation),
-            log: viewModel.operationLog, isLogOpen: $isLogOpen
-        )
-    }
-
-    private var lineColor: Color {
-        switch viewModel.operationState {
-        case .succeeded: return AppTheme.success
-        case .failed: return AppTheme.review
-        case .idle, .running, .partiallySucceeded, .stopped: return AppTheme.warning
+            .modifier(BrewLogAutoOpen(viewModel: viewModel, phase: stage.phase, startsOpen: startsWithLogOpen, isLogOpen: $isLogOpen))
         }
     }
 
@@ -102,7 +67,7 @@ struct BrewTaskScreen: View {
                 announcement: [text.title, text.facts, text.note].compactMap { $0 }.joined(separator: " ")
             )
         case .run(let run, _):
-            return BrewRunText.header(run: run, state: viewModel.operationState, summary: viewModel.operationSummary)
+            return BrewRunStage(run: run, viewModel: viewModel).header
         }
     }
 
@@ -115,12 +80,10 @@ struct BrewTaskScreen: View {
             )
         case .adopt(let text):
             return BrewTaskText.adoptFooter(text, waitingFor: viewModel.taskRunWaitsFor, confirm: viewModel.confirmPendingOperation)
-        case .run(_, .result):
-            return BrewRunText.resultFooter(repairs: viewModel.repairs, passwordCommands: viewModel.passwordCommands)
-        case .run:
-            return BrewRunText.progressFooter(
-                state: viewModel.operationState, canStop: viewModel.canStopOperation, stop: viewModel.stopOperation
-            )
+        case .run(let run, .result):
+            return BrewRunStage(run: run, viewModel: viewModel).resultFooter
+        case .run(let run, _):
+            return BrewRunStage(run: run, viewModel: viewModel).progressFooter
         }
     }
 }

@@ -32,9 +32,16 @@ extension BrewRunText {
     /// A command that ended is not "done": only the report says that.
     private static func progressState(_ target: BrewTarget, run: BrewTaskRun, canStop: Bool) -> TaskItem.State {
         if let reason = run.kept[target] { return .kept(reason: reason) }
-        if run.running.contains(target) { return .running(fraction: nil, note: nil) }
+        if run.running.contains(target) { return runningState(target, run: run) }
         if run.ended.contains(target) { return .ended(note: commandEnded) }
         return canStop ? .waiting : .kept(reason: notStarted)
+    }
+
+    /// One command can name many packages; brew's output hints at the one it works on.
+    private static func runningState(_ target: BrewTarget, run: BrewTaskRun) -> TaskItem.State {
+        let named = run.hinted.filter(run.running.contains)
+        if named.isEmpty || named.last == target { return .running(fraction: nil, note: run.kind == .upgrade ? upgrading : nil) }
+        return named.contains(target) ? .ended(note: movedOn) : .waiting
     }
 
     private static func resultState(_ target: BrewTarget, run: BrewTaskRun, report: BrewBatchReport) -> TaskItem.State {

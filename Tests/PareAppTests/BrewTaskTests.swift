@@ -90,35 +90,6 @@ final class BrewTaskTests: XCTestCase {
         subscription.cancel()
     }
 
-    /// Upgrades belong to the updates task.
-    func testAnUpgradeGivesNoStatus() {
-        let vm = HomebrewManagerViewModel()
-        var seen: [TaskStatus?] = []
-        let subscription = vm.taskStatus.sink { seen.append($0) }
-
-        vm.outdated = [outdated("wget", isFormula: true), outdated("paint", isFormula: false)]
-        vm.requestUpgradeAll()
-        XCTAssertEqual(vm.pendingConfirmation?.action, .upgradePackages)
-        XCTAssertNotNil(vm.sheetConfirmation, "An upgrade keeps its sheet")
-        vm.leaveTask()
-        XCTAssertNotNil(vm.pendingConfirmation, "The sheet is not the task's to close")
-        vm.cancelConfirmation()
-
-        XCTAssertNil(BrewTaskText.status(pending: nil))
-        XCTAssertEqual(seen, [nil])
-        subscription.cancel()
-    }
-
-    func testAnUninstallHasNoSheet() {
-        let vm = HomebrewManagerViewModel()
-        vm.uninstall(cask: cask("paint"))
-
-        XCTAssertNil(vm.sheetConfirmation)
-        // A sheet binding that closes must not cancel the Review.
-        vm.sheetConfirmation = nil
-        XCTAssertNotNil(vm.pendingConfirmation)
-    }
-
     // MARK: - Confirm
 
     func testConfirmNeedsItsClickAndRunsTheCommandsItShowed() async throws {

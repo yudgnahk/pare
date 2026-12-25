@@ -195,22 +195,6 @@ final class BrewLeaveTests: XCTestCase {
         XCTAssertEqual(said, Array(repeating: "Finish “Leave Homebrew: paint” first.", count: 3))
     }
 
-    func testNoLeaveWhileAnUpgradeAsksOrReports() {
-        let vm = HomebrewManagerViewModel(runner: scriptedRunner(), activity: HomebrewActivity(), strandedApps: { [] })
-        vm.outdated = [BrewOutdatedPackage(
-            name: "wget", installedVersions: ["1.0"], currentVersion: "2.0", pinned: false, isAutoUpdate: false, isFormula: true
-        )]
-        vm.requestUpgradeAll()
-        XCTAssertNotNil(vm.sheetConfirmation)
-        vm.requestLeaveHomebrew(cask: cask())
-        XCTAssertNil(vm.leaving)
-
-        vm.cancelConfirmation()
-        vm.showOperationSheet = true
-        vm.requestLeaveHomebrew(cask: cask())
-        XCTAssertNil(vm.leaving, "The report of an upgrade is still open")
-    }
-
     func testTheStartWaitsForATaskAndForWorkWithoutAScreen() {
         for blocksAsTask in [true, false] {
             let vm = HomebrewManagerViewModel(runner: scriptedRunner(), activity: HomebrewActivity(), strandedApps: { [] })
@@ -225,7 +209,6 @@ final class BrewLeaveTests: XCTestCase {
 
             XCTAssertEqual(vm.leaving?.isStarted, false, "The Review stays")
             XCTAssertFalse(vm.isOperationRunning)
-            XCTAssertFalse(vm.showOperationSheet)
             XCTAssertEqual(vm.shownTask?.phase, .review)
         }
     }
@@ -247,7 +230,6 @@ final class BrewLeaveTests: XCTestCase {
         let shown = try XCTUnwrap(vm.shownTask)
         XCTAssertEqual(shown, status(.progress, "Leaving Homebrew: paint", needsAnswer: true))
         XCTAssertEqual(SidebarMark(status: shown, activity: nil)?.symbol, .needsAnswer)
-        XCTAssertFalse(vm.showOperationSheet, "A leave never opens the operation sheet")
 
         vm.stopOperation()
         try await waitUntil { !vm.isOperationRunning }
@@ -443,7 +425,6 @@ final class BrewLeaveTests: XCTestCase {
         XCTAssertTrue(vm.casks.isEmpty)
         XCTAssertTrue(FileManager.default.fileExists(atPath: app.path))
         XCTAssertEqual(vm.leaving?.keptCopies, [])
-        XCTAssertFalse(vm.showOperationSheet)
     }
 
     // MARK: - One owner

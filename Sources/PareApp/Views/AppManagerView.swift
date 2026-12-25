@@ -49,7 +49,6 @@ struct AppManagerView: View {
             .motionAwareAnimation(AppTheme.Motion.standard, value: viewModel.selectedApps.isEmpty)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .homebrewOperationSheets(homebrew) { viewModel.loadIfNeeded() }
         .onAppear {
             viewModel.loadIfNeeded()
         }

@@ -43,20 +43,21 @@ final class HomebrewManagerViewModel: ObservableObject {
     @Published var operationLog: [String] = []
     /// False once stopping has begun or only the result check is left.
     @Published private(set) var canStopOperation = false
-    @Published var showOperationSheet = false
 
     /// The leave on the task screen, from its Review until Done.
     @Published var leaving: BrewLeaveTask?
     /// Asked while a leave waits; nothing has changed yet.
     @Published var forceQuitQuestion: ForceQuitQuestion?
     @Published var pendingConfirmation: PendingConfirmation?
-    /// The batch on the task screen, from Confirm until Done; nil for work that still has a sheet.
+    /// The batch on the task screen, from Confirm until Done; an upgrade's is drawn by the update screen.
     @Published var taskRun: BrewTaskRun?
     @Published private(set) var tabSelections = TabState()
     /// One line per fact about the finished operation.
     @Published var operationSummary: [String] = []
     /// Commands to run in Terminal, because Homebrew asked for a password Pare can't give it.
     @Published private(set) var passwordCommands: [String] = []
+    /// What those commands name; trying again in Pare can't work for them.
+    private(set) var passwordTargets: Set<BrewTarget> = []
     /// Casks the upgrade left without a working app.
     @Published private(set) var repairs: [CaskRepair] = []
     @Published var reloadError: String?
@@ -73,6 +74,10 @@ final class HomebrewManagerViewModel: ObservableObject {
     var outsideWorkCheck: BusyCheck = { nil }
     /// Says why a request did nothing while a Review waits.
     var onRefusedRequest: (String) -> Void = { _ in }
+    /// The Review of the update screen while it waits: it shares this engine. Nil means none.
+    var updateReview: @MainActor () -> TaskStatus? = { nil }
+    /// Opens the update screen; false when it did not open.
+    var onUpgradeRequest: @MainActor (UpgradeRequest) -> Bool = { _ in false }
 
     // MARK: - Computed
 
@@ -86,6 +91,9 @@ final class HomebrewManagerViewModel: ObservableObject {
     /// A run, or its unread Result, holds the task screen.
     var hasTaskRun: Bool { taskRun != nil || leaving?.isStarted == true }
 
+    /// Ticks and reloads wait: the task on screen was agreed on this list, or reads it again when it closes.
+    var listIsHeld: Bool { hasTaskRun || cleanup != nil || updateReview() != nil }
+
     // MARK: - Private
 
     /// Homebrew can need a few seconds to end after Ctrl-C.
@@ -93,7 +101,7 @@ final class HomebrewManagerViewModel: ObservableObject {
 
     let runner: BrewRunner
     let activity: HomebrewActivity
-    private let runningApps: any RunningAppsProviding
+    let runningApps: any RunningAppsProviding
     let makeLeaver: @Sendable () -> CaskLeaveHomebrew
     /// Apps in the staging folder of Leave Homebrew; read before and after a leave.
     let strandedApps: @Sendable () -> [URL]
@@ -143,7 +151,7 @@ final class HomebrewManagerViewModel: ObservableObject {
 
     /// Fetches Homebrew's newest list, then reads everything again; never runs just because the screen opened.
     func refresh() {
-        guard !isUpdatingList, !isOperationRunning, loadState != .loading, !hasTaskRun, cleanup == nil else { return }
+        guard !isUpdatingList, !isOperationRunning, loadState != .loading, !listIsHeld else { return }
         isUpdatingList = true
         updateProgress = nil
         updateTask = Task {
@@ -213,7 +221,7 @@ final class HomebrewManagerViewModel: ObservableObject {
     }
 
     func reloadFormulae() {
-        guard loadState == .loaded, !hasTaskRun, cleanup == nil else { return }
+        guard loadState == .loaded, !listIsHeld else { return }
         Task {
             do {
                 (formulae, casks) = try await BrewInventory(runner: runner).scan(showAll: showAllFormulae)
@@ -230,7 +238,7 @@ final class HomebrewManagerViewModel: ObservableObject {
 
     func toggleSelection(id: String) {
         // The Result reads the list again, which would drop a tick made meanwhile.
-        guard !hasTaskRun, cleanup == nil else { return }
+        guard !listIsHeld else { return }
         // Pinned outdated packages cannot be upgraded — keep selection aligned
         // with the action.
         if selectedTab == .outdated,
@@ -245,7 +253,7 @@ final class HomebrewManagerViewModel: ObservableObject {
     }
 
     func selectAllVisible() {
-        guard !hasTaskRun, cleanup == nil else { return }
+        guard !listIsHeld else { return }
         tabSelections.union(visibleSelectableIDs(in: selectedTab), in: selectedTab)
     }
 
@@ -270,11 +278,7 @@ final class HomebrewManagerViewModel: ObservableObject {
 
     func confirmPendingOperation() {
         guard let pending = pendingConfirmation, pending.canConfirm, busyCheck() == nil else { return }
-        if pending.action.opensReview { return startTaskRun(pending) }
-        pendingConfirmation = nil
-        Task { @MainActor in
-            self.runBatch(pending)
-        }
+        startTaskRun(pending)
     }
 
     func dismissOperation() {
@@ -288,9 +292,9 @@ final class HomebrewManagerViewModel: ObservableObject {
         operationLog = []
         operationSummary = []
         passwordCommands = []
+        passwordTargets = []
         repairs = []
         pendingLogLines = []
-        showOperationSheet = false
 
         guard loadState == .loaded || loadState == .idle else { return }
         switch finished {
@@ -303,7 +307,7 @@ final class HomebrewManagerViewModel: ObservableObject {
 
     // MARK: - Private
 
-    /// What still has to be read again once the operation sheet closes.
+    /// What still has to be read again once the Result closes.
     enum FinishedReload { case everything, candidatesOnly }
 
     var finishedReload: FinishedReload?
@@ -387,6 +391,7 @@ final class HomebrewManagerViewModel: ObservableObject {
         do {
             for try await line in runner.stream(step.command) {
                 appendLog(line)
+                if let named = BrewLogProgress.activeTarget(in: line, among: step.targets) { taskRun = taskRun?.hinting(named) }
                 if BrewPasswordFailure.isShown(in: line), stepsNeedingPassword.last != step { stepsNeedingPassword.append(step) }
             }
             // A stopped stream just ends; that is not a finished command.
@@ -422,9 +427,9 @@ final class HomebrewManagerViewModel: ObservableObject {
         // Upgrading a cask again fails while its app is missing.
         let broken = Set(report.repairs.map(\.token) + report.goneBefore.map(\.token))
         let retryable = report.notDone.filter { $0.isFormula || !broken.contains($0.token) }
-        passwordCommands = stepsNeedingPassword
-            .compactMap { $0.limited(to: Set(retryable))?.command }
-            .map { "brew " + $0.joined(separator: " ") }
+        let left = stepsNeedingPassword.compactMap { $0.limited(to: Set(retryable)) }
+        passwordCommands = left.map { "brew " + $0.command.joined(separator: " ") }
+        passwordTargets = Set(left.flatMap(\.targets))
         switch report.outcome {
         case .succeeded: operationState = .succeeded
         case .partiallySucceeded: operationState = .partiallySucceeded
@@ -435,26 +440,23 @@ final class HomebrewManagerViewModel: ObservableObject {
 
     private var activityID: UUID?
 
-    /// Runs `work` behind the operation sheet or the task screen, where Stop cancels it and quitting asks first.
+    /// Runs `work` behind the task screen, where Stop cancels it and quitting asks first.
     func startOperation(label: String, holdsApp: Bool = false, _ work: @escaping @MainActor () async -> Void) {
         operationLog = []
         operationSummary = []
         passwordCommands = []
+        passwordTargets = []
         repairs = []
         pendingLogLines = []
         finishedReload = nil
-        // A task can start between the confirmation and this call; then nothing runs and the report says why.
-        if let running = busyCheck() {
-            // A run on the task screen goes back to its Review, which says what it waits for.
-            if taskRun != nil { return taskRun = nil }
-            if leaving != nil { return }
-            operationState = .failed(TaskBusyText.waiting(for: running))
-            showOperationSheet = true
+        // A task can start between the confirmation and this call; then nothing runs.
+        guard busyCheck() == nil else {
+            // The run goes back to its Review, which says what it waits for.
+            if taskRun != nil { taskRun = nil }
             return
         }
         operationState = .running(label: label)
         canStopOperation = true
-        showOperationSheet = taskRun == nil && leaving == nil
         let task = Task {
             await work()
             endActivity()
@@ -520,8 +522,9 @@ extension HomebrewManagerViewModel {
 
     func applySnapshotOperation(
         _ state: OperationState, log: [String], summary: [String] = [], passwordCommands: [String] = [], repairs: [CaskRepair] = [],
-        run: BrewTaskRun? = nil
+        run: BrewTaskRun? = nil, passwordTargets: Set<BrewTarget> = []
     ) {
+        self.passwordTargets = passwordTargets
         taskRun = run
         operationState = state
         operationLog = log

@@ -18,6 +18,8 @@ enum BrewRunText {
     static let stillRunningTitle = "Homebrew has not stopped yet"
     static let repairSuffix = " Run this in Terminal:"
     static let passwordTitle = "Needs your password: run this in Terminal"
+    static let upgrading = "Upgrading"
+    static let movedOn = "Homebrew moved on. Not checked yet."
 
     static func isOpen(_ app: String) -> String { "\(app) is open. Quit \(app) first." }
 
@@ -34,7 +36,7 @@ enum BrewRunText {
     static func status(run: BrewTaskRun, state: State) -> TaskStatus? {
         guard let phase = phase(of: state) else { return nil }
         var status = TaskStatus(
-            destination: .homebrew, kind: .brewBatch, phase: phase,
+            destination: run.destination, kind: run.taskKind, phase: phase,
             label: phase == .progress ? run.runningTitle : isSuccess(state) ? successTitle(run) : resultLabel(run)
         )
         if phase == .progress { status.fraction = fraction(run) }
@@ -85,7 +87,7 @@ enum BrewRunText {
         let title = title(run: run, state: state)
         let facts = facts(run: run, state: state, summary: summary)
         return TaskHeaderModel(
-            backTitle: AppDestination.homebrew.title, title: title, facts: facts.isEmpty ? nil : facts,
+            backTitle: run.destination.title, title: title, facts: facts.isEmpty ? nil : facts,
             announcement: ([title] + (phase(of: state) == .result ? shownLines(run: run, state: state, summary: summary) : [facts]))
                 .joined(separator: " ")
         )
@@ -123,6 +125,17 @@ enum BrewRunText {
         var note: String?
         if case .running(let label) = state, [stopping, checking].contains(label) { note = label }
         return TaskFooterModel(note: note, secondary: [TaskAction(title: "Stop", isEnabled: canStop, run: stop)])
+    }
+
+    /// Failed upgrades a new try can change: not a broken cask, not one without a newer version, not one that needs a password.
+    static func retryTargets(run: BrewTaskRun, needingPassword: Set<BrewTarget>) -> [BrewTarget] {
+        // Without a read of Homebrew the list on screen is old, and a new Review would be built from it.
+        guard run.kind == .upgrade, let report = run.report, report.isVerified else { return [] }
+        let broken = Set(report.repairs.map(\.token) + report.goneBefore.map(\.token))
+        return report.notDone.filter { target in
+            (target.isFormula || !broken.contains(target.token))
+                && !report.alreadyNewest.contains(target) && !needingPassword.contains(target)
+        }
     }
 
     static func resultFooter(repairs: [CaskRepair], passwordCommands: [String]) -> TaskFooterModel {

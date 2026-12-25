@@ -10,6 +10,8 @@ final class AppModelStore: ObservableObject {
     let history: HistoryViewModel
     let apps = AppManagerViewModel()
     let homebrew: HomebrewManagerViewModel
+    /// Every upgrade's task; it drives `homebrew`'s batch.
+    let updates: UpdateTaskModel
     let maintenance = MaintenanceViewModel()
     let processes: ProcessMonitorViewModel
     /// Shared by the sidebar meter and Smart Scan so every disk readout agrees.
@@ -33,6 +35,7 @@ final class AppModelStore: ObservableObject {
         let cleanup = cleanup ?? CleanupCoordinator()
         self.cleanup = cleanup
         self.homebrew = homebrew ?? HomebrewManagerViewModel()
+        updates = UpdateTaskModel(homebrew: self.homebrew)
         self.processes = processes ?? ProcessMonitorViewModel()
         self.scan = ScanDashboardViewModel(cleanup: cleanup)
         self.history = history ?? HistoryViewModel()
@@ -51,6 +54,9 @@ final class AppModelStore: ObservableObject {
         }
         tasks.attach(apps)
         tasks.attach(self.homebrew)
+        tasks.attach(updates)
+        // The page under an upgrade asked for in Apps stays mounted, so its list is read again here.
+        updates.onClosed = { [weak apps] in if $0 == .apps { apps?.loadIfNeeded() } }
         pageActivityFeeds = makePageActivityFeeds() + [connectBusyChecks()]
     }
 }

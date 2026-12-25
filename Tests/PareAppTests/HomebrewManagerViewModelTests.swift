@@ -270,8 +270,9 @@ final class HomebrewManagerViewModelTests: XCTestCase {
         XCTAssertNil(vm.pendingConfirmation)
     }
 
-    func testEachUpgradeButtonTakesExactlyWhatItCounts() {
+    func testEachUpgradeButtonTakesExactlyWhatItCounts() throws {
         let vm = HomebrewManagerViewModel()
+        let updates = UpdateTaskModel(homebrew: vm)
         vm.outdated = [
             makeOutdated(name: "wget"),
             makeOutdated(name: "vlc", isFormula: false),
@@ -281,33 +282,43 @@ final class HomebrewManagerViewModelTests: XCTestCase {
         ]
 
         vm.requestUpgradeAll()
-        XCTAssertEqual(vm.pendingConfirmation?.action, .upgradePackages)
-        XCTAssertEqual(vm.pendingConfirmation?.names, vm.upgradeAllPackages.map(\.name))
-        XCTAssertEqual(vm.pendingConfirmation?.commands, [["upgrade", "--formula", "wget"], ["upgrade", "--cask", "vlc"]])
+        let all = try XCTUnwrap(updates.review)
+        XCTAssertNil(vm.pendingConfirmation, "An upgrade never waits in the Homebrew flow")
+        XCTAssertEqual(all.tickedItems.map(\.name), vm.upgradeAllPackages.map(\.name))
+        XCTAssertEqual(all.steps.map(\.command), [["upgrade", "--formula", "wget"], ["upgrade", "--cask", "vlc"]])
+        XCTAssertEqual(all.plan.items.map(\.name), ["wget", "vlc", "auto-cask"], "Pinned packages are not listed")
+        updates.leaveTask()
 
         vm.requestUpgradeSelfUpdating()
-        XCTAssertEqual(vm.pendingConfirmation?.names, vm.selfUpdatingPackages.map(\.name))
-        XCTAssertEqual(vm.pendingConfirmation?.commands, [["upgrade", "--cask", "auto-cask"]])
+        let themselves = try XCTUnwrap(updates.review)
+        XCTAssertEqual(themselves.plan.items.map(\.name), vm.selfUpdatingPackages.map(\.name))
+        XCTAssertEqual(themselves.steps.map(\.command), [["upgrade", "--cask", "auto-cask"]])
     }
 
-    func testOnlyCaskUpgradesWarnAboutOpenApps() {
+    func testOnlyCaskUpgradesWarnAboutOpenApps() throws {
         let vm = HomebrewManagerViewModel()
+        let updates = UpdateTaskModel(homebrew: vm)
 
         vm.upgrade(package: makeOutdated(name: "wget"))
-        XCTAssertEqual(vm.pendingConfirmation?.warnings, [])
+        XCTAssertEqual(UpdateReviewText(try XCTUnwrap(updates.review)).warnings, [])
+        updates.leaveTask()
 
         vm.upgrade(package: makeOutdated(name: "vlc", isFormula: false))
-        XCTAssertEqual(vm.pendingConfirmation?.warnings, ["Homebrew may quit open apps. Save your work first."])
+        XCTAssertEqual(
+            UpdateReviewText(try XCTUnwrap(updates.review)).warnings, ["Homebrew may quit open apps. Save your work first."]
+        )
     }
 
-    func testOnlyFormulaUpgradesSayThatRelatedPackagesMayFollow() {
+    func testOnlyFormulaUpgradesSayThatRelatedPackagesMayFollow() throws {
         let vm = HomebrewManagerViewModel()
+        let updates = UpdateTaskModel(homebrew: vm)
 
         vm.upgrade(package: makeOutdated(name: "wget"))
-        XCTAssertEqual(vm.pendingConfirmation?.facts, ["Homebrew may also upgrade related packages."])
+        XCTAssertEqual(UpdateReviewText(try XCTUnwrap(updates.review)).notes, ["Homebrew may also upgrade related packages."])
+        updates.leaveTask()
 
         vm.upgrade(package: makeOutdated(name: "vlc", isFormula: false))
-        XCTAssertEqual(vm.pendingConfirmation?.facts, [])
+        XCTAssertEqual(UpdateReviewText(try XCTUnwrap(updates.review)).notes, [])
     }
 
     private struct FixedRunningApps: RunningAppsProviding {
@@ -368,13 +379,15 @@ final class HomebrewManagerViewModelTests: XCTestCase {
             }
         }
         let vm = HomebrewManagerViewModel(runner: brew.runner, activity: HomebrewActivity())
+        let updates = UpdateTaskModel(homebrew: vm)
         vm.outdated = [makeOutdated(name: "vlc", isFormula: false), makeOutdated(name: "pkg-cask", isFormula: false)]
 
         vm.requestUpgradeAll()
-        vm.confirmPendingOperation()
+        updates.confirm()
         try await waitUntil { !vm.isOperationRunning && !vm.operationSummary.isEmpty }
 
         XCTAssertEqual(vm.passwordCommands, ["brew upgrade --cask pkg-cask"])
+        XCTAssertEqual(updates.retryTargets, [], "Trying again in Pare can't give Homebrew a password")
     }
 
     /// The bug this guards: brew exits 0, upgrades nothing, and Pare called it a success.
@@ -386,11 +399,12 @@ final class HomebrewManagerViewModelTests: XCTestCase {
             default: return ScriptedBrew.ok("Warning: Not upgrading vlc, the latest version is already installed")
             }
         }
-        let vm = HomebrewManagerViewModel(runner: brew.runner)
+        let vm = HomebrewManagerViewModel(runner: brew.runner, activity: HomebrewActivity())
+        let updates = UpdateTaskModel(homebrew: vm)
         vm.outdated = [makeOutdated(name: "wget"), makeOutdated(name: "vlc", isFormula: false)]
 
         vm.requestUpgradeAll()
-        vm.confirmPendingOperation()
+        updates.confirm()
         try await waitUntil { !vm.isOperationRunning && !vm.operationSummary.isEmpty }
 
         XCTAssertEqual(vm.operationSummary, ["Upgraded 1 of 2.", "Not upgraded: vlc."])
@@ -414,17 +428,22 @@ final class HomebrewManagerViewModelTests: XCTestCase {
             }
         }
         let vm = HomebrewManagerViewModel(runner: brew.runner, activity: HomebrewActivity())
+        let updates = UpdateTaskModel(homebrew: vm)
+        // Done must not read the real /Applications for the Adopt list.
+        vm.loadState = .error("not loaded in tests")
+        vm.outdated = [makeOutdated(name: "lost", isFormula: false)]
 
-        vm.upgrade(package: makeOutdated(name: "lost", isFormula: false))
-        vm.confirmPendingOperation()
+        vm.upgrade(package: vm.outdated[0])
+        updates.confirm()
         try await waitUntil { !vm.isOperationRunning && !vm.operationSummary.isEmpty }
 
         XCTAssertEqual(vm.operationSummary, ["Nothing was upgraded."])
         XCTAssertEqual(vm.repairs.map(\.token), ["lost"])
         XCTAssertEqual(vm.repairs.map(\.text), ["\((app as NSString).lastPathComponent) is missing."])
         XCTAssertEqual(vm.passwordCommands, [], "upgrading again can't work while the app is missing")
+        XCTAssertEqual(updates.retryTargets, [], "nor through Try Again")
 
-        vm.dismissOperation()
+        updates.leaveTask()
         XCTAssertTrue(vm.repairs.isEmpty)
     }
 
@@ -452,10 +471,11 @@ final class HomebrewManagerViewModelTests: XCTestCase {
         try await waitUntil { vm.loadState == .loaded }
         XCTAssertFalse(brew.commands.contains(["update"]))
 
+        let updates = UpdateTaskModel(homebrew: vm)
         vm.refresh()
         XCTAssertTrue(vm.isUpdatingList)
         vm.requestUpgradeAll()
-        XCTAssertNil(vm.pendingConfirmation, "nothing may start during the update")
+        XCTAssertNil(updates.review, "nothing may start during the update")
         try await waitUntil { !vm.isUpdatingList && vm.loadState == .loaded }
 
         XCTAssertEqual(brew.commands.filter { $0 == ["update"] }.count, 1)
@@ -526,19 +546,20 @@ final class HomebrewManagerViewModelTests: XCTestCase {
         }
         let activity = HomebrewActivity()
         let vm = HomebrewManagerViewModel(runner: brew.runner, activity: activity)
+        let updates = UpdateTaskModel(homebrew: vm)
         vm.outdated = ["first", "second", "third"].map { makeOutdated(name: $0, isFormula: false) }
         vm.selectedTab = .outdated
         vm.selectAllVisible()
 
         vm.requestBulkAction()
-        vm.confirmPendingOperation()
+        updates.confirm()
         try await waitUntil { brew.commands.contains(["upgrade", "--cask", "second"]) }
         XCTAssertTrue(vm.canStopOperation)
         XCTAssertTrue(activity.isChanging)
-        vm.dismissOperation()
-        XCTAssertTrue(vm.showOperationSheet, "a running operation can't be dismissed")
+        updates.leaveTask()
+        XCTAssertNotNil(updates.run, "a running operation can't be dismissed")
 
-        vm.stopOperation()
+        updates.stop()
         XCTAssertFalse(vm.canStopOperation)
         try await waitUntil { !vm.isOperationRunning }
 
@@ -615,19 +636,20 @@ final class HomebrewManagerViewModelTests: XCTestCase {
 
     func testRequestUpgradeAllWithNothingOutdatedDoesNothing() {
         let vm = HomebrewManagerViewModel()
+        let updates = UpdateTaskModel(homebrew: vm)
         vm.outdated = []
         vm.requestUpgradeAll()
-        XCTAssertNil(vm.pendingConfirmation)
+        XCTAssertNil(updates.review)
     }
 
     func testUpgradeSinglePinnedPackageIsRefused() {
         let vm = HomebrewManagerViewModel()
+        let updates = UpdateTaskModel(homebrew: vm)
         vm.upgrade(package: makeOutdated(name: "pinned", pinned: true))
-        XCTAssertNil(vm.pendingConfirmation)
+        XCTAssertNil(updates.review)
 
         vm.upgrade(package: makeOutdated(name: "free"))
-        XCTAssertNotNil(vm.pendingConfirmation)
-        XCTAssertEqual(vm.pendingConfirmation?.names, ["free"])
+        XCTAssertEqual(updates.review?.tickedItems.map(\.name), ["free"])
     }
 
     // MARK: - Leave Homebrew flow

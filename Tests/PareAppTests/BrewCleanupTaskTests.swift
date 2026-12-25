@@ -450,8 +450,9 @@ final class BrewCleanupTaskTests: XCTestCase {
         let cases: [(name: String, prepare: Prepare)] = [
             ("uninstall Review", { $0.uninstall(cask: $0.casks[0]) }),
             ("leave Review", { $0.requestLeaveHomebrew(cask: $0.casks[0]) }),
-            ("upgrade asks in its sheet", { $0.requestUpgradeAll() }),
-            ("upgrade reports in its sheet", { $0.showOperationSheet = true }),
+            ("an upgrade's Review waits", { model in
+                model.updateReview = { TaskStatus(destination: .homebrew, kind: .appUpdates, phase: .review, label: "Upgrade 3 packages") }
+            }),
             ("an upgrade runs", { $0.applySnapshotOperation(.running(label: "Upgrade Packages…"), log: []) }),
             ("the list updates", { $0.applySnapshotUpdating(line: "Updating Homebrew...") }),
         ]

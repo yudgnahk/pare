@@ -1,7 +1,7 @@
 import Foundation
 import PareCore
 
-// MARK: - What a Review or the upgrade sheet asks
+// MARK: - What a Review asks, and what a batch runs
 
 extension HomebrewManagerViewModel {
     enum ConfirmationAction: String, Identifiable {

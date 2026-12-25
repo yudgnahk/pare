@@ -115,6 +115,8 @@ struct MainShellView: View {
         case .task(.brewBatch): return AnyView(BrewTaskScreen(viewModel: models.homebrew, tasks: models.tasks))
         case .task(.leaveHomebrew): return AnyView(BrewLeaveScreen(viewModel: models.homebrew, tasks: models.tasks))
         case .task(.brewCleanup): return AnyView(BrewCleanupScreen(viewModel: models.homebrew, tasks: models.tasks))
+        case .task(.appUpdates):
+            return AnyView(UpdateTaskScreen(model: models.updates, homebrew: models.homebrew, tasks: models.tasks))
         default: return nil
         }
     }

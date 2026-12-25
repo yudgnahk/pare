@@ -45,7 +45,6 @@ struct HomebrewManagerView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .homebrewOperationSheets(viewModel)
         .onAppear {
             viewModel.loadIfNeeded()
         }

@@ -7,8 +7,6 @@ extension HomebrewManagerViewModel {
     /// Opens the Review and asks Homebrew what it would remove.
     func requestCleanup() {
         guard !refusesWhileTaskShows(), !isOperationRunning, !isUpdatingList else { return }
-        // An upgrade's sheet, asking or showing its report, still owns the window.
-        guard pendingConfirmation == nil, !showOperationSheet else { return }
         cleanup = BrewCleanupTask()
         loadCleanupPreview()
     }

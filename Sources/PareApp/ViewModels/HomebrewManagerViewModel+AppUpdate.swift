@@ -36,22 +36,22 @@ extension HomebrewManagerViewModel {
         return .offer(AppUpgradeOffer(app: app, package: package, state: state))
     }
 
-    /// Opens the same confirmation, log and report as an upgrade in the Homebrew tab; false when Homebrew got busy.
+    /// Opens the same Review, log and report as an upgrade in the Homebrew tab, over Apps; false when Homebrew got busy.
     func requestUpgrade(_ offer: AppUpgradeOffer) -> Bool {
         guard !isBusy else { return false }
         apply(offer.state)
-        requestConfirmation(
-            action: .upgradePackages, steps: [BrewBulkPlanning.upgradeStep(for: offer.package)],
+        return onUpgradeRequest(UpgradeRequest(
+            destination: .apps, plan: updatePlan(for: [offer.package], apps: [offer.app]),
+            ticked: [UpdatePlanItem.id(of: offer.package.target)], commands: .perPackage,
             appPaths: [offer.package.name: offer.app.path]
-        )
-        return pendingConfirmation != nil
+        ))
     }
 
     static let busyText = "Homebrew is busy. Try again in a moment."
     private static let busyAnswer = AppUpdateAnswer.unavailable(busyText)
 
     private var isBusy: Bool {
-        isOperationRunning || isUpdatingList || pendingConfirmation != nil || taskRun != nil || leaving != nil || cleanup != nil
+        isOperationRunning || isUpdatingList || shownTask != nil
     }
 
     /// The cask that put an app at this exact path, else one that names no path but carries the app's name.
