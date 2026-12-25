@@ -3,7 +3,6 @@ import PareCore
 import SwiftUI
 
 struct SettingsView: View {
-    /// The Full Disk Access button waits for a running clean or undo.
     /// Open the two folder-list sub-pages over this page.
     let onShowExclusions: () -> Void
     let onShowProjectPaths: () -> Void
