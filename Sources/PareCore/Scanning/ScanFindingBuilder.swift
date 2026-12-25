@@ -38,4 +38,33 @@ public enum ScanFindingBuilder {
             isSizeComplete: sized.isComplete
         )]
     }
+
+    /// A finding for app data at `url`, or `[]` when it is missing, empty or used within `minimumAgeSeconds` (nil: no gate).
+    /// Unlike `directoryFindings`, unreadable dates pass here; `CleanupEngine` refuses them where an age applies.
+    static func appDataFindings(
+        at url: URL,
+        rule: some ScanRule,
+        riskLevel: RiskLevel,
+        reason: String,
+        minimumAgeSeconds: TimeInterval?,
+        size: (URL) -> Int64
+    ) -> [ScanFinding] {
+        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+        let sizeBytes = size(url)
+        guard sizeBytes > 0 else { return [] }
+
+        let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .creationDateKey, .contentModificationDateKey])
+        let lastUsed = values.flatMap(ScanPolicy.effectiveAgeDate(from:))
+        if let minimumAgeSeconds, let lastUsed, Date().timeIntervalSince(lastUsed) < minimumAgeSeconds { return [] }
+
+        return [ScanFinding(
+            category: rule.category,
+            riskLevel: riskLevel,
+            reason: reason,
+            path: url.path,
+            sizeBytes: sizeBytes,
+            lastUsed: lastUsed,
+            confidence: rule.confidence
+        )]
+    }
 }

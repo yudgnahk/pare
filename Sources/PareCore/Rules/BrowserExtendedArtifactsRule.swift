@@ -39,24 +39,26 @@ public struct BrowserExtendedArtifactsRule: ScanRule {
         for (rootRel, browser) in safeRoots {
             let root = home.appending(path: rootRel)
             for (suffix, label) in safeSuffixes {
-                findings += artifactFindings(
+                findings += ScanFindingBuilder.appDataFindings(
                     at: root.appending(path: suffix),
-                    reason: "\(browser) \(label) (regenerated automatically)",
+                    rule: self,
                     riskLevel: .safe,
-                    applyAgeGate: false,
-                    sizeIndex: environment.sizeIndex
+                    reason: "\(browser) \(label) (regenerated automatically)",
+                    minimumAgeSeconds: nil,
+                    size: environment.sizeIndex.directorySize(url:)
                 )
             }
             // Multi-profile: Default, Profile 1, Guest Profile, …
             for profile in Self.chromiumProfileDirs(under: root) {
                 let profileName = profile.lastPathComponent
                 for (suffix, label) in safeProfileSuffixes {
-                    findings += artifactFindings(
+                    findings += ScanFindingBuilder.appDataFindings(
                         at: profile.appending(path: suffix),
-                        reason: "\(browser) \(profileName) \(label)",
+                        rule: self,
                         riskLevel: .safe,
-                        applyAgeGate: false,
-                        sizeIndex: environment.sizeIndex
+                        reason: "\(browser) \(profileName) \(label)",
+                        minimumAgeSeconds: nil,
+                        size: environment.sizeIndex.directorySize(url:)
                     )
                 }
             }
@@ -79,12 +81,13 @@ public struct BrowserExtendedArtifactsRule: ScanRule {
                     let folder = profile.appending(path: suffix)
                     // The engine takes site storage from the Default profile only; a row it always refuses is no offer.
                     guard ScanPolicy.isCleanupPersonaPath(folder) else { continue }
-                    findings += artifactFindings(
+                    findings += ScanFindingBuilder.appDataFindings(
                         at: folder,
-                        reason: "\(browser) \(profileName) \(label)",
+                        rule: self,
                         riskLevel: .review,
-                        applyAgeGate: true,
-                        sizeIndex: environment.sizeIndex
+                        reason: "\(browser) \(profileName) \(label)",
+                        minimumAgeSeconds: ScanPolicy.defaultCacheMinAgeSeconds,
+                        size: environment.sizeIndex.directorySize(url:)
                     )
                 }
             }
@@ -109,36 +112,5 @@ public struct BrowserExtendedArtifactsRule: ScanRule {
             }
             return ScanPolicy.isChromiumProfileName(url.lastPathComponent)
         }
-    }
-
-    private func artifactFindings(
-        at url: URL,
-        reason: String,
-        riskLevel: RiskLevel,
-        applyAgeGate: Bool,
-        sizeIndex: DirectorySizeIndex
-    ) -> [ScanFinding] {
-        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
-        let size = sizeIndex.directorySize(url: url)
-        guard size > 0 else { return [] }
-
-        let resourceValues = try? url.resourceValues(forKeys: [.isDirectoryKey, .creationDateKey, .contentModificationDateKey])
-        let lastUsed = resourceValues.flatMap(ScanPolicy.effectiveAgeDate)
-
-        if applyAgeGate,
-           let date = lastUsed,
-           Date().timeIntervalSince(date) < ScanPolicy.defaultCacheMinAgeSeconds {
-            return []
-        }
-
-        return [ScanFinding(
-            category: category,
-            riskLevel: riskLevel,
-            reason: reason,
-            path: url.path,
-            sizeBytes: size,
-            lastUsed: lastUsed,
-            confidence: confidence
-        )]
     }
 }

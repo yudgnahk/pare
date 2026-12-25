@@ -36,10 +36,13 @@ public struct BrowserReviewDataRule: ScanRule {
             for (relFile, dataType) in chromiumFiles {
                 let relPath = "\(browserBase)/\(relFile)"
                 let reason = "\(browserName) \(dataType)"
-                findings += artifactFindings(
+                findings += ScanFindingBuilder.appDataFindings(
                     at: home.appending(path: relPath),
+                    rule: self,
+                    riskLevel: riskLevel,
                     reason: reason,
-                    sizeIndex: environment.sizeIndex
+                    minimumAgeSeconds: ScanPolicy.browserReviewDataMinAgeSeconds,
+                    size: { Self.size(of: $0, sizeIndex: environment.sizeIndex) }
                 )
             }
         }
@@ -49,33 +52,9 @@ public struct BrowserReviewDataRule: ScanRule {
 
     // MARK: - Private helpers
 
-    private func artifactFindings(
-        at url: URL,
-        reason: String,
-        sizeIndex: DirectorySizeIndex
-    ) -> [ScanFinding] {
-        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
-
-        let resourceValues = try? url.resourceValues(forKeys: [.isDirectoryKey, .creationDateKey, .contentModificationDateKey])
-        let isDir = resourceValues?.isDirectory ?? false
-        let size = isDir ? sizeIndex.directorySize(url: url) : FileSystemUtils.fileSize(url: url)
-        guard size > 0 else { return [] }
-
-        let lastUsed = resourceValues.flatMap(ScanPolicy.effectiveAgeDate)
-
-        if let date = lastUsed,
-           Date().timeIntervalSince(date) < ScanPolicy.browserReviewDataMinAgeSeconds {
-            return []
-        }
-
-        return [ScanFinding(
-            category: category,
-            riskLevel: riskLevel,
-            reason: reason,
-            path: url.path,
-            sizeBytes: size,
-            lastUsed: lastUsed,
-            confidence: confidence
-        )]
+    /// `Web Data` is a single file, the other stores are folders.
+    private static func size(of url: URL, sizeIndex: DirectorySizeIndex) -> Int64 {
+        let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
+        return isFolder ? sizeIndex.directorySize(url: url) : FileSystemUtils.fileSize(url: url)
     }
 }

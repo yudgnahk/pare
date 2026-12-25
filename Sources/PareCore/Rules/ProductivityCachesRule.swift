@@ -37,58 +37,26 @@ public struct ProductivityCachesRule: ScanRule {
             ("Library/Caches/com.microsoft.Outlook", "Microsoft Outlook cache"),
         ]
         for (relPath, reason) in safePaths {
-            findings += dirFindings(
+            findings += ScanFindingBuilder.appDataFindings(
                 at: home.appending(path: relPath),
-                reason: reason,
+                rule: self,
                 riskLevel: .safe,
-                minAgeDays: 3,
-                sizeIndex: environment.sizeIndex
+                reason: reason,
+                minimumAgeSeconds: 3 * .day,
+                size: environment.sizeIndex.directorySize(url:)
             )
         }
 
         // -- Review: Zoom cloud recordings folder (30-day age gate) --
-        findings += dirFindings(
+        findings += ScanFindingBuilder.appDataFindings(
             at: home.appending(path: "Documents/Zoom"),
-            reason: "Zoom cloud recordings folder",
+            rule: self,
             riskLevel: .review,
-            minAgeDays: 30,
-            sizeIndex: environment.sizeIndex
+            reason: "Zoom cloud recordings folder",
+            minimumAgeSeconds: 30 * .day,
+            size: environment.sizeIndex.directorySize(url:)
         )
 
         return findings
-    }
-
-    // MARK: - Private
-
-    private func dirFindings(
-        at url: URL,
-        reason: String,
-        riskLevel: RiskLevel,
-        minAgeDays: Int,
-        sizeIndex: DirectorySizeIndex
-    ) -> [ScanFinding] {
-        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
-        let size = sizeIndex.directorySize(url: url)
-        guard size > 0 else { return [] }
-
-        let resourceValues = try? url.resourceValues(forKeys: [
-            .contentModificationDateKey, .creationDateKey, .isDirectoryKey
-        ])
-        let lastUsed = resourceValues.flatMap(ScanPolicy.effectiveAgeDate(from:))
-
-        if let date = lastUsed,
-           Date().timeIntervalSince(date) < Double(minAgeDays) * .day {
-            return []
-        }
-
-        return [ScanFinding(
-            category: category,
-            riskLevel: riskLevel,
-            reason: reason,
-            path: url.path,
-            sizeBytes: size,
-            lastUsed: lastUsed,
-            confidence: confidence
-        )]
     }
 }
