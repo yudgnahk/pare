@@ -12,6 +12,7 @@ struct ProcessesView: View {
     @State private var isWindowVisible = true
     @State private var clickArea = OutsideClickArea()
     @State private var quitBarHeight: CGFloat = 0
+    @State private var reveal: ProcessRevealRequest?
 
     private var screen: ProcessScreenModel { viewModel.screen }
 
@@ -72,6 +73,11 @@ struct ProcessesView: View {
         }
     }
 
+    private func select(_ id: ProcessID) {
+        viewModel.selectSuggestion(id)
+        if viewModel.selection.contains(id) { reveal = ProcessRevealRequest(id: id, count: (reveal?.count ?? 0) + 1) }
+    }
+
     /// Toolbar, chips, header and a few rows, before scale.
     private static let minListHeight: CGFloat = 240
 
@@ -80,9 +86,14 @@ struct ProcessesView: View {
 
     private func cards<List: View>(@ViewBuilder list: (ProcessListCard) -> List) -> some View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.md) {
-            HealthCard(health: screen.health, vitals: screen.vitals, history: screen.history)
-                .equatable()
-            list(ProcessListCard(viewModel: viewModel, screen: screen, hostID: hostID, bottomInset: listInset))
+            HealthCard(
+                health: screen.health, vitals: screen.vitals, history: screen.history,
+                suggestions: screen.suggestions, isQuitting: viewModel.isQuitting,
+                onSelect: { select($0) },
+                onAim: { viewModel.setAiming($0, at: .suggestions, host: hostID) }
+            )
+            .equatable()
+            list(ProcessListCard(viewModel: viewModel, screen: screen, hostID: hostID, bottomInset: listInset, reveal: reveal))
         }
     }
 }

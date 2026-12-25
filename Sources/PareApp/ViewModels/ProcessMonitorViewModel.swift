@@ -8,7 +8,7 @@ import PareCore
 final class ProcessMonitorViewModel: ObservableObject {
     /// Where the user may be about to click; rows hold their order meanwhile.
     enum ListAim: Hashable {
-        case pointer, keyboard
+        case pointer, keyboard, suggestions
     }
 
     static let activeIntervalNanos: UInt64 = 3_000_000_000

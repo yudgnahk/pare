@@ -21,6 +21,8 @@ struct ProcessScreenInputs {
     private(set) var focus: ProcessFocus?
     private(set) var kinds: [ProcessKindTotal] = []
     private(set) var copies = ManyCopiesDisclosure()
+    /// Apps the health card offers to tick, in chip order.
+    private(set) var suggested: [ProcessID] = []
 
     var expanded: Set<ProcessID> = []
     /// Rows the user opened or closed while the list is filtered; `expanded` comes back untouched after it.
@@ -107,7 +109,16 @@ struct ProcessScreenInputs {
         next.selection = selection.filter { eligibility[$0] == .allowed }
         // Opening moves the rows down, so never while the user is aiming at one.
         if !keepingOrder { next.copies = copies.sampled(matters: next.copiesMatter) }
+        // A result keeps the card as it was too; the first list is never held.
+        let isHeld = !self.tree.roots.isEmpty && (keepingOrder || quitting != nil || quitResult != nil)
+        next.suggested = next.suggestions(isHeld: isHeld)
         return next.droppingLostTargets()
+    }
+
+    /// Held chips are never added to or reordered, but one that may no longer be quit leaves at once.
+    private func suggestions(isHeld: Bool) -> [ProcessID] {
+        if isHeld { return QuitSuggestions.held(suggested, in: tree, eligibility: eligibility) }
+        return health.isAboutMemory ? QuitSuggestions.pick(in: tree, eligibility: eligibility) : []
     }
 
     /// Position of every process on screen, top to bottom.

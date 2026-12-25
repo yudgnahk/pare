@@ -17,6 +17,8 @@ struct ProcessScreenModel: Equatable {
     let processCount: Int
     let kinds: [ProcessKindTotal]
     let showsCopies: Bool
+    /// Empty unless memory is short.
+    let suggestions: [QuitSuggestion]
     let scale: ProcessBarScale
     let sort: ProcessSort
     /// Nil when the whole list is shown.
@@ -45,6 +47,9 @@ struct ProcessScreenModel: Equatable {
         processCount = tree.processCount
         kinds = inputs.kinds
         showsCopies = inputs.copies.isOpen
+        suggestions = inputs.suggested.compactMap { id in
+            tree.roots.first { $0.id == id }.map { QuitSuggestion($0, isSelected: inputs.selection.contains(id)) }
+        }
         self.scale = scale
         sort = inputs.sort
         search = found.map { Search(matchCount: $0.matches.count, footprintBytes: $0.matchedFootprintBytes) }

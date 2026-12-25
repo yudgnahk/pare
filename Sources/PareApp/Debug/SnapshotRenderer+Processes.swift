@@ -25,6 +25,25 @@ extension SnapshotRenderer {
                 show(store, SnapshotFixtures.heavySwapReadings, tree: SnapshotFixtures.heavyProcessTree)
             },
         ] + processRowScenes + processFilterScenes + processQuitScenes + processFocusScenes
+            + processSuggestionScenes
+    }
+
+    /// One suggestion ticked; `11b` and `11e` have them untouched.
+    private static var processSuggestionScenes: [Scene] {
+        let smallest = (width: AppTheme.Window.minWidth, height: AppTheme.Window.minHeight)
+        return [
+            Scene(name: "11P1-processes-suggestions-ticked", destination: .processes) { tickSuggestion($0) },
+            Scene(name: "11P2-processes-suggestions-ticked-smallest", destination: .processes,
+                  width: smallest.width, height: smallest.height) { tickSuggestion($0) },
+            // Tall enough to see the whole card and rows below it.
+            Scene(name: "11P3-processes-suggestions-largest-text", destination: .processes, width: smallest.width, height: 1_400,
+                  root: { shell($0, zoom: TextZoomController.maxFactor) }) { tickSuggestion($0) },
+        ]
+    }
+
+    private static func tickSuggestion(_ store: AppModelStore) {
+        show(store, SnapshotFixtures.pressureReadings, tree: SnapshotFixtures.heavyProcessTree)
+        store.processes.selectSuggestion(SnapshotFixtures.xcodeProcess)
     }
 
     /// Ticked rows and locks, the row under the pointer, the largest text, and no list at all.

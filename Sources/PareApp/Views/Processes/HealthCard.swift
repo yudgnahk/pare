@@ -1,11 +1,16 @@
 import PareCore
 import SwiftUI
 
-/// Is this Mac short of anything, and who holds it: the verdict, three meters, and GPU and network in one quiet line.
+/// The verdict, three meters, apps that may be quit while memory is short, and GPU and network in one quiet line.
 struct HealthCard: View {
     let health: SystemHealth
     let vitals: SystemVitalsReading?
     let history: VitalsHistory
+    var suggestions: [QuitSuggestion] = []
+    var isQuitting = false
+    var onSelect: (ProcessID) -> Void = { _ in }
+    /// The pointer is over the suggestions, so they hold still.
+    var onAim: (Bool) -> Void = { _ in }
 
     /// Page content width, before scale, under which the meters move below the verdict.
     private static let wideContentWidth: CGFloat = 820
@@ -16,18 +21,36 @@ struct HealthCard: View {
         let meters = HealthMeterModel.all(vitals: vitals, history: history)
         GlassCard(padding: 0, cornerRadius: AppTheme.Radius.hero) {
             VStack(alignment: .leading, spacing: AppTheme.Spacing.md) {
-                ViewThatFits(in: .horizontal) {
-                    wide(meters)
-                    narrow(meters)
-                }
+                summary(meters)
+                if !suggestions.isEmpty { suggestionStrip }
                 quietLine
+                    // Spoken as part of the summary.
+                    .accessibilityHidden(true)
             }
             .padding(.horizontal, AppTheme.Spacing.xl)
             .padding(.vertical, AppTheme.Spacing.lg)
             .background { wash }
         }
+    }
+
+    private func summary(_ meters: [HealthMeterModel]) -> some View {
+        ViewThatFits(in: .horizontal) {
+            wide(meters)
+            narrow(meters)
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(HealthFormat.spokenCard(health, meters: meters, vitals: vitals))
+    }
+
+    private var suggestionStrip: some View {
+        VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
+            Rectangle().fill(AppTheme.Hairline.standard).frame(height: 1)
+            QuitSuggestionStrip(suggestions: suggestions, isQuitting: isQuitting, onSelect: onSelect)
+        }
+        .onHover(perform: onAim)
+        // No hover ends on a view that is gone, which would hold the rows for good.
+        .onDisappear { onAim(false) }
+        .transaction { $0.animation = nil }
     }
 
     private func wide(_ meters: [HealthMeterModel]) -> some View {
@@ -112,6 +135,7 @@ extension HealthCard: Equatable {
     /// Skips the card when only a row was opened or ticked.
     nonisolated static func == (lhs: HealthCard, rhs: HealthCard) -> Bool {
         lhs.health == rhs.health && lhs.vitals == rhs.vitals && lhs.history == rhs.history
+            && lhs.suggestions == rhs.suggestions && lhs.isQuitting == rhs.isQuitting
     }
 }
 

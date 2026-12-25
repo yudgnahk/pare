@@ -2,6 +2,12 @@ import AppKit
 import SwiftUI
 import PareCore
 
+/// A row to scroll into view; the count makes a second request for one row a new one.
+struct ProcessRevealRequest: Equatable {
+    let id: ProcessID
+    let count: Int
+}
+
 /// The toolbar and the outline with its sortable header, or why there is none.
 struct ProcessListCard: View {
     /// Not observed here: the page passes `screen` once per change.
@@ -10,6 +16,7 @@ struct ProcessListCard: View {
     let hostID: UUID
     /// What the floating quit bar covers at the bottom.
     let bottomInset: CGFloat
+    var reveal: ProcessRevealRequest?
 
     @Environment(\.pareDisplayScale) private var scale
     @Environment(\.snapshotHoveredProcess) private var snapshotHoveredProcess
@@ -43,6 +50,11 @@ struct ProcessListCard: View {
                     .contentShape(Rectangle())
                     .onHover { viewModel.setAiming($0, at: .pointer, host: hostID) }
                     .background(keyReader(scroller))
+                    .onChange(of: reveal) { request in
+                        guard let request else { return }
+                        // Once a cleared filter has laid its rows out; centred, clear of the quit bar.
+                        DispatchQueue.main.async { scroller.scrollTo(request.id, anchor: .center) }
+                    }
             }
         }
     }

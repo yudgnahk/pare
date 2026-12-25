@@ -38,6 +38,13 @@ extension ProcessMonitorViewModel {
         }
     }
 
+    /// A suggestion's `Select`: the row's checkbox, but it never unticks, and ends a filter that hides the row.
+    func selectSuggestion(_ id: ProcessID) {
+        guard !cancelQuestion(), canSelect(id) else { return }
+        if !screen.rows.contains(where: { $0.id == id }) { showAll() }
+        if !selection.contains(id) { toggleSelection(id) }
+    }
+
     func clearSelection() {
         guard !cancelQuestion() else { return }
         update { $0.selection = [] }

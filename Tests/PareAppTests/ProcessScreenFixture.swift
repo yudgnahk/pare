@@ -11,9 +11,12 @@ struct ScreenProcess {
     var cpu: Double? = nil
     var agent: PaseoAgentInfo? = nil
     var start: UInt64 = 1
+    var quiet: Double? = nil
+    /// For a process outside any `.app`.
+    var binary: String? = nil
 
     var id: ProcessID { ProcessID(pid: pid, startMicros: start) }
-    var path: String { "/Applications/\(name).app/Contents/MacOS/\(name)" }
+    var path: String { binary ?? "/Applications/\(name).app/Contents/MacOS/\(name)" }
 
     var record: ProcessRecord {
         ProcessRecord(
@@ -28,6 +31,7 @@ struct ScreenProcess {
                 record: $0.record,
                 identity: ProcessIdentity(displayName: $0.name, executableName: $0.name),
                 cpuPercent: $0.cpu,
+                quietSeconds: $0.quiet,
                 paseoAgent: $0.agent
             )
         })
@@ -71,11 +75,30 @@ final class ScreenProvider: ProcessSnapshotProviding, @unchecked Sendable {
 final class ScreenSampler: SystemSampling, @unchecked Sendable {
     private let lock = NSLock()
     private var count: UInt64 = 0
+    private var pressureLevel: Int32
+    private var thermal: ThermalLevel
+    private let isCPUBusy: Bool
+
+    /// Level 1 is normal, 2 a warning, 4 critical; a busy CPU reads 100 % from the second sample.
+    init(pressureLevel: Int32 = 1, thermal: ThermalLevel = .nominal, isCPUBusy: Bool = false) {
+        self.pressureLevel = pressureLevel
+        self.thermal = thermal
+        self.isCPUBusy = isCPUBusy
+    }
+
+    func setPressure(_ level: Int32) {
+        lock.lock(); defer { lock.unlock() }
+        pressureLevel = level
+    }
 
     func sample() -> SystemSample {
         lock.lock(); defer { lock.unlock() }
         count += 1
-        return SystemSample(monotonicNanos: count * 3_000_000_000, pressureLevel: 1, swapUsedBytes: count << 20)
+        let ticks = CPUTicks(user: UInt32(count) * 100, system: 0, idle: 0, nice: 0)
+        return SystemSample(
+            monotonicNanos: count * 3_000_000_000, cpu: isCPUBusy ? ticks : nil, pressureLevel: pressureLevel,
+            swapUsedBytes: count << 20, thermal: thermal
+        )
     }
 }
 
