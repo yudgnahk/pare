@@ -1,0 +1,147 @@
+import Combine
+import Foundation
+
+enum TaskKind: String, CaseIterable, Sendable {
+    case clean, diskReview, uninstall
+    /// Homebrew uninstall and adopt; every upgrade is `appUpdates`.
+    case brewBatch
+    case leaveHomebrew, brewCleanup
+    /// Every upgrade, from Homebrew or Apps.
+    case appUpdates
+}
+
+enum TaskPhase: Equatable, Sendable { case review, progress, result }
+
+/// What the shell and the sidebar need to know about one task; published by its view model.
+struct TaskStatus: Equatable, Sendable {
+    /// Whose content area the task replaces.
+    let destination: AppDestination
+    let kind: TaskKind
+    let phase: TaskPhase
+    /// "Uninstalling 2 of 5": sidebar tooltip and the busy line of other tasks.
+    let label: String
+    /// Nil when the amount of work is unknown.
+    var fraction: Double? = nil
+    /// An inline question waits.
+    var needsAnswer = false
+    /// A Result with kept or failed items.
+    var hasProblems = false
+}
+
+/// A view model whose work shows on a task screen.
+@MainActor
+protocol TaskFlow: AnyObject {
+    /// Nil means no task.
+    var taskStatus: AnyPublisher<TaskStatus?, Never> { get }
+    /// Cancel in Review, Done in Result; ignored in Progress.
+    func leaveTask()
+    /// Runs when its Review screen shows again after the user was elsewhere.
+    func refreshReview()
+}
+
+/// A page that replaces a destination's content but has no phases.
+enum SubPage: String, Sendable { case exclusions, projectPaths, attention }
+
+enum DetailRoute: Equatable, Sendable { case task(TaskKind), page(SubPage) }
+
+/// Work without a task screen (a scan, a maintenance run); the sidebar mark only.
+struct PageActivity: Equatable, Sendable {
+    let label: String
+    var fraction: Double? = nil
+}
+
+/// One row of Progress and Result.
+struct TaskItem: Identifiable, Equatable {
+    enum State: Equatable {
+        case waiting
+        case running(fraction: Double?, note: String?)
+        case done(note: String?)
+        /// Done, with something kept.
+        case partly(note: String)
+        /// Not done, nothing changed.
+        case kept(reason: String)
+        case failed(reason: String, canRetry: Bool)
+    }
+
+    let id: String
+    let title: String
+    /// An app bundle whose icon to show; else `symbol`.
+    var iconPath: String? = nil
+    var symbol: String? = nil
+    var state: State
+    /// Shown when the row is opened.
+    var lines: [TaskItemLine] = []
+    var action: TaskItemAction? = nil
+}
+
+/// One path or reason under an opened row or group.
+struct TaskItemLine: Identifiable, Equatable {
+    let id: String
+    let title: String
+    var path: String? = nil
+    /// Why it was kept or failed; never dropped from the row.
+    var note: String? = nil
+    var showsFinder = false
+}
+
+/// The one button of a row: "Quit and Continue", "Retry".
+struct TaskItemAction: Equatable {
+    let title: String
+    let run: () -> Void
+
+    // A closure can't be compared; the title is what the row draws.
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.title == rhs.title }
+}
+
+struct TaskAction {
+    let title: String
+    var symbol: String? = nil
+    var isDestructive = false
+    var isEnabled = true
+    let run: () -> Void
+}
+
+/// Review: `primary` and extras. Progress: `secondary` holds Stop. Result: Undo, Try Again. The frame adds Cancel and Done.
+struct TaskFooterModel {
+    /// Why the primary is off, or what happens next.
+    var note: String? = nil
+    var secondary: [TaskAction] = []
+    /// Shown in Review only.
+    var primary: TaskAction? = nil
+}
+
+struct TaskHeaderModel: Equatable {
+    /// Title of the page Back returns to.
+    let backTitle: String
+    let title: String
+    /// One line under the title.
+    var facts: String? = nil
+    /// Read by VoiceOver on appear and on each phase change.
+    let announcement: String
+}
+
+/// A second question inside a task; the safe answer has Return and Esc.
+struct InlineQuestion: Identifiable {
+    let id: UUID
+    let title: String
+    let detail: String
+    let safe: TaskAction
+    /// Nil when the only answer is to wait.
+    let risky: TaskAction?
+}
+
+struct ShellNoticeAction {
+    let title: String
+    let run: () -> Void
+}
+
+/// One line pinned to the bottom of the window's content area.
+struct ShellNotice: Identifiable, Equatable {
+    let id: UUID
+    let text: String
+    var isError = true
+    var action: ShellNoticeAction? = nil
+
+    // The action is a closure; a notice is its id.
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+}
