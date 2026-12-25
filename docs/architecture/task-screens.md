@@ -60,7 +60,8 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
   SwiftUI buttons; an `NSEvent` monitor would not be switched off.
 - A route with no screen in `MainShellView.routeScreen` leaves the page as it is.
 - `TaskCenter.didReturn(to:)` runs `refreshReview()` when the user comes back to a destination with a Review.
-- `ShellNoticeBar` shows `TaskCenter.notice` at the bottom of the content area. Set it with `show(_:)`.
+- `ShellNoticeBar` shows `TaskCenter.notice` at the bottom of the content area. Set it with `show(_:)`. A notice with
+  `whileRunning` leaves by itself when no task of that kind is in Progress any more.
 
 ## The sidebar
 

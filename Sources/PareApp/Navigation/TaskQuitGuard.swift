@@ -11,7 +11,7 @@ struct TaskQuitGuard {
     func refusesQuit() -> Bool {
         guard let running = tasks.running, running.kind == .uninstall else { return false }
         tasks.reveal(running.destination)
-        tasks.show(ShellNotice(id: UUID(), text: Self.uninstallNotice, isError: false))
+        tasks.show(ShellNotice(id: UUID(), text: Self.uninstallNotice, isError: false, whileRunning: running.kind))
         return true
     }
 }

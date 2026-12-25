@@ -142,5 +142,6 @@ final class TaskCenter: ObservableObject {
         if nextStatuses != statuses { statuses = nextStatuses }
         let nextRunning = claims.first { $0.1.phase == .progress }?.1
         if nextRunning != running { running = nextRunning }
+        if let kind = notice?.whileRunning, running?.kind != kind { notice = nil }
     }
 }

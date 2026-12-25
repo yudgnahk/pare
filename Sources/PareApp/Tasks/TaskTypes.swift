@@ -149,6 +149,8 @@ struct ShellNotice: Identifiable, Equatable {
     let text: String
     var isError = true
     var action: ShellNoticeAction? = nil
+    /// Set when the notice is only true while a task of this kind is in Progress; it leaves with it.
+    var whileRunning: TaskKind? = nil
 
     // The action is a closure; a notice is its id.
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }

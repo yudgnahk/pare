@@ -32,6 +32,26 @@ final class TaskQuitGuardTests: XCTestCase {
         withExtendedLifetime(flow) {}
     }
 
+    func testTheNoticeLeavesWhenTheUninstallEnds() {
+        let (center, flow) = makeCenter(with: uninstall(.progress))
+        XCTAssertTrue(TaskQuitGuard(tasks: center).refusesQuit())
+        XCTAssertNotNil(center.notice)
+
+        flow?.leaveTask()
+
+        XCTAssertNil(center.running)
+        XCTAssertNil(center.notice, "Nothing is uninstalling any more")
+    }
+
+    func testAnotherNoticeStaysWhenATaskEnds() {
+        let (center, flow) = makeCenter(with: uninstall(.progress))
+        center.show(ShellNotice(id: UUID(), text: "Could not open the folder."))
+
+        flow?.leaveTask()
+
+        XCTAssertEqual(center.notice?.text, "Could not open the folder.")
+    }
+
     func testQuitGoesOnWithoutATaskInProgress() {
         for status in [nil, uninstall(.review), uninstall(.result)] {
             let (center, flow) = makeCenter(with: status)
