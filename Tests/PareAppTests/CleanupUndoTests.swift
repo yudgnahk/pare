@@ -35,7 +35,7 @@ final class CleanupUndoTests: XCTestCase {
         let cache = try fixture.makePermanentCache()
         let coordinator = fixture.makeRoutedCoordinator()
 
-        coordinator.confirm(.quick, findings: [finding(cache, .developerPackageCaches)])
+        coordinator.confirm(.selected, findings: [finding(cache, .developerPackageCaches)])
         await waitForCleanupToFinish(coordinator)
 
         XCTAssertEqual(coordinator.lastOutcome?.totals.kind, .permanentOnly)

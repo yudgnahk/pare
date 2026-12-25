@@ -55,16 +55,17 @@ final class RowActionsTests: XCTestCase {
 
         vm.selectAllSafe()
         XCTAssertFalse(vm.isSelected(path: mixedOne), "bulk select must skip hot members")
-        XCTAssertFalse(vm.findingsToClean(for: .quick)?.contains { $0.path == mixedOne } ?? true)
+        XCTAssertFalse(vm.findingsToClean(for: .selected)?.contains { $0.path == mixedOne } ?? true)
 
         vm.toggleHeldMembers(forFolderId: mixed)
         XCTAssertTrue(vm.isSelected(path: mixedOne))
         XCTAssertTrue(vm.areHeldMembersSelected(forFolderId: mixed))
         XCTAssertEqual(vm.selectedHotCount, 1)
-        XCTAssertFalse(vm.findingsToClean(for: .quick)?.contains { $0.path == mixedOne } ?? true)
+        XCTAssertTrue(vm.findingsToClean(for: .selected)?.contains { $0.path == mixedOne } ?? false, "ticked from its own row")
 
         vm.toggleHeldMembers(forFolderId: mixed)
         XCTAssertFalse(vm.isSelected(path: mixedOne))
+        XCTAssertFalse(vm.findingsToClean(for: .selected)?.contains { $0.path == mixedOne } ?? true)
     }
 
     func testFullyHotRowHasNoHeldMenuItsCheckboxDoesIt() throws {

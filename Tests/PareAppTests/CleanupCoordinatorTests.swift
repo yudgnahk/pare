@@ -32,7 +32,7 @@ final class CleanupCoordinatorTests: XCTestCase {
         let file = try fixture.makeFile(named: "reclaim.bin")
         let coordinator = CleanupCoordinator(engine: fixture.makeEngine())
 
-        coordinator.confirm(.quick, findings: [makeFinding(path: file.path)])
+        coordinator.confirm(.selected, findings: [makeFinding(path: file.path)])
         await waitForCleanupToFinish(coordinator)
 
         XCTAssertEqual(coordinator.lastReclaim?.estimatedBytes, 4)
@@ -44,7 +44,7 @@ final class CleanupCoordinatorTests: XCTestCase {
         let file = try fixture.makeFile(named: "fixture.bin")
         let coordinator = CleanupCoordinator(engine: fixture.makeEngine())
 
-        coordinator.confirm(.quick, findings: [makeFinding(path: file.path)])
+        coordinator.confirm(.selected, findings: [makeFinding(path: file.path)])
         await waitForCleanupToFinish(coordinator)
 
         XCTAssertEqual(coordinator.state, .done(bytesFreed: 4, skippedCount: 0))

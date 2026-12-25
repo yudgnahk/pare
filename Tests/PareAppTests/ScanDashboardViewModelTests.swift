@@ -146,18 +146,16 @@ final class ScanDashboardViewModelTests: XCTestCase {
 
     /// Escape nils the sheet binding before `onDismiss` runs; the state must still return to idle.
     func testEscapeDismissResetsSmartScanRequestToIdle() {
-        for kind in [PendingCleanup.quick, .deep, .selected] {
-            let coordinator = makeCoordinator()
-            let vm = ScanDashboardViewModel(cleanup: coordinator)
-            coordinator.request(kind)
-            XCTAssertEqual(vm.pendingCleanup, kind)
+        let coordinator = makeCoordinator()
+        let vm = ScanDashboardViewModel(cleanup: coordinator)
+        coordinator.request(.selected)
+        XCTAssertEqual(vm.pendingCleanup, .selected)
 
-            vm.pendingCleanup = nil
-            vm.cancelPendingCleanup()
+        vm.pendingCleanup = nil
+        vm.cancelPendingCleanup()
 
-            XCTAssertNil(coordinator.pending, "\(kind)")
-            XCTAssertEqual(coordinator.state, .idle, "\(kind)")
-        }
+        XCTAssertNil(coordinator.pending)
+        XCTAssertEqual(coordinator.state, .idle)
     }
 
     func testUnreadPlacesWarningNamesThemAndLeavesTheCountOut() {

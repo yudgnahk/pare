@@ -38,8 +38,6 @@ final class ResultsAfterCleanTests: XCTestCase {
 
     private func assertNothingCanBeCleaned(_ vm: ScanDashboardViewModel, line: UInt = #line) {
         XCTAssertFalse(vm.canRequestCleanup, line: line)
-        vm.requestQuickClean()
-        vm.requestDeepClean()
         vm.requestCleanSelected()
         XCTAssertNil(vm.pendingCleanup, line: line)
     }
@@ -126,7 +124,7 @@ final class ResultsAfterCleanTests: XCTestCase {
         vm.cancelScan()
 
         assertNothingCanBeCleaned(vm)
-        XCTAssertNil(vm.findingsToClean(for: .quick))
+        XCTAssertNil(vm.findingsToClean(for: .selected))
         let labeled = expectation(description: "labels landed")
         let subscription = vm.$isLabelingCacheActivity.first { !$0 }.sink { _ in labeled.fulfill() }
         await fulfillment(of: [labeled], timeout: 10)
@@ -134,6 +132,6 @@ final class ResultsAfterCleanTests: XCTestCase {
 
         XCTAssertTrue(vm.canRequestCleanup)
         XCTAssertFalse(vm.isSelected(path: hotCache))
-        XCTAssertEqual(vm.findingsToClean(for: .quick)?.map(\.path), [cache])
+        XCTAssertEqual(vm.findingsToClean(for: .selected)?.map(\.path), [cache])
     }
 }

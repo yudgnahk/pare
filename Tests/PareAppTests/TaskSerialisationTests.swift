@@ -161,7 +161,7 @@ final class TaskSerialisationTests: XCTestCase {
         let findings = SnapshotFixtures.scanReport.findings
         let flow = startTask(in: store)
 
-        store.cleanup.request(.quick)
+        store.cleanup.request(.selected)
         XCTAssertNil(store.cleanup.pending, "Smart Scan gets no confirmation")
         store.cleanup.request(.diskReview)
         XCTAssertNil(store.cleanup.pending, "The Disk Analyzer gets none either")
@@ -174,14 +174,14 @@ final class TaskSerialisationTests: XCTestCase {
 
     func testAConfirmationThatWasOpenBeforeTheTaskDoesNotClean() {
         let store = SnapshotFixtures.makeModelStore()
-        store.cleanup.request(.quick)
-        XCTAssertEqual(store.cleanup.pending, .quick)
+        store.cleanup.request(.selected)
+        XCTAssertEqual(store.cleanup.pending, .selected)
         let flow = startTask(in: store)
 
-        store.cleanup.confirm(.quick, findings: SnapshotFixtures.scanReport.findings)
+        store.cleanup.confirm(.selected, findings: SnapshotFixtures.scanReport.findings)
 
         XCTAssertEqual(store.cleanup.state, .confirming)
-        XCTAssertEqual(store.cleanup.pending, .quick, "The confirmation stays, with its button off")
+        XCTAssertEqual(store.cleanup.pending, .selected, "The confirmation stays, with its button off")
         withExtendedLifetime(flow) {}
     }
 
