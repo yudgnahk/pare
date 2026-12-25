@@ -100,7 +100,7 @@ final class BrowserCacheFolderTests: XCTestCase {
 
     // MARK: - Risk
 
-    func testEachChromiumBrowserOffersItsKnownCachesAsSafe() async throws {
+    func testEachChromiumBrowserOffersItsKnownCachesWithTheirRisk() async throws {
         let names = ["Cache", "Code Cache", "GPUCache", "Media Cache", "image_cache"]
         XCTAssertEqual(Set(names.map { $0.lowercased() }), ScanPolicy.chromiumDiskCacheNames)
         let stores = ScanPolicy.browserStores.filter { $0.layout == .chromium && $0.cacheRoot != nil }
@@ -118,7 +118,7 @@ final class BrowserCacheFolderTests: XCTestCase {
         XCTAssertEqual(findings.count, stores.count * names.count * 2)
         for finding in findings {
             let name = URL(fileURLWithPath: finding.path).lastPathComponent
-            XCTAssertEqual(finding.riskLevel, name == "image_cache" ? .review : .safe, finding.path)
+            XCTAssertEqual(finding.riskLevel, ["image_cache", "Media Cache"].contains(name) ? .review : .safe, finding.path)
             XCTAssertEqual(ScanPolicy.deletionRoute(for: finding, home: home), .trash, finding.path)
         }
     }
@@ -129,9 +129,10 @@ final class BrowserCacheFolderTests: XCTestCase {
             ("Library/Caches/Google/Chrome/Default/Cache", true),
             ("library/caches/google/chrome/PROFILE 1/code cache", true),
             ("Library/Caches/Microsoft Edge/Guest Profile/GPUCache", true),
-            ("Library/Caches/BraveSoftware/Brave-Browser-Beta/Default/Media Cache", true),
+            ("Library/Caches/BraveSoftware/Brave-Browser-Beta/Default/Code Cache", true),
             ("Library/Caches/com.operasoftware.Opera/Cache", true),
             // Not confirmed to hold only what the browser fetches again.
+            ("Library/Caches/com.operasoftware.Opera/Media Cache", false),
             ("Library/Caches/Google/Chrome/Default/image_cache", false),
             // Inside a cache, a profile, a root: never the item itself.
             ("Library/Caches/Google/Chrome/Default/Cache/Cache_Data", false),
@@ -185,16 +186,32 @@ final class BrowserCacheFolderTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: safari.path))
     }
 
-    func testASafeCacheWithoutAnActivityAnswerCountsAsRecent() async throws {
-        let chrome = try write("Library/Caches/Google/Chrome/Default/Cache/f").deletingLastPathComponent()
-        let safari = try write("Library/Caches/com.apple.Safari/WebKitCache/index")
-            .deletingLastPathComponent().deletingLastPathComponent()
-        let findings = await scan().findings
+    /// A large cache never finishes its walk, and the time can run out before a small one is reached.
+    func testASafeCacheWithoutAFullWalkIsJudgedByItsTopFolders() throws {
+        let now = Date()
+        let old = [FileAttributeKey.modificationDate: now.addingTimeInterval(-40 * 86_400)]
+        let used = try write("Library/Caches/Google/Chrome/Default/Cache/Cache_Data/f")
+        let unused = try write("Library/Caches/Microsoft Edge/Default/Cache/Cache_Data/f")
+        // Deepest first; only `Cache_Data` of the used cache keeps today's date.
+        for url in [unused, unused.deletingLastPathComponent(), unused.deletingLastPathComponent().deletingLastPathComponent(),
+                    used, used.deletingLastPathComponent().deletingLastPathComponent()] {
+            try FileManager.default.setAttributes(old, ofItemAtPath: url.path)
+        }
+        let usedCache = used.deletingLastPathComponent().deletingLastPathComponent().path
+        let unusedCache = unused.deletingLastPathComponent().deletingLastPathComponent().path
+        let gone = home.appending(path: "Library/Caches/Google/Chrome/Profile 1/Cache").path
+        let findings = [usedCache, unusedCache, gone].map {
+            ScanFinding(category: .browserCaches, riskLevel: .safe, reason: "test", path: $0, sizeBytes: 1, lastUsed: nil, confidence: 1)
+        }
 
-        let labels = CacheActivityLabeler.labels(for: findings, home: home, budgetSeconds: 0)
+        let outOfTime = CacheActivityLabeler.labels(for: findings, home: home, now: now, budgetSeconds: 0)
+        let cutShort = CacheActivityLabeler.labels(for: findings, home: home, now: now, maxEntries: 0)
 
-        XCTAssertEqual(labels[chrome.path], CacheActivityLabel(activity: .hot, newestEntryDate: nil, isComplete: false))
-        XCTAssertNil(labels[safari.path], "a Review row starts unticked anyway")
+        for labels in [outOfTime, cutShort] {
+            XCTAssertEqual(labels[usedCache]?.activity, .hot)
+            XCTAssertEqual(labels[unusedCache]?.activity, .cold)
+            XCTAssertEqual(labels[gone], CacheActivityLabel(activity: .hot, newestEntryDate: nil, isComplete: false))
+        }
     }
 
     // MARK: - Site data

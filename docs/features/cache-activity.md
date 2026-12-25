@@ -24,8 +24,9 @@ then:
   row's "Include N recent items" menu item) was toggled in this scan; a clicked row keeps whatever the user chose.
 - **Nothing is cleaned before the labels land.** Quick Clean, Deep Clean and Clean Selected stay disabled until then
   (`isLabelingCacheActivity`), so no hot row is sent unlabelled.
-- **Leaves unlabelled rows alone.** No label means no change, except in Xcode DerivedData and for Safe browser caches:
-  without an answer in time those count as recent ("Last write unknown").
+- **Leaves unlabelled rows alone.** No label means no change, with two exceptions. In Xcode DerivedData a folder without
+  an answer in time counts as recent ("Last write unknown"). A Safe browser cache is then judged by the dates of the
+  folder and its direct children, which change whenever the browser adds or drops an entry; unreadable counts as recent.
 - **Keeps hot rows out of every bulk action.** A selected folder never covers its hot members, and
   Select All Safe, category and tool-group ticks skip them. Quick Clean All and Deep Clean All ignore
   the selection, so they leave hot rows out too and their sheets say how many. A hot row is ticked only

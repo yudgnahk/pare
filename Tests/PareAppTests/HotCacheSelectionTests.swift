@@ -37,6 +37,32 @@ final class HotCacheSelectionTests: XCTestCase {
         return try XCTUnwrap(aggregate.rowsByCategory[.userCaches]?.first { $0.id == id })
     }
 
+    // MARK: - Browser caches
+
+    func testASafeBrowserCacheIsTickedUntilItIsHotOrSharesItsRowWithAReviewOne() {
+        let profile = Self.caches + "/Google/Chrome/Default/"
+        let cases: [(name: String, sibling: RiskLevel, hot: Bool, isTicked: Bool)] = [
+            ("safe", .safe, false, true),
+            ("written to recently", .safe, true, false),
+            ("Review sibling in the same row", .review, false, false),
+        ]
+        for testCase in cases {
+            let findings = [("Cache", RiskLevel.safe), ("image_cache", testCase.sibling)].map { name, risk in
+                ScanFinding(category: .browserCaches, riskLevel: risk, reason: "test", path: profile + name,
+                            sizeBytes: 10, lastUsed: nil, confidence: 0.9)
+            }
+            var model = ScanSelectionModel()
+            model.updateContext(
+                aggregate: FolderRollup.buildAggregate(from: findings),
+                findingsByPath: Dictionary(uniqueKeysWithValues: findings.map { ($0.path, $0) }),
+                resetToSafeSelection: true
+            )
+            if testCase.hot { model.applyHotPaths(Set(findings.map(\.path))) }
+
+            XCTAssertEqual(model.isSelected(path: profile + "Cache"), testCase.isTicked, testCase.name)
+        }
+    }
+
     // MARK: - Label arrival
 
     func testHotLabelUnticksUntouchedRowAndTotalsFollow() throws {

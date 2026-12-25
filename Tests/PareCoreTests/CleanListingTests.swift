@@ -146,7 +146,7 @@ final class CleanListingTests: XCTestCase {
         XCTAssertEqual(sections([findings[3]]).map(\.group), [.developerTools])
     }
 
-    /// `BrowserCachesRule` labels every disk cache Review; that alone must not put it beside sign-in data.
+    /// Safari and Firefox disk caches are Review; that alone must not put it beside sign-in data.
     func testReviewBrowserCachesAreAppCachesUnlessTheFolderHoldsSiteData() {
         let home = URL(fileURLWithPath: "/Users/u")
         let data = "/Users/u/Library/Application Support/"

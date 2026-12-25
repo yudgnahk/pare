@@ -125,12 +125,26 @@ public enum CacheActivityLabeler {
             guard Date() < overall else { break }
             labels[finding.path] = label(for: finding, now: now, overall: overall, maxEntries: maxEntries)
         }
-        // The cache of a browser in daily use must not stay ticked because the time ran out.
+        // The cache of a browser in daily use must not stay ticked because it is large or the time ran out.
         for finding in cleanable where finding.category == .browserCaches && finding.riskLevel == .safe {
-            if labels[finding.path]?.newestEntryDate == nil { labels[finding.path] = unknownCountsAsRecent }
+            if labels[finding.path]?.newestEntryDate == nil { labels[finding.path] = topLevelLabel(for: finding, now: now) }
         }
         return labels
     }
+
+    /// From the folder and its direct children only: browsers add and remove entries all the time, which dates those folders.
+    private static func topLevelLabel(for finding: ScanFinding, now: Date) -> CacheActivityLabel {
+        let sample = CacheActivitySampler.sample(
+            URL(fileURLWithPath: finding.path), maxEntries: topLevelEntries, maxDepth: 1,
+            deadline: Date().addingTimeInterval(topLevelSeconds)
+        )
+        guard let newest = sample.newest else { return unknownCountsAsRecent }
+        let activity = CacheActivityClassifier.classify(newestEntryDate: newest, now: now)
+        return CacheActivityLabel(activity: activity, newestEntryDate: newest, isComplete: false)
+    }
+
+    private static let topLevelEntries = 200
+    private static let topLevelSeconds: TimeInterval = 0.05
 
     private static let unknownCountsAsRecent = CacheActivityLabel(activity: .hot, newestEntryDate: nil, isComplete: false)
 

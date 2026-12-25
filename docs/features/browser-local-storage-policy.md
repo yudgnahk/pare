@@ -24,8 +24,8 @@ Local Storage is **not** macOS Keychain, but it is **credential-adjacent**. The 
 ## What Pare cleans by default (SAFE)
 
 - Chromium shader, GPU and code caches under Application Support, which regenerate automatically
-- Disk caches of Chrome, Brave, Edge and Opera in `~/Library/Caches`: the folders `Cache`, `Code Cache`, `GPUCache` and
-  `Media Cache`, directly in the browser's cache root or in one profile. They hold only what the browser downloads or
+- Disk caches of Chrome, Brave, Edge and Opera in `~/Library/Caches`: the folders `Cache`, `Code Cache` and `GPUCache`,
+  directly in the browser's cache root or in one profile. They hold only what the browser downloads or
   compiles again; cleaning signs nobody out and makes the first page loads slower. They go to the Trash.
 
 Safe is the label, not the tick: a cache written to in the last 3 days starts unticked and stays out of Quick Clean and
@@ -34,7 +34,8 @@ every bulk action ([cache-activity.md](cache-activity.md)), so the cache of a br
 ## What stays REVIEW (default off in selection)
 
 - Safari and Firefox disk caches in `~/Library/Caches`
-- Any other known cache folder of a Chromium browser there (`image_cache`: its contents are not confirmed)
+- Any other known cache folder of a Chromium browser there (`Media Cache`, `image_cache`: their
+  contents are not confirmed for every browser)
 - Service Worker data, any Chromium profile (untouched for 3 days)
 - Local Storage, IndexedDB and WebSQL of the `Default` profile (3 days)
 - Autofill / Web Data of the `Default` profile (30 days)

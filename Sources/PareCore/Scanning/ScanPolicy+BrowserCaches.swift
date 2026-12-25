@@ -72,7 +72,7 @@ extension ScanPolicy {
     static let chromiumDiskCacheNames: Set<String> = ["cache", "code cache", "gpucache", "media cache", "image_cache"]
 
     /// The names above that hold only what Chromium fetches or compiles again; listed one by one, never derived.
-    static let safeChromiumDiskCacheNames: Set<String> = ["cache", "code cache", "gpucache", "media cache"]
+    static let safeChromiumDiskCacheNames: Set<String> = ["cache", "code cache", "gpucache"]
 
     private struct StoreComponents {
         let store: BrowserStore
