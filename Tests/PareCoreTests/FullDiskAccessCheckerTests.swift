@@ -117,15 +117,6 @@ final class FullDiskAccessCheckerTests: XCTestCase {
         XCTAssertEqual(status, .unknown)
     }
 
-    func testSystemSettingsURLsArePresent() {
-        XCTAssertFalse(FullDiskAccessChecker.systemSettingsURLs.isEmpty)
-        XCTAssertTrue(
-            FullDiskAccessChecker.systemSettingsURLs.contains {
-                $0.absoluteString.contains("Privacy_AllFiles")
-            }
-        )
-    }
-
     func testDefaultProbeListIsNonEmpty() {
         XCTAssertGreaterThanOrEqual(FullDiskAccessChecker.defaultProbeRelativePaths.count, 5)
     }

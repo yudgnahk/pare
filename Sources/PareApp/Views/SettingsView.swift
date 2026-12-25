@@ -4,6 +4,8 @@ import SwiftUI
 
 struct SettingsView: View {
     @ObservedObject var exclusions: ExclusionListViewModel
+    /// The Full Disk Access button waits for a running clean or undo.
+    @ObservedObject var cleanup: CleanupCoordinator
     @EnvironmentObject private var textZoom: TextZoomController
     @Environment(\.pareDisplayScale) private var scale
     /// Shared FDA state machine (same implementation the scan dashboard uses).
@@ -61,51 +63,18 @@ struct SettingsView: View {
     }
 
     private var fullDiskAccessCard: some View {
-        GlassCard {
-            HStack(alignment: .center, spacing: 14) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: AppTheme.Radius.row, style: .continuous)
-                        .fill(fdaAccent.opacity(0.14))
-                        .frame(width: 36, height: 36)
-                    Image(systemName: "lock.shield")
-                        .foregroundStyle(fdaAccent)
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Full Disk Access")
-                        .font(scale.font(14, weight: .semibold))
-                        .foregroundStyle(AppTheme.textPrimary)
-                    Text(fdaDetail)
-                        .font(scale.caption)
-                        .foregroundStyle(AppTheme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 8)
-                SecondaryActionButton(
-                    title: FullDiskAccessCard.openSettingsTitle,
-                    role: .accent
-                ) {
-                    permissions.openSystemSettings()
-                }
-            }
-        }
+        FullDiskAccessCard(
+            style: fullDiskAccessStyle,
+            permissions: permissions,
+            isCleanRunning: cleanup.isCleaning || cleanup.isUndoing
+        )
     }
 
-    private var fdaAccent: Color {
+    private var fullDiskAccessStyle: FullDiskAccessCard.Style {
         switch permissions.status {
-        case .granted: return AppTheme.success
-        case .denied: return AppTheme.warning
-        case .unknown: return AppTheme.accent
-        }
-    }
-
-    private var fdaDetail: String {
-        switch permissions.status {
-        case .granted:
-            return "Granted."
-        case .denied:
-            return "Not detected. \(FullDiskAccessCard.steps)"
-        case .unknown:
-            return "Unclear. If scans look empty, turn on Pare and reopen it."
+        case .granted: return .granted
+        case .denied: return .fullDiskAccess
+        case .unknown: return .unclear
         }
     }
 

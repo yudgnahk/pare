@@ -108,7 +108,7 @@ struct MainShellView: View {
         case .history:
             HistoryView(viewModel: models.history)
         case .settings:
-            SettingsView(exclusions: models.exclusions)
+            SettingsView(exclusions: models.exclusions, cleanup: models.cleanup)
         }
     }
 }

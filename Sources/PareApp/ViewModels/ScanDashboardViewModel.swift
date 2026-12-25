@@ -360,10 +360,6 @@ final class ScanDashboardViewModel: ObservableObject {
         updateEmptyScanCoaching()
     }
 
-    func openFullDiskAccessSettings() {
-        permissions.openSystemSettings()
-    }
-
     /// Derive empty-scan coaching from live FDA status vs. the status at last scan finish.
     private func updateEmptyScanCoaching() {
         guard state == .success, totalReclaimableBytes == 0 else {

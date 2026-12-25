@@ -11,6 +11,11 @@ struct HeroScanView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var appeared = false
 
+    private static let accessCardID = "fullDiskAccessCard"
+    private static let cardWidth: CGFloat = 560
+    /// Wide enough for a step and its button on one line.
+    private static let openStepsWidth: CGFloat = 720
+
     private var ringDiameter: CGFloat { scale.space(AppTheme.Control.heroRing) }
     private var ringLine: CGFloat { scale.space(16) }
 
@@ -18,18 +23,30 @@ struct HeroScanView: View {
 
     var body: some View {
         GeometryReader { geo in
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(spacing: scale.space(AppTheme.Spacing.xl)) {
-                    headlineBlock
-                        .modifier(RevealOnAppear(appeared: appeared, index: 0))
-                    ringStack
-                        .modifier(RevealOnAppear(appeared: appeared, index: 1))
-                    footerBlock
-                        .modifier(RevealOnAppear(appeared: appeared, index: 2))
+            ScrollViewReader { proxy in
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(spacing: scale.space(AppTheme.Spacing.xl)) {
+                        headlineBlock
+                            .modifier(RevealOnAppear(appeared: appeared, index: 0))
+                        ringStack
+                            .modifier(RevealOnAppear(appeared: appeared, index: 1))
+                        footerBlock
+                            .modifier(RevealOnAppear(appeared: appeared, index: 2))
+                    }
+                    .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+                    .padding(.vertical, scale.space(AppTheme.Spacing.xxl))
+                    .frame(maxWidth: .infinity, minHeight: geo.size.height)
                 }
-                .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
-                .padding(.vertical, scale.space(AppTheme.Spacing.xxl))
-                .frame(maxWidth: .infinity, minHeight: geo.size.height)
+                // The opened steps grow below the fold of a small window.
+                .onChange(of: viewModel.permissions.showsSteps) { isOpen in
+                    guard isOpen else { return }
+                    // After this update, when the card has its open height.
+                    DispatchQueue.main.async {
+                        MotionPolicy.perform(AppTheme.Motion.standard, reduceMotion: reduceMotion) {
+                            proxy.scrollTo(Self.accessCardID, anchor: .bottom)
+                        }
+                    }
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -125,10 +142,12 @@ struct HeroScanView: View {
                 if viewModel.showFullDiskAccessBanner {
                     FullDiskAccessCard(
                         style: .fullDiskAccess,
-                        onOpenSettings: { viewModel.openFullDiskAccessSettings() },
+                        permissions: viewModel.permissions,
+                        isCleanRunning: viewModel.isCleaning || viewModel.isUndoing,
                         onDismiss: { viewModel.dismissFullDiskAccessBanner() }
                     )
-                    .frame(maxWidth: 560)
+                    .frame(maxWidth: viewModel.permissions.showsSteps ? Self.openStepsWidth : Self.cardWidth)
+                    .id(Self.accessCardID)
                 }
             }
         }

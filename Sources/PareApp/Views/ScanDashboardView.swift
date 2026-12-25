@@ -169,14 +169,16 @@ struct ScanDashboardView: View {
         if viewModel.showFullDiskAccessBanner {
             FullDiskAccessCard(
                 style: .fullDiskAccess,
-                onOpenSettings: { viewModel.openFullDiskAccessSettings() },
+                permissions: viewModel.permissions,
+                isCleanRunning: viewModel.isCleaning || viewModel.isUndoing,
                 onDismiss: { viewModel.dismissFullDiskAccessBanner() },
                 onRescan: { viewModel.runScan(forceRescan: true) }
             )
         } else if viewModel.showEmptyScanCoaching {
             FullDiskAccessCard(
                 style: emptyScanCardStyle,
-                onOpenSettings: { viewModel.openFullDiskAccessSettings() },
+                permissions: viewModel.permissions,
+                isCleanRunning: viewModel.isCleaning || viewModel.isUndoing,
                 onRescan: { viewModel.runScan(forceRescan: true) }
             )
         }
