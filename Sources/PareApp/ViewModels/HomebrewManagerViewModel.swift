@@ -318,7 +318,6 @@ final class HomebrewManagerViewModel: ObservableObject {
     enum FinishedReload { case everything, candidatesOnly }
 
     var finishedReload: FinishedReload?
-    private var stepsNeedingPassword: [BrewStep] = []
     private var appsToQuit: [String] = []
 
     func requestConfirmation(
@@ -343,7 +342,6 @@ final class HomebrewManagerViewModel: ObservableObject {
         let appsBefore = CaskAppsOnDisk(casks: upgraded, extraPaths: pending.appPaths)
         startOperation(label: "\(pending.action.title)…") { [self] in
             var exitedCleanly: Set<BrewTarget> = []
-            stepsNeedingPassword = []
             appsToQuit = []
             for step in pending.steps where !Task.isCancelled {
                 taskRun = taskRun?.starting(step.targets)
@@ -359,7 +357,7 @@ final class HomebrewManagerViewModel: ObservableObject {
                 kind: pending.action.batchKind, targets: pending.targets, exitedCleanly: exitedCleanly,
                 outdatedBefore: outdatedBefore, casksBefore: casksBefore,
                 appChanges: appsBefore.changes(casks: after?.casks ?? casksBefore), after: after, wasStopped: wasStopped
-            ), after: after)
+            ), steps: pending.steps, after: after)
         }
     }
 
@@ -401,11 +399,13 @@ final class HomebrewManagerViewModel: ObservableObject {
         }
         guard !Task.isCancelled else { return false }
         appendLog("==> brew \(step.command.joined(separator: " "))")
+        var lines: [String] = []
+        defer { noteFailures(in: lines, of: step, kind: pending.action.batchKind) }
         do {
             for try await line in runner.stream(step.command) {
                 appendLog(line)
+                lines.append(line)
                 if let named = BrewLogProgress.activeTarget(in: line, among: step.targets) { taskRun = taskRun?.hinting(named) }
-                if BrewPasswordFailure.isShown(in: line), stepsNeedingPassword.last != step { stepsNeedingPassword.append(step) }
             }
             // A stopped stream just ends; that is not a finished command.
             return !Task.isCancelled
@@ -444,12 +444,9 @@ final class HomebrewManagerViewModel: ObservableObject {
         return nil
     }
 
-    private func finish(_ report: BrewBatchReport, after: BrewState?) {
+    private func finish(_ report: BrewBatchReport, steps: [BrewStep], after: BrewState?) {
         flushLogNow()
-        // Upgrading a cask again fails while its app is missing.
-        let broken = Set(report.repairs.map(\.token) + report.goneBefore.map(\.token))
-        let retryable = report.notDone.filter { $0.isFormula || !broken.contains($0.token) }
-        let left = stepsNeedingPassword.compactMap { $0.limited(to: Set(retryable)) }
+        let left = taskRun?.passwordSteps(steps, after: report) ?? []
         taskRun = taskRun?.reporting(report, needsPassword: !left.isEmpty)
         if let after { apply(after) }
         finishedReload = after == nil ? .everything : .candidatesOnly

@@ -54,14 +54,18 @@ When the update fails, the old list stays and a banner gives its date (`BrewCata
 - **Update in the Apps tab** goes the same way for an app Homebrew installed. It finds the cask by the app's path and asks
   `brew outdated` first, because an app's own feed can be ahead of Homebrew. With nothing newer it runs nothing, says so with the date
   of Homebrew's list, and the row keeps its update. Otherwise it opens the same Review and report as this tab, over Apps.
+- **A cask with a `pkg` is never run by Pare.** Homebrew runs `installer` with sudo for it, Pare never asks for a password, and an
+  upgrade that fails halfway rolls back. `BrewOutdatedPackage.needsPassword` is set only when `brew info` lists a `pkg` for exactly
+  the version `brew outdated` offers. Other artifacts that may use sudo (`installer` scripts, `uninstall` steps) are not
+  certain, so those run.
 - Uninstall never passes `--zap`. Its Review says it skips the Trash and can't be undone, and warns when it may quit open apps.
 
 ## Review before mutations
 
 Every mutating action, single row or bulk, here or from Apps, is reviewed first: operation, packages, command,
 and a warning that Homebrew may quit open apps. Each asks on the task screen (below): an upgrade on the update screen,
-the others on Homebrew's own. When a cask needs a password, the Result offers the command
-for Terminal, naming only what is left to do. Selection survives filtering and clears only when the inventory refreshes.
+the others on Homebrew's own. When a cask needs a password, the Review (known before) or the Result (known from the log) offers the
+command for Terminal, naming only the packages that need it. Selection survives filtering and clears only when the inventory refreshes.
 
 ## Uninstall Review
 
@@ -134,6 +138,11 @@ nothing, so one run has one owner. Words: `UpdateReviewText`, `UpdateTaskText`, 
 - **Commands** come from the ticks through `UpdatePlan.brewSteps`, shown under `Commands (N)` and run as shown.
   `Upgrade All` and `Upgrade These` name every ticked package in one command per kind; a row, `Upgrade Selected` and
   Apps run one command per package, as before. One ticked package is always named alone (`brew upgrade wget`).
+- **Needs your password.** Casks with `needsPassword` are listed apart, also when they update themselves. Their ticks start as anywhere
+  else and only decide what the one Terminal command under them names (`Copy Command`). They are in no command Pare runs:
+  `UpdatePlan.brewSteps` leaves them out and `startUpgrade` refuses them. Upgrade All still counts them. With nothing else to run there
+  is no `Upgrade` button, only `Done`. The run carries the ticked ones as `BrewTaskRun.held`: "Not run by Pare." in Progress, then
+  "Run the command below in Terminal." on the Result.
 - **Review.** Tick, name, `installed → new` (not apricot), formula or cask, "Open" beside a cask whose app runs
   (`openCasks`, from the running apps, no disk read). "Homebrew may also upgrade related packages." with a ticked formula;
   "Homebrew may quit open apps. Save your work first." above the buttons with a ticked cask. `Upgrade N` is off with
@@ -145,9 +154,14 @@ nothing, so one run has one owner. Words: `UpdateReviewText`, `UpdateTaskText`, 
   ("Upgrading"); the one before it says "Homebrew moved on. Not checked yet.", the ones after it "Waiting". It is a
   hint: a row is "Upgraded" only from the report.
 - **Result.** As for any batch, with "Also upgraded", "Homebrew has no newer version yet.", repairs and password commands
-  with `Copy Command`. `Try Again (N)` counts the failures a new try can change (`BrewRunText.retryTargets`): not a cask
-  to repair, not one without a newer version, not one that needs a password, and none when Homebrew could not be read.
-  It closes the Result and opens a new Review; nothing runs before the user confirms again.
+  with `Copy Command`. A failed row says why only when brew's output names the package (`BrewFailureLog`): "Needs your password. Run the
+  command below in Terminal." for `Error: <token>: Failure while executing; … sudo …` with sudo's complaint under it, "Could not
+  download. Check your connection, then try again." for `Error: <token>: Download failed …`. A wrong checksum, a full disk, a stopped
+  download and everything else keep "Not upgraded. The log says why." The reason never decides whether a row is done. The Terminal
+  command names only the password rows and the held casks. `Try Again (N)` counts the failures a new try can change
+  (`BrewRunText.retryTargets`): not a cask to repair, not one without a newer version, not one that needs a password, and none when Homebrew could not be read.
+  It closes the Result and opens a new Review; nothing runs before the user confirms again. Casks that need the password come along in
+  their own group.
 - **One engine.** The update Review, its run and its unread Result refuse uninstall, adopt, leave, `brew cleanup`,
   Refresh, reloads and ticks (`shownTask`, `listIsHeld`), and every Homebrew task refuses an upgrade, with "Finish “…”
   first." or "Close “…” first." and `Show`, which leads to the page that holds the task.

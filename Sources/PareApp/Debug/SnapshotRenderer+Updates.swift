@@ -30,7 +30,29 @@ extension SnapshotRenderer {
                 let run = doneRun
                 store.homebrew.applySnapshotOperation(.succeeded, log: progressLog, summary: run.report?.lines ?? [], run: run)
             },
-        ] + appUpdateScenes
+        ] + passwordScenes + appUpdateScenes
+    }
+
+    /// Casks only Terminal can upgrade: beside others, alone, and a Result with every ending of a cask.
+    private static var passwordScenes: [Scene] {
+        [
+            update("10gh-updates-review-password", height: 800, commandsOpen: true) { store in
+                store.homebrew.outdated = SnapshotFixtures.brewOutdated + SnapshotFixtures.brewPasswordCasks
+                store.homebrew.requestUpgradeAll()
+            },
+            update("10gi-updates-review-password-only") { store in
+                store.homebrew.outdated = SnapshotFixtures.brewPasswordCasks
+                store.homebrew.requestUpgradeAll()
+            },
+            update("10gj-updates-result-reasons", height: 800) { store in
+                let run = reasonsRun
+                store.homebrew.applySnapshotOperation(
+                    .partiallySucceeded, log: reasonsLog, summary: run.report?.lines ?? [],
+                    passwordCommands: ["brew upgrade --cask audacity", "brew upgrade --cask harbor-vpn"], run: run,
+                    passwordTargets: Set(run.held + [BrewTarget(token: "audacity", isFormula: false)])
+                )
+            },
+        ]
     }
 
     /// Asked for in Apps: both groups, only hand-overs with each row state, and a Result with what is left to do.
@@ -133,6 +155,32 @@ extension SnapshotRenderer {
         )
         return run.starting(run.targets).ending(run.targets).reporting(report)
     }
+
+    /// Upgraded, stopped at the password, not downloaded, and one the Review held back.
+    private static var reasonsRun: BrewTaskRun {
+        var run = upgradeRun([], casks: ["vlc", "audacity", "firefox"])
+        run.held = [BrewTarget(token: "harbor-vpn", isFormula: false)]
+        let before = SnapshotFixtures.brewOutdated.filter { !$0.isFormula }
+        let casks = ["vlc", "audacity", "firefox"].map {
+            BrewCask(token: $0, version: "1.0", autoUpdates: false, installedAppNames: [], installDate: nil)
+        }
+        let report = BrewBatchReport(
+            kind: .upgrade, targets: run.targets, exitedCleanly: [], outdatedBefore: before,
+            after: BrewState(formulae: [], casks: casks, outdated: before.filter { $0.name != "vlc" }), wasStopped: false
+        )
+        let step = BrewStep(arguments: ["upgrade", "--cask"], targets: run.targets)
+        return run.starting(run.targets).ending(run.targets)
+            .failing(BrewFailureLog.reasons(in: reasonsLog, for: step)).reporting(report, needsPassword: true)
+    }
+
+    private static let reasonsLog = [
+        "==> brew upgrade --cask vlc audacity firefox", "==> Upgrading 3 outdated packages:", "==> Upgrading vlc", "==> Upgrading audacity",
+        "sudo: a terminal is required to read the password; either use ssh's -t option or configure an askpass helper",
+        "Error: audacity: Failure while executing; `/usr/bin/sudo -u root -E -- /usr/sbin/installer -pkg Audacity.pkg -target /` exited with 1."
+            + " Here's the output:",
+        "sudo: a terminal is required to read the password; either use ssh's -t option or configure an askpass helper",
+        "Error: firefox: Download failed for firefox.", "Failed: brew exited with code 1",
+    ]
 
     private static var doneRun: BrewTaskRun {
         let run = upgradeRun(["cmake", "wget"], casks: ["audacity"])

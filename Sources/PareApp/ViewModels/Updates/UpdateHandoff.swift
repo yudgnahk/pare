@@ -105,7 +105,7 @@ enum UpdateHandoffText {
     }
 
     static func rows(_ items: [UpdatePlanItem], state: UpdateHandoffState) -> [Row] {
-        items.filter { !$0.isRunByPare }.map { item in
+        items.filter { $0.route.package == nil }.map { item in
             let isUpdated = state.updated.contains(item.id)
             return Row(
                 id: item.id, name: item.name, appPath: item.app?.path, installed: item.installedVersion, new: item.newVersion,

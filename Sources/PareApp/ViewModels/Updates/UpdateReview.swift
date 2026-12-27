@@ -40,7 +40,10 @@ struct UpdateReview {
         ticked = request.ticked.intersection(request.plan.homebrewItems.map(\.id))
     }
 
-    var tickedItems: [UpdatePlanItem] { plan.homebrewItems.filter { ticked.contains($0.id) } }
+    /// What Pare runs.
+    var tickedItems: [UpdatePlanItem] { plan.runItems.filter { ticked.contains($0.id) } }
+    /// What the command for Terminal names.
+    var tickedPasswordItems: [UpdatePlanItem] { plan.passwordItems.filter { ticked.contains($0.id) } }
     var caskTokens: [String] { plan.homebrewItems.compactMap(\.target).filter { !$0.isFormula }.map(\.token) }
 
     /// Exactly what runs: rebuilt from the ticks each time.
@@ -50,6 +53,9 @@ struct UpdateReview {
         case .perPackage: return tickedItems.flatMap { plan.brewSteps(for: [$0.id]) }
         }
     }
+
+    /// Shown for Terminal and never run.
+    var passwordStep: BrewStep? { plan.passwordStep(for: ticked) }
 
     /// Only for casks that are ticked.
     var runAppPaths: [String: String] {
@@ -65,7 +71,10 @@ struct UpdateReview {
     }
 
     /// The same rows as far as the list still offers them: a package that is gone or pinned leaves.
-    func limited(to current: UpdatePlan) -> UpdateReview {
+    func limited(to list: UpdatePlan) -> UpdateReview {
+        // The list knows nothing of a password Homebrew asked for during the last run; another version may not need it.
+        let known = plan.passwordItems.filter { old in list.items.contains { $0.target == old.target && $0.newVersion == old.newVersion } }
+        let current = list.needingPassword(Set(known.compactMap(\.target)))
         let pairs = current.items.compactMap { item in item.target.map { ($0, item) } }
         let offered = Dictionary(pairs, uniquingKeysWith: { first, _ in first })
         var next = self
@@ -93,10 +102,16 @@ struct UpdateReviewText {
         let updatesItself: Bool
         let isOpen: Bool
         let isTicked: Bool
+        /// Listed apart: its tick only puts it in the command for Terminal.
+        let needsPassword: Bool
     }
 
     static let selfUpdatingTitle = "Update themselves"
     static let notIncluded = "Not included"
+    static let passwordTitle = "Needs your password"
+    static let notRunByPare = "Not run by Pare"
+    static let passwordHelp = "The installer needs your password. Pare never asks for it."
+    static let passwordCommandTitle = "Run this in Terminal"
     static let nothingLeft = "Nothing left to upgrade."
     static let open = "Open"
     static let openHelp = "This app is open. Homebrew may quit it."
@@ -115,10 +130,13 @@ struct UpdateReviewText {
     /// Apps speaks of apps and updates; Homebrew's tab of packages and upgrades.
     private var isForApps: Bool { review.destination == .apps }
     private var handoffCount: Int { review.plan.handoffItems.count }
+    private var passwordItems: [UpdatePlanItem] { review.tickedPasswordItems }
 
     var title: String {
-        guard isForApps else { return Self.title(review.tickedItems, in: review, verb: "Upgrade", noun: "packages") }
-        return Self.title(review.tickedItems + review.plan.handoffItems, in: review, verb: "Update", noun: "apps")
+        guard isForApps else {
+            return Self.title(runsNothing ? passwordItems : review.tickedItems, in: review, verb: "Upgrade", noun: "packages")
+        }
+        return Self.title(review.tickedItems + passwordItems + review.plan.handoffItems, in: review, verb: "Update", noun: "apps")
     }
 
     var runningTitle: String {
@@ -134,35 +152,43 @@ struct UpdateReviewText {
         return "\(verb) \(name(of: item, in: review))"
     }
 
-    /// "4 formulae · 2 casks" of what is ticked; in Apps, who does what.
+    /// "4 formulae · 2 casks" of what is ticked; in Apps, who does what; then what needs the password.
     var facts: String {
-        guard isForApps else { return packageFacts }
-        let parts = [
+        let password = passwordItems.count
+        let parts = (isForApps ? appFacts : packageFacts)
+            + (password == 0 ? [] : ["\(password) \(password == 1 ? "needs" : "need") your password"])
+        return parts.isEmpty ? "Nothing is ticked." : parts.joined(separator: " · ")
+    }
+
+    private var appFacts: [String] {
+        [
             tickedCount == 0 ? nil : "\(tickedCount) with Homebrew",
             handoffCount == 0 ? nil : "\(handoffCount) for you to finish",
         ].compactMap { $0 }
-        return parts.isEmpty ? "Nothing is ticked." : parts.joined(separator: " · ")
     }
 
-    private var packageFacts: String {
+    private var packageFacts: [String] {
         let formulae = review.tickedItems.filter { $0.packageKind == .formula }.count
         let casks = tickedCount - formulae
-        let parts = [
+        return [
             formulae == 0 ? nil : (formulae == 1 ? "1 formula" : "\(formulae) formulae"),
             casks == 0 ? nil : (casks == 1 ? "1 cask" : "\(casks) casks"),
         ].compactMap { $0 }
-        return parts.isEmpty ? "Nothing is ticked." : parts.joined(separator: " · ")
     }
 
-    var rows: [Row] { review.plan.homebrewItems.filter { !$0.updatesItself }.map(row) }
-    var selfUpdating: [Row] { review.plan.homebrewItems.filter(\.updatesItself).map(row) }
+    var rows: [Row] { review.plan.runItems.filter { !$0.updatesItself }.map(row) }
+    var selfUpdating: [Row] { review.plan.runItems.filter(\.updatesItself).map(row) }
+    var passwordRows: [Row] { review.plan.passwordItems.map(row) }
+    var passwordNote: String { passwordItems.isEmpty ? Self.notIncluded : Self.notRunByPare }
+    /// The one command for the ticked `passwordRows`, shown and copied, never run.
+    var passwordCommandLines: [String] { review.passwordStep.map { ["brew " + $0.command.joined(separator: " ")] } ?? [] }
     /// Said beside the group's title until the user ticks one of its rows.
     var selfUpdatingNote: String? { selfUpdating.contains(where: \.isTicked) ? nil : Self.notIncluded }
     var isEmpty: Bool { review.plan.items.isEmpty }
-    /// Only rows the user finishes: no ticks, no commands, no primary.
-    var runsNothing: Bool { review.plan.homebrewItems.isEmpty && handoffCount > 0 }
+    /// Only rows the user finishes: no commands of Pare's, no primary.
+    var runsNothing: Bool { review.plan.runItems.isEmpty && !isEmpty }
     /// Named only where the screen has, or could have, a second group.
-    var homebrewTitle: String? { isForApps && !review.plan.homebrewItems.isEmpty ? UpdateHandoffText.homebrewTitle : nil }
+    var homebrewTitle: String? { isForApps && !review.plan.runItems.isEmpty ? UpdateHandoffText.homebrewTitle : nil }
 
     /// The notes and warnings, on the same conditions as every other Homebrew request.
     private var asked: HomebrewManagerViewModel.PendingConfirmation {
@@ -170,7 +196,8 @@ struct UpdateReviewText {
     }
 
     var notes: [String] { asked.facts }
-    var warnings: [String] { asked.warnings }
+    /// Homebrew quits open apps from Terminal too.
+    var warnings: [String] { passwordItems.isEmpty ? asked.warnings : [BrewUninstallReviewText.quitWarning] }
     var commandLines: [String] { steps.map { "brew " + $0.command.joined(separator: " ") } }
     var commandsTitle: String { "Commands (\(steps.count))" }
     var primaryTitle: String { "\(isForApps ? "Update" : "Upgrade") \(tickedCount)" }
@@ -178,7 +205,7 @@ struct UpdateReviewText {
 
     /// What each row of the run is called, when that is not the token.
     var names: [BrewTarget: String] {
-        let pairs = review.tickedItems.compactMap { item in item.target.map { ($0, Self.name(of: item, in: review)) } }
+        let pairs = (review.tickedItems + passwordItems).compactMap { item in item.target.map { ($0, Self.name(of: item, in: review)) } }
         return Dictionary(pairs, uniquingKeysWith: { first, _ in first })
     }
 
@@ -188,7 +215,7 @@ struct UpdateReviewText {
             id: item.id, name: Self.name(of: item, in: review), appPath: Self.appPath(of: item, in: review),
             installed: item.installedVersion, new: item.newVersion, kind: item.packageKind?.rawValue ?? "",
             updatesItself: item.updatesItself, isOpen: token.map(review.openCasks.contains) ?? false,
-            isTicked: review.ticked.contains(item.id)
+            isTicked: review.ticked.contains(item.id), needsPassword: item.needsPassword
         )
     }
 

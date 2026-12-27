@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The rows of an update Review with their ticks, the casks that update themselves, then the exact commands.
+/// The rows of an update Review with their ticks, the casks that update themselves, the exact commands, then what needs a password.
 struct UpdateReviewList: View {
     let text: UpdateReviewText
     @Binding var areCommandsOpen: Bool
@@ -22,19 +22,7 @@ struct UpdateReviewList: View {
         }
         if !text.rows.isEmpty { rows(text.rows) }
         if !text.selfUpdating.isEmpty {
-            HStack(alignment: .firstTextBaseline) {
-                Text(UpdateReviewText.selfUpdatingTitle)
-                    .font(scale.font(13, weight: .semibold))
-                    .foregroundStyle(AppTheme.textPrimary)
-                Spacer(minLength: AppTheme.Spacing.sm)
-                if let note = text.selfUpdatingNote {
-                    Text(note)
-                        .font(scale.rowMeta)
-                        .foregroundStyle(AppTheme.textSecondary)
-                }
-            }
-            .padding(.top, scale.space(AppTheme.Spacing.sm))
-            .accessibilityElement(children: .combine)
+            groupHeader(UpdateReviewText.selfUpdatingTitle, note: text.selfUpdatingNote)
             rows(text.selfUpdating)
         }
         ForEach(text.notes, id: \.self) { note in
@@ -44,6 +32,36 @@ struct UpdateReviewList: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         if !text.commandLines.isEmpty { commands }
+        if !text.passwordRows.isEmpty { passwordGroup }
+    }
+
+    /// Casks only Terminal can upgrade: their rows, then the one command, never cut.
+    @ViewBuilder
+    private var passwordGroup: some View {
+        groupHeader(UpdateReviewText.passwordTitle, note: text.passwordNote)
+            .help(UpdateReviewText.passwordHelp)
+        rows(text.passwordRows)
+        if !text.passwordCommandLines.isEmpty {
+            TerminalCommandRow(
+                title: UpdateReviewText.passwordCommandTitle, commands: text.passwordCommandLines, horizontalPadding: 0, lineLimit: nil
+            )
+        }
+    }
+
+    private func groupHeader(_ title: String, note: String?) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title)
+                .font(scale.font(13, weight: .semibold))
+                .foregroundStyle(AppTheme.textPrimary)
+            Spacer(minLength: AppTheme.Spacing.sm)
+            if let note {
+                Text(note)
+                    .font(scale.rowMeta)
+                    .foregroundStyle(AppTheme.textSecondary)
+            }
+        }
+        .padding(.top, scale.space(AppTheme.Spacing.sm))
+        .accessibilityElement(children: .combine)
     }
 
     private func rows(_ rows: [UpdateReviewText.Row]) -> some View {
@@ -91,7 +109,7 @@ private struct UpdateReviewRow: View {
             Toggle("", isOn: Binding(get: { row.isTicked }, set: { _ in onToggle(row.id) }))
                 .toggleStyle(.checkbox)
                 .labelsHidden()
-                .accessibilityLabel("Upgrade \(row.name)")
+                .accessibilityLabel(row.needsPassword ? "Put \(row.name) in the command for Terminal" : "Upgrade \(row.name)")
             icon
             Text(row.name)
                 .font(scale.rowTitle)

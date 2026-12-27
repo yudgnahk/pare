@@ -11,6 +11,8 @@ struct BrewTaskRun: Equatable {
     var names: [BrewTarget: String] = [:]
     /// Whose content area the run covers; an upgrade asked for in Apps stays there.
     var destination: AppDestination = .homebrew
+    /// Casks the Review left to Terminal; Pare runs nothing for them, and their rows say so.
+    var held: [BrewTarget] = []
     /// Targets brew's output named, oldest first; a hint for the spinner, never a result.
     private(set) var hinted: [BrewTarget] = []
     /// Targets of the command that runs now.
@@ -21,6 +23,8 @@ struct BrewTaskRun: Equatable {
     private(set) var kept: [BrewTarget: String] = [:]
     /// Nil until Homebrew was read again.
     private(set) var report: BrewBatchReport?
+    /// Why brew's output says a target failed; no entry when it does not say.
+    private(set) var failures: [BrewTarget: BrewFailureReason] = [:]
     /// The Result has commands for the user: a cask to repair, or one that needs a password.
     private(set) var needsTerminal = false
 
@@ -45,10 +49,10 @@ struct BrewTaskRun: Equatable {
 
     init(
         kind: BrewBatchKind, runningTitle: String, targets: [BrewTarget], names: [BrewTarget: String] = [:],
-        destination: AppDestination = .homebrew
+        destination: AppDestination = .homebrew, held: [BrewTarget] = []
     ) {
         (self.kind, self.runningTitle, self.targets, self.names) = (kind, runningTitle, targets, names)
-        self.destination = destination
+        (self.destination, self.held) = (destination, held)
     }
 
     func hinting(_ target: BrewTarget) -> BrewTaskRun {
@@ -77,11 +81,31 @@ struct BrewTaskRun: Equatable {
         return next
     }
 
+    /// The held casks that still wait; Homebrew can have upgraded one along with another package.
+    func heldLeft(after report: BrewBatchReport?) -> [BrewTarget] {
+        held.filter { report?.alsoDone.contains($0) != true }
+    }
+
+    /// Commands for Terminal: the steps cut down to what failed for want of the password, then what the Review held back.
+    func passwordSteps(_ steps: [BrewStep], after report: BrewBatchReport) -> [BrewStep] {
+        // Upgrading a cask again fails while its app is missing.
+        let broken = Set(report.repairs.map(\.token) + report.goneBefore.map(\.token))
+        let failed = report.notDone.filter { failures[$0] == .needsPassword && ($0.isFormula || !broken.contains($0.token)) }
+        return steps.compactMap { $0.limited(to: Set(failed)) }
+            + [BrewBulkPlanning.passwordStep(for: heldLeft(after: report))].compactMap { $0 }
+    }
+
+    func failing(_ reasons: [BrewTarget: BrewFailureReason]) -> BrewTaskRun {
+        var next = self
+        next.failures = failures.merging(reasons) { _, new in new }
+        return next
+    }
+
     func reporting(_ report: BrewBatchReport, needsPassword: Bool = false) -> BrewTaskRun {
         var next = self
         next.running = []
         next.report = report
-        next.needsTerminal = needsPassword || !report.repairs.isEmpty
+        next.needsTerminal = needsPassword || !report.repairs.isEmpty || !heldLeft(after: report).isEmpty
         return next
     }
 }
@@ -106,13 +130,22 @@ extension HomebrewManagerViewModel {
     func startUpgrade(_ run: BrewTaskRun, steps: [BrewStep], appPaths: [String: String]) -> Bool {
         guard run.kind == .upgrade, !steps.isEmpty, pendingConfirmation == nil, !hasTaskRun, leaving == nil, cleanup == nil,
               !isOperationRunning, !isUpdatingList, taskRunWaitsFor == nil else { return false }
-        // Never upgrade what the list does not offer.
-        let offered = Set(BrewBulkPlanning.upgradeablePackages(from: outdated).map(\.target))
+        // Never upgrade what the list does not offer, or what would stop halfway at the password.
+        let offered = Set(BrewBulkPlanning.upgradeablePackages(from: outdated).filter { !$0.needsPassword }.map(\.target))
         guard steps.flatMap(\.targets).allSatisfy(offered.contains) else { return false }
         taskRun = run
         runBatch(PendingConfirmation(action: .upgradePackages, steps: steps, appPaths: appPaths))
         // A start refused at the last moment took the run away again.
         return taskRun != nil
+    }
+
+    /// Keeps what brew's output says about each target of a step; only an upgrade names its packages one by one.
+    func noteFailures(in lines: [String], of step: BrewStep, kind: BrewBatchKind) {
+        if kind == .upgrade {
+            taskRun = taskRun?.failing(BrewFailureLog.reasons(in: lines, for: step))
+        } else if lines.contains(where: BrewPasswordFailure.isShown) {
+            taskRun = taskRun?.failing(Dictionary(step.targets.map { ($0, .needsPassword) }) { first, _ in first })
+        }
     }
 
     /// Pare ran no command for these targets.

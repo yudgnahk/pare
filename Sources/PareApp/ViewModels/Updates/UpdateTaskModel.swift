@@ -81,12 +81,13 @@ final class UpdateTaskModel: ObservableObject, TaskFlow {
     func confirm() {
         guard let current = review else { return }
         let now = checked(current)
-        guard now.plan.items.map(\.id) == current.plan.items.map(\.id) else { return review = marked(now) }
+        guard now.plan.items.map(\.id) == current.plan.items.map(\.id), now.steps == current.steps,
+              now.passwordStep == current.passwordStep else { return review = marked(now) }
         let text = UpdateReviewText(now)
         guard text.canConfirm else { return }
         let run = BrewTaskRun(
             kind: .upgrade, runningTitle: text.runningTitle, targets: text.steps.flatMap(\.targets), names: text.names,
-            destination: now.destination
+            destination: now.destination, held: now.passwordStep?.targets ?? []
         )
         // The Review leaves only once the run has started; a refused start keeps it, with its waiting line.
         guard homebrew.startUpgrade(run, steps: text.steps, appPaths: now.runAppPaths) else { return }
@@ -109,10 +110,15 @@ final class UpdateTaskModel: ObservableObject, TaskFlow {
         let targets = Set(retryTargets)
         guard !targets.isEmpty, let run else { return }
         let (destination, last) = (run.destination, confirmed)
+        // Read before the Result closes; their command moves to the new Review.
+        let forTerminal = homebrew.passwordTargets
         homebrew.dismissOperation()
         confirmed = nil
-        let packages = BrewBulkPlanning.upgradeablePackages(from: homebrew.outdated).filter { targets.contains($0.target) }
+        let packages = BrewBulkPlanning.upgradeablePackages(from: homebrew.outdated).filter {
+            targets.contains($0.target) || forTerminal.contains($0.target)
+        }
         let retry = homebrew.updatePlan(for: packages, apps: last?.plan.items.compactMap(\.app) ?? [])
+            .needingPassword(forTerminal)
         // What is still the user's to finish comes along, with what was already said about it.
         let (plan, said) = (UpdatePlan(items: retry.items + (last?.plan.handoffItems ?? [])), handoff)
         let opened = open(UpgradeRequest(

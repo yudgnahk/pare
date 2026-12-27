@@ -88,12 +88,19 @@ extension SnapshotFixtures {
         outdated("vlc", "3.0.23", "3.0.24", isAutoUpdate: true),
     ]
 
+    /// Two casks that install a `pkg`; the second updates itself.
+    static let brewPasswordCasks: [BrewOutdatedPackage] = [
+        outdated("harbor-vpn", "5.2.1", "5.3.0", needsPassword: true),
+        outdated("northwind-office", "16.80", "16.84.2", isAutoUpdate: true, needsPassword: true),
+    ]
+
     private static func outdated(
-        _ name: String, _ installed: String, _ current: String, isFormula: Bool = false, pinned: Bool = false, isAutoUpdate: Bool = false
+        _ name: String, _ installed: String, _ current: String, isFormula: Bool = false, pinned: Bool = false, isAutoUpdate: Bool = false,
+        needsPassword: Bool = false
     ) -> BrewOutdatedPackage {
         BrewOutdatedPackage(
             name: name, installedVersions: [installed], currentVersion: current,
-            pinned: pinned, isAutoUpdate: isAutoUpdate, isFormula: isFormula
+            pinned: pinned, isAutoUpdate: isAutoUpdate, isFormula: isFormula, needsPassword: needsPassword
         )
     }
 

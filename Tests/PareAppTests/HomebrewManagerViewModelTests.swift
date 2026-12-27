@@ -372,6 +372,8 @@ final class HomebrewManagerViewModelTests: XCTestCase {
                     standardOutput: "==> Upgrading 2 outdated packages:",
                     standardError: """
                     sudo: a terminal is required to read the password; either use the -S option to read from standard input or configure an askpass helper
+                    Error: pkg-cask: Failure while executing; `/usr/bin/sudo -u root -E -- /usr/sbin/installer -pkg A.pkg -target /` exited with 1. Here's the output:
+                    sudo: a terminal is required to read the password; either use the -S option to read from standard input or configure an askpass helper
                     sudo: a password is required
                     """,
                     exitCode: 1
