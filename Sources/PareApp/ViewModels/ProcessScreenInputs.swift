@@ -15,6 +15,11 @@ struct ProcessScreenInputs {
     private(set) var eligibility: [ProcessID: ProcessQuitEligibility] = [:]
     /// The same processes in screen order, for display only.
     private(set) var ordered: ProcessTree = .empty
+    private(set) var macOS: MacOSProcessSplit = .empty
+    /// The processes `macOS` leaves, in an order of their own because some moved up a level.
+    private(set) var listed: ProcessTree = .empty
+    /// The user's choice, for the session.
+    private(set) var showsMacOS = false
     private(set) var sort: ProcessSort = .memory
     private(set) var query = ""
     /// Processes another page asked to show; never together with a query.
@@ -37,6 +42,8 @@ struct ProcessScreenInputs {
 
     var isSearching: Bool { query.contains { !$0.isWhitespace } }
     var isFiltered: Bool { isSearching || focus != nil }
+    /// A search or a focus looks through macOS's processes too.
+    var hidesMacOS: Bool { !isFiltered && !showsMacOS }
 
     /// Nil when the whole list is shown.
     var searchResult: ProcessSearchResult? {
@@ -79,6 +86,13 @@ struct ProcessScreenInputs {
         return next
     }
 
+    /// Changes only which rows are drawn, never what is ticked or may be quit.
+    func togglingMacOS() -> ProcessScreenInputs {
+        var next = self
+        next.showsMacOS.toggle()
+        return next
+    }
+
     func togglingCopies() -> ProcessScreenInputs {
         var next = self
         next.copies = copies.toggled(whileItMatters: copiesMatter)
@@ -89,8 +103,14 @@ struct ProcessScreenInputs {
     func sorted(by sort: ProcessSort) -> ProcessScreenInputs {
         var next = self
         next.sort = sort
-        next.ordered = ProcessTreeSorter.sorted(tree, by: sort)
+        next.arrange(keepingOrder: false)
         return next
+    }
+
+    /// Both lists are kept in order, so showing or hiding macOS never reorders the other rows.
+    private mutating func arrange(keepingOrder: Bool) {
+        ordered = ProcessTreeSorter.sorted(tree, by: sort, keeping: keepingOrder ? ordered.places : nil)
+        listed = ProcessTreeSorter.sorted(ProcessTree(roots: macOS.roots), by: sort, keeping: keepingOrder ? listed.places : nil)
     }
 
     /// A new sample: drops what left the tree and every tick or quit target that is no longer allowed.
@@ -103,7 +123,8 @@ struct ProcessScreenInputs {
         if !keepingOrder || self.tree.roots.isEmpty { next.kinds = ProcessKindSummary.top(in: tree) }
         next.focus = focus?.checked()
         next.eligibility = eligibility
-        next.ordered = ProcessTreeSorter.sorted(tree, by: sort, keeping: keepingOrder ? places : nil)
+        next.macOS = MacOSProcessSplit(tree, eligibility: eligibility)
+        next.arrange(keepingOrder: keepingOrder)
         next.expanded = expanded.filter { eligibility[$0] != nil }
         next.searchToggled = searchToggled.filter { eligibility[$0] != nil }
         next.selection = selection.filter { eligibility[$0] == .allowed }
@@ -120,13 +141,6 @@ struct ProcessScreenInputs {
         if isHeld { return QuitSuggestions.held(suggested, in: tree, eligibility: eligibility) }
         return health.isAboutMemory ? QuitSuggestions.pick(in: tree, eligibility: eligibility) : []
     }
-
-    /// Position of every process on screen, top to bottom.
-    private var places: [ProcessID: Int] {
-        var places: [ProcessID: Int] = [:]
-        ordered.forEachNode { places[$0.id] = places.count }
-        return places
-    }
 }
 
 extension ProcessTree {
@@ -139,6 +153,13 @@ extension ProcessTree {
             }
         }
         walk(roots)
+    }
+
+    /// Position of every process, top to bottom.
+    var places: [ProcessID: Int] {
+        var places: [ProcessID: Int] = [:]
+        forEachNode { places[$0.id] = places.count }
+        return places
     }
 
     /// Branch memory of `ids`, counting one inside another once.

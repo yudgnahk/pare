@@ -50,7 +50,11 @@ extension SnapshotFixtures {
     static var heavyProcessTree: ProcessTree { processTree(memoryTimes: 2) }
 
     private static func processTree(memoryTimes: UInt64) -> ProcessTree {
-        ProcessTreeBuilder.build(fakeProcesses.map { process in
+        ProcessTreeBuilder.build(processInputs(memoryTimes: memoryTimes))
+    }
+
+    static func processInputs(memoryTimes: UInt64 = 1) -> [ProcessTreeBuilder.Input] {
+        fakeProcesses.map { process in
             ProcessTreeBuilder.Input(
                 record: ProcessRecord(
                     id: ProcessID(pid: process.pid, startMicros: 1),
@@ -66,7 +70,7 @@ extension SnapshotFixtures {
                 quietSeconds: process.quietMinutes.map { $0 * 60 },
                 paseoAgent: process.agent
             )
-        })
+        }
     }
 
     /// Paseo daemon and its first agent open, the way a user drills into the heaviest branch.

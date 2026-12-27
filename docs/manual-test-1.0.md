@@ -119,20 +119,24 @@ caches and the Docker VM disk (if present) can never be ticked.
 *Expected:* a process tree with Memory and CPU, each with a bar; CPU reads "—" for the first sample, then
 numbers. A click on either header sorts by it. The health card shows a verdict, Memory, CPU and Swap with a short trend,
 and one line for GPU and network (an unknown value reads "—"). "Many copies" chips appear when a process runs 2+ times, and clicking
-one expands those branches. Point at `qtest-sleep`: a checkbox and **Quit** appear and no number moves. Tick it → **Quit…**:
+one expands those branches.
+macOS's own processes are hidden: the last line reads `macOS · … processes · … GB · …% CPU`. **Show** lists them and the count at the top
+grows by as many; **Hide** takes them away and ticks stay. Hidden, a search for `trustd` still finds it.
+Point at `qtest-sleep`: a checkbox and **Quit** appear and no number moves. Tick it → **Quit…**:
 the bar at the bottom asks `Quit qtest-sleep?` and no window opens. Return, Esc, a click on another row and another tab each
 cancel, and that click ticks and opens nothing. Double-click **Quit…**: it only asks. Then **Quit**: it exits, and the bar says
 `Quit qtest-sleep` until **Done**.
 Force quit: run `/bin/bash -c 'trap "" TERM; while :; do sleep 1; done' &`, search `bash` and **Quit** the row of that PID (in its
 tooltip). After 5 s the bar turns red with `bash didn't quit`. **Cancel** leaves it running; asked again, only **Force Quit** ends it.
 Ask a third time and click the waiting button now and then until the bar turns red: that click force quits nothing.
-While something is ticked, Pare itself and system processes (for example anything under `/usr/libexec`) show a lock whose tooltip gives
+While something is ticked, Pare itself and, after **Show**, system processes (for example anything under `/usr/libexec`) show a lock whose tooltip gives
 the reason ("Can't quit: Part of macOS.", "Can't quit: This is Pare."). With Paseo running, agents
 show their project, and "Open in Paseo" under the pointer; they get a lock too ("Close it in Paseo.").
 Keyboard, with Keyboard Navigation off and then on (System Settings → Keyboard): ⌘F, type `qtest`, Tab. *Expected:* a ring on a row, with its
 checkbox and **Quit**. ⌘⌫ asks about it; letters and Space then change nothing, also not the search text; Return cancels and the ring
 is back. ⌘F: Space and ⌘⌫ edit the text; Esc clears it. Tab again: ↑ ↓ move the ring and scroll it into view, above the bar at the bottom
-too; → opens a branch, ← closes it and goes up to its parent; Space ticks; on `Finder` it does nothing and the row reads "Part of macOS.". ⌘⌫ asks about
+too; → opens a branch, ← closes it and goes up to its parent; Space ticks; ↓ on the last row
+reaches the macOS line, where Space shows its processes; on `Finder` Space does nothing and the row reads "Part of macOS.". ⌘⌫ asks about
 the ticked rows; Esc cancels, Esc again unticks. Tab and ⇧Tab leave the list. Kill the process under the ring from Terminal: the ring goes to a
 neighbour. With the ring shown the order stays; it sorts again after the focus leaves or another app is in front.
 VoiceOver (⌘F5): a row is read as one element with its numbers and, if locked, the reason; its actions (VO-⌘-Space) hold everything the pointer

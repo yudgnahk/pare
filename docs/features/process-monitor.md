@@ -59,6 +59,30 @@ their bars.
 - **Unreadable:** with an older list on screen, a line above it says so. Without one, the list card says it below the health
   card; with no readings either, the whole page does. Both offer Activity Monitor.
 
+## macOS's own processes (2026-12-26)
+
+About 445 of the 547 processes of a Mac are part of macOS. They can't be quit from Pare, so the list hides them at first and one
+line under the rows stands for them: `macOS · 445 processes · 3.1 GB · 12% CPU`, with `Show` or `Hide`. The choice lasts for
+the session.
+
+- **Who:** only a process the quit policy blocks as `.systemProcess`. An unknown executable is not macOS and stays, and so does
+  everything of the user, also when macOS started it. Apple's own apps (Safari, Mail, Terminal) are part of macOS here.
+- **What runs under a hidden process moves up** (`MacOSProcessSplit`): to its nearest listed ancestor, else to the top level, sorted
+  there by its own branch. The macOS parent is not kept as context, because its total would count processes the line counts too.
+- **Totals stay whole.** A listed row still shows its full branch, which is what `Quit` is about. When that counts hidden processes,
+  the tooltip says `Not listed under it: 1 process of macOS.`
+- **The line counts each macOS process once,** by its own numbers, so it never includes what moved up. The toolbar counts the listed ones.
+- **A busy one is never silent:** while they are hidden, the line names the busiest one from 50 % CPU (`ProcessHolders.minCPUPercent`):
+  `siriactionsd 96%`. The line does not scroll with the rows and stands above the quit bar. The health verdict, the bar scale and
+  Many copies read the whole tree.
+- **A filter finds them:** a search, a chip and a request from Smart Scan look through every process, so the line is away meanwhile.
+- **Display only.** Eligibility, ticks, questions, suggestions and force quit read the whole tree (`ProcessMacOSQuitTests`). While a
+  question is open, a click on the line only cancels.
+- **Two orders** are kept (`ProcessScreenInputs.ordered` and `listed`), each held on its own, so showing or hiding never reorders the
+  other rows.
+- **Cost:** only listed rows are formatted. 547 processes, 445 of macOS, debug build: 14 to 18 ms hidden, 78 to 104 ms shown; the split
+  and the second order add about 2 to 3 ms. The `MEASURE P11` lines of `ProcessScreenCostTests` measure it again.
+
 ## Paseo agents (2026-12-06)
 
 A Paseo agent row shows its project (last folder of `cwd`), "idle 52 min" when `lastStatus` is
@@ -189,11 +213,11 @@ stays missing.
 
 ## Sort and search
 
-- **Toolbar** (`ProcessListToolbar`): the search field (⌘F; Esc in it clears), the count (`19 processes`, or `3 of 51 · 351 MB`
-  with matches counted once) and Many copies. With large text the field takes its own line. The layout follows the list's width,
+- **Toolbar** (`ProcessListToolbar`): the search field (⌘F; Esc in it clears), the count (`19 processes` as listed, or `3 of 51 · 351 MB`
+  of all of them, with matches counted once) and Many copies. With large text the field takes its own line. The layout follows the list's width,
   never the length of a text, so typing cannot drop the keyboard focus.
 - **No match:** `No process named “figmaa”.` with `Clear`.
-- **Small window, large text:** when both cards do not fit, the page scrolls and the list keeps 240 pt times the text scale.
+- **Small window, large text:** when both cards do not fit, the page scrolls and the list keeps 280 pt times the text scale.
 
 - **Sort:** a click on the Memory or CPU header, always descending; an arrow marks the current one and VoiceOver reads
   "Memory, sorted descending".
@@ -210,9 +234,9 @@ stays missing.
 
 | Key | In the list |
 |---|---|
-| ↑ ↓ | Move the ring over the rows on screen |
+| ↑ ↓ | Move the ring over the rows on screen; ↓ on the last one goes to the macOS line |
 | → ← | Open or close a branch; ← on a leaf or a closed branch goes to its parent |
-| Space | Tick or untick a row that may be quit; nothing on any other |
+| Space | Tick or untick a row that may be quit; nothing on any other. On the macOS line: show or hide, as Return does |
 | ⌘⌫ | Ask about the ticked rows, or about the row with the ring when nothing is ticked |
 | Return | `Cancel` in a question; on an agent, Open in Paseo |
 | Esc | `Cancel` in a question, else clear the search, else the ticks |
@@ -226,6 +250,8 @@ stops only with Keyboard Navigation on (System Settings → Keyboard), like ever
 - **The ring belongs to a process** (`ProcessRowFocus`), one per window. When that process ends or a filter hides it, the ring
   moves in the same publish: to the closed branch that hides it, else to the next row below, else above. Keys act only on the row
   with the ring (`ProcessListCommand`), through the same functions as the mouse, and none confirms a quit.
+- **The macOS line is a stop of the ring** (`ProcessRowFocus.isOnMacOSLine`). When a filter takes the line, the ring goes to the row above;
+  when no row is listed, it goes to the line.
 - **A row with the ring** shows what the pointer would. A locked one also says why, beside its name or, without room, on a line of
   its own.
 - **A question takes the focus from the list and gives it back** when it is answered. `Cancel` gets the focus only with Keyboard

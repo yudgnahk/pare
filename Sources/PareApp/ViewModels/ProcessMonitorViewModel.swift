@@ -81,6 +81,7 @@ final class ProcessMonitorViewModel: ObservableObject {
         let drawn = ProcessScreenModel(next)
         rowFocus = rowFocus.mapValues { focus in
             focus.following(from: shown.rows, to: drawn.rows) { next.eligibility[$0] != nil }
+                .settled(rows: drawn.rows, hasMacOSLine: drawn.macOSLine != nil)
         }
         screen = drawn.ringing(rowFocus)
         announceNews(since: shown)
@@ -90,7 +91,7 @@ final class ProcessMonitorViewModel: ObservableObject {
     func setRowFocus(_ focus: ProcessRowFocus?, host: UUID) {
         rowFocus[host] = focus
         let next = screen.ringing(rowFocus)
-        if next.focusedRows != screen.focusedRows { screen = next }
+        if next.focusedRows != screen.focusedRows || next.focusedMacOSLines != screen.focusedMacOSLines { screen = next }
     }
 
     private func announceNews(since shown: ProcessScreenModel) {
@@ -136,6 +137,12 @@ final class ProcessMonitorViewModel: ObservableObject {
 
     func toggleCopies() {
         update { $0 = $0.togglingCopies() }
+    }
+
+    /// While a quit question is open this only answers Cancel.
+    func toggleMacOS() {
+        guard !cancelQuestion() else { return }
+        update { $0 = $0.togglingMacOS() }
     }
 
     /// While a quit question is open this only answers Cancel.

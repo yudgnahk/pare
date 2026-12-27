@@ -21,8 +21,10 @@ struct ProcessListCard: View {
     @Environment(\.pareDisplayScale) private var scale
     @Environment(\.snapshotHoveredProcess) private var snapshotHoveredProcess
     @Environment(\.snapshotFocusedProcess) private var snapshotFocusedProcess
+    @Environment(\.snapshotFocusesMacOSLine) private var snapshotFocusesMacOSLine
     /// Follows the keyboard's row, on a key only: a sample never moves VoiceOver.
     @AccessibilityFocusState private var spokenRow: ProcessID?
+    @AccessibilityFocusState private var speaksMacOSLine: Bool
     /// What a scroll bar that is always shown takes from the rows; the header leaves it out too.
     @State private var scrollerInset: CGFloat = 0
 
@@ -63,7 +65,7 @@ struct ProcessListCard: View {
 
     private func keyReader(_ scroller: ScrollViewProxy) -> some View {
         ProcessListKeyReader(
-            hasRows: !screen.rows.isEmpty,
+            hasRows: !screen.rows.isEmpty || screen.macOSLine != nil,
             isAsking: screen.quitBar?.questionID != nil,
             asksNow: { viewModel.isAsking },
             onFocus: { isFocused, arrived in
@@ -81,6 +83,8 @@ struct ProcessListCard: View {
     /// Once the rows of this change are laid out.
     private func reveal(in scroller: ScrollViewProxy) {
         DispatchQueue.main.async {
+            // It stands below the scrolling rows, so it is always in view.
+            speaksMacOSLine = viewModel.screen.focusedMacOSLines.contains(hostID)
             guard let row = viewModel.screen.focusedRows[hostID] else { return }
             scroller.scrollTo(row)
             spokenRow = row
@@ -114,6 +118,14 @@ struct ProcessListCard: View {
             .onPreferenceChange(RowsWidthKey.self) { rows in
                 scrollerInset = rows.map { max(0, width - $0) } ?? 0
             }
+        if let line = screen.macOSLine {
+            ProcessMacOSLineView(line: line, isFocused: screen.focusedMacOSLines.contains(hostID) || snapshotFocusesMacOSLine) {
+                viewModel.toggleMacOS()
+            }
+            .accessibilityFocused($speaksMacOSLine)
+            // The line, not the rows, stands above the floating quit bar.
+            Color.clear.frame(height: bottomInset)
+        }
     }
 
     // MARK: - Header
@@ -180,7 +192,7 @@ struct ProcessListCard: View {
             }
         }
         // Room for the floating quit bar; an inset, so a row scrolled into view stops above it.
-        .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: bottomInset) }
+        .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: screen.macOSLine == nil ? bottomInset : 0) }
     }
 
     private func actions(for id: ProcessID) -> ProcessRowActions {

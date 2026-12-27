@@ -42,7 +42,7 @@ struct ProcessTreeRowView: View {
             hoverFill: isMarked ? ProcessRowStyle.tickedWash.color : AppTheme.Fill.subtle,
             restFill: isMarked ? ProcessRowStyle.tickedWash.color : isFocused ? AppTheme.Fill.subtle : .clear
         )
-        .overlay { if isFocused { focusRing } }
+        .overlay { if isFocused { ProcessFocusRing() } }
         .contentShape(Rectangle())
         .onTapGesture { if row.hasChildren { actions.toggle() } }
         .help(row.helpText)
@@ -63,12 +63,6 @@ struct ProcessTreeRowView: View {
     private var isMarked: Bool { row.isSelected || row.isQuitTarget }
 
     private var showsActions: Bool { isHovered || isFocused }
-
-    private var focusRing: some View {
-        RoundedRectangle(cornerRadius: AppTheme.Radius.row, style: .continuous)
-            .strokeBorder(ProcessRowStyle.focusRing.color, lineWidth: 2)
-            .allowsHitTesting(false)
-    }
 
     /// The context menu, and the same list as VoiceOver actions: nothing is only under the pointer.
     @ViewBuilder
@@ -311,6 +305,15 @@ extension ProcessTreeRowView: Equatable {
     nonisolated static func == (lhs: ProcessTreeRowView, rhs: ProcessTreeRowView) -> Bool {
         lhs.row == rhs.row && lhs.columns == rhs.columns && lhs.isSelecting == rhs.isSelecting
             && lhs.isQuitting == rhs.isQuitting && lhs.isFocused == rhs.isFocused
+    }
+}
+
+/// Around the row or line the keyboard is on.
+struct ProcessFocusRing: View {
+    var body: some View {
+        RoundedRectangle(cornerRadius: AppTheme.Radius.row, style: .continuous)
+            .strokeBorder(ProcessRowStyle.focusRing.color, lineWidth: 2)
+            .allowsHitTesting(false)
     }
 }
 

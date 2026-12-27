@@ -78,8 +78,8 @@ struct ProcessesView: View {
         if viewModel.selection.contains(id) { reveal = ProcessRevealRequest(id: id, count: (reveal?.count ?? 0) + 1) }
     }
 
-    /// Toolbar, chips, header and a few rows, before scale.
-    private static let minListHeight: CGFloat = 240
+    /// Toolbar, chips, header, a few rows and the macOS line, before scale.
+    private static let minListHeight: CGFloat = 280
 
     /// The rows scroll clear of the floating bar, however tall its question is.
     private var listInset: CGFloat { screen.quitBar == nil ? 0 : quitBarHeight + AppTheme.Spacing.lg }

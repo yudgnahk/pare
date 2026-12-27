@@ -56,6 +56,20 @@ final class ProcessRowFocusTests: XCTestCase {
         XCTAssertNil(command(.down, on: 5))
     }
 
+    func testTheMacOSLineComesAfterTheLastRow() {
+        XCTAssertEqual(ProcessListCommand.make(.down, rows: rows, focused: id(5), hasTicks: false, hasMacOSLine: true), .focusMacOSLine)
+        XCTAssertEqual(ProcessListCommand.make(.down, rows: rows, focused: id(4), hasTicks: false, hasMacOSLine: true), .focus(id(5)))
+
+        func onLine(_ key: ProcessListKey, hasTicks: Bool = false) -> ProcessListCommand? {
+            .onMacOSLine(key, rows: rows, hasTicks: hasTicks)
+        }
+        XCTAssertEqual(onLine(.up), .focus(id(5)))
+        XCTAssertEqual(onLine(.space), .toggleMacOS)
+        XCTAssertEqual(onLine(.returnKey), .toggleMacOS)
+        XCTAssertEqual(onLine(.commandDelete, hasTicks: true), .askAboutTicked)
+        for key in [ProcessListKey.down, .left, .right, .commandDelete] { XCTAssertNil(onLine(key)) }
+    }
+
     func testRightOpensAndLeftClosesOrGoesToTheParent() {
         XCTAssertEqual(command(.right, on: 5), .toggle(id(5)))
         XCTAssertNil(command(.right, on: 1), "already open")

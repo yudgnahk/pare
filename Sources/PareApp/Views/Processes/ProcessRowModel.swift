@@ -117,7 +117,7 @@ struct ProcessRowModel: Identifiable, Equatable, Sendable {
     let icon: ProcessIconSource
     let hasChildren: Bool
     let isExpanded: Bool
-    /// Processes in a branch, itself included; nil without children.
+    /// Processes in a branch, itself and hidden ones included; nil when it is alone.
     let processCount: Int?
     let context: ProcessRowContext?
     let memoryText: String
@@ -151,7 +151,7 @@ struct ProcessRowModel: Identifiable, Equatable, Sendable {
 
     init(
         _ row: ProcessRow, eligibility: ProcessQuitEligibility?, isSelected: Bool = false, isQuitTarget: Bool = false,
-        isSearchContext: Bool = false, canOpenPaseo: Bool = false, scale: ProcessBarScale, now: Date
+        isSearchContext: Bool = false, canOpenPaseo: Bool = false, hiddenBelow: Int = 0, scale: ProcessBarScale, now: Date
     ) {
         let node = row.node
         id = node.id
@@ -160,7 +160,7 @@ struct ProcessRowModel: Identifiable, Equatable, Sendable {
         icon = .make(name: node.name, executablePath: node.executablePath, parentPath: row.parentPath)
         hasChildren = row.hasChildren
         isExpanded = row.isExpanded
-        processCount = row.hasChildren ? node.descendantCount + 1 : nil
+        processCount = node.descendantCount > 0 ? node.descendantCount + 1 : nil
         let context = ProcessRowContext.make(node, now: now)
         self.context = context
         let branch = ProcessFormat.Usage(branchOf: node)
@@ -172,7 +172,7 @@ struct ProcessRowModel: Identifiable, Equatable, Sendable {
         hasCPUReading = node.branchCPUPercent != nil
         accessibilityLabel = [node.name, context?.projectName].compactMap { $0 }.joined(separator: ", ")
         accessibilityValue = ProcessFormat.spokenRow(row, branch: branch, context: context, lock: eligibility?.lockHelp)
-        helpText = ProcessFormat.help(row, branch: branch, context: context, lock: eligibility?.lockHelp)
+        helpText = ProcessFormat.help(row, branch: branch, context: context, hiddenBelow: hiddenBelow, lock: eligibility?.lockHelp)
         self.eligibility = eligibility
         self.isSelected = isSelected
         self.isQuitTarget = isQuitTarget
@@ -224,6 +224,10 @@ enum ProcessFormat {
         var line: String { "\(memory), \(resident) in RAM now, CPU \(cpu)" }
     }
 
+    static func processes(_ count: Int) -> String {
+        count == 1 ? "1 process" : "\(count) processes"
+    }
+
     static func memory(_ bytes: UInt64) -> String {
         ScanReportPresenter.formatMemory(Int64(clamping: bytes))
     }
@@ -254,22 +258,28 @@ enum ProcessFormat {
 
     /// The numbers, then what the row shows without words: its state, level, branch and lock.
     static func spokenRow(_ row: ProcessRow, branch: Usage, context: ProcessRowContext?, lock: String?) -> String {
-        let count = row.hasChildren ? "\(row.node.descendantCount + 1) processes, " + (row.isExpanded ? "expanded" : "collapsed") : nil
-        return [accessibilityValue(branch), context?.stateText, "level \(row.depth + 1)", count, lock]
+        let below = row.node.descendantCount
+        let count = below > 0 ? processes(below + 1) : nil
+        let disclosure = row.hasChildren ? (row.isExpanded ? "expanded" : "collapsed") : nil
+        return [accessibilityValue(branch), context?.stateText, "level \(row.depth + 1)", count, disclosure, lock]
             .compactMap { $0 }.joined(separator: ", ")
     }
 
     /// Repeats the project and state, which a narrow row leaves out.
-    static func help(_ row: ProcessRow, branch: Usage, context: ProcessRowContext?, lock: String?) -> String {
+    static func help(
+        _ row: ProcessRow, branch: Usage, context: ProcessRowContext?, hiddenBelow: Int = 0, lock: String?
+    ) -> String {
         let node = row.node
-        // A leaf's own numbers are its branch's.
-        let own = row.hasChildren ? Usage(ownOf: node) : branch
+        let isAlone = node.descendantCount == 0
+        // Alone, its own numbers are its branch's.
+        let own = isAlone ? branch : Usage(ownOf: node)
         let state = [context?.projectName, context?.stateText].compactMap { $0 }.joined(separator: " · ")
         return [
             "\(node.executableName) · PID \(node.id.pid)",
             state.isEmpty ? nil : state,
             "This process: \(own.line)",
-            row.hasChildren ? "With its \(node.descendantCount) child processes: \(branch.line)" : nil,
+            isAlone ? nil : "With its \(node.descendantCount) child processes: \(branch.line)",
+            hiddenBelow > 0 ? "Not listed under it: \(processes(hiddenBelow)) of macOS." : nil,
             lock
         ].compactMap { $0 }.joined(separator: "\n")
     }

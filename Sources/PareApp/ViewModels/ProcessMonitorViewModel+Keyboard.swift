@@ -6,8 +6,9 @@ extension ProcessMonitorViewModel {
     func setListFocused(_ isFocused: Bool, host: UUID) {
         guard isShown(in: host) else { return }
         setAiming(isFocused, at: .keyboard, host: host)
-        let last = rowFocus[host]?.row
-        setRowFocus(ProcessRowFocus(row: last ?? screen.rows.first?.id, isActive: isFocused), host: host)
+        let last = rowFocus[host] ?? ProcessRowFocus()
+        let focus = ProcessRowFocus(row: last.row ?? screen.rows.first?.id, isActive: isFocused, isOnMacOSLine: last.isOnMacOSLine)
+        setRowFocus(focus.settled(rows: screen.rows, hasMacOSLine: screen.macOSLine != nil), host: host)
     }
 
     /// Acts only on the row with the ring, through the same calls as the mouse. False leaves the key to the page.
@@ -22,11 +23,18 @@ extension ProcessMonitorViewModel {
             escape()
             return true
         }
-        let command = ProcessListCommand.make(
-            key, rows: screen.rows, focused: screen.focusedRows[host], hasTicks: !selection.isEmpty
-        )
-        if let command { perform(command, host: host) }
+        if let command = command(for: key, host: host) { perform(command, host: host) }
         return true
+    }
+
+    private func command(for key: ProcessListKey, host: UUID) -> ProcessListCommand? {
+        if screen.focusedMacOSLines.contains(host) {
+            return .onMacOSLine(key, rows: screen.rows, hasTicks: !selection.isEmpty)
+        }
+        return .make(
+            key, rows: screen.rows, focused: screen.focusedRows[host], hasTicks: !selection.isEmpty,
+            hasMacOSLine: screen.macOSLine != nil
+        )
     }
 
     private func perform(_ command: ProcessListCommand, host: UUID) {
@@ -37,6 +45,9 @@ extension ProcessMonitorViewModel {
         case .askAboutTicked: requestQuit()
         case .ask(let id): requestQuit(only: id)
         case .openInPaseo(let id): openInPaseo(id)
+        case .focusMacOSLine:
+            setRowFocus(ProcessRowFocus(row: rowFocus[host]?.row, isActive: true, isOnMacOSLine: true), host: host)
+        case .toggleMacOS: toggleMacOS()
         }
     }
 }

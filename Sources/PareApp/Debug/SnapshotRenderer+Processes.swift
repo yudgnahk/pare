@@ -25,7 +25,7 @@ extension SnapshotRenderer {
                 show(store, SnapshotFixtures.heavySwapReadings, tree: SnapshotFixtures.heavyProcessTree)
             },
         ] + processRowScenes + processFilterScenes + processQuitScenes + processFocusScenes
-            + processSuggestionScenes
+            + processSuggestionScenes + processMacOSScenes
     }
 
     /// One suggestion ticked; `11b` and `11e` have them untouched.

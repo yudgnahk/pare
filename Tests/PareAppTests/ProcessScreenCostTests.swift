@@ -43,4 +43,23 @@ final class ProcessScreenCostTests: XCTestCase {
         XCTAssertEqual(model.screen.search?.matchCount, Self.rootCount)
         print(String(format: "MEASURE P11 processes=500 rows=500 screen_ms=%.2f policy_ms=%.2f search_ms=%.2f", draw, policy, search))
     }
+
+    /// The usual Mac: 445 of 547 processes belong to macOS. Only the listed ones are formatted.
+    func testCostOfASampleWithMacOSHiddenAndShown() async {
+        let macOS = (0..<445).map { ScreenProcess(pid: Int32(10_000 + $0), name: "daemon \($0)", binary: "/usr/libexec/daemon\($0)") }
+        let users = (0..<102).map { ScreenProcess(pid: Int32(20_000 + $0), name: "App \($0)") }
+        let model = ProcessMonitorViewModel.fixture(ScreenProvider(macOS + users))
+        await model.refreshOnce()
+        XCTAssertEqual(model.screen.rows.count, 102)
+
+        let tree = model.tree
+        let eligibility = model.eligibility
+        let split = milliseconds { _ = MacOSProcessSplit(tree, eligibility: eligibility) }
+        let hidden = milliseconds { model.update { _ in } }
+        model.toggleMacOS()
+        XCTAssertEqual(model.screen.rows.count, 547)
+        let shown = milliseconds { model.update { _ in } }
+
+        print(String(format: "MEASURE P11 processes=547 macos=445 split_ms=%.2f hidden_ms=%.2f shown_ms=%.2f", split, hidden, shown))
+    }
 }

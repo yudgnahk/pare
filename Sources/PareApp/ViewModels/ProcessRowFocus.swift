@@ -7,6 +7,8 @@ struct ProcessRowFocus: Equatable {
     var row: ProcessID?
     /// The list has the keyboard, so the row shows its ring and takes keys.
     var isActive = false
+    /// On the line under the rows instead; `row` is kept for later.
+    var isOnMacOSLine = false
 
     /// The row after the list changed: the same process, else the closed branch that hides it, else the nearest row left.
     func following(
@@ -22,6 +24,18 @@ struct ProcessRowFocus: Equatable {
             next.row = branch
         } else if let nearest = Self.neighbours(of: index, in: old).first(where: shown.contains) {
             next.row = nearest
+        }
+        return next
+    }
+
+    /// Off a macOS line that is gone, to the row above it; onto it when no row is left.
+    func settled(rows: [ProcessRowModel], hasMacOSLine: Bool) -> ProcessRowFocus {
+        var next = self
+        if !hasMacOSLine, isOnMacOSLine {
+            next.isOnMacOSLine = false
+            next.row = rows.last?.id ?? row
+        } else if hasMacOSLine, rows.isEmpty {
+            next.isOnMacOSLine = true
         }
         return next
     }
@@ -62,17 +76,32 @@ enum ProcessListCommand: Equatable {
     case askAboutTicked
     case ask(ProcessID)
     case openInPaseo(ProcessID)
+    case focusMacOSLine
+    /// Shows or hides macOS's processes.
+    case toggleMacOS
+
+    /// On the macOS line, which stands below the last row.
+    static func onMacOSLine(_ key: ProcessListKey, rows: [ProcessRowModel], hasTicks: Bool) -> ProcessListCommand? {
+        switch key {
+        case .up: return rows.last.map { .focus($0.id) }
+        case .space, .returnKey: return .toggleMacOS
+        case .commandDelete: return hasTicks ? .askAboutTicked : nil
+        case .down, .left, .right, .escape: return nil
+        }
+    }
 
     /// Nil: the key does nothing here.
     static func make(
-        _ key: ProcessListKey, rows: [ProcessRowModel], focused: ProcessID?, hasTicks: Bool
+        _ key: ProcessListKey, rows: [ProcessRowModel], focused: ProcessID?, hasTicks: Bool, hasMacOSLine: Bool = false
     ) -> ProcessListCommand? {
         if key == .commandDelete, hasTicks { return .askAboutTicked }
         guard let index = rows.firstIndex(where: { $0.id == focused }) else { return nil }
         let row = rows[index]
         switch key {
         case .up: return index > 0 ? .focus(rows[index - 1].id) : nil
-        case .down: return index + 1 < rows.count ? .focus(rows[index + 1].id) : nil
+        case .down:
+            if index + 1 < rows.count { return .focus(rows[index + 1].id) }
+            return hasMacOSLine ? .focusMacOSLine : nil
         case .right: return row.hasChildren && !row.isExpanded ? .toggle(row.id) : nil
         case .left:
             if row.hasChildren, row.isExpanded { return .toggle(row.id) }

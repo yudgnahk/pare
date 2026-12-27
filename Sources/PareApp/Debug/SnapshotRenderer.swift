@@ -346,6 +346,10 @@ private struct SnapshotFocusedProcessKey: EnvironmentKey {
     static let defaultValue: ProcessID? = nil
 }
 
+private struct SnapshotFocusesMacOSLineKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
     /// True only inside the DEBUG snapshot renderer; swaps live AppKit materials for opaque fills.
     var isSnapshotRendering: Bool {
@@ -363,5 +367,11 @@ extension EnvironmentValues {
     var snapshotFocusedProcess: ProcessID? {
         get { self[SnapshotFocusedProcessKey.self] }
         set { self[SnapshotFocusedProcessKey.self] = newValue }
+    }
+
+    /// The macOS line of the process list drawn as if the keyboard were on it; false outside the DEBUG snapshot renderer.
+    var snapshotFocusesMacOSLine: Bool {
+        get { self[SnapshotFocusesMacOSLineKey.self] }
+        set { self[SnapshotFocusesMacOSLineKey.self] = newValue }
     }
 }
