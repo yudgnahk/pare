@@ -214,5 +214,9 @@ Undo and History both use `CleanupEngine.restore` (`TrashRestorer`), which marks
   write there) and the OpenCode, Continue and Copilot for Xcode caches (contents unconfirmed) are Trash-only too.
 - **A `.review` item goes to the Trash**, except a `.safe` cache that only `RegrowthDetector` demoted
   (`.regrew(days:originalRisk: .safe)`): once the user ticks it, it takes the route it had as `.safe`.
+- **Links that removed apps left in command folders have their own route**, `LeftoverCommandRemover`, because the engine refuses
+  every path with a symlink. It is a Maintenance action: it takes only what `LeftoverCommandFinder` lists, only the link itself, to
+  the Trash only, with the same exclusions, undo record and restore as a clean. The checks are in
+  [phase-8](../features/phase-8-productivity-system.md#left-behind).
 - **Native commands delete directly.** Maintenance and Homebrew actions (`docker system prune -f`, `brew cleanup`) run the
   tool's own command after a confirmation, with no Undo.

@@ -95,12 +95,31 @@ that cannot be read shows nothing and is logged.
 - Pare never touches the image file. A writable image says "Writable".
 - An eject is outside work like the actions: an uninstall waits for it, and it does not start while a task is in Progress.
 
-**Commands left by removed apps** (`LeftoverCommandFinder`), show only: the one button is `Show in Finder`.
+**Commands left by removed apps** (`LeftoverCommandFinder`), one `Move to Trash` for all that Pare may take, and
+`Show in Finder` per row.
 
 - Symbolic links in `ScanEnvironment`'s command folders whose chain ends inside an `.app` that does not exist.
 - Left out: links that pass through `Cellar` or `Caskroom`, an app that is in an application folder under the same name, and a
   target under `/Volumes` or whose nearest existing folder is not on the startup disk (it may only be unplugged).
 - `PathWalk` follows links with `lstat` and stops at a cloud-only folder.
+
+`LeftoverCommandRemover` moves them, only the link and never its target:
+
+- It takes only rows of the list, which keep the link's identity (device, inode, creation time, owner, resolved path). Right before
+  each move the finder must still return the same name, path and target, and the link must be the same one. Else
+  "It changed." or "Already gone."
+- The folder must belong to the user and be writable; in a sticky folder the link must be the user's too.
+- An excluded path stays, and so does everything while the exclusion list can't be read. The list says so and has no button for them.
+- The undo record names the link before it moves and gets its place in the Trash after. If the first save fails nothing moves; if the
+  second fails the link goes back. Either way the run stops.
+- The Trash takes whatever has the name at that moment, so the moved item's identity is compared again. Another item is put back,
+  never over something new; if it can't go back, History has it.
+- Trash only. `FileManager.trashItem` moves a dangling link as it is and keeps its inode and creation time, and `TrashRestorer`
+  uses `lstat` and an exclusive rename, so History puts it back dangling with no special case. Checked on APFS, macOS 27.3.
+- A folder that is not the user's: below the list, `sudo rm '<link path>'` with `Copy Command`, quoted for the shell. A path with a
+  control, format or other hidden character gets none. Pare never runs it.
+- The question names how many go and closes when the list changes. A move is outside work like an eject, and like an eject it
+  does not hold back a quit.
 
 ### Fix glitches safety
 
