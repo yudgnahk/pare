@@ -30,10 +30,10 @@ task. This page is the contract for the slices that move a flow onto it. Code: `
 ## `InlineConfirm`
 
 One sentence and one risky button, asked where the button was: the Maintenance
-card (what it deletes or stops, then the exact command and Docker context), Clear History ("Pare can no longer restore
+card (what it deletes or stops, then the exact command and Docker context), its list of left-behind commands, Clear History ("Pare can no longer restore
 these.") and the footer of `brew cleanup`.
 
-- The view model holds the armed state (`pendingConfirmation`, `isConfirmingClear`, `TaskConfirm.isArmed`). Its confirm does
+- The view model holds the armed state (`pendingConfirmation`, `pendingRemoval`, `isConfirmingClear`, `TaskConfirm.isArmed`). Its confirm does
   nothing without an open question, and asks `busyCheck` again. One question is open per page.
 - Arming moves the focus to Cancel (`SafeAnswerFocus`, shared with the quit bar: VoiceOver always, the keyboard only with
   Keyboard Navigation on, and a text field gives it up either way). Esc, Return, a click elsewhere on the page and leaving the page answer Cancel; no timer.
@@ -56,7 +56,7 @@ button was. Two rules, both only for the mouse; keys and VoiceOver pass:
 The footer arms on each phase change and, in Review, when its title, facts, warnings, primary or whether that is on changes
 (`TaskFooterContent`). `Cancel` has only `RepeatedClick`. `ClickArming` also guards the risky answers of `InlineConfirm` and
 `InlineQuestionCard`, the action of a shell notice, `Quit and Continue` and `Remove From Homebrew` in an uninstall Result,
-`Eject`, and `Quit` and `Force Quit` in the Processes bar; `Force Quit` waits 1 s, because it appears by itself. Give it to
+`Eject`, `Move to Trash` of the left-behind commands, and `Quit` and `Force Quit` in the Processes bar; `Force Quit` waits 1 s, because it appears by itself. Give it to
 every new button that starts work and can appear by itself or in the place of another:
 `armsClicks(_:for:)` and `arming.press`.
 
@@ -68,7 +68,7 @@ every new button that starts work and can appear by itself or in the place of an
   `TaskBusyText.waiting(for:)`: `Waiting for “Uninstalling 2 of 5”.` A model that is not a flow passes `nil`.
 - The check runs at the moment of confirming, not only when the button is drawn: `confirmUninstall`, `quitAndContinue`,
   `removeHomebrewRecord`, `undoUninstall`; `UpdateTaskModel.confirm` (through `startUpgrade`); `CleanupCoordinator.confirm` and `undoLastCleanup`; History restores; `requestRun` and `confirm` of
-  Maintenance and its `eject`; `requestClear` and `confirmClear` of History; `requestQuit`, `confirmQuit` and
+  Maintenance, its `eject`, `requestRemoval` and `confirmRemoval`; `requestClear` and `confirmClear` of History; `requestQuit`, `confirmQuit` and
   `confirmForceQuit` of Processes; `confirmPendingOperation`,
   `confirmLeaveHomebrew`, `startOperation` and `confirmCleanup`. Scans, measuring and list refreshes stay free.
 - Pages read `\.runningTaskLabel` from the environment (`TaskCenterReader`) and switch their buttons off with `.waits(for:)`.

@@ -24,19 +24,21 @@ struct MaintenanceView: View {
                 }
                 // The view ends above a notice, so the scroll to a question stops above it too.
                 .padding(.bottom, noticeRoom)
-                .onChange(of: viewModel.pendingConfirmation?.id) { showQuestion(of: $0, with: proxy) }
+                .onChange(of: viewModel.openQuestionID) { showQuestion(of: $0, with: proxy) }
                 // Its waiting line pushes the buttons down.
-                .onChange(of: runningTask) { _ in showQuestion(of: viewModel.pendingConfirmation?.id, with: proxy) }
+                .onChange(of: runningTask) { _ in showQuestion(of: viewModel.openQuestionID, with: proxy) }
                 // A notice that arrives under the question would cover its buttons.
-                .onChange(of: noticeRoom) { _ in showQuestion(of: viewModel.pendingConfirmation?.id, with: proxy) }
+                .onChange(of: noticeRoom) { _ in showQuestion(of: viewModel.openQuestionID, with: proxy) }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear { viewModel.onAppear() }
-        .inlineConfirmPage(isArmed: viewModel.pendingConfirmation != nil, cancel: viewModel.cancelPending)
+        .inlineConfirmPage(isArmed: viewModel.openQuestionID != nil, cancel: viewModel.cancelPending)
     }
 
     private static let questionLayoutDelay: TimeInterval = 0.05
+
+    static func questionID(_ actionID: String) -> String { "\(actionID)-question" }
 
     /// The question makes its card taller, so near the bottom edge its buttons would be out of sight.
     /// To the question, not the card: a card with output can be taller than the window.
@@ -46,7 +48,7 @@ struct MaintenanceView: View {
         proxy.scrollTo(actionID)
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.questionLayoutDelay) {
             MotionPolicy.perform(AppTheme.Motion.standard, reduceMotion: reduceMotion) {
-                proxy.scrollTo(ActionCard.questionID(actionID))
+                proxy.scrollTo(Self.questionID(actionID))
             }
         }
     }
@@ -64,7 +66,7 @@ struct MaintenanceView: View {
                     cards(section.actions)
                 }
             }
-            LeftBehindSection(model: viewModel.leftBehind)
+            LeftBehindSection(model: viewModel.leftBehind, cancelQuestion: viewModel.cancelPending)
         }
     }
 
@@ -109,7 +111,7 @@ private struct ActionCard: View {
                 runRow
                     .padding(.top, 12)
                     .padding(.bottom, Self.questionMargin)
-                    .id(Self.questionID(action.id))
+                    .id(MaintenanceView.questionID(action.id))
                     .padding(.bottom, -Self.questionMargin)
                 if hasLog {
                     Divider().opacity(0.12).padding(.top, 14)
@@ -219,8 +221,6 @@ private struct ActionCard: View {
     }
 
     // MARK: Run button and its question
-
-    static func questionID(_ actionID: String) -> String { "\(actionID)-question" }
 
     /// Kept between the buttons and the window's edge when the page scrolls to the question.
     private static let questionMargin = AppTheme.Spacing.card

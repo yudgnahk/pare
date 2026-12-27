@@ -1,10 +1,10 @@
-import AppKit
 import PareCore
 import SwiftUI
 
 /// The last heading of Maintenance; nothing at all while both lists are empty.
 struct LeftBehindSection: View {
     @ObservedObject var model: LeftBehindViewModel
+    let cancelQuestion: () -> Void
     @Environment(\.pareDisplayScale) private var scale
 
     var body: some View {
@@ -15,31 +15,25 @@ struct LeftBehindSection: View {
                     .foregroundStyle(AppTheme.textPrimary)
                     .accessibilityAddTraits(.isHeader)
                 VStack(spacing: AppTheme.Spacing.lg) {
-                    if !model.images.isEmpty {
-                        list(LeftBehindText.images, model.images) { status in
-                            DiskImageRow(image: status.image, state: model.state(of: status)) { model.eject(status) }
-                        }
-                    }
+                    if !model.images.isEmpty { images }
                     if !model.commands.isEmpty {
-                        list(LeftBehindText.commands, model.commands) { LeftoverCommandRow(command: $0) }
+                        LeftoverCommandList(model: model, cancelQuestion: cancelQuestion)
                     }
                 }
             }
         }
     }
 
-    private func list<Item: Identifiable, Row: View>(
-        _ title: String, _ items: [Item], @ViewBuilder row: @escaping (Item) -> Row
-    ) -> some View {
+    private var images: some View {
         GlassCard {
             VStack(alignment: .leading, spacing: scale.space(AppTheme.Spacing.md)) {
-                Text(title)
+                Text(LeftBehindText.images)
                     .font(scale.rowTitle)
                     .foregroundStyle(AppTheme.textPrimary)
                     .accessibilityAddTraits(.isHeader)
-                ForEach(items) { item in
+                ForEach(model.images) { status in
                     Divider().opacity(0.4)
-                    row(item)
+                    DiskImageRow(image: status.image, state: model.state(of: status)) { model.eject(status) }
                 }
             }
         }
@@ -107,26 +101,7 @@ private struct DiskImageRow: View {
     }
 }
 
-private struct LeftoverCommandRow: View {
-    let command: LeftoverCommand
-
-    var body: some View {
-        HStack(spacing: AppTheme.Spacing.md) {
-            LeftBehindLabel(
-                systemImage: "terminal", title: command.name, detail: LeftBehindText.detail(of: command)
-            )
-            .help(LeftBehindText.help(for: command))
-            Spacer(minLength: AppTheme.Spacing.sm)
-            SecondaryActionButton(
-                title: "Show in Finder", systemImage: "folder", accessibilityName: "Show \(command.name) in Finder"
-            ) {
-                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: command.linkPath)])
-            }
-        }
-    }
-}
-
-private struct LeftBehindLabel: View {
+struct LeftBehindLabel: View {
     let systemImage: String
     let title: String
     let detail: String

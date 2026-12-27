@@ -45,3 +45,56 @@ enum LeftBehindText {
 
     static func help(for command: LeftoverCommand) -> String { "\(command.linkPath)\nLeads to \(command.target)" }
 }
+
+// MARK: - Removing commands
+
+extension LeftBehindText {
+    static let moveToTrash = "Move to Trash"
+    static let movingToTrash = "Moving to Trash"
+    static let movedToTrash = "Moved to Trash"
+    static let restoreHelp = "You can restore it in History."
+    static let removalDetails = ["Only the links go.", "You can restore them in History."]
+    static let terminalTitle = "Remove these in Terminal:"
+
+    private static let needsAdministrator = "Needs an administrator."
+
+    static func question(count: Int) -> String { "Move \(commandCount(count)) to the Trash?" }
+
+    /// Points to Finder only when the list below has no Terminal line for the row.
+    static func note(for status: LeftoverCommandStatus) -> String? {
+        status.terminalCommand == nil ? status.hold.map(reason(for:)) : needsAdministrator
+    }
+
+    static func reason(for hold: LeftoverCommandHold) -> String {
+        switch hold {
+        case .notYours: return needsAdministrator + " Remove it in Finder."
+        case .excluded: return "Excluded by you."
+        case .exclusionsUnreadable: return "Pare can't read your exclusion list."
+        }
+    }
+
+    static func reason(for outcome: LeftoverCommandOutcome) -> String {
+        switch outcome {
+        case .trashed: return movedToTrash
+        case .held(let hold): return reason(for: hold)
+        case .changed: return "It changed. Open this page again."
+        case .gone: return "Already gone."
+        case .failed: return "macOS did not move it."
+        case .notRecorded: return "Not moved. Pare couldn't save an undo record."
+        case .otherItemTrashed: return "Another item took its place and is in the Trash. Restore it in History."
+        case .trashedWithoutRecord: return "In the Trash, but History couldn't save it."
+        }
+    }
+
+    /// Said once for the whole run; with nothing moved, the first reason.
+    static func announcement(of outcomes: [LeftoverCommandOutcome]) -> String {
+        let moved = outcomes.filter { $0 == .trashed }.count
+        guard moved > 0 else {
+            return ["No command moved.", outcomes.first.map(reason(for:))].compactMap { $0 }.joined(separator: " ")
+        }
+        guard moved < outcomes.count else { return "\(commandCount(moved)) moved to the Trash." }
+        return "\(moved) of \(commandCount(outcomes.count)) moved to the Trash."
+    }
+
+    private static func commandCount(_ count: Int) -> String { count == 1 ? "1 command" : "\(count) commands" }
+}

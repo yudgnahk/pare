@@ -155,7 +155,8 @@ Under Fix glitches, run the other four cards one by one. *Expected:* only Univer
 Left behind: open a downloaded `.dmg`, then Maintenance. Open a file from it and come back through another tab; close the file, come
 back again and click **Eject**. *Expected:* "In use by …" without a button, then "Ejected"; the volume is gone from Finder and the
 `.dmg` is still there. Run `ln -s /Applications/Gone.app/Contents/gone ~/.local/bin/pare-gone` and come back: `pare-gone` reads "Gone is
-gone.", and **Show in Finder** selects the link. Delete the link.
+gone.", and **Show in Finder** selects the link. Click **Move to Trash**. *Expected:* it asks first; after the second click the row reads
+"Moved to Trash". In History, **Restore** puts the link back (`ls -l ~/.local/bin/pare-gone`). Delete the link.
 
 **11. History.** Open History after steps 6–7.
 *Expected:* each real cleanup from this session is listed with its items; none carries a

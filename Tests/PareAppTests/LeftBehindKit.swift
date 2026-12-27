@@ -8,20 +8,31 @@ enum LeftBehindKit {
     nonisolated static let volume = "/Volumes/Example Installer"
     nonisolated static let detach = "/usr/bin/hdiutil detach /dev/disk4"
 
-    static func model(_ hdiutil: HdiutilStub, openPath: String? = nil) -> LeftBehindViewModel {
+    /// Without `commands` no command folder is read and nothing can move.
+    static func model(
+        _ hdiutil: HdiutilStub, openPath: String? = nil, commands: LeftoverCommandRemover? = nil
+    ) -> LeftBehindViewModel {
         LeftBehindViewModel(
             ejector: DiskImageEjector(
                 reader: hdiutil, detacher: hdiutil, openFiles: OpenFiles(path: openPath), runningExecutables: OnlyLaunchd(),
                 visibleVolumes: { [LeftBehindKit.volume] }, home: URL(fileURLWithPath: "/Users/sample"), userID: 501,
                 baseEnvironment: [:]
             ),
+            remover: commands ?? noCommands()
+        )
+    }
+
+    private static func noCommands() -> LeftoverCommandRemover {
+        LeftoverCommandRemover(
             finder: LeftoverCommandFinder(
                 environment: ScanEnvironment(
                     homeDirectory: URL(fileURLWithPath: "/nonexistent/pare-home"), systemApplicationDirectories: [],
                     systemCommandDirectories: []
                 ),
                 isOnStartupDisk: { _ in true }
-            )
+            ),
+            store: CleanupTransactionStore(directory: URL(fileURLWithPath: "/nonexistent/pare-records")),
+            exclusionsProvider: { .empty }, trashItem: { _ in throw CocoaError(.featureUnsupported) }
         )
     }
 

@@ -50,7 +50,7 @@ struct TransactionCard: View {
 
             Spacer()
 
-            if let bytes = summary.sizeBytes {
+            if let bytes = summary.sizeBytes, bytes > 0 {
                 Text(formatBytes(bytes))
                     .font(scale.font(15, weight: .bold, design: .rounded))
                     .foregroundStyle(AppTheme.textPrimary)
@@ -156,9 +156,12 @@ private struct CleanupItemRow: View {
 
             Spacer()
 
-            Text(formatBytes(item.sizeBytes))
-                .font(scale.font(11, weight: .bold, design: .rounded))
-                .foregroundStyle(AppTheme.textSecondary)
+            // A link has no size of its own.
+            if item.sizeBytes > 0 {
+                Text(formatBytes(item.sizeBytes))
+                    .font(scale.font(11, weight: .bold, design: .rounded))
+                    .foregroundStyle(AppTheme.textSecondary)
+            }
 
             if let label = status.label {
                 Text(label)

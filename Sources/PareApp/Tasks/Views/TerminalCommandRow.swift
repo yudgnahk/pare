@@ -7,6 +7,8 @@ struct TerminalCommandRow: View {
     let commands: [String]
     /// Zero inside a column that has its own margins.
     var horizontalPadding: CGFloat = 20
+    /// Nil shows every line, for commands that must be read before they are run.
+    var lineLimit: Int? = 4
     @Environment(\.pareDisplayScale) private var scale
 
     private var text: String { commands.joined(separator: "\n") }
@@ -21,7 +23,7 @@ struct TerminalCommandRow: View {
                 Text(text)
                     .font(scale.font(11, design: .monospaced))
                     .foregroundStyle(AppTheme.textSecondary)
-                    .lineLimit(4)
+                    .lineLimit(lineLimit)
                     .textSelection(.enabled)
             }
             Spacer(minLength: 8)

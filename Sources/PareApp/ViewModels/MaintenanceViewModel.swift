@@ -63,6 +63,8 @@ final class MaintenanceViewModel: ObservableObject {
     @Published private(set) var dockerEndpoint: LocalDockerEndpoint?
     /// The action whose card asks its question; only one at a time.
     @Published private(set) var pendingConfirmation: MaintenanceAction?
+    /// Mirrors the question of the commands list, because the page draws and closes both kinds.
+    @Published private var isAskingAboutCommands = false
 
     /// The lists below the cards; they publish on their own.
     let leftBehind: LeftBehindViewModel
@@ -75,6 +77,15 @@ final class MaintenanceViewModel: ObservableObject {
     init(runner: MaintenanceRunner = .shared, leftBehind: LeftBehindViewModel? = nil) {
         self.runner = runner
         self.leftBehind = leftBehind ?? LeftBehindViewModel()
+        self.leftBehind.$pendingRemoval.map { $0 != nil }.removeDuplicates().assign(to: &$isAskingAboutCommands)
+        self.leftBehind.onQuestion = { [weak self] in self?.pendingConfirmation = nil }
+    }
+
+    static let commandsQuestionID = "left-behind-commands"
+
+    /// What the page scrolls to; nil without an open question.
+    var openQuestionID: String? {
+        pendingConfirmation?.id ?? (isAskingAboutCommands ? Self.commandsQuestionID : nil)
     }
 
     /// Headings whose actions are all hidden go with them.
@@ -133,6 +144,7 @@ final class MaintenanceViewModel: ObservableObject {
             runAction(action)
             return
         }
+        leftBehind.cancelRemoval()
         pendingConfirmation = action
     }
 
@@ -144,6 +156,7 @@ final class MaintenanceViewModel: ObservableObject {
     }
 
     func cancelPending() {
+        leftBehind.cancelRemoval()
         guard pendingConfirmation != nil else { return }
         pendingConfirmation = nil
     }

@@ -11,9 +11,11 @@ enum OutsideWork {
     /// Homebrew is not here: its work without a task is `TaskCenter.homebrewWork`, for which every page waits.
     /// Nor is a clean, which is a task.
     static func label(
-        isRestoring: Bool, maintenance: [String: MaintenanceViewModel.ActionState], ejecting: [OpenDiskImage] = []
+        isRestoring: Bool, maintenance: [String: MaintenanceViewModel.ActionState], ejecting: [OpenDiskImage] = [],
+        isMovingCommands: Bool = false
     ) -> String? {
-        (isRestoring ? restoring : nil) ?? PageActivity.maintenance(maintenance, ejecting: ejecting)?.label
+        (isRestoring ? restoring : nil)
+            ?? PageActivity.maintenance(maintenance, ejecting: ejecting, isMovingCommands: isMovingCommands)?.label
     }
 }
 
@@ -74,9 +76,12 @@ extension AppModelStore {
 
     /// Every value comes from the publisher: `@Published` sends in willSet.
     private var outsideWork: AnyPublisher<String?, Never> {
-        history.$restoringRecordID.combineLatest(maintenance.$states, maintenance.leftBehind.$ejecting)
-            .map { restoring, maintenance, ejecting in
-                OutsideWork.label(isRestoring: restoring != nil, maintenance: maintenance, ejecting: ejecting)
+        let leftBehind = maintenance.leftBehind
+        return history.$restoringRecordID.combineLatest(maintenance.$states, leftBehind.$ejecting, leftBehind.$removing)
+            .map { restoring, maintenance, ejecting, removing in
+                OutsideWork.label(
+                    isRestoring: restoring != nil, maintenance: maintenance, ejecting: ejecting, isMovingCommands: !removing.isEmpty
+                )
             }
             .eraseToAnyPublisher()
     }
