@@ -76,6 +76,11 @@ struct BrewCaskApps: Equatable {
         isConfirmed = !self.paths.isEmpty && receipt != nil && Self.appEntries(artifacts) == Self.appEntries(receipt)
     }
 
+    /// Homebrew runs `installer` with sudo for every `pkg`, so these always need the password.
+    static func installsPackage(_ artifacts: [[String: Any]]?) -> Bool {
+        (artifacts ?? []).contains { $0["pkg"] is [Any] }
+    }
+
     static func installsOnlyApps(_ artifacts: [[String: Any]]) -> Bool {
         artifacts.allSatisfy { Set($0.keys).isSubset(of: artifactsBesideApps) }
     }

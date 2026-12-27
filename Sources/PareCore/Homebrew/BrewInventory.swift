@@ -93,8 +93,9 @@ public actor BrewInventory {
 
             let autoUpdates = item["auto_updates"] as? Bool ?? false
 
+            let artifacts = item["artifacts"] as? [[String: Any]]
             let apps = BrewCaskApps(
-                artifacts: item["artifacts"] as? [[String: Any]],
+                artifacts: artifacts,
                 receipt: BrewCaskApps.receiptArtifacts(token: token)
             )
 
@@ -123,7 +124,8 @@ public actor BrewInventory {
                 removesLoginItems: apps.removesLoginItems,
                 closedAppIDs: apps.closedAppIDs,
                 sendsSignals: apps.sendsSignals,
-                upgradeLeftovers: HomebrewCaskroom.upgradeLeftovers(token: token)
+                upgradeLeftovers: HomebrewCaskroom.upgradeLeftovers(token: token),
+                passwordVersion: BrewCaskApps.installsPackage(artifacts) ? newest : nil
             )
         }
         .sorted { $0.token.localizedCaseInsensitiveCompare($1.token) == .orderedAscending }

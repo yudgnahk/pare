@@ -85,11 +85,22 @@ public struct UpdatePlanItem: Identifiable, Sendable {
     public var packageKind: UpdatePackageKind? { route.package.map { $0.isFormula ? .formula : .cask } }
     /// A cask whose app updates itself; Upgrade All leaves these out, as `BrewListFiltering.brewManagedOutdated` does.
     public var updatesItself: Bool { route.package?.isAutoUpdate ?? false }
+    /// Homebrew has the update, and only Terminal can give it the password it needs.
+    public var needsPassword: Bool { route.package?.needsPassword ?? false }
     /// True when Pare runs the update; false when the row only hands over or explains.
-    public var isRunByPare: Bool { route.package != nil }
+    public var isRunByPare: Bool { route.package != nil && !needsPassword }
 
     public static func id(of target: BrewTarget) -> String {
         "\(target.isFormula ? UpdatePackageKind.formula.rawValue : UpdatePackageKind.cask.rawValue):\(target.token)"
+    }
+
+    private init(_ item: UpdatePlanItem, route: UpdateRoute) {
+        (id, name, app, self.route) = (item.id, item.name, item.app, route)
+        (installedVersion, newVersion) = (item.installedVersion, item.newVersion)
+    }
+
+    func needingPassword() -> UpdatePlanItem {
+        route.package.map { UpdatePlanItem(self, route: .homebrew($0.needingPassword())) } ?? self
     }
 
     /// An app with the versions its own feed or the store gave.
@@ -119,12 +130,26 @@ public struct UpdatePlan: Sendable {
         self.items = items
     }
 
-    public var homebrewItems: [UpdatePlanItem] { items.filter(\.isRunByPare) }
-    public var handoffItems: [UpdatePlanItem] { items.filter { !$0.isRunByPare } }
+    /// Every row Homebrew has the update for: the ones Pare runs, and the ones that need a password.
+    public var homebrewItems: [UpdatePlanItem] { items.filter { $0.route.package != nil } }
+    public var runItems: [UpdatePlanItem] { items.filter(\.isRunByPare) }
+    public var passwordItems: [UpdatePlanItem] { items.filter(\.needsPassword) }
+    public var handoffItems: [UpdatePlanItem] { items.filter { $0.route.package == nil } }
 
-    /// One package named alone, else one command per kind, each as `BrewBulkPlanning` builds it.
+    /// The command for Terminal, or nil when none of these rows needs a password.
+    public func passwordStep(for ids: Set<String>) -> BrewStep? {
+        let chosen = passwordItems.filter { ids.contains($0.id) }.compactMap(\.route.package)
+        return BrewBulkPlanning.passwordStep(for: Self.unique(chosen).map(\.target))
+    }
+
+    /// The same rows, with these packages left to Terminal: Homebrew asked for a password when Pare ran them.
+    public func needingPassword(_ targets: Set<BrewTarget>) -> UpdatePlan {
+        UpdatePlan(items: items.map { item in item.target.map(targets.contains) == true ? item.needingPassword() : item })
+    }
+
+    /// One package named alone, else one command per kind, each as `BrewBulkPlanning` builds it; never one that needs a password.
     public func brewSteps(for ids: Set<String>) -> [BrewStep] {
-        let packages = packages(for: ids)
+        let packages = Self.unique(runItems.filter { ids.contains($0.id) }.compactMap(\.route.package))
         return packages.count == 1 ? packages.map(BrewBulkPlanning.upgradeStep(for:)) : BrewBulkPlanning.upgradeSteps(for: packages)
     }
 
@@ -138,8 +163,7 @@ public struct UpdatePlan: Sendable {
     }
 
     /// Two apps of one cask are one package.
-    private func packages(for ids: Set<String>) -> [BrewOutdatedPackage] {
-        let chosen = items.filter { ids.contains($0.id) }.compactMap(\.route.package)
+    private static func unique(_ chosen: [BrewOutdatedPackage]) -> [BrewOutdatedPackage] {
         let firsts = Dictionary(chosen.enumerated().map { ($1.target, $0) }, uniquingKeysWith: { first, _ in first })
         return chosen.enumerated().filter { firsts[$1.target] == $0 }.map(\.element)
     }

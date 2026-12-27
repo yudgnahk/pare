@@ -22,15 +22,25 @@ public struct BrewOutdatedChecker: Sendable {
             throw BrewError.unreadableOutput
         }
         let updatesItself = Dictionary(installedCasks.map { ($0.token, $0.autoUpdates) }, uniquingKeysWith: { $0 || $1 })
-        let formulae = (root["formulae"] as? [[String: Any]] ?? []).compactMap { package($0, isFormula: true, isAutoUpdate: false) }
-        let casks = (root["casks"] as? [[String: Any]] ?? []).compactMap { item in
-            // A cask `brew info` did not list stays out of Upgrade All.
-            package(item, isFormula: false, isAutoUpdate: updatesItself[item["name"] as? String ?? ""] ?? true)
+        let passwordVersions = Dictionary(
+            installedCasks.compactMap { cask in cask.passwordVersion.map { (cask.token, $0) } }, uniquingKeysWith: { first, _ in first }
+        )
+        let formulae = (root["formulae"] as? [[String: Any]] ?? []).compactMap { package($0, isFormula: true) }
+        let casks = (root["casks"] as? [[String: Any]] ?? []).compactMap { item -> BrewOutdatedPackage? in
+            let name = item["name"] as? String ?? ""
+            return package(
+                item, isFormula: false,
+                // A cask `brew info` did not list stays out of Upgrade All.
+                isAutoUpdate: updatesItself[name] ?? true,
+                passwordVersion: passwordVersions[name]
+            )
         }
         return (formulae + casks).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
-    private static func package(_ item: [String: Any], isFormula: Bool, isAutoUpdate: Bool) -> BrewOutdatedPackage? {
+    private static func package(
+        _ item: [String: Any], isFormula: Bool, isAutoUpdate: Bool = false, passwordVersion: String? = nil
+    ) -> BrewOutdatedPackage? {
         guard let name = item["name"] as? String,
               let current = item["current_version"] as? String else { return nil }
         // Older Homebrew versions sent one string for casks.
@@ -42,7 +52,9 @@ public struct BrewOutdatedChecker: Sendable {
             currentVersion: current,
             pinned: item["pinned"] as? Bool ?? false,
             isAutoUpdate: isAutoUpdate,
-            isFormula: isFormula
+            isFormula: isFormula,
+            // Known only for the version `brew info` described.
+            needsPassword: passwordVersion == current
         )
     }
 }
