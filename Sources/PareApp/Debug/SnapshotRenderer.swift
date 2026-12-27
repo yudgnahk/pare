@@ -326,7 +326,7 @@ extension SnapshotRenderer {
             Scene(name: "09b-developer-tools", destination: .settings, width: 620, height: 360, root: developerToolsCard) { _ in },
             Scene(name: "09-settings", destination: .settings) { _ in },
         ] + processScenes + fullDiskAccessScenes + homebrewScenes + taskFrameScenes + uninstallGroupScenes + uninstallUndoScenes + systemFilesScenes
-            + cleanTaskScenes + attentionScenes + reviewPickScenes + leftBehindScenes + inlineConfirmScenes + errorNoticeScenes
+            + cleanTaskScenes + attentionScenes + reviewPickScenes + sectionTickScenes + leftBehindScenes + inlineConfirmScenes + errorNoticeScenes
             + pathPageScenes + quitScenes + polishScenes
     }
 }

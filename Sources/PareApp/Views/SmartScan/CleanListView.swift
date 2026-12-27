@@ -13,7 +13,8 @@ struct CleanListView: View {
                 .foregroundStyle(AppTheme.textSecondary)
                 .padding(.vertical, 4)
         } else {
-            VStack(alignment: .leading, spacing: 10) {
+            // Wider than any gap inside a section, so a header never reads as the last row of the one above.
+            VStack(alignment: .leading, spacing: AppTheme.Spacing.lg) {
                 if viewModel.showsOwnerChips { OwnerChipsBar(viewModel: viewModel) }
                 ForEach(viewModel.cleanSections) { section in
                     CleanSectionView(viewModel: viewModel, section: section)

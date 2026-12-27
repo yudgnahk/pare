@@ -35,10 +35,15 @@ struct CleanSectionView: View {
             }
         }
         .padding(8)
-        .background(
-            RoundedRectangle(cornerRadius: AppTheme.Radius.md, style: .continuous)
-                .fill(AppTheme.Hairline.faint.opacity(isExpanded ? 1 : 0.5))
-        )
+        .background(block(isExpanded: isExpanded))
+    }
+
+    /// An outline ties an open section's rows to its own header, not to the closed one above.
+    private func block(isExpanded: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: AppTheme.Radius.md, style: .continuous)
+        return shape
+            .fill(AppTheme.Hairline.faint.opacity(isExpanded ? 1 : 0.5))
+            .overlay(shape.strokeBorder(isExpanded ? AppTheme.Hairline.strong : .clear, lineWidth: 1))
     }
 
     private var rows: some View {
