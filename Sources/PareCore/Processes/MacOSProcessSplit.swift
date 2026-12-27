@@ -49,7 +49,7 @@ public struct MacOSProcessSplit: Sendable, Equatable {
 
     public static let empty = MacOSProcessSplit(.empty, eligibility: [:])
 
-    /// Only what the quit policy calls part of macOS leaves; an unknown or unjudged process stays.
+    /// Only what the quit policy calls part of macOS leaves, and not Apple's apps; an unknown or unjudged process stays.
     public init(_ tree: ProcessTree, eligibility: [ProcessID: ProcessQuitEligibility]) {
         var found = Found()
         roots = tree.roots.flatMap { Self.lift($0, eligibility: eligibility, found: &found).kept }
@@ -73,7 +73,7 @@ public struct MacOSProcessSplit: Sendable, Equatable {
             kept += below.kept
             hidden += below.hidden
         }
-        if eligibility[node.id] == .blocked(.systemProcess) {
+        if eligibility[node.id] == .blocked(.systemProcess), !ProcessPolicy.isBundledApp(path: node.executablePath ?? "") {
             found.macOS.append(node)
             return (kept, hidden + 1)
         }

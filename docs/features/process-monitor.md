@@ -66,7 +66,8 @@ line under the rows stands for them: `macOS · 445 processes · 3.1 GB · 12% CP
 the session.
 
 - **Who:** only a process the quit policy blocks as `.systemProcess`. An unknown executable is not macOS and stays, and so does
-  everything of the user, also when macOS started it. Apple's own apps (Safari, Mail, Terminal) are part of macOS here.
+  everything of the user, also when macOS started it. Apple's own apps (Safari, Mail, Terminal: `ProcessPolicy.isBundledApp`) stay
+  listed with their lock, because the user opened them; their widgets do not.
 - **What runs under a hidden process moves up** (`MacOSProcessSplit`): to its nearest listed ancestor, else to the top level, sorted
   there by its own branch. The macOS parent is not kept as context, because its total would count processes the line counts too.
 - **Totals stay whole.** A listed row still shows its full branch, which is what `Quit` is about. When that counts hidden processes,

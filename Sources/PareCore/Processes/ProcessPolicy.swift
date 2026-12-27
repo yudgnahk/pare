@@ -12,6 +12,13 @@ public enum ProcessPolicy {
             && !userFacingSystemPrefixes.contains { path.hasPrefix($0) }
     }
 
+    /// Main program of an app macOS keeps in an `Applications` folder (Safari, Mail, Terminal); its widgets and helpers are not.
+    static func isBundledApp(path: String) -> Bool {
+        let parts = path.split(separator: "/", omittingEmptySubsequences: true).map { $0.lowercased() }
+        guard parts.first == "system", let app = parts.firstIndex(where: { $0.hasSuffix(".app") }) else { return false }
+        return parts[..<app].contains("applications") && parts.count == app + 4 && parts[app + 1] == "contents" && parts[app + 2] == "macos"
+    }
+
     /// The outermost `.app` bundle's name, so Chrome's nested helpers read as "Google Chrome".
     public static func appDisplayName(path: String) -> String? {
         path.split(separator: "/").first { $0.hasSuffix(".app") }.map { String($0.dropLast(".app".count)) }

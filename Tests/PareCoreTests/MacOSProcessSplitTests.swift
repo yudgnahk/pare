@@ -62,6 +62,20 @@ final class MacOSProcessSplitTests: XCTestCase {
         XCTAssertNil(splitting(ProcessTreeBuilder.build([Fixture.input(30, path: "/usr/libexec/d")])).usage.cpuPercent)
     }
 
+    func testAppsOfAppleStayAndTheirWidgetsLeave() {
+        let safari = "/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app/Contents/MacOS/Safari"
+        let widget = "/System/Applications/Clock.app/Contents/PlugIns/WorldClockWidget.appex/Contents/MacOS/WorldClockWidget"
+        let split = splitting(ProcessTreeBuilder.build([
+            Fixture.input(40, path: safari),
+            Fixture.input(41, path: "/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal"),
+            Fixture.input(42, path: widget),
+            Fixture.input(43, path: "/System/Library/CoreServices/Dock.app/Contents/MacOS/Dock"),
+        ]))
+
+        XCTAssertEqual(Set(Fixture.pids(split.roots)), [40, 41])
+        XCTAssertEqual(split.usage.processCount, 2)
+    }
+
     func testAnUnjudgedProcessStays() {
         let split = MacOSProcessSplit(nested, eligibility: [:])
 
