@@ -3,8 +3,8 @@ import XCTest
 import PareCore
 @testable import PareApp
 
-/// The clean list, owner chips and fold rows are views of the same folder rows: no bulk tick may reach
-/// review, hot, advanced or explain-only rows, and nothing here may change what a clean would trash.
+/// The clean list, owner chips and fold rows are views of the same folder rows: no bulk tick may reach hot, advanced,
+/// explain-only or unlabelled Review rows, and nothing here may change what a clean would trash. See `SectionTickTests`.
 @MainActor
 final class CleanListBrowseTests: XCTestCase {
 
@@ -162,7 +162,7 @@ final class CleanListBrowseTests: XCTestCase {
 
     // MARK: - Bulk ticks
 
-    func testGroupTickSelectsSafeIdsOnlyAndUntickRemovesThem() {
+    func testWithoutLabelsAGroupTickSelectsSafeIdsOnlyAndUntickRemovesThem() {
         let vm = loaded()
         for section in vm.cleanSections where section.isSelectable {
             vm.clearSelection()
@@ -188,8 +188,8 @@ final class CleanListBrowseTests: XCTestCase {
         for group in [CleanCategory.siteData, .oldVersions, .sizeOnly] {
             let section = try self.section(group, in: vm)
             XCTAssertFalse(section.isSelectable, "\(group)")
-            XCTAssertFalse(vm.canToggleCleanSection(section), "\(group): no checkbox where a click does nothing")
-            XCTAssertFalse(vm.canToggleSmallRows(section), "\(group)")
+            XCTAssertFalse(vm.sectionTick(section).isOffered, "\(group): no checkbox where a click does nothing")
+            XCTAssertFalse(vm.smallRowsTick(section).isOffered, "\(group)")
             vm.toggleCleanSection(section)
             vm.toggleSmallRows(section)
         }
@@ -201,7 +201,7 @@ final class CleanListBrowseTests: XCTestCase {
         let vm = loaded()
         let projects = try section(.projects, in: vm)
         XCTAssertEqual(vm.cleanSelectionState(projects), .partial)
-        XCTAssertEqual(vm.cleanSelectHelp(safeFolderIds: projects.safeFolderIds), "Untick all")
+        XCTAssertTrue(vm.sectionTick(projects).clears)
 
         vm.toggleFolder(ScanDashboardViewModel.folderRow(try row(shopModules, in: vm)))
         XCTAssertEqual(vm.cleanSelectionState(projects), .all)
@@ -209,7 +209,7 @@ final class CleanListBrowseTests: XCTestCase {
 
         vm.toggleCleanSection(projects)
         XCTAssertEqual(vm.cleanSelectionState(projects), .none)
-        XCTAssertEqual(vm.cleanSelectHelp(safeFolderIds: projects.safeFolderIds), "Select safe folders")
+        XCTAssertFalse(vm.sectionTick(projects).clears)
         XCTAssertTrue(vm.isSelected(path: npm), "other categories keep their ticks")
     }
 
@@ -218,22 +218,22 @@ final class CleanListBrowseTests: XCTestCase {
         let siteData = try section(.siteData, in: vm)
 
         vm.toggleFolder(ScanDashboardViewModel.folderRow(try row(chromeSite, in: vm)))
-        XCTAssertTrue(vm.canToggleCleanSection(siteData))
+        XCTAssertTrue(vm.sectionTick(siteData).isOffered)
 
         vm.toggleCleanSection(siteData)
         XCTAssertFalse(vm.isSelected(path: chromeSite))
-        XCTAssertFalse(vm.canToggleCleanSection(siteData))
+        XCTAssertFalse(vm.sectionTick(siteData).isOffered)
     }
 
     func testACategoryWhoseSafeRowsAreAllHeldHasNoCheckbox() throws {
         let vm = loaded()
         markHot(npm, in: vm)
         let tools = try section(.developerTools, in: vm)
-        XCTAssertFalse(vm.canToggleCleanSection(tools))
+        XCTAssertFalse(vm.sectionTick(tools).isOffered)
 
         vm.toggleFolder(ScanDashboardViewModel.folderRow(try row(npm, in: vm)))
         XCTAssertEqual(vm.cleanSelectionState(tools), .all)
-        XCTAssertTrue(vm.canToggleCleanSection(tools))
+        XCTAssertTrue(vm.sectionTick(tools).isOffered)
     }
 
     func testSizeOnlyRowCannotBeTicked() throws {
@@ -784,7 +784,19 @@ final class CleanListBrowseTests: XCTestCase {
         vm.toggleFolder(ScanDashboardViewModel.folderRow(try row(shopModules, in: vm)))
         XCTAssertEqual(vm.reviewTargetCategory, .oldVersions)
         XCTAssertEqual(vm.openReviewTarget(), .oldVersions)
-        XCTAssertTrue(vm.isSmallRowsExpanded(.oldVersions), "its only Review row is under the fold row")
+        XCTAssertFalse(vm.isSmallRowsExpanded(.oldVersions), "one small row is not folded")
+        XCTAssertEqual(try section(.oldVersions, in: vm).rows.count, 1)
+    }
+
+    func testReviewTargetOpensTheFoldThatHidesItsReviewRows() {
+        let vm = ScanDashboardViewModel()
+        vm.applySnapshotResults(ScanReport(findings: [
+            finding(.installerFiles, .review, installer, 30 * Self.mb),
+            finding(.installerFiles, .review, Self.home + "/Desktop/Other.dmg", 20 * Self.mb),
+        ], summaries: []), owners: inputs)
+
+        XCTAssertEqual(vm.openReviewTarget(), .oldVersions)
+        XCTAssertTrue(vm.isSmallRowsExpanded(.oldVersions))
     }
 
     func testReviewTargetDropsAChipThatHidesIt() {

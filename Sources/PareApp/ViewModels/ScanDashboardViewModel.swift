@@ -34,6 +34,8 @@ final class ScanDashboardViewModel: ObservableObject {
     @Published private(set) var cacheActivity: [String: CacheActivityLabel] = [:]
     /// Newest cache label per folder row, so rows can say when their cache was last written.
     @Published private(set) var activityByFolderId: [String: CacheActivityLabel] = [:]
+    /// Folders whose every member has a known last write; empty until the labels land.
+    private(set) var datedFolderIds: Set<String> = []
     /// True from results appearing until the labels land; clean actions wait so no hot row slips through.
     @Published private(set) var isLabelingCacheActivity = false
     /// Newest-edit label per project root, filled with the cache labels; active projects' rows start unticked.
@@ -316,14 +318,9 @@ final class ScanDashboardViewModel: ObservableObject {
         cleanSections = CleanListing.sections(rows: visible ?? cleanRows, shownCounts: selection.shownRowCounts)
     }
 
-    /// Bulk tick: the visible section's safe ids only; hot rows stay with their own checkbox.
-    func toggleCleanSection(_ section: CleanSection) {
-        selection.toggleGroup(safeFolderIds: section.safeFolderIds, allFolderIds: section.folderIds)
-    }
-
-    /// Fold-row tick: same rule, limited to the folded rows.
-    func toggleSmallRows(_ section: CleanSection) {
-        selection.toggleGroup(safeFolderIds: section.smallSafeFolderIds, allFolderIds: section.smallFolderIds)
+    /// Section tick: `+SectionTick` chooses the ids; held rows stay with their own checkbox.
+    func toggleGroup(_ tick: SectionTick, allFolderIds: Set<String>) {
+        selection.toggleGroup(bulkFolderIds: tick.folderIds, allFolderIds: allFolderIds)
     }
 
     /// Pick tick: `+ReviewPicks` chooses the ids; held members stay out and nothing counts as clicked.
@@ -562,6 +559,9 @@ final class ScanDashboardViewModel: ObservableObject {
     var currentScanGeneration: Int { scanGeneration }
 
     private func rebuildFolderActivity() {
+        datedFolderIds = Set(pathsByFolderId.filter { _, paths in
+            !paths.isEmpty && paths.allSatisfy { cacheActivity[$0]?.newestEntryDate != nil }
+        }.keys)
         guard !cacheActivity.isEmpty else {
             activityByFolderId = [:]
             return
@@ -621,6 +621,7 @@ final class ScanDashboardViewModel: ObservableObject {
         heldProjectPaths = []
         uncheckedProjectPaths = []
         activityByFolderId = [:]
+        datedFolderIds = []
         totalReclaimableBytes = prepared.totalReclaimableBytes
         isTotalSizePartial = prepared.isTotalSizePartial
         scanWarnings = prepared.scanWarnings

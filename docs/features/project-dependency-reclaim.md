@@ -73,10 +73,13 @@ At most 7 picks. One free folder gives none: its own checkbox is the fast way.
 
 - **Dependency folders only.** A pick takes a selectable `.review` row of `projectArtifacts` whose folder is named
   like a dependency folder. Other Review rows in Projects (`dist`, `build`) may hold release files that no reinstall
-  brings back, so they stay one click per row. `.advanced`, diagnostics and size-only rows are never taken.
+  brings back, so they stay one click per row, for the category checkbox too. `.advanced`, diagnostics and size-only rows are never taken.
 - **Free means not held.** Recently written, project edited in the last 3 days, activity unknown and possible only
   copies are in no pick. A project without an idle label counts as active even before the labels are applied.
   A partly held folder joins without its held members.
+- **The Projects checkbox takes the same folders.** It ticks the Safe rows and every free dependency folder, by the same
+  hold rule (`isHeldBack`), and clears the category once all of that is ticked. See
+  [`cache-activity.md`](cache-activity.md#category-checkbox).
 - **An unknown age is never idle.** Idle days come from the project's newest edit (`projectActivity`).
 - **What is listed is what a pick takes.** Picks are built from the Projects section under the active owner filter,
   rows past the 100-row cap and folded small rows included. When the filter hides Projects, a click does nothing.

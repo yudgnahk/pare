@@ -125,15 +125,6 @@ extension ScanDashboardViewModel {
         selection.selectionState(of: section.smallFolderIds)
     }
 
-    /// False when a click would do nothing: nothing ticked, and no safe row a bulk tick may take.
-    func canToggleCleanSection(_ section: CleanSection) -> Bool {
-        cleanSelectionState(section) != .none || !selection.clearsOnToggle(safeFolderIds: section.safeFolderIds)
-    }
-
-    func canToggleSmallRows(_ section: CleanSection) -> Bool {
-        smallRowsSelectionState(section) != .none || !selection.clearsOnToggle(safeFolderIds: section.smallSafeFolderIds)
-    }
-
     /// The total; `346 MB of 7.6 GB` while only part of the section is ticked.
     func cleanSizeText(_ section: CleanSection) -> String {
         let total = ScanReportPresenter.formatFindingSize(bytes: section.totalBytes, isComplete: !section.hasPartialSize)
@@ -151,10 +142,6 @@ extension ScanDashboardViewModel {
         case .none: return "\(text), nothing selected"
         case .partial: return "\(text) selected"
         }
-    }
-
-    func cleanSelectHelp(safeFolderIds: Set<String>) -> String {
-        selection.clearsOnToggle(safeFolderIds: safeFolderIds) ? "Untick all" : "Select safe folders"
     }
 
     static func cleanTitle(_ category: CleanCategory) -> String {

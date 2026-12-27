@@ -159,14 +159,15 @@ final class CleanTaskTextTests: XCTestCase {
         )
         let listed = review.groups.first { $0.category == .appCaches }
         let other = review.groups.first { $0.category == nil }
-        let folded = Fixture.review([cache, logs]).groups.first
+        let small = Fixture.finding("Tiny", 1)
+        let folded = Fixture.review([cache, logs, small]).groups.first
 
         XCTAssertEqual(other.map(Text.groupTitle), "Other items")
         XCTAssertEqual(listed?.rows.map(Text.rowNote), ["May be your only copy", "Written to recently"])
         XCTAssertEqual(other?.rows.map(Text.rowNote), [nil])
         XCTAssertNil(listed.flatMap(Text.foldTitle))
-        XCTAssertEqual(folded.flatMap(Text.foldTitle), "1 small item")
-        XCTAssertEqual(folded.map { Text.size($0.totals.whole) }, size(cache.sizeBytes + logs.sizeBytes))
+        XCTAssertEqual(folded.flatMap(Text.foldTitle), "2 small items")
+        XCTAssertEqual(folded.map { Text.size($0.totals.whole) }, size(cache.sizeBytes + logs.sizeBytes + small.sizeBytes))
         XCTAssertEqual(Text.showMore(left: 3_000), "Show 200 more")
         XCTAssertEqual(Text.showMore(left: 7), "Show 7 more")
     }

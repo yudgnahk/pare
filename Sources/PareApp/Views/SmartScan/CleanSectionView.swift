@@ -1,7 +1,7 @@
 import SwiftUI
 import PareCore
 
-/// One clean category: header with a checkbox that ticks safe rows only and its total, its rows, then the fold row.
+/// One clean category: header with a checkbox for all its rows and its total, its rows, then the fold row.
 struct CleanSectionView: View {
     @ObservedObject var viewModel: ScanDashboardViewModel
     let section: CleanSection
@@ -10,18 +10,21 @@ struct CleanSectionView: View {
     var body: some View {
         let group = section.group
         let isExpanded = viewModel.isCleanExpanded(group)
+        let tick = viewModel.sectionTick(section)
+        let title = ScanDashboardViewModel.cleanTitle(group)
         VStack(alignment: .leading, spacing: 6) {
             DisclosureSelectRow(
                 style: .category,
-                title: ScanDashboardViewModel.cleanTitle(group),
+                title: title,
                 subtitle: ScanDashboardViewModel.cleanVisibleSubtitle(group),
                 help: ScanDashboardViewModel.cleanHeaderHelp(group),
                 sizeText: viewModel.cleanSizeText(section),
                 spokenSize: viewModel.cleanSpokenSize(section),
                 isExpanded: isExpanded,
                 selection: TriSelectionState(viewModel.cleanSelectionState(section)),
-                isSelectable: viewModel.canToggleCleanSection(section),
-                selectHelp: viewModel.cleanSelectHelp(safeFolderIds: section.safeFolderIds),
+                isSelectable: tick.isOffered,
+                selectHelp: tick.help,
+                selectLabel: tick.label(title: title),
                 onToggleSelect: { viewModel.toggleCleanSection(section) },
                 onToggleExpand: { viewModel.toggleCleanExpanded(group) }
             ) {
@@ -55,16 +58,19 @@ struct CleanSectionView: View {
     private var smallRows: some View {
         let group = section.group
         let isExpanded = viewModel.isSmallRowsExpanded(group)
+        let tick = viewModel.smallRowsTick(section)
+        let title = ScanDashboardViewModel.smallRowsTitle(section.smallRowCount)
         DisclosureSelectRow(
             style: .tool,
-            title: ScanDashboardViewModel.smallRowsTitle(section.smallRowCount),
+            title: title,
             sizeText: ScanReportPresenter.formatFindingSize(
                 bytes: section.smallBytes, isComplete: !section.smallHasPartialSize
             ),
             isExpanded: isExpanded,
             selection: TriSelectionState(viewModel.smallRowsSelectionState(section)),
-            isSelectable: viewModel.canToggleSmallRows(section),
-            selectHelp: viewModel.cleanSelectHelp(safeFolderIds: section.smallSafeFolderIds),
+            isSelectable: tick.isOffered,
+            selectHelp: tick.help,
+            selectLabel: tick.label(title: "\(title) of \(ScanDashboardViewModel.cleanTitle(group))"),
             onToggleSelect: { viewModel.toggleSmallRows(section) },
             onToggleExpand: { viewModel.toggleSmallRowsExpanded(group) }
         ) {

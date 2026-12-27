@@ -108,7 +108,8 @@ extension ScanDashboardViewModel {
             sections: sections,
             cleanRows: CleanListing.rows(
                 records: records, owners: rowOwners,
-                rebuildableIds: CleanListing.rebuildableBrowserIds(in: aggregate, home: home)
+                rebuildableIds: CleanListing.rebuildableBrowserIds(in: aggregate, home: home),
+                bulkReviewIds: CleanListing.bulkReviewIds(in: aggregate, home: home)
             ),
             ownerByFolderPath: byPath
         )

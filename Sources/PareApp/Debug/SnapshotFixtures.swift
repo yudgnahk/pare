@@ -128,7 +128,8 @@ enum SnapshotFixtures {
         Row(category: .projectArtifacts, risk: .safe, path: "/Code/blog/target", bytes: 2 * gb + 160 * mb),
         Row(category: .userCaches, risk: .safe, path: "/Library/Caches/com.acme.Whisper", bytes: 640 * mb),
         Row(category: .userCaches, risk: .safe, path: "/Library/Application Support/Code/Cache", bytes: 480 * mb),
-        // Under the 50 MB fold threshold, so each group shows its small-items row.
+        // Under the 50 MB fold threshold: two fold into one line, one alone is listed.
+        Row(category: .userCaches, risk: .safe, path: "/Library/Caches/com.acme.Reader", bytes: 12 * mb),
         Row(category: .userCaches, risk: .safe, path: "/Library/Caches/com.apple.akd", bytes: 18 * mb),
         Row(category: .userCaches, risk: .safe, path: "/Library/Caches/com.acme.Notes", bytes: 9 * mb),
         Row(category: .projectArtifacts, risk: .safe, path: "/Code/blog/.cache", bytes: 31 * mb),

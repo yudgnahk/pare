@@ -173,6 +173,10 @@ Undo and History both use `CleanupEngine.restore` (`TrashRestorer`), which marks
   In the Disk Analyzer, adding a parent folder leaves them out and says how many; added on their own, the tray and its
   Review name each one and say why. One that became a possible only copy while the Review was open is left out of the
   clean, named, and stays in the tray.
+- **A category checkbox ticks Review rows only from an allow-list** (`ScanPolicy.mayTickReviewInBulk`): things a tool downloads or
+  renders again, never what may hold the user's files, settings, a backup or installed tools. Held and undated rows stay out.
+  It only changes the selection: the clean's Review still lists and warns about each Review row, and every gate runs again.
+  Details: [cache-activity.md](../features/cache-activity.md#category-checkbox).
 - **A folder holding an excluded path is not offered** by any whole-folder rule: the engine always refuses it, whole.
 - **A browser cache is one item.** One exclusion inside it keeps the whole folder, and Undo cannot put it back once
   the browser has made a new one.

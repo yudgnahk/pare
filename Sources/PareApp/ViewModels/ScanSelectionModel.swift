@@ -170,9 +170,17 @@ struct ScanSelectionModel {
         return (count, bytes)
     }
 
-    /// Whether the next click on a group checkbox clears it: its bulk-tickable safe rows are all ticked, or there are none.
-    func clearsOnToggle(safeFolderIds: Set<String>) -> Bool {
-        bulkFolderIds(safeFolderIds).isSubset(of: selectedFolderIds)
+    /// Whether the next click on a group checkbox clears it: the rows it may tick are all ticked, or there are none.
+    func clearsOnToggle(bulkFolderIds ids: Set<String>) -> Bool {
+        bulkFolderIds(ids).isSubset(of: selectedFolderIds)
+    }
+
+    /// Whether something in the group stays unticked once `ids` are ticked, held members of a ticked folder included.
+    func leavesRowsOut(ticking ids: Set<String>, of allFolderIds: Set<String>) -> Bool {
+        allFolderIds.contains { id in
+            let isTakenWhole = ids.contains(id) && hotPaths(inFolder: id).isEmpty
+            return !isTakenWhole && folderState(id) != .all
+        }
     }
 
     // MARK: - Mutations
@@ -241,15 +249,16 @@ struct ScanSelectionModel {
         recomputeMetrics()
     }
 
-    /// Ticks the safe rows; once they are ticked, or when there are none, clears everything in the group, Review included.
-    mutating func toggleGroup(safeFolderIds: Set<String>, allFolderIds: Set<String>) {
-        if clearsOnToggle(safeFolderIds: safeFolderIds) {
+    /// Ticks the rows the caller offers; once they are ticked, or when there are none, clears the whole group, held rows too.
+    /// No row it ticks counts as clicked by the user, so a label that lands later still unticks it.
+    mutating func toggleGroup(bulkFolderIds ids: Set<String>, allFolderIds: Set<String>) {
+        if clearsOnToggle(bulkFolderIds: ids) {
             selectedFolderIds.subtract(allFolderIds)
             selectedPaths = selectedPaths.filter { path in !(folderIdByPath[path].map(allFolderIds.contains) ?? false) }
+            recomputeMetrics()
         } else {
-            selectedFolderIds.formUnion(bulkFolderIds(safeFolderIds))
+            addFolders(ids)
         }
-        recomputeMetrics()
     }
 
     mutating func selectAllSafe() {
@@ -289,7 +298,7 @@ struct ScanSelectionModel {
 
     // MARK: - Review picks
 
-    /// Ticks a pick's folders without their held members; a row it ticks no longer counts as clicked by the user.
+    /// Ticks a pick's or section's folders without their held members; a row it ticks no longer counts as clicked by the user.
     mutating func addFolders(_ folderIds: Set<String>) {
         let added = addableFolderIds(folderIds)
         guard !added.isEmpty else { return }

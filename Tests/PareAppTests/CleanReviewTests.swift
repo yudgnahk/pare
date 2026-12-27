@@ -332,20 +332,33 @@ final class CleanReviewTests: XCTestCase {
         let smallBackup = Fixture.onlyBackup("SmallBackup", Fixture.small)
         let smallReview = Fixture.finding("SmallReview", Fixture.small + 1, risk: .review)
         let smallPermanent = Fixture.finding("SmallPermanent", Fixture.small + 2)
+        let plain = Fixture.finding("Plain", Fixture.small - 1)
         let review = Fixture.review(
-            [logs, smallBackup, smallReview, smallPermanent, cache], permanent: [smallPermanent.path],
+            [logs, plain, smallBackup, smallReview, smallPermanent, cache], permanent: [smallPermanent.path],
             holds: .init(onlyCopies: [smallBackup.path])
         )
 
         let group = try? XCTUnwrap(review.groups.first)
 
-        XCTAssertEqual(group?.folded.map(\.id), [Fixture.folderId(logs)])
+        XCTAssertEqual(Set(group?.folded.map(\.id) ?? []), Set([logs, plain].map(Fixture.folderId)))
         XCTAssertEqual(
             group?.rows.map(\.id), [cache, smallPermanent, smallReview, smallBackup].map(Fixture.folderId),
             "shown, and still biggest first"
         )
         XCTAssertEqual(group?.rows.map(\.neverFolds), [false, true, true, true])
         XCTAssertEqual(group?.rows.last?.onlyCopyCount, 1)
+    }
+
+    func testOneSmallRowIsListedEvenBesideSmallRowsThatNeverFold() {
+        let smallReview = Fixture.finding("SmallReview", Fixture.small + 1, risk: .review)
+
+        let alone = Fixture.review([cache, logs]).groups.first
+        let beside = Fixture.review([cache, logs, smallReview]).groups.first
+
+        XCTAssertEqual(alone?.rows.map(\.id), [cache, logs].map(Fixture.folderId))
+        XCTAssertEqual(alone?.folded.isEmpty, true)
+        XCTAssertEqual(Set(beside?.rows.map(\.id) ?? []), Set([cache, smallReview, logs].map(Fixture.folderId)))
+        XCTAssertEqual(beside?.folded.isEmpty, true)
     }
 
     func testAFindingWithoutAListRowIsStillShown() {

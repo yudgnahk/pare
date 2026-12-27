@@ -95,12 +95,7 @@ extension ScanDashboardViewModel {
 
     /// Fully held rows, and rows whose project has no idle label: unknown counts as active.
     private func heldPickIds(_ rows: [CleanRow], now: Date) -> Set<String> {
-        Set(rows.filter { selection.isFullyHot($0.id) || !isKnownIdle($0.owner, now: now) }.map(\.id))
-    }
-
-    private func isKnownIdle(_ owner: FolderOwner, now: Date) -> Bool {
-        guard let label = owner.projectRoot.flatMap({ projectActivity[$0] }) else { return false }
-        return !label.isActive(now: now)
+        Set(rows.filter { isHeldBack($0, now: now) }.map(\.id))
     }
 
     private func idleDays(for rows: [CleanRow], now: Date) -> [String: Int] {

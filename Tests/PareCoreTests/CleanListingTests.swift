@@ -180,14 +180,25 @@ final class CleanListingTests: XCTestCase {
     }
 
     func testFoldThresholdIsExclusive() throws {
-        let rebuilds = try section(.appCaches, in: sections(findings))
+        let second = finding(.userCaches, .safe, "/Users/u/Library/Caches/com.acme.tiny/x", 1)
+        let rebuilds = try section(.appCaches, in: sections(findings + [second]))
 
         XCTAssertEqual(rebuilds.rows.map(\.record.bytes), [threshold])
-        XCTAssertEqual(rebuilds.smallRows.map(\.record.bytes), [threshold - 1])
-        XCTAssertEqual(rebuilds.smallBytes, threshold - 1)
-        XCTAssertEqual(rebuilds.totalBytes, 2 * threshold - 1)
+        XCTAssertEqual(rebuilds.smallRows.map(\.record.bytes), [threshold - 1, 1])
+        XCTAssertEqual(rebuilds.smallBytes, threshold)
+        XCTAssertEqual(rebuilds.totalBytes, 2 * threshold)
         XCTAssertEqual(rebuilds.smallSafeFolderIds, Set(rebuilds.smallRows.map(\.id)))
         XCTAssertEqual(threshold, 50_000_000)
+    }
+
+    func testOneSmallRowIsListedInsteadOfFolded() throws {
+        let caches = try section(.appCaches, in: sections(findings))
+
+        XCTAssertEqual(caches.rows.map(\.record.bytes), [threshold, threshold - 1])
+        XCTAssertEqual(caches.smallRowCount, 0)
+        XCTAssertEqual(caches.smallBytes, 0)
+        XCTAssertTrue(caches.smallFolderIds.isEmpty)
+        XCTAssertEqual(caches.folderIds.count, 2)
     }
 
     func testEverySelectableFolderIsInExactlyOneSection() {
@@ -265,7 +276,8 @@ final class CleanListingTests: XCTestCase {
     }
 
     func testPartialMemberMarksItsSectionAndFold() throws {
-        let slower = try section(.developerTools, in: sections(findings))
+        let second = finding(.projectArtifacts, .safe, "/Users/u/Code/b/.next", 5)
+        let slower = try section(.developerTools, in: sections(findings + [second]))
 
         XCTAssertTrue(slower.hasPartialSize)
         XCTAssertTrue(slower.smallHasPartialSize)

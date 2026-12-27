@@ -58,9 +58,12 @@ extension CleanReview {
         let sized = made.compactMap { row in rowsById[row.id].map { Self.resized($0, to: row.totals.whole) } }
         let groups = CleanListing.sections(rows: sized, maxRowsShown: .max).map { section -> Group in
             let small = section.smallRows.compactMap { rowById[$0.id] }
+            let foldable = small.filter { !$0.neverFolds }
+            let isFolding = foldable.count >= CleanListing.minimumFoldedRows
             return Self.group(
-                section.group, rows: section.rows.compactMap { rowById[$0.id] } + small.filter(\.neverFolds),
-                folded: small.filter { !$0.neverFolds }
+                section.group,
+                rows: section.rows.compactMap { rowById[$0.id] } + (isFolding ? small.filter(\.neverFolds) : small),
+                folded: isFolding ? foldable : []
             )
         }
         let unlisted = (listed[nil] ?? []).map(lonelyRow).sorted(by: Self.isBigger)

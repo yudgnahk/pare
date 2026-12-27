@@ -62,6 +62,8 @@ struct DisclosureSelectRow<Leading: View>: View {
     /// False leaves the checkbox out: an empty circle promises a click that does something.
     var isSelectable: Bool = true
     var selectHelp: String = ""
+    /// VoiceOver's name of the checkbox when it ticks more than safe folders.
+    var selectLabel: String? = nil
     let onToggleSelect: () -> Void
     let onToggleExpand: () -> Void
     @ViewBuilder let leading: () -> Leading
@@ -91,7 +93,7 @@ struct DisclosureSelectRow<Leading: View>: View {
         }
         .buttonStyle(.plain)
         .help(selectHelp)
-        .accessibilityLabel(SelectAccessibility.groupLabel(title: title))
+        .accessibilityLabel(selectLabel ?? SelectAccessibility.groupLabel(title: title))
         .accessibilityValue(SelectAccessibility.stateText(selection))
     }
 
