@@ -83,7 +83,8 @@ items and diagnostics can't be ticked.
 **5. Hot and held rows (#102, #103).** Write to any existing cache folder
 (`touch ~/Library/Caches/<some-folder>/x`) and Rescan. Expand its category.
 *Expected:* that row starts unticked and says "Written to recently", and **Select** → **Safe Items** and
-its category checkbox leave it unticked. The bottom bar has **Select** and one **Clean …** button, no other menu. Idle-project dependency folders (`node_modules`, `.venv`) are
+its category checkbox leave it unticked. The bottom bar has **Select** and one **Clean …** button, no other menu. Click the checkbox of **Projects** or **App caches & logs**
+until it ticks: Review rows are ticked too, but not a recent one, `dist` or `build`; the next click clears the category. Idle-project dependency folders (`node_modules`, `.venv`) are
 Review, never pre-ticked, and a project whose only recent git activity is a `git fetch` counts as idle.
 
 **6. Clean smoke test (#101).** Step 3 made the test folder look recently written, so age it again with
