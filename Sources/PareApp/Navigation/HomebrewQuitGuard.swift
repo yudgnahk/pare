@@ -1,52 +1,28 @@
-import AppKit
+import Foundation
 import PareCore
 
-/// Asks before quitting while Homebrew changes something, and waits until it has really stopped.
-@MainActor
+/// Stops Homebrew before a quit and says how that ended; `TaskQuitGuard` asks the questions.
 struct HomebrewQuitGuard {
+    enum Outcome: Equatable {
+        case stopped
+        /// Pare may hold the only copy of an app, so it must not quit.
+        case appIsHeld
+        case stillRunning
+    }
+
     var activity: HomebrewActivity = .shared
     var stopTimeoutSeconds: TimeInterval = 20
-    var confirmStop: @MainActor () -> Bool = {
-        ask(title: "Homebrew is still working", detail: "Stopping now can leave an app missing or a package half installed.",
-            first: "Keep Working", second: "Stop and Quit")
-    }
-    var explainAppIsHeld: @MainActor () -> Void = {
-        let alert = NSAlert()
-        alert.messageText = "Pare can't quit yet"
-        alert.informativeText = "It still has to put your app back. Try again in a moment."
-        alert.runModal()
-    }
-    var confirmLeavingItRunning: @MainActor () -> Bool = {
-        ask(title: "Homebrew has not stopped yet", detail: "It keeps working after Pare quits.",
-            first: "Don't Quit", second: "Quit Anyway")
-    }
 
-    /// `later` gets the answer when this returns `.terminateLater`.
-    func reply(later: @escaping @MainActor (Bool) -> Void) -> NSApplication.TerminateReply {
-        guard activity.isChanging else {
-            activity.stopAll()
-            return .terminateNow
-        }
-        guard confirmStop() else { return .terminateCancel }
+    /// Something runs that changes what is installed.
+    var isWorking: Bool { activity.isChanging }
+    var isHoldingApp: Bool { activity.isHoldingApp }
+
+    /// Brew gets its own Ctrl-C, never SIGTERM; reads that change nothing end too.
+    func stop() async -> Outcome {
         activity.stopAll()
-        Task { @MainActor in
-            let hasStopped = await activity.waitUntilQuiet(seconds: stopTimeoutSeconds)
-            if !hasStopped, activity.isHoldingApp {
-                explainAppIsHeld()
-                return later(false)
-            }
-            later(hasStopped || confirmLeavingItRunning())
-        }
-        return .terminateLater
+        if await activity.waitUntilQuiet(seconds: stopTimeoutSeconds) { return .stopped }
+        return isHoldingApp ? .appIsHeld : .stillRunning
     }
 
-    /// Return picks the first button; true means the second.
-    static func ask(title: String, detail: String, first: String, second: String) -> Bool {
-        let alert = NSAlert()
-        alert.messageText = title
-        alert.informativeText = detail
-        alert.addButton(withTitle: first)
-        alert.addButton(withTitle: second)
-        return alert.runModal() == .alertSecondButtonReturn
-    }
+    func stopReading() { activity.stopAll() }
 }

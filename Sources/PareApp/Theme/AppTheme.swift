@@ -224,21 +224,6 @@ enum AppTheme {
         static let hero: CGFloat = 24
     }
 
-    // MARK: - Sheets
-
-    enum Sheet {
-        /// Single-purpose confirmations (Leave Homebrew).
-        static let narrowWidth: CGFloat = 460
-        /// Standard management sheets (exclusions, project paths, bulk confirm).
-        static let standardWidth: CGFloat = 520
-        /// Streaming operation log sheet.
-        static let operationWidth: CGFloat = 620
-        static let standardHeight: CGFloat = 420
-        static let operationHeight: CGFloat = 480
-        /// Fits under the title bar of the smallest window.
-        static let confirmMaxHeight: CGFloat = 560
-    }
-
     // MARK: - Control sizes
 
     enum Control {
@@ -261,7 +246,8 @@ enum AppTheme {
         static let reveal = Animation.spring(response: 0.6, dampingFraction: 0.9)
         static let countUp = Animation.easeOut(duration: 1.1)
         static let ringFill = Animation.spring(response: 1.1, dampingFraction: 0.9)
-        static let breathe = Animation.easeInOut(duration: 2.4).repeatForever(autoreverses: true)
+        /// One way of the halo's breath, in seconds; `BreathingHalo` runs it as a layer animation.
+        static let breathePeriod: Double = 2.4
         static let orbit = Animation.linear(duration: 2.2).repeatForever(autoreverses: false)
         static let staggerStep: Double = 0.05
 

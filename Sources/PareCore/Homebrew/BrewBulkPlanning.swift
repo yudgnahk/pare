@@ -7,6 +7,11 @@ public enum BrewBulkPlanning {
         BrewStep(arguments: package.isFormula ? ["upgrade"] : ["upgrade", "--cask"], targets: [package.target])
     }
 
+    /// For Terminal only; Pare never runs it.
+    public static func passwordStep(for casks: [BrewTarget]) -> BrewStep? {
+        casks.isEmpty ? nil : BrewStep(arguments: ["upgrade", "--cask"], targets: casks)
+    }
+
     public static func uninstallStep(for formula: BrewFormula) -> BrewStep {
         BrewStep(arguments: ["uninstall"], targets: [BrewTarget(token: formula.name, isFormula: true)])
     }

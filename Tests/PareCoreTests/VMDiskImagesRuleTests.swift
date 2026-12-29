@@ -65,6 +65,27 @@ final class VMDiskImagesRuleTests: XCTestCase {
         XCTAssertNotNil(finding.lastUsed)
         XCTAssertTrue(action(finding)?.contains("`limactl delete dev`") == true)
         XCTAssertTrue(finding.reason.hasPrefix("Lima VM \"dev\" disk — "))
+        let brief = assertBrief(finding, kind: .vmDiskImages)
+        XCTAssertEqual(brief?.title, "Lima VM \"dev\"")
+        XCTAssertEqual(brief?.fact, ScanReportPresenter.formatBytes(finding.sizeBytes))
+        XCTAssertEqual(finding.noteButton, .copyCommand("limactl delete dev"))
+    }
+
+    func testNamesUnsafeInAShellGetNoCommand() async throws {
+        let names = ["my vm", "it's", "a;b", "$(id)", "line\nbreak", "-rf"]
+        for name in names { try makeDisk(".lima/\(name)/diffdisk") }
+        try makeDisk(".minikube/machines/a b/disk.qcow2")
+        try makeDisk(".local/share/containers/podman/machine/applehv/x y-arm64.raw")
+        try makeDisk(".config/containers/podman/machine/applehv/x y.json")
+
+        let findings = try await scan()
+
+        XCTAssertEqual(findings.count, names.count + 2, "\(findings.map(\.path))")
+        for finding in findings {
+            assertBrief(finding, kind: .vmDiskImages, namedTitle: true)
+            XCTAssertNil(finding.noteButton, "no command, and never Finder on a tool-managed disk: \(finding.path)")
+            XCTAssertTrue(action(finding)?.contains("`") == true, "the CLI text still names the command")
+        }
     }
 
     func testLimaInternalAndDisklessFoldersAreIgnored() async throws {
@@ -124,6 +145,10 @@ final class VMDiskImagesRuleTests: XCTestCase {
 
         XCTAssertTrue(finding.reason.hasPrefix("Colima container data disk — "))
         XCTAssertTrue(action(finding)?.contains("never in Finder") == true)
+        let brief = assertBrief(finding, kind: .vmDiskImages)
+        XCTAssertEqual(brief?.title, "Colima container data")
+        XCTAssertEqual(brief?.secondLine, "Remove containers with Colima, never in Finder.")
+        XCTAssertNil(finding.noteButton)
     }
 
     func testColimaHomeFromEnvironment() async throws {
@@ -176,6 +201,8 @@ final class VMDiskImagesRuleTests: XCTestCase {
 
         XCTAssertEqual(finding.path, home.appending(path: ".minikube/machines/minikube").path)
         XCTAssertEqual(action(finding), "Run `minikube delete`")
+        XCTAssertEqual(finding.noteButton, .copyCommand("minikube delete"))
+        XCTAssertEqual(assertBrief(finding, kind: .vmDiskImages)?.title, "minikube cluster \"minikube\"")
     }
 
     func testMinikubeNamedProfile() async throws {
@@ -185,6 +212,7 @@ final class VMDiskImagesRuleTests: XCTestCase {
         let findings = try await scan()
         let finding = try XCTUnwrap(findings.first)
         XCTAssertEqual(action(finding), "Run `minikube delete -p dev`")
+        XCTAssertEqual(finding.noteButton, .copyCommand("minikube delete -p dev"))
     }
 
     func testMinikubeExtraNodeNamesItsClusterAndNode() async throws {
@@ -196,6 +224,7 @@ final class VMDiskImagesRuleTests: XCTestCase {
 
         XCTAssertTrue(finding.reason.hasPrefix("minikube cluster \"minikube\" node m02 disk — "))
         XCTAssertEqual(action(finding), "Run `minikube node delete m02 -p minikube`")
+        XCTAssertEqual(finding.noteButton, .copyCommand("minikube node delete m02 -p minikube"))
     }
 
     func testMinikubeProfileNamedLikeANodeStaysAProfile() async throws {
@@ -254,6 +283,8 @@ final class VMDiskImagesRuleTests: XCTestCase {
         XCTAssertGreaterThan(finding.sizeBytes, 0)
         XCTAssertTrue(finding.reason.hasPrefix("Podman machine \"podman-machine-default\" disk — "))
         XCTAssertEqual(action(finding), "Run `podman machine rm podman-machine-default` if you no longer need it")
+        XCTAssertEqual(finding.noteButton, .copyCommand("podman machine rm podman-machine-default"))
+        XCTAssertEqual(assertBrief(finding, kind: .vmDiskImages)?.title, "Podman VM \"podman-machine-default\"")
     }
 
     private func writePodmanConfig(_ relative: String, imagePath: String?) throws {
@@ -347,6 +378,8 @@ final class VMDiskImagesRuleTests: XCTestCase {
         XCTAssertEqual(
             findings.first.flatMap(action), "No Podman machine config found for this disk; check `podman machine ls`"
         )
+        XCTAssertEqual(findings.first?.noteButton, .copyCommand("podman machine ls"))
+        XCTAssertEqual(findings.first?.brief?.title, "Podman disk \"build-arm64.raw\"")
     }
 
     func testPodmanCacheAndNonDiskFilesAreIgnored() async throws {
@@ -445,14 +478,18 @@ final class VMDiskImagesRuleTests: XCTestCase {
         XCTAssertGreaterThan(parallels.sizeBytes, 0)
         XCTAssertTrue(parallels.reason.hasPrefix("Parallels VM \"Windows 11\" — "))
         XCTAssertEqual(action(parallels), "Delete it from Parallels Desktop if you no longer need it")
+        XCTAssertEqual(assertBrief(parallels, kind: .vmDiskImages, namedTitle: true)?.title, "Parallels VM \"Windows 11\"")
+        XCTAssertEqual(parallels.noteButton, .openApp(bundleID: "com.parallels.desktop.console", name: "Parallels"))
 
         let utm = try XCTUnwrap(byPath[home.appending(path: "Library/Containers/com.utmapp.UTM/Data/Documents/Debian.utm").path])
         XCTAssertTrue(utm.reason.hasPrefix("UTM VM \"Debian\" — "))
         XCTAssertEqual(action(utm), "Delete it in UTM if you no longer need it")
+        XCTAssertEqual(utm.noteButton, .openApp(bundleID: "com.utmapp.UTM", name: "UTM"))
 
         let fusion = try XCTUnwrap(byPath[home.appending(path: "Documents/Virtual Machines.localized/Win10.vmwarevm").path])
         XCTAssertTrue(fusion.reason.hasPrefix("VMware Fusion VM \"Win10\" — "))
         XCTAssertEqual(action(fusion), "Delete it in VMware Fusion if you no longer need it")
+        XCTAssertEqual(fusion.noteButton, .openApp(bundleID: "com.vmware.fusion", name: "VMware Fusion"))
         XCTAssertEqual(findings.count, 3)
     }
 

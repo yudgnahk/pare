@@ -25,6 +25,8 @@ public struct LargeFilesRule: ScanRule {
     public static let fileAction = "Move it to external storage if you don't need it here"
     public static let dumpAction = "Delete the dump in Finder once you no longer need to restore it"
 
+    static let dumpTag = "Database dump"
+
     private let largeFileBytes: Int64
     private let dumpBytes: Int64
     private let now: @Sendable () -> Date
@@ -90,7 +92,13 @@ public struct LargeFilesRule: ScanRule {
                 candidates.append(ExplainOnlyCandidate(
                     url: url, bytes: bytes, lastUsed: touched,
                     headline: "\(isDump ? "Database dump" : "Large file") \"\(url.lastPathComponent)\" untouched for \(days) days",
-                    action: isDump ? Self.dumpAction : Self.fileAction
+                    action: isDump ? Self.dumpAction : Self.fileAction,
+                    brief: DiagnosticBrief(
+                        kind: .largeFiles, title: url.lastPathComponent,
+                        fact: DiagnosticBrief.sizeFact(bytes: bytes, then: DiagnosticBrief.days(days)),
+                        tag: isDump ? Self.dumpTag : nil
+                    ),
+                    button: .revealInFinder(path: url.path)
                 ))
             }
             if cut { break }

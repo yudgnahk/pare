@@ -134,6 +134,7 @@ public struct ScanRunner: Sendable {
         case .finished(let result):
             return RuleOutcome(
                 findings: result.findings.filter { !isHeldByExclusion($0) },
+                unreadablePaths: result.unreadablePaths,
                 incomplete: result.incompleteMessage.map {
                     ScanIncompleteRule(ruleID: rule.id, ruleTitle: rule.title, message: $0)
                 }

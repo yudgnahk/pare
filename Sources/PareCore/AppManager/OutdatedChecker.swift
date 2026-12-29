@@ -6,15 +6,22 @@ public struct OutdatedChecker: Sendable {
 
     private static let masLookupBase = "https://itunes.apple.com/lookup"
     private static let networkTimeout: TimeInterval = 10
+    /// Real feeds stay far below this; a larger answer is not a feed.
+    public static let feedByteLimit = 5 * 1024 * 1024
 
     /// Injected session — tests pass a `URLSession` whose configuration registers
     /// a stub `URLProtocol` so update checks run without network access.
     private let session: URLSession
     private let systemVersion: String
+    private let feedByteLimit: Int
 
-    public init(session: URLSession = .shared, systemVersion: String = OutdatedChecker.currentSystemVersion) {
+    public init(
+        session: URLSession = .shared, systemVersion: String = OutdatedChecker.currentSystemVersion,
+        feedByteLimit: Int = OutdatedChecker.feedByteLimit
+    ) {
         self.session = session
         self.systemVersion = systemVersion
+        self.feedByteLimit = feedByteLimit
     }
 
     public static var currentSystemVersion: String {
@@ -68,15 +75,26 @@ public struct OutdatedChecker: Sendable {
 
     private func ask(_ feed: URL, about app: InstalledApp) async -> FeedAnswer {
         let request = URLRequest(url: feed, timeoutInterval: Self.networkTimeout)
-        guard let (data, _) = try? await session.data(for: request) else { return .unreadable }
-        let items = AppcastParser.items(in: data)
+        guard let download = await download(request) else { return .unreadable }
+        let items = AppcastParser.items(in: download.data)
         guard items.contains(where: \.hasVersion) else { return .unreadable }
         guard let newest = AppcastParser.newest(in: items, system: systemVersion) else { return .nothingOffered }
-        return .update(Self.info(for: app, newest: newest))
+        return .update(Self.info(for: app, newest: newest, feed: download.finalURL ?? feed))
+    }
+
+    /// Stops as soon as the feed passes the limit; `finalURL` is where redirects ended.
+    private func download(_ request: URLRequest) async -> (data: Data, finalURL: URL?)? {
+        guard let (bytes, response) = try? await session.bytes(for: request) else { return nil }
+        guard response.expectedContentLength <= Int64(feedByteLimit),
+              let data = try? await CappedFeedReader.read(bytes, limit: feedByteLimit) else {
+            bytes.task.cancel()
+            return nil
+        }
+        return (data, response.url)
     }
 
     /// A feed's build is compared with the app's build, a feed that only names a version with the app's version.
-    private static func info(for app: InstalledApp, newest: AppcastItem) -> UpdateInfo {
+    private static func info(for app: InstalledApp, newest: AppcastItem, feed: URL) -> UpdateInfo {
         let available = newest.build ?? newest.shortVersion ?? ""
         let short = newest.shortVersion ?? available
         return UpdateInfo(
@@ -85,7 +103,9 @@ public struct OutdatedChecker: Sendable {
             availableVersion: available,
             displayVersion: short == app.version && short != available ? "\(short) (\(available))" : short,
             channel: .sparkle,
-            updateURL: newest.downloadURL ?? newest.pageURL
+            updateURL: newest.downloadURL ?? newest.pageURL,
+            feedURL: feed,
+            isFeedSecure: feed.scheme?.lowercased() == "https"
         )
     }
 

@@ -104,7 +104,7 @@ struct EmptyStateView_Previews: PreviewProvider {
             EmptyStateView(
                 icon: "clock.arrow.circlepath",
                 title: "No cleanup history",
-                message: "Run a Quick Clean or Deep Clean to create a history record."
+                message: "Clean something to create a history record."
             )
             .frame(width: 480, height: 260)
             .background(AppTheme.base)

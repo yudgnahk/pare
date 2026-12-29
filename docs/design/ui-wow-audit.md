@@ -14,7 +14,7 @@ whitespace. Cool = your disk, warm = space you can take back, green = done.
 | Token | Light | Dark | Use |
 |---|---|---|---|
 | `base` | `#F2F5F4` | `#0D1520` | Page ground |
-| `panel` | `#FFFFFF` | `#1A2B3C` | Cards, sheets |
+| `panel` | `#FFFFFF` | `#1A2B3C` | Cards |
 | `panelSecondary` | `#E8EEEE` | `#152030` | Nested wells |
 | `textPrimary` | `#14202B` | `#E4EDF2` | Body, titles |
 | `textSecondary` | `#43566A` | `#A9BCC9` | Supporting copy |
@@ -53,10 +53,17 @@ Each color is an adaptive `ThemeSwatch`. `ThemeContrastTests` holds text tokens 
 | `reveal` | spring 0.6 / 0.9 + 0.05 s stagger | Results cards |
 | `countUp` | easeOut 1.1 s | Byte totals |
 | `ringFill` | spring 1.1 / 0.9 | Disk/progress rings |
-| `breathe` | easeInOut 2.4 s, repeat | CTA halo while idle |
+| `breathePeriod` | easeInOut 2.4 s each way, repeat | CTA halo while idle (`BreathingHalo`) |
 
 Looping or travelling motion must go through `MotionPolicy` or `motionAwareAnimation`, which skip the animation when
 **Reduce Motion** is on.
+
+A loop on an idle screen is a Core Animation layer animation, never a SwiftUI `repeatForever`: SwiftUI redraws on the
+main thread every frame, and the old blurred halo cost about 17 % CPU that way, even with the window covered.
+`BreathingHalo` is one radial `CAGradientLayer` (no live blur) that the render server scales. It loops only while
+`MotionPolicy.shouldLoop` allows it: window visible, app active, Reduce Motion off. Hover brightens it with one short
+fade. The disk ring animates only when its share moves by half a percent of the disk, so the 30 s free-space poll does
+not replay its spring. Budget: at most 1 % CPU on an idle tab.
 
 ## Shared parts
 
@@ -67,21 +74,44 @@ Looping or travelling motion must go through `MotionPolicy` or `motionAwareAnima
 ## Smart Scan screen
 
 - **Start:** `DiskUsageRing` around the Scan button; the same ring counts finished checks while scanning.
-- **Results:** `ScanSummaryHero` (selected size, one line for what is left to review), diagnostics, then the category list,
-  collapsed at first. Clean actions live only in the floating `CleanActionBar`: one button for the selection, Quick Clean
-  and Deep Clean in its menu.
-- **Every clean opens `CleanConfirmationSheet`**, with one line per category (`categoryTotals(for:)`), what is deleted for
-  good and what goes to the Trash. No default key on the destructive button.
+- **Results:** `ScanSummaryHero` (selected size, and a button for what is left to review: it opens the category with the most
+  unticked Review bytes and scrolls to it, drops an owner chip that hides it, and ticks nothing), diagnostics, then the category list,
+  collapsed at first. The floating `CleanActionBar` has the one clean, for the selection, and the
+  `Select` menu (`Safe Items`, `Nothing`). Nothing cleans an unticked row.
+- **Owner chips** (`OwnerChipsBar`): `All`, then at most 5 big owners, largest first, then `Other`. The bar wraps onto a
+  second line (`FlowLayout`) and never scrolls, so all chips, at most 7, stay visible. Big means at least 2 %
+  of the `All` total and at least 100 MB (`OwnerChipFolding`, folded once per scan or exclusion from the unfiltered rows).
+  `Other` is a normal filter: every owner below the line plus folders with no known owner, so `All` = big chips + `Other`.
+  Its tooltip says what it holds. No owner big: no bar and no filter. A filter whose owner folds moves to `Other`, or to
+  `All` when its rows are gone. A filter never changes ticks or what a clean takes. While it hides ticked items the
+  action bar says `N selected · M outside {filter}`; the second part is a button back to `All`.
+- **The clean opens its Review on the task screen** (`CleanTaskScreen`, [`task-screens.md`](../architecture/task-screens.md)):
+  one closed card per category, biggest first, with what goes to the Trash above them and what is deleted for good pinned
+  above the buttons. No default key on the destructive button. The Disk Analyzer tray's Review & Clean opens the same screen over its own page,
+  with one open card of the tray's findings, each with its path.
+- **Its Result is the same screen:** the headline as title, kept items one line per reason, and Undo, Open Trash and
+  Clean the Rest in the footer. Clean the Rest opens a second Review and is off, with its reason, until the rescan is done.
+- **Review picks** (`ReviewPicksBar`): chips above the rows of the open Projects category, in the owner chips' style, that
+  wrap and never scroll. The lead label has the Review tag's colour; a ticked chip has `Fill.selected` and an accent check.
+  Rules: [`project-dependency-reclaim.md`](../features/project-dependency-reclaim.md), "Review picks".
+- **Long lists open in steps.** A category and its fold of small items draw 100 rows; `Show 100 more` (or the smaller
+  rest) draws the next ones, until every row is on screen. A new scan starts at 100 again.
+- **Big things first, little text.** Categories are listed by total size, largest first, `Size only` last, ties in
+  category order; ticks never move one, an owner filter may. A header shows its total, `X of Y` only while partly ticked
+  (VoiceOver always says what is selected). Only the warning categories show a subtitle (Site data, Old versions, Size
+  only); the other lines are the header's tooltip and hint. A project row shows its activity or hold reason, its path
+  in the tooltip, and on screen only when two rows share a title.
 - **A category mark** covers every row in it, Review included, and has no checkbox when a click would do nothing.
 - **After a clean or undo** the old rows are outdated (`areResultsOutdated`): `ScanDashboardViewModel.screen` is
-  `.afterClean`, only the result card, until a scan finishes. Cancelling that scan never brings the rows back. Cancelling
-  any other rescan keeps the previous results and fetches the activity labels it dropped.
+  `.start`, which draws the rescan, until a scan finishes. The Result stays on the task screen above it. Cancelling that
+  scan never brings the rows back. Cancelling any other rescan keeps the previous results and fetches the activity labels
+  it dropped.
 
 ## Text
 
 Page subtitles have at most 6 words, or are left out. One sentence per info line. Say "Trash + Undo" once per screen.
-Details go into `.help` tooltips. Always keep: Review tags, hold reasons and counts, every confirmation sheet, the Deep Clean
-warning, and the Full Disk Access and scan-warning cards.
+Details go into `.help` tooltips. Always keep: Review tags, hold reasons and counts, every task Review and in-place question,
+the Review, only-copy, reinstall and left-out lines of the clean Review, and the Full Disk Access and scan-warning cards.
 
 ## Screenshots
 
@@ -89,10 +119,13 @@ warning, and the Full Disk Access and scan-warning cards.
 
 ```bash
 make build
-PARE_SNAPSHOT_DIR=docs/design/screenshots/ui-wow .build/debug/PareApp   # DEBUG builds only; quits when done
+PARE_SNAPSHOT_DIR=<new dir> PARE_SNAPSHOT_ONLY=01-,02-,03-,03b-,05b-,07- .build/debug/PareApp   # DEBUG builds only; quits when done
 ```
 
-- Add `PARE_SNAPSHOT_ONLY=01,03` to render some scenes. Run it outside the agent sandbox.
+- Copy over only the pictures already in the folder. Run it outside the agent sandbox.
+- `05b` lists the folder the app is started from: start it in a folder of invented files, never the repo or your home.
+- A snapshot run stays off the desktop: no Dock icon, no activation, and the app's own window is ordered out. Scene
+  windows sit far off screen.
 - Scenes are in `Sources/PareApp/Debug/SnapshotRenderer.swift`, canned data in `SnapshotFixtures`; nothing is scanned or
   cleaned. The disk usage in the ring is the real startup volume.
 - Materials are replaced with opaque fills, because offscreen capture can't blur. Committed PNGs have a reduced palette, so

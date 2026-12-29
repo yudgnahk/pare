@@ -13,8 +13,20 @@ afterwards is in [cleanup-safety.md](cleanup-safety.md).
 - `customScanThrowing` lets a failing rule show as failed; `customScanResult` lets one that ran out of time return a
   partial result with a notice. Neither may look like "found nothing".
 - `FindingDeduplicator` counts each path once when rules overlap. `.advanced` findings never count as reclaimable.
+  A folder around one is size only too, also around a diagnostic about something to keep (`ReportOnlyHolders`).
 - An exclusion list that exists but can't be read leaves nothing `.safe`.
 - `FullDiskAccessChecker` guesses from unreadable Library folders whether Full Disk Access is missing, for the card in the app.
+- A rule that reads a fixed folder (browser profiles and caches, device backups, Docker's containers) lists it through
+  `KnownFolderAccess`: absent says nothing, a permission error puts the folder into `ScanRuleResult.unreadablePaths` and
+  so into `ScanReport.unreadableLocations`, any other error stays a partial result. It lists, because macOS can hide a
+  protected folder from `fileExists`, and never lists a cloud-only folder. Reporting changes no finding.
+- `UnreadablePlaces` turns those paths into names for the app: one per browser, then Desktop, Documents, Downloads,
+  backups, the Trash, other apps; at most three, then "and N more". Temp folders of macOS services under
+  `/private/var/folders` are counted, never named, and raise no warning alone; they still make a growth snapshot
+  incomplete. While the Full Disk Access card shows on the results it carries the names and the warning line stays out,
+  so one thing says it, next to the button. With access on, the line does not ask for it again.
+- `FullDiskAccessGuide` picks the card's text, button name and links by macOS version: before 27.3 the link opens the list
+  with Pare in it; from 27.3 the user adds Pare by hand, so the card lists five steps. An unknown newer macOS gets the steps.
 
 ## Order and concurrency
 
@@ -76,7 +88,8 @@ for `sourceApp(for:)`. `appRollups(from:)` gives totals per app with the 10 larg
 ## After the scan
 
 - **Growth.** Each scan saves a `GrowthSnapshot` (per category, plus reclaimable paths of at least 10 MB; the last 30 in
-  `~/Library/Application Support/Pare/growth`) for "Grew since last scan". Only a complete scan is a baseline: no failed
+  `~/Library/Application Support/Pare/growth`) for "Grew since last scan", which names at most three owners (the folder
+  name when none is known) and keeps the full list in its tooltip. Only a complete scan is a baseline: no failed
   or stopped rule, unreadable location or cut-short size.
 - **Regrowth.** `RegrowthDetector` moves a `.safe` cache that keeps coming back to `.review`. Items put back by Undo don't
   count.

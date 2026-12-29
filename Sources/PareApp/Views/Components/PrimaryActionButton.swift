@@ -127,6 +127,8 @@ struct SecondaryActionButton: View {
     var isLoading: Bool = false
     var role: Role = .neutral
     var isEnabled: Bool = true
+    /// Names the item too where many rows have the same button; nil reads the title.
+    var accessibilityName: String? = nil
     let action: () -> Void
 
     enum Role {
@@ -199,7 +201,7 @@ struct SecondaryActionButton: View {
         .disabled(isLoading || !isEnabled)
         .opacity(isEnabled ? 1 : 0.5)
         .onHover { hovering = $0 }
-        .accessibilityLabel(title)
+        .accessibilityLabel(accessibilityName ?? title)
     }
 }
 

@@ -25,7 +25,7 @@ public struct AppLeftover: Identifiable, Sendable {
     public let category: AppLeftoverCategory
     /// Group containers are shared across app suites — never auto-select.
     public let isGroupContainer: Bool
-    /// Ticked when the confirmation sheet opens; ambiguous matches start unticked.
+    /// Ticked when the Review opens; ambiguous matches start unticked.
     public let isSelectedByDefault: Bool
     /// Set when Pare only shows the item and will never trash it.
     public let reportOnlyReason: String?

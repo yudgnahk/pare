@@ -216,15 +216,17 @@ public actor CleanupEngine {
 
     /// Cleans the given findings after all safety gates; a dry run moves and saves nothing.
     /// With `deletesCachesPermanently` some items have no undo, and callers must have told the user so.
+    /// `reportOnly` comes from the scan behind `findings`; a caller that filters report-only findings out must pass it.
     public func clean(
         findings: [ScanFinding],
+        reportOnly: ReportOnlyHolders = .none,
         profileName: String,
         dryRun: Bool = false,
         deletesCachesPermanently: Bool = false
     ) async throws -> CleanupResult {
         try await clean(
-            findings: findings, reportOnlyHolders: Self.reportOnlyHolderKeys(findings), profileName: profileName,
-            dryRun: dryRun, deletesCachesPermanently: deletesCachesPermanently
+            findings: findings, reportOnlyHolders: Self.reportOnlyHolderKeys(findings), reportOnly: reportOnly,
+            profileName: profileName, dryRun: dryRun, deletesCachesPermanently: deletesCachesPermanently
         )
     }
 
@@ -241,10 +243,11 @@ public actor CleanupEngine {
         return keys
     }
 
-    /// A folder whose key is in `reportOnlyHolders` holds a `.advanced` finding of the same scan and is never trashed.
+    /// `reportOnlyHolders` comes from the findings handed in, `reportOnly` from their scan; a folder in either stays.
     private func clean(
         findings: [ScanFinding],
         reportOnlyHolders: Set<String>,
+        reportOnly: ReportOnlyHolders = .none,
         profileName: String,
         dryRun: Bool,
         deletesCachesPermanently: Bool
@@ -420,6 +423,10 @@ public actor CleanupEngine {
                 skipped.append(CleanupSkippedItem(path: finding.path, error: .holdsProtectedContent(finding.path)))
                 continue
             }
+            if let note = reportOnly.note(inFolder: finding.path) {
+                skipped.append(CleanupSkippedItem(path: finding.path, error: .holdsReportOnly(finding.path, note)))
+                continue
+            }
 
             // Set when the dependency gate decides: project activity then replaces the folder's own age.
             var isProjectDependency = false
@@ -485,14 +492,14 @@ public actor CleanupEngine {
                 // Dependency folders pass only their own gate, even under a low-impact or persona path.
                 isProjectDependency = true
                 let started = now()
-                let isReclaimable = ScanPolicy.isReclaimableProjectDependency(
+                let verdict = ScanPolicy.projectDependencyVerdict(
                     url, registeredRootPaths: projectRootPaths, tier: dependencyTier(for: url), now: started,
                     activityDeadline: started.addingTimeInterval(
                         ScanPolicy.projectActivityBatchTimeBudget - dependencyActivitySpent),
                     clock: now)
                 dependencyActivitySpent += now().timeIntervalSince(started)
-                guard isReclaimable else {
-                    skipped.append(CleanupSkippedItem(path: finding.path, error: .unsafePath(finding.path)))
+                if let error = Self.dependencyRejection(of: finding.path, verdict: verdict) {
+                    skipped.append(CleanupSkippedItem(path: finding.path, error: error))
                     continue
                 }
                 if !ScanPolicy.gitEvidenceAllows(dependency: url, status: gitStatuses[url.path]) {
@@ -729,6 +736,17 @@ public actor CleanupEngine {
         guard FileManager.default.fileExists(atPath: finding.path) else { return .fileNotFound(finding.path) }
         return ScanPolicy.deviceBackupRefusal(for: finding, home: homeDirectory, now: now())
             .map { .versionKept(finding.path, reason: $0.reason) }
+    }
+
+    private static func dependencyRejection(
+        of path: String, verdict: ScanPolicy.ProjectDependencyVerdict
+    ) -> CleanupError? {
+        switch verdict {
+        case .idle: return nil
+        case .active: return .projectActive(path)
+        case .activityUnknown: return .projectActivityUnknown(path)
+        case .refused: return .unsafePath(path)
+        }
     }
 
     /// Re-read per folder from its own volume, through the same seam the verified-reclaim readings use.

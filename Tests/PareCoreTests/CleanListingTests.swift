@@ -141,12 +141,23 @@ final class CleanListingTests: XCTestCase {
         try XCTUnwrap(sections.first { $0.group == group }, "\(group)")
     }
 
-    func testCategoriesAppearInOrderAndEmptyOnesAreLeftOut() {
-        XCTAssertEqual(sections(findings).map(\.group), [.appCaches, .developerTools, .siteData, .sizeOnly])
+    func testSectionsAppearLargestFirstWithSizeOnlyLastAndEmptyOnesLeftOut() {
+        XCTAssertEqual(sections(findings).map(\.group), [.siteData, .developerTools, .appCaches, .sizeOnly])
         XCTAssertEqual(sections([findings[3]]).map(\.group), [.developerTools])
     }
 
-    /// `BrowserCachesRule` labels every disk cache Review; that alone must not put it beside sign-in data.
+    func testSectionsOfOneSizeKeepTheCategoryOrder() {
+        let tied = [
+            finding(.browserCaches, .review, "/Users/u/Library/Application Support/Google/Chrome/Default/History", threshold),
+            finding(.developerPackageCaches, .safe, "/Users/u/.npm/_cacache/x", threshold),
+            finding(.userCaches, .safe, "/Users/u/Library/Caches/com.acme.one/x", threshold),
+        ]
+
+        XCTAssertEqual(sections(tied).map(\.group), [.appCaches, .developerTools, .siteData])
+        XCTAssertEqual(sections(tied.reversed()).map(\.group), [.appCaches, .developerTools, .siteData])
+    }
+
+    /// Safari and Firefox disk caches are Review; that alone must not put it beside sign-in data.
     func testReviewBrowserCachesAreAppCachesUnlessTheFolderHoldsSiteData() {
         let home = URL(fileURLWithPath: "/Users/u")
         let data = "/Users/u/Library/Application Support/"
@@ -169,14 +180,25 @@ final class CleanListingTests: XCTestCase {
     }
 
     func testFoldThresholdIsExclusive() throws {
-        let rebuilds = try section(.appCaches, in: sections(findings))
+        let second = finding(.userCaches, .safe, "/Users/u/Library/Caches/com.acme.tiny/x", 1)
+        let rebuilds = try section(.appCaches, in: sections(findings + [second]))
 
         XCTAssertEqual(rebuilds.rows.map(\.record.bytes), [threshold])
-        XCTAssertEqual(rebuilds.smallRows.map(\.record.bytes), [threshold - 1])
-        XCTAssertEqual(rebuilds.smallBytes, threshold - 1)
-        XCTAssertEqual(rebuilds.totalBytes, 2 * threshold - 1)
+        XCTAssertEqual(rebuilds.smallRows.map(\.record.bytes), [threshold - 1, 1])
+        XCTAssertEqual(rebuilds.smallBytes, threshold)
+        XCTAssertEqual(rebuilds.totalBytes, 2 * threshold)
         XCTAssertEqual(rebuilds.smallSafeFolderIds, Set(rebuilds.smallRows.map(\.id)))
         XCTAssertEqual(threshold, 50_000_000)
+    }
+
+    func testOneSmallRowIsListedInsteadOfFolded() throws {
+        let caches = try section(.appCaches, in: sections(findings))
+
+        XCTAssertEqual(caches.rows.map(\.record.bytes), [threshold, threshold - 1])
+        XCTAssertEqual(caches.smallRowCount, 0)
+        XCTAssertEqual(caches.smallBytes, 0)
+        XCTAssertTrue(caches.smallFolderIds.isEmpty)
+        XCTAssertEqual(caches.folderIds.count, 2)
     }
 
     func testEverySelectableFolderIsInExactlyOneSection() {
@@ -229,8 +251,33 @@ final class CleanListingTests: XCTestCase {
         XCTAssertEqual(slower.rows.map(\.record.bytes), slower.rows.map(\.record.bytes).sorted(by: >))
     }
 
+    func testAShownCountReplacesTheCapOfItsListOnly() {
+        let rows = [Int64(1), 2, 3].flatMap { number in
+            [("big", threshold), ("small", 0)].map { kind, base in
+                CleanRow(
+                    record: FolderRecord(
+                        id: "\(kind)\(number)", folderPath: "/Users/u/Code/\(kind)\(number)/dist",
+                        category: .projectArtifacts, bytes: base + number, itemCount: 1, riskLevel: .safe,
+                        hasPartialSize: false
+                    ),
+                    owner: .other, group: .projects
+                )
+            }
+        }
+
+        let section = CleanListing.sections(
+            rows: rows, maxRowsShown: 1, shownCounts: [CleanRowList(group: .projects, isSmall: false): 2]
+        ).first
+
+        XCTAssertEqual(section?.rows.map(\.id), ["big3", "big2"])
+        XCTAssertEqual(section?.hiddenRowCount, 1)
+        XCTAssertEqual(section?.smallRows.map(\.id), ["small3"])
+        XCTAssertEqual(section?.hiddenSmallRowCount, 2)
+    }
+
     func testPartialMemberMarksItsSectionAndFold() throws {
-        let slower = try section(.developerTools, in: sections(findings))
+        let second = finding(.projectArtifacts, .safe, "/Users/u/Code/b/.next", 5)
+        let slower = try section(.developerTools, in: sections(findings + [second]))
 
         XCTAssertTrue(slower.hasPartialSize)
         XCTAssertTrue(slower.smallHasPartialSize)

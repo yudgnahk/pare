@@ -9,6 +9,8 @@ struct ExplainOnlyCandidate {
     let headline: String
     let action: String
     var isSizeComplete = true
+    var brief: DiagnosticBrief?
+    var button: DiagnosticAction?
 }
 
 enum ExplainOnlyFindings {
@@ -27,7 +29,8 @@ enum ExplainOnlyFindings {
                 sizeBytes: entry.bytes,
                 lastUsed: entry.lastUsed,
                 confidence: rule.confidence,
-                annotations: [.explainOnly(action: entry.action)],
+                annotations: [.explainOnly(action: entry.action)]
+                    + (entry.button.map { [.noteAction($0)] } ?? []) + (entry.brief.map { [.brief($0)] } ?? []),
                 isSizeComplete: entry.isSizeComplete
             )
         }

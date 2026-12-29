@@ -33,8 +33,28 @@ More on docker: [docker-safety.md](../features/docker-safety.md).
 ## brew: through `BrewRunner`
 
 Every brew process goes through `BrewRunner` and is registered in `HomebrewActivity` before launch, so Stop and Quit reach
-it. It gets SIGINT to its process group, never SIGTERM. Rules for upgrades, adopting and leaving:
+it. It gets SIGINT to its process group, never SIGTERM. A quit asks once, on the task's screen
+([task-screens.md](task-screens.md#quitting-during-a-task)). Rules for upgrades, adopting and leaving:
 [homebrew-manager.md](../features/homebrew-manager.md).
+
+## launchctl: read-only, except one bootout
+
+`/bin/launchctl` is Apple's and is run by its fixed path through `ToolCommandRunner`.
+
+- `print gui/<uid>` and `print gui/<uid>/<label>`: restart-loop notes (`LaunchdRestartLoopRule`).
+- `print system/<label>` and `print gui/<uid>/<label>`: whether an app's system file has a job running now
+  (`SystemItemRunCheck`). It answers without root. 2 s per call, at most 8 calls per check.
+- `bootout gui/<uid>/<label>`: only for a user launch agent the uninstall is about to move (`LaunchctlAgentUnloader`).
+- A label comes from a plist another program wrote: it must be one word without `/` before it becomes part of a target.
+- Never the system domain for anything but `print`, and never with sudo.
+
+## hdiutil: list, and detach one image
+
+`/usr/bin/hdiutil` is Apple's and is run by its fixed path through `ToolCommandRunner`, only by `DiskImageEjector`.
+
+- `info -plist`: which disk images are attached.
+- `detach /dev/disk<N>`: only after a click on `Eject`. `MaintenanceCommand.detach` refuses any other spelling of the device.
+- Never `-force`, `attach` or `create`. Rules: [phase-8-productivity-system.md](../features/phase-8-productivity-system.md#left-behind).
 
 ## Timeouts
 

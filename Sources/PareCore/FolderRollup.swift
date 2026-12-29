@@ -116,10 +116,12 @@ public struct FolderRecord: Equatable, Sendable {
     public let itemCount: Int
     public let riskLevel: RiskLevel
     public let hasPartialSize: Bool
+    /// Why a size-only folder is held back; nil for every other row.
+    public let reportOnlyInside: ReportOnlyNote?
 
     public init(
         id: String, folderPath: String, category: ScanCategory, bytes: Int64,
-        itemCount: Int, riskLevel: RiskLevel, hasPartialSize: Bool
+        itemCount: Int, riskLevel: RiskLevel, hasPartialSize: Bool, reportOnlyInside: ReportOnlyNote? = nil
     ) {
         self.id = id
         self.folderPath = folderPath
@@ -128,6 +130,7 @@ public struct FolderRecord: Equatable, Sendable {
         self.itemCount = itemCount
         self.riskLevel = riskLevel
         self.hasPartialSize = hasPartialSize
+        self.reportOnlyInside = reportOnlyInside
     }
 }
 

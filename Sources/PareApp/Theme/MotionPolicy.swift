@@ -6,6 +6,16 @@ enum MotionPolicy {
         reduceMotion ? nil : animation
     }
 
+    /// Whether a repeating animation may run at all.
+    static func allowsLooping(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    /// A loop runs only while someone can see it: visible window, active app, Reduce Motion off.
+    static func shouldLoop(windowVisible: Bool, appActive: Bool, reduceMotion: Bool) -> Bool {
+        windowVisible && appActive && allowsLooping(reduceMotion: reduceMotion)
+    }
+
     /// `withAnimation` that snaps instead of animating when Reduce Motion is on.
     static func perform(_ animation: Animation, reduceMotion: Bool, _ body: () -> Void) {
         if reduceMotion {

@@ -65,7 +65,7 @@ Signing in CI needs the `.p12` and its password as repository secrets, imported 
 ## Verify
 
 ```bash
-codesign -dv dist/adhoc/Pare.app 2>&1 | grep -E "Authority|flags"   # Authority=Pare Self-Signed, flags=…(runtime)
+codesign -dvv dist/adhoc/Pare.app 2>&1 | grep -E "Authority|flags"   # Authority=Pare Self-Signed, flags=…(runtime)
 codesign -d -r- dist/adhoc/Pare.app                                 # identifier "com.yudgnahk.pare" and certificate …
 codesign --verify --deep --strict dist/adhoc/Pare.app
 ```

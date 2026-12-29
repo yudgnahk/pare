@@ -17,6 +17,9 @@ public struct AndroidEmulatorImagesRule: ScanRule {
     static let configFileName = "config.ini"
     static let diskExtensions = [".img", ".qcow2"]
 
+    static let deleteCommand = "avdmanager delete avd -n"
+    static let unregisteredTag = "Not registered"
+
     private let environment: [String: String]
     private let minimumReportedBytes: Int64
 
@@ -43,6 +46,14 @@ public struct AndroidEmulatorImagesRule: ScanRule {
         let action = candidate.isRegistered
             ? "Delete it in Android Studio's Device Manager, or run `avdmanager delete avd -n \(candidate.name)`"
             : "Not registered with Android Studio; quit the emulator, then delete the folder in Finder if you no longer need it"
+        let button: DiagnosticAction? = candidate.isRegistered
+            ? DiagnosticCommand.make(Self.deleteCommand, name: candidate.name).map(DiagnosticAction.copyCommand)
+            : .revealInFinder(path: candidate.folder.path)
+        let brief = DiagnosticBrief(
+            kind: .androidEmulatorImages, title: headline,
+            fact: DiagnosticBrief.sizeFact(bytes: size.bytes, isComplete: size.isComplete),
+            tag: candidate.isRegistered ? nil : Self.unregisteredTag
+        )
         return ScanFinding(
             category: category,
             riskLevel: riskLevel,
@@ -51,7 +62,7 @@ public struct AndroidEmulatorImagesRule: ScanRule {
             sizeBytes: size.bytes,
             lastUsed: candidate.lastWritten,
             confidence: confidence,
-            annotations: [.explainOnly(action: action)],
+            annotations: [.explainOnly(action: action)] + (button.map { [.noteAction($0)] } ?? []) + [.brief(brief)],
             isSizeComplete: size.isComplete
         )
     }

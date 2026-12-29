@@ -68,7 +68,10 @@ final class DiagnosticsFindingsTests: XCTestCase {
 
         XCTAssertEqual(finding.category, .diagnostics)
         XCTAssertEqual(finding.riskLevel, .advanced)
-        XCTAssertEqual(finding.annotations, [
+        let brief = assertBrief(finding, kind: .deletedOpenFiles)
+        XCTAssertEqual(brief?.title, "Restart node to free space")
+        XCTAssertEqual(brief?.fact, ScanReportPresenter.formatBytes(finding.sizeBytes))
+        XCTAssertEqual(finding.annotationsWithoutBrief, [
             .explainOnly(action: "Restart node"),
             .deletedFilesHolder(DeletedFilesHolder(command: "node", displayName: "node", pids: [100, 101], isSystem: false)),
             .noteAction(.showProcesses(pids: [100, 101])),
@@ -154,7 +157,10 @@ final class DiagnosticsFindingsTests: XCTestCase {
         XCTAssertEqual(finding.category, .diagnostics)
         XCTAssertEqual(finding.riskLevel, .advanced)
         XCTAssertTrue(finding.reason.contains("close memory-heavy apps or restart"), finding.reason)
-        XCTAssertEqual(finding.annotations, [.explainOnly(action: "Quit memory-heavy apps or restart"), .noteAction(.showProcesses(pids: []))])
+        XCTAssertEqual(finding.annotationsWithoutBrief, [.explainOnly(action: "Quit memory-heavy apps or restart"), .noteAction(.showProcesses(pids: []))])
+        let brief = assertBrief(finding, kind: .swapUsage)
+        XCTAssertEqual(brief?.title, "Swap is taking disk space")
+        XCTAssertEqual(brief?.fact, ScanReportPresenter.formatMemory(HeavySwap.limitBytes))
     }
 
     // MARK: - Never reclaimable, never cleanable

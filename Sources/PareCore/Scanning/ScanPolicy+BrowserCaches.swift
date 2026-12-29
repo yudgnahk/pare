@@ -71,6 +71,9 @@ extension ScanPolicy {
     /// profile that shares the folder with its cache has `Local Storage` there too.
     static let chromiumDiskCacheNames: Set<String> = ["cache", "code cache", "gpucache", "media cache", "image_cache"]
 
+    /// The names above that hold only what Chromium fetches or compiles again; listed one by one, never derived.
+    static let safeChromiumDiskCacheNames: Set<String> = ["cache", "code cache", "gpucache"]
+
     private struct StoreComponents {
         let store: BrowserStore
         let cache: [String]?
@@ -121,6 +124,23 @@ extension ScanPolicy {
         return browserStoreComponents.contains { entry in
             guard let root = entry.cache, relative.starts(with: root) else { return false }
             return isCacheFolder(Array(relative.dropFirst(root.count)), layout: entry.store.layout)
+        }
+    }
+
+    /// True only for the cache folder itself, in a Chromium browser's cache root or one of its profiles under `home`:
+    /// the one place a disk cache finding may be `.safe`.
+    public static func isSafeChromiumDiskCache(
+        _ url: URL, home: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> Bool {
+        guard let relative = lowercasedComponents(of: url, below: home), !requiresReview(url) else { return false }
+        return browserStoreComponents.contains { entry in
+            guard entry.store.layout == .chromium, let root = entry.cache, relative.starts(with: root) else { return false }
+            let belowRoot = Array(relative.dropFirst(root.count))
+            switch belowRoot.count {
+            case 1: return safeChromiumDiskCacheNames.contains(belowRoot[0])
+            case 2: return isChromiumProfileName(belowRoot[0]) && safeChromiumDiskCacheNames.contains(belowRoot[1])
+            default: return false
+            }
         }
     }
 

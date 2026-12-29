@@ -29,6 +29,7 @@ struct StableListContainer<Header: View, Content: View>: View {
                     }
                     .padding(.horizontal, horizontalPadding)
                     .padding(.bottom, bottomPadding)
+                    .roomForShellNotice()
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .onChange(of: resetToken) { _ in

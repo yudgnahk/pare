@@ -72,12 +72,11 @@ final class CleanupRouteTotalsTests: XCTestCase {
 
         XCTAssertEqual(vm.selectedTotals, router.totals(for: findings))
         XCTAssertEqual(vm.cleanTotals(for: .selected), vm.selectedTotals)
-        XCTAssertEqual(vm.cleanTotals(for: .quick), vm.selectedTotals)
 
         let hot = CacheActivityLabel(activity: .hot, newestEntryDate: Date())
         vm.applyCacheActivity([cache.path: hot], generation: vm.currentScanGeneration)
 
         XCTAssertEqual(vm.selectedTotals, router.totals(for: [unknown]))
-        XCTAssertEqual(vm.cleanTotals(for: .quick), vm.selectedTotals)
+        XCTAssertEqual(vm.cleanTotals(for: .selected), vm.selectedTotals)
     }
 }

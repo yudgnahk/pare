@@ -43,7 +43,12 @@ final class StaleDotFoldersRuleTests: XCTestCase {
         XCTAssertEqual(finding.category, .diagnostics)
         XCTAssertEqual(finding.riskLevel, .advanced)
         XCTAssertTrue(finding.reason.hasPrefix("~/.oldtool untouched for "), finding.reason)
-        XCTAssertEqual(finding.annotations, [.explainOnly(action: StaleDotFoldersRule.action(for: "~/.oldtool"))])
+        XCTAssertEqual(finding.annotationsWithoutBrief, [
+            .explainOnly(action: StaleDotFoldersRule.action(for: "~/.oldtool")), .noteAction(.revealInFinder(path: finding.path)),
+        ])
+        let brief = assertBrief(finding, kind: .staleDotFolders, namedTitle: true)
+        XCTAssertEqual(brief?.title, "~/.oldtool")
+        XCTAssertTrue(brief?.fact?.hasSuffix(" days") == true, brief?.fact ?? "nil")
     }
 
     func testRecentlyWrittenFolderIsNotReported() async throws {

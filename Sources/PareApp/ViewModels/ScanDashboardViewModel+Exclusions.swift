@@ -20,7 +20,7 @@ extension ScanDashboardViewModel {
             try exclusionStore.addEntries(paths.map { ExclusionEntry(path: $0) })
         } catch {
             // The rows stay: the next scan would offer them again.
-            exclusionError = error.localizedDescription
+            onExclusionFailed(error.localizedDescription)
             return
         }
         applyExclusions(of: paths)

@@ -45,21 +45,6 @@ struct HomebrewManagerView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .homebrewOperationSheets(viewModel)
-        .sheet(item: $viewModel.leaveConfirmCask) { cask in
-            LeaveHomebrewConfirmSheet(
-                cask: cask,
-                quitsApp: $viewModel.leaveQuitsApp,
-                onCancel: { viewModel.cancelLeaveHomebrew() },
-                onConfirm: { viewModel.confirmLeaveHomebrew() }
-            )
-        }
-        .sheet(isPresented: $viewModel.showCleanupSheet) {
-            HomebrewCleanupSheet(model: HomebrewCleanupModel()) {
-                viewModel.showCleanupSheet = false
-                viewModel.load()
-            }
-        }
         .onAppear {
             viewModel.loadIfNeeded()
         }
@@ -125,7 +110,7 @@ struct HomebrewManagerView: View {
             }
             if viewModel.loadState == .loaded {
                 SecondaryActionButton(title: "Old Versions & Downloads", systemImage: "archivebox") {
-                    viewModel.showCleanupSheet = true
+                    viewModel.requestCleanup()
                 }
                 .help("Preview what brew cleanup would remove")
             }

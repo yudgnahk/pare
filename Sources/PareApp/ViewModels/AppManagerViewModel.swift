@@ -16,6 +16,8 @@ final class AppManagerViewModel: ObservableObject {
         case idle
         case confirming
         case uninstalling
+        /// Putting a finished uninstall back; Progress like the run itself.
+        case undoing
         case finished
     }
 
@@ -31,7 +33,9 @@ final class AppManagerViewModel: ObservableObject {
     @Published var checkingUpdates = false
     /// True after the user has run at least one successful update check this session.
     @Published var hasCheckedUpdates = false
+    /// The apps Homebrew is being asked about for an update Review.
     @Published var updatingAppIDs: Set<String> = []
+    @Published var isAskingForAllUpdates = false
     @Published var updateFeedback: String?
 
     @Published private(set) var selectedAppIDs: Set<String> = []
@@ -40,23 +44,56 @@ final class AppManagerViewModel: ObservableObject {
     /// Filled one app at a time while the batch runs.
     @Published var uninstallOutcomes: [AppUninstallOutcome] = []
     @Published private(set) var lastUninstall: UninstallSummary?
-    @Published var showUninstallSheet = false
     /// Refused apps whose own processes Pare may ask to quit.
     @Published var quittableAppIDs: Set<String> = []
     /// By app ID, for removed apps that Homebrew installed.
     @Published var homebrewRecords: [String: HomebrewRecordStep] = [:]
+    /// Outlives the Result it was started from, which can be closed meanwhile.
+    @Published var isRemovingRecord = false
+    /// Opened rows and groups (`UninstallOpenKey`); kept here so a tab switch keeps them, dropped with the task.
+    @Published var uninstallOpenKeys: Set<String> = []
+    @Published var uninstallPathLists = UninstallPathLists()
+    /// Undo records of this task, oldest first; Try Again and Quit and Continue add theirs.
+    @Published var uninstallRecords: [UninstallRecord] = []
+    /// Records the running Undo still has to do; the first is being put back.
+    @Published var undoQueue: [UUID] = []
+    @Published var isStoppingUninstall = false
+    /// By app ID: the app's system files, read once per leftover check and again when Pare becomes active.
+    @Published var systemGuides: [String: SystemFilesGuide] = [:]
 
     /// Tells the Homebrew tab that its list is out of date.
     var onInstalledAppsChanged: (() -> Void)?
-    /// Upgrades the apps Homebrew installed.
+    /// Plans who updates each app and opens the update screen.
     weak var homebrew: HomebrewManagerViewModel?
+    /// The update task while it covers Apps; nil means Apps is free for an uninstall.
+    var updateTaskOnPage: @MainActor () -> TaskStatus? = { nil }
+    /// Says why a request did nothing while another task holds Apps.
+    var onRefusedRequest: (String) -> Void = { _ in }
+    /// App name and reason, when Homebrew's record stayed after its Result was closed.
+    var onRecordNotRemoved: (String, String) -> Void = { _, _ in }
+    var bundleVersion: (String) -> BundleVersion? = BundleVersion.read(appPath:)
     var needsReload = false
     /// What the user confirmed; Quit and Continue runs exactly this again.
     var uninstallRequests: [AppUninstallRequest] = []
+    /// Asked before files move; the store answers for every other task and for work without a task screen.
+    var busyCheck: BusyCheck = { nil }
+    /// By app ID, read while the bundle was there: a trashed one only yields the generic icon.
+    var uninstallIcons: [String: NSImage] = [:]
+    /// How many apps the current run, or records the current Undo, was asked to do.
+    var uninstallRunCount = 0
+    /// Removed in this task, by app ID: an Undo lists them again before the next check reads `apps`.
+    var removedApps: [String: InstalledApp] = [:]
+    var stopFlag = UninstallStopFlag()
+    /// By app ID: the system files check whose answer is still wanted.
+    var systemChecks: [String: SystemFilesCheck] = [:]
+    var openUninstallerApp: (URL) -> Void = { NSWorkspace.shared.openApplication(at: $0, configuration: NSWorkspace.OpenConfiguration()) }
+    var revealInFinder: ([URL]) -> Void = { NSWorkspace.shared.activateFileViewerSelecting($0) }
+    /// History's restore; the store connects it.
+    var restoreRecord: RecordRestorer = { _, _ in .unreadable }
 
     // MARK: - Private
 
-    private let inventory = AppInventory()
+    private let scanApps: AppScanner
     private let checker = OutdatedChecker()
     private var scanTask: Task<Void, Never>?
     private var updateCheckTask: Task<Void, Never>?
@@ -67,8 +104,11 @@ final class AppManagerViewModel: ObservableObject {
     let processQuitter: any BundleProcessQuitting
     let caskRecords: any CaskRecordCleaning
     let homebrewIsBusy: () -> Bool
+    let systemFiles: any SystemFilesInspecting
 
     typealias LeftoverFinder = @Sendable (_ app: InstalledApp, _ otherBundleIDs: Set<String>, _ otherCopyPaths: [String]) -> [AppLeftover]
+
+    typealias AppScanner = @Sendable () async -> [InstalledApp]
 
     typealias BundleStateReader = (InstalledApp) -> AppBundleState
 
@@ -78,7 +118,9 @@ final class AppManagerViewModel: ObservableObject {
         bundleState: BundleStateReader? = nil,
         processQuitter: any BundleProcessQuitting = BundleProcessQuitter(quitter: ProcessQuitter(signaller: AppProcessSignaller())),
         caskRecords: any CaskRecordCleaning = CaskRecordCleaner(),
-        homebrewIsBusy: @escaping () -> Bool = { HomebrewActivity.shared.isChanging }
+        homebrewIsBusy: @escaping () -> Bool = { HomebrewActivity.shared.isChanging },
+        systemFiles: any SystemFilesInspecting = SystemFilesInspector(),
+        scanApps: AppScanner? = nil
     ) {
         let uninstaller = AppUninstaller()
         self.batchRunner = batchRunner
@@ -89,6 +131,9 @@ final class AppManagerViewModel: ObservableObject {
         self.processQuitter = processQuitter
         self.caskRecords = caskRecords
         self.homebrewIsBusy = homebrewIsBusy
+        self.systemFiles = systemFiles
+        let inventory = AppInventory()
+        self.scanApps = scanApps ?? { await inventory.scan() }
     }
 
     // MARK: - Computed
@@ -132,6 +177,11 @@ final class AppManagerViewModel: ObservableObject {
 
     func loadApps() {
         guard loadState != .loading else { return }
+        // While files move, no scan can be right; it runs when the task closes.
+        guard !isUninstallBusy else {
+            needsReload = true
+            return
+        }
         loadState = .loading
         needsReload = false
 
@@ -140,7 +190,7 @@ final class AppManagerViewModel: ObservableObject {
         let shouldRecheckUpdates = hasCheckedUpdates || showOnlyOutdated || !previous.byBundleID.isEmpty
 
         scanTask = Task {
-            let found = await inventory.scan()
+            let found = await scanApps()
             guard !Task.isCancelled else { return }
 
             guard !found.isEmpty else {
@@ -167,6 +217,14 @@ final class AppManagerViewModel: ObservableObject {
         updateCheckTask = Task {
             await performUpdateCheck()
         }
+    }
+
+    /// Stops a scan that began before the list changed: its answer would bring the older state back.
+    func dropOlderScan() {
+        guard loadState == .loading else { return }
+        scanTask?.cancel()
+        loadState = .loaded
+        needsReload = true
     }
 
     func cancelLoad() {
@@ -204,23 +262,28 @@ final class AppManagerViewModel: ObservableObject {
     }
 
     func requestUninstall(for app: InstalledApp) {
-        openUninstallSheet([app])
+        openUninstall([app])
     }
 
     func requestUninstallSelected() {
-        openUninstallSheet(selectedApps)
+        openUninstall(selectedApps)
     }
 
-    private func openUninstallSheet(_ targets: [InstalledApp]) {
-        guard uninstallState != .uninstalling else { return }
+    private func openUninstall(_ targets: [InstalledApp]) {
+        guard !isUninstallBusy, !refuses(whileShown: updateTaskOnPage()) else { return }
         let batch = UninstallBatch(apps: targets) { AppUninstaller.linkRefusal(for: $0)?.localizedDescription }
             .updatingBundleStates(bundleState)
         guard !batch.items.isEmpty else { return }
+        // The state first: the task status then never shows the old result with the new apps.
+        uninstallState = .confirming
         uninstallBatch = batch
         resetUninstallResults()
+        resetUninstallUndo()
+        resetSystemFiles()
+        uninstallIcons = [:]
         lastUninstall = nil
-        uninstallState = .confirming
-        showUninstallSheet = true
+        resetOpenRows()
+        openTheOnlyApp(of: batch)
         checkLeftovers(of: batch)
     }
 
@@ -237,6 +300,9 @@ final class AppManagerViewModel: ObservableObject {
                 }.value
                 guard !Task.isCancelled, let current = uninstallBatch, current.id == batch.id else { return }
                 uninstallBatch = current.receiving(found, forApp: item.id, batchID: batch.id)
+                guard let checked = uninstallBatch?.items.first(where: { $0.id == item.id }) else { return }
+                openShortPathGroups(of: checked)
+                checkSystemFiles(of: checked)
             }
         }
     }
@@ -259,6 +325,11 @@ final class AppManagerViewModel: ObservableObject {
         updateBatch { $0.settingLeftover(leftover.path, ticked: ticked, forApp: item.id) }
     }
 
+    func setGroup(_ kind: UninstallGroupKind, ticked: Bool, for item: AppUninstallItem) {
+        guard !kind.needsPathTicks else { return }
+        updateBatch { $0.settingGroup(kind, ticked: ticked, forApp: item.id) }
+    }
+
     private func updateBatch(_ change: (UninstallBatch) -> UninstallBatch) {
         guard uninstallState == .confirming else { return }
         uninstallBatch = uninstallBatch.map(change)
@@ -267,22 +338,29 @@ final class AppManagerViewModel: ObservableObject {
     // MARK: - Running the uninstall
 
     func confirmUninstall() {
-        guard canConfirmUninstall, let batch = uninstallBatch else { return }
+        guard canConfirmUninstall, busyCheck() == nil, let batch = uninstallBatch else { return }
         let requests = batch.requests(installedApps: apps)
         let runner = batchRunner
+        let stop = UninstallStopFlag()
         uninstallRequests = requests
+        stopFlag = stop
+        uninstallRunCount = requests.count
+        dropOlderScan()
         uninstallState = .uninstalling
         Task {
-            let outcomes = await runner.run(requests) { [weak self] outcome in
-                await self?.record(outcome)
-            }
+            let outcomes = await runner.run(
+                requests, onOutcome: { [weak self] outcome in await self?.record(outcome) },
+                shouldContinue: { !stop.isSet }
+            )
             finishUninstall(UninstallSummary(outcomes))
         }
     }
 
     func record(_ outcome: AppUninstallOutcome) {
         uninstallOutcomes = uninstallOutcomes + [outcome]
+        keepUndoRecord(of: outcome)
         guard outcome.isAppRemoved else { return }
+        removedApps = removedApps.merging([outcome.id: outcome.app]) { _, new in new }
         apps = apps.filter { $0.path != outcome.app.path }
         selectedAppIDs = selectedAppIDs.subtracting([outcome.id])
         onInstalledAppsChanged?()
@@ -290,10 +368,12 @@ final class AppManagerViewModel: ObservableObject {
 
     func finishUninstall(_ summary: UninstallSummary) {
         lastUninstall = summary
+        isStoppingUninstall = false
         uninstallState = .finished
-        guard summary.needsReport || !managedAppsRemoved.isEmpty else { return closeUninstallSheet() }
+        uninstallBatch.map(openTheOnlyApp)
         findQuittableApps()
-        checkHomebrewRecords(closesWhenClean: !summary.needsReport)
+        checkHomebrewRecords()
+        recheckSystemFiles()
     }
 
     var hasRefusedApps: Bool {
@@ -305,28 +385,38 @@ final class AppManagerViewModel: ObservableObject {
         guard hasRefusedApps, let finished = uninstallBatch else { return }
         let batch = finished.retrying(Set(uninstallOutcomes.filter { !$0.isAppRemoved }.map(\.id)))
             .updatingBundleStates(bundleState)
+        // The state first, as in `openUninstall`.
+        uninstallState = .confirming
         uninstallBatch = batch
         resetUninstallResults()
-        uninstallState = .confirming
+        // The apps an Undo put back are no longer listed here; what it left stays restorable in History.
+        uninstallRecords = uninstallRecords.filter { $0.undo == nil }
+        openTheOnlyApp(of: batch)
         checkLeftovers(of: batch)
     }
 
     /// Cancel before the uninstall, Done after it; a running batch always finishes.
-    func closeUninstallSheet() {
-        guard uninstallState != .uninstalling else { return }
+    func closeUninstall() {
+        guard !isUninstallBusy else { return }
         leftoverTask?.cancel()
         leftoverTask = nil
         dropAppsGoneSinceListed()
         uninstallState = .idle
-        showUninstallSheet = false
         uninstallBatch = nil
         resetUninstallResults()
+        resetUninstallUndo()
+        resetSystemFiles()
+        uninstallIcons = [:]
+        resetOpenRows()
+        // The page stays mounted under the task, so its list is read again here.
+        if needsReload { loadIfNeeded() }
     }
 
-    /// Apps the user moved in Finder while the sheet was open leave the list too.
+    /// Apps the user moved in Finder while the task was open leave the list too.
     private func dropAppsGoneSinceListed() {
         let gone = Set((uninstallBatch?.items ?? []).filter { $0.bundleState == .gone }.map(\.id))
         guard apps.contains(where: { gone.contains($0.id) }) else { return }
+        dropOlderScan()
         apps = apps.filter { !gone.contains($0.id) }
         selectedAppIDs = selectedAppIDs.subtracting(gone)
         onInstalledAppsChanged?()
@@ -346,9 +436,14 @@ final class AppManagerViewModel: ObservableObject {
         selected: Set<String>,
         batch: UninstallBatch? = nil,
         outcomes: [AppUninstallOutcome] = [],
+        isRunning: Bool = false,
         quittable: Set<String> = [],
-        homebrew: [String: HomebrewRecordStep] = [:]
+        homebrew: [String: HomebrewRecordStep] = [:],
+        open: Set<String> = []
     ) {
+        uninstallOpenKeys = open
+        batch.map(openTheOnlyApp)
+        batch?.items.forEach(openShortPathGroups)
         quittableAppIDs = quittable
         homebrewRecords = homebrew
         apps = fixtures
@@ -356,7 +451,9 @@ final class AppManagerViewModel: ObservableObject {
         selectedAppIDs = selected
         uninstallBatch = batch
         uninstallOutcomes = outcomes
-        uninstallState = batch == nil ? .idle : (outcomes.isEmpty ? .confirming : .finished)
+        uninstallRunCount = batch?.items.count ?? 0
+        let shown: UninstallState = isRunning ? .uninstalling : (outcomes.isEmpty ? .confirming : .finished)
+        uninstallState = batch == nil ? .idle : shown
     }
     #endif
 

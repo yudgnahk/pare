@@ -8,6 +8,14 @@ public enum CleanCategory: Int, CaseIterable, Comparable, Sendable {
 
     public var isSelectable: Bool { self != .sizeOnly }
 
+    /// False where a Review row may sign the user out or be a backup or a download they kept: those need their own tick.
+    public var takesReviewInBulk: Bool {
+        switch self {
+        case .appCaches, .communication, .developerTools, .projects, .aiTools, .system: return true
+        case .siteData, .oldVersions, .sizeOnly: return false
+        }
+    }
+
     /// Where a folder is listed. Nil for diagnostics, which are explained elsewhere.
     /// Order: size only, then projects, then category-fixed domains, then owner traits, then the scan category.
     /// `isRebuildableCache` keeps Review browser caches out of Site data: clearing them signs nobody out.

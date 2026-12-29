@@ -157,7 +157,7 @@ public struct ProjectDependenciesRule: ScanRule {
         }
         let restore = ScanPolicy.projectDependencyLockfile(for: url)
             .flatMap(ScanPolicy.projectDependencyRestoreCommand(lockfile:))
-            .map { " · restore with `\($0)`" } ?? ""
+            .map { " · " + ScanPolicy.projectDependencyRestoreNote(command: $0) } ?? ""
         return "Inactive \(days) days · \(pressure)\(restore)"
     }
 }

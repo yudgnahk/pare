@@ -27,6 +27,7 @@ struct HomebrewBulkActionBar: View {
         .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
         .padding(.vertical, 8)
         .background(AppTheme.Fill.subtle)
+        .bottomBar()
     }
 
     private var selectionSummaryLabel: String {

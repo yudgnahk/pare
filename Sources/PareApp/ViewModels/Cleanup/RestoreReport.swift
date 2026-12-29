@@ -8,6 +8,8 @@ struct RestoreReport: Equatable, Sendable {
     private static let listedFailures = 3
 
     let restoredCount: Int
+    /// Original paths that are back.
+    let restoredPaths: [String]
     let failures: [RestoreFailure]
     let recordSaveFailed: Bool
     private let messageByPath: [String: String]
@@ -16,6 +18,7 @@ struct RestoreReport: Equatable, Sendable {
 
     init(result: RestoreResult) {
         restoredCount = result.restored.count
+        restoredPaths = result.restored
         failures = result.failed
         recordSaveFailed = result.recordSaveError != nil
         messageByPath = Dictionary(failures.map { ($0.path, $0.message) }, uniquingKeysWith: { first, _ in first })
@@ -36,6 +39,8 @@ struct RestoreReport: Equatable, Sendable {
         let lines = listed + (more > 0 ? ["\(more) more in History."] : []) + (recordSaveFailed ? [Self.saveFailed] : [])
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
+
+    var restoredAgentCount: Int { restoredAgents.count }
 
     func message(for item: CleanupItem) -> String? { messageByPath[item.originalPath] }
 

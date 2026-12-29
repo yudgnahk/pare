@@ -37,6 +37,32 @@ final class HotCacheSelectionTests: XCTestCase {
         return try XCTUnwrap(aggregate.rowsByCategory[.userCaches]?.first { $0.id == id })
     }
 
+    // MARK: - Browser caches
+
+    func testASafeBrowserCacheIsTickedUntilItIsHotOrSharesItsRowWithAReviewOne() {
+        let profile = Self.caches + "/Google/Chrome/Default/"
+        let cases: [(name: String, sibling: RiskLevel, hot: Bool, isTicked: Bool)] = [
+            ("safe", .safe, false, true),
+            ("written to recently", .safe, true, false),
+            ("Review sibling in the same row", .review, false, false),
+        ]
+        for testCase in cases {
+            let findings = [("Cache", RiskLevel.safe), ("image_cache", testCase.sibling)].map { name, risk in
+                ScanFinding(category: .browserCaches, riskLevel: risk, reason: "test", path: profile + name,
+                            sizeBytes: 10, lastUsed: nil, confidence: 0.9)
+            }
+            var model = ScanSelectionModel()
+            model.updateContext(
+                aggregate: FolderRollup.buildAggregate(from: findings),
+                findingsByPath: Dictionary(uniqueKeysWithValues: findings.map { ($0.path, $0) }),
+                resetToSafeSelection: true
+            )
+            if testCase.hot { model.applyHotPaths(Set(findings.map(\.path))) }
+
+            XCTAssertEqual(model.isSelected(path: profile + "Cache"), testCase.isTicked, testCase.name)
+        }
+    }
+
     // MARK: - Label arrival
 
     func testHotLabelUnticksUntouchedRowAndTotalsFollow() throws {
@@ -317,26 +343,29 @@ final class HotCacheSelectionTests: XCTestCase {
         XCTAssertNil(vm.hotSelectionNotice)
     }
 
-    func testQuickCleanLeavesHotRowsOutAndSaysSo() {
+    func testAHotRowLeavesTheSelectionAndSaysWhy() {
         let vm = ScanDashboardViewModel()
         vm.applySnapshotResults(report)
-        XCTAssertEqual(vm.quickCleanCandidatesCount, 4)
-        XCTAssertNil(vm.heldOutHotNotice(includeReview: false))
+        XCTAssertEqual(vm.selectedCandidatesBytes, 135)
+        XCTAssertNil(vm.cacheActivityText(path: solo))
 
         vm.applyCacheActivity([solo: hot], generation: vm.currentScanGeneration)
 
-        XCTAssertEqual(vm.quickCleanCandidatesCount, 3)
-        XCTAssertEqual(vm.quickCleanCandidatesBytes, 35)
-        XCTAssertNotNil(vm.heldOutHotNotice(includeReview: false))
+        XCTAssertEqual(vm.selectedCandidatesBytes, 35)
+        XCTAssertEqual(vm.cacheActivityText(path: solo), "Written to recently")
+        vm.selectAllSafe()
+        XCTAssertEqual(vm.selectedCandidatesBytes, 35, "Select > Safe Items does not take it")
+        XCTAssertEqual(Set(vm.findingsToClean(for: .selected)?.map(\.path) ?? []), [mixedOne, mixedTwo, other])
     }
 
     // MARK: - Cleaning before labels land
 
-    private func pendingKind(after request: (ScanDashboardViewModel) -> Void, in vm: ScanDashboardViewModel) -> PendingCleanup? {
-        request(vm)
-        let kind = vm.pendingCleanup
-        vm.cancelPendingCleanup()
-        return kind
+    /// Whether the clean button would open a Review now; the Review is closed again.
+    private func opensReview(_ vm: ScanDashboardViewModel) -> Bool {
+        let flow = CleanTaskModel(cleanup: vm.cleanup, scan: vm)
+        let opened = flow.open()
+        flow.leaveTask()
+        return opened
     }
 
     func testCleanActionsAreRefusedUntilLabelsLand() {
@@ -345,19 +374,13 @@ final class HotCacheSelectionTests: XCTestCase {
         vm.applySnapshotLabelingCacheActivity()
 
         XCTAssertFalse(vm.canRequestCleanup)
-        XCTAssertNil(pendingKind(after: { $0.requestQuickClean() }, in: vm))
-        XCTAssertNil(pendingKind(after: { $0.requestDeepClean() }, in: vm))
-        XCTAssertNil(pendingKind(after: { $0.requestCleanSelected() }, in: vm))
-        for kind in [PendingCleanup.quick, .deep, .selected] {
-            XCTAssertNil(vm.findingsToClean(for: kind), "\(kind)")
-        }
+        XCTAssertFalse(opensReview(vm))
+        XCTAssertNil(vm.findingsToClean(for: .selected))
 
         vm.applyCacheActivity([solo: hot], generation: vm.currentScanGeneration)
 
         XCTAssertTrue(vm.canRequestCleanup)
-        XCTAssertEqual(pendingKind(after: { $0.requestQuickClean() }, in: vm), .quick)
-        XCTAssertEqual(pendingKind(after: { $0.requestDeepClean() }, in: vm), .deep)
-        XCTAssertEqual(pendingKind(after: { $0.requestCleanSelected() }, in: vm), .selected)
+        XCTAssertTrue(opensReview(vm))
     }
 
     func testFindingsSentToCleanupNeverContainHotRows() {
@@ -366,10 +389,7 @@ final class HotCacheSelectionTests: XCTestCase {
         vm.applySnapshotLabelingCacheActivity()
         vm.applyCacheActivity([solo: hot], generation: vm.currentScanGeneration)
 
-        for kind in [PendingCleanup.quick, .deep, .selected] {
-            let paths = vm.findingsToClean(for: kind)?.map(\.path)
-            XCTAssertEqual(Set(paths ?? []), [mixedOne, mixedTwo, other], "\(kind)")
-        }
+        XCTAssertEqual(Set(vm.findingsToClean(for: .selected)?.map(\.path) ?? []), [mixedOne, mixedTwo, other])
     }
 
     func testLabelsFromAnOlderScanKeepTheNewScanWaiting() {
@@ -383,7 +403,7 @@ final class HotCacheSelectionTests: XCTestCase {
         vm.applyCacheActivity([solo: hot], generation: staleGeneration)
 
         XCTAssertFalse(vm.canRequestCleanup)
-        XCTAssertNil(vm.findingsToClean(for: .quick))
+        XCTAssertNil(vm.findingsToClean(for: .selected))
     }
 
     func testCancellingAScanDoesNotLeaveCleanActionsWaiting() {
@@ -420,22 +440,15 @@ final class HotCacheSelectionTests: XCTestCase {
         await gate.waitUntilHeld()
 
         XCTAssertFalse(vm.canRequestCleanup)
-        XCTAssertNil(pendingKind(after: { $0.requestQuickClean() }, in: vm))
-        XCTAssertNil(pendingKind(after: { $0.requestDeepClean() }, in: vm))
-        XCTAssertNil(pendingKind(after: { $0.requestCleanSelected() }, in: vm))
-        for kind in [PendingCleanup.quick, .deep, .selected] {
-            XCTAssertNil(vm.findingsToClean(for: kind), "\(kind)")
-        }
+        XCTAssertFalse(opensReview(vm))
+        XCTAssertNil(vm.findingsToClean(for: .selected))
 
         await gate.release()
         await post.value
 
         XCTAssertTrue(vm.canRequestCleanup)
-        XCTAssertEqual(pendingKind(after: { $0.requestQuickClean() }, in: vm), .quick)
-        for kind in [PendingCleanup.quick, .deep, .selected] {
-            let paths = vm.findingsToClean(for: kind)?.map(\.path)
-            XCTAssertEqual(Set(paths ?? []), [mixedOne, mixedTwo, other], "\(kind)")
-        }
+        XCTAssertTrue(opensReview(vm))
+        XCTAssertEqual(Set(vm.findingsToClean(for: .selected)?.map(\.path) ?? []), [mixedOne, mixedTwo, other])
     }
 
     func testHotRowBeyondTheLargestItemsCutIsHeld() async throws {
@@ -464,7 +477,7 @@ final class HotCacheSelectionTests: XCTestCase {
         await vm.publishPostScanDetails(report: report, generation: vm.currentScanGeneration)
 
         XCTAssertFalse(vm.isSelected(path: smallest))
-        XCTAssertFalse(vm.findingsToClean(for: .quick)?.contains { $0.path == smallest } ?? true)
+        XCTAssertFalse(vm.findingsToClean(for: .selected)?.contains { $0.path == smallest } ?? true)
     }
 }
 

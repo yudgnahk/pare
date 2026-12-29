@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// Homebrew work under way, so stopping and quitting wait for it instead of leaving it behind.
@@ -15,6 +16,8 @@ public final class HomebrewActivity: @unchecked Sendable {
 
     private let lock = NSLock()
     private var entries: [UUID: Entry] = [:]
+    /// Sent after every start and end, on any thread; read `isChanging` for the state.
+    public let changes = PassthroughSubject<Void, Never>()
 
     public init() {}
 
@@ -35,6 +38,7 @@ public final class HomebrewActivity: @unchecked Sendable {
 
     public func end(_ id: UUID) {
         lock.withLock { _ = entries.removeValue(forKey: id) }
+        changes.send()
     }
 
     /// Operations first, so none of them starts its next command.
@@ -58,6 +62,7 @@ public final class HomebrewActivity: @unchecked Sendable {
     private func add(_ entry: Entry) -> UUID {
         let id = UUID()
         lock.withLock { entries[id] = entry }
+        changes.send()
         return id
     }
 

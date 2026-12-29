@@ -1,7 +1,7 @@
 import SwiftUI
 import PareCore
 
-/// One folder in a clean category: checkbox, owner icon, `Owner · kind`, Review tag, path line, size, reveal.
+/// One folder in a clean category: checkbox, owner icon, `Owner · kind`, Review tag, subtitle, size, reveal.
 /// The context menu holds Exclude from Scans and the row's held-back members.
 struct CleanRowView: View, Equatable {
     let row: CategoryFolderRow
@@ -52,6 +52,7 @@ struct CleanRowView: View, Equatable {
                         .foregroundStyle(AppTheme.textPrimary)
                         .lineLimit(1)
                         .truncationMode(.middle)
+                        .accessibilityHint(row.displayPath)
                     if let reviewHelp {
                         Text("Review")
                             .font(scale.badge)
@@ -63,14 +64,16 @@ struct CleanRowView: View, Equatable {
                             .help(reviewHelp)
                     }
                 }
-                Text(subtitle)
-                    .font(scale.rowMeta)
-                    .foregroundStyle(AppTheme.textSecondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help(row.displayPath)
+                if !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(scale.rowMeta)
+                        .foregroundStyle(AppTheme.textSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .help(row.displayPath)
 
             RowSizeText(sizeText: sizeText, activityText: actions.activityText)
 

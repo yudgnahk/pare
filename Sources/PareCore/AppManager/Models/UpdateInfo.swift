@@ -14,6 +14,10 @@ public struct UpdateInfo: Sendable {
     public let channel: UpdateChannel
     /// Direct link to the appcast item download (Sparkle) or MAS deep link.
     public let updateURL: URL?
+    /// Where the feed was really read, after redirects; nil for the App Store.
+    public let feedURL: URL?
+    /// True only when that last address is `https`.
+    public let isFeedSecure: Bool
 
     /// True when the available version is strictly newer than the installed one.
     public var hasUpdate: Bool {
@@ -26,7 +30,9 @@ public struct UpdateInfo: Sendable {
         availableVersion: String,
         displayVersion: String? = nil,
         channel: UpdateChannel,
-        updateURL: URL? = nil
+        updateURL: URL? = nil,
+        feedURL: URL? = nil,
+        isFeedSecure: Bool = false
     ) {
         self.bundleID = bundleID
         self.installedVersion = installedVersion
@@ -34,6 +40,8 @@ public struct UpdateInfo: Sendable {
         self.displayVersion = displayVersion ?? availableVersion
         self.channel = channel
         self.updateURL = updateURL
+        self.feedURL = feedURL
+        self.isFeedSecure = isFeedSecure
     }
 }
 

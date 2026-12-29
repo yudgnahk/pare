@@ -215,7 +215,13 @@ public struct TinyFileQueueRule: ScanRule {
             sizeBytes: stats.allocated,
             lastUsed: newest,
             confidence: confidence,
-            annotations: [.explainOnly(action: "Clear it from \(app) or contact its support"), .noteAction(.revealInFinder(path: url.path))]
+            annotations: [
+                .explainOnly(action: "Clear it from \(app) or contact its support"), .noteAction(.revealInFinder(path: url.path)),
+                .brief(DiagnosticBrief(
+                    kind: .tinyFileQueue, title: "\(app) has a stuck file queue",
+                    fact: "\(ScanReportPresenter.formatBytes(stats.allocated)) · \(count) files"
+                )),
+            ]
         )
     }
 }

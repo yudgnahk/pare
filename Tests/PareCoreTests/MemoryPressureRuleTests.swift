@@ -105,9 +105,12 @@ final class MemoryPressureRuleTests: XCTestCase {
         XCTAssertTrue(finding.reason.contains("largest process was Google Chrome (2 GB)"), finding.reason)
         XCTAssertFalse(finding.reason.contains(" — "), "the diagnostic headline cuts at an em dash")
         XCTAssertFalse(finding.reason.contains("Low disk"), finding.reason)
-        XCTAssertEqual(finding.annotations, [
+        XCTAssertEqual(finding.annotationsWithoutBrief, [
             .explainOnly(action: "Quit memory-heavy apps such as Google Chrome"), .noteAction(.showProcesses(pids: [])),
         ])
+        let brief = assertBrief(finding, kind: .memoryPressure)
+        XCTAssertEqual(brief?.title, "Mac ran out of memory")
+        XCTAssertEqual(brief?.fact, "Once this week")
     }
 
     func testNothingReportedForPerProcessLimitsStaleOrMissingReports() async throws {
@@ -134,6 +137,8 @@ final class MemoryPressureRuleTests: XCTestCase {
         XCTAssertTrue(warned.first?.reason.contains("Low disk and heavy swap") == true, "\(warned.map(\.reason))")
         XCTAssertFalse(plentyOfDisk.first?.reason.contains("Low disk") ?? true)
         XCTAssertFalse(lowSwap.first?.reason.contains("Low disk") ?? true)
+        XCTAssertEqual(warned.first?.brief?.fact, "Low disk makes it worse")
+        XCTAssertEqual(lowSwap.first?.brief?.fact, "Once this week")
     }
 
     func testShortagesBehindManySingleAppReportsAreStillFoundAndCounted() async throws {
@@ -192,6 +197,8 @@ final class MemoryPressureRuleTests: XCTestCase {
         XCTAssertTrue(cut.reason.contains("At least 2 memory shortages in the last 7 days"), cut.reason)
         XCTAssertTrue(whole.reason.contains("3 memory shortages in the last 7 days"), whole.reason)
         XCTAssertFalse(whole.reason.contains("At least"), whole.reason)
+        XCTAssertEqual(cut.brief?.fact, "2+ times this week")
+        XCTAssertEqual(whole.brief?.fact, "3 times this week")
     }
 
     func testCancelledScanReadsNothing() async throws {

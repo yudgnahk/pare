@@ -2,16 +2,20 @@ import SwiftUI
 import AppKit
 import PareCore
 
-/// What the user can do next for one app in the uninstall sheet: at most one line and one button each.
+/// What the user can do next for one app of the uninstall task: at most one line and one button each.
 struct UninstallNextStep: View {
     let item: AppUninstallItem
     let outcome: AppUninstallOutcome?
     let canQuit: Bool
     let homebrew: HomebrewRecordStep?
+    /// The work a follow-up has to wait for.
+    var waitingFor: String? = nil
     let onQuit: () -> Void
     let onRemoveRecord: () -> Void
 
     @Environment(\.pareDisplayScale) private var scale
+    /// Both buttons land in the row when a check ends, perhaps under a click.
+    @State private var arming = ClickArming()
 
     var body: some View {
         if showsFinder {
@@ -19,18 +23,18 @@ struct UninstallNextStep: View {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.app.path)])
             }
         }
-        if outcome == nil, item.hasSystemFiles, item.bundleState != .gone {
-            line("Has system files. If it came with an uninstaller, run that first.", color: AppTheme.warning)
-        }
         if canQuit, outcome != nil {
-            SecondaryActionButton(title: "Quit and Continue", action: onQuit)
+            SecondaryActionButton(title: "Quit and Continue", isEnabled: waitingFor == nil) { arming.press(onQuit) }
+                .waits(for: waitingFor)
+                .armsClicks(arming)
         }
         if let homebrew {
             HStack(spacing: 8) {
                 line(homebrew.text, color: AppTheme.textSecondary)
                 if homebrew.token != nil {
-                    SecondaryActionButton(title: "Remove From Homebrew", action: onRemoveRecord)
-                        .help("Removes Homebrew's record")
+                    SecondaryActionButton(title: "Remove From Homebrew", isEnabled: waitingFor == nil) { arming.press(onRemoveRecord) }
+                        .waits(for: waitingFor, help: "Removes Homebrew's record")
+                        .armsClicks(arming)
                 }
             }
         }
@@ -60,6 +64,13 @@ extension AppUninstallItem {
                 ? "The app is gone and left nothing behind."
                 : "The app is gone. Its leftovers can still go to the Trash."
         }
+    }
+}
+
+extension AppUninstallItem {
+    /// False while leftovers are being checked, and for an app that is gone and left nothing.
+    var hasFilesToShow: Bool {
+        isChecked && !(bundleState == .gone && leftovers?.isEmpty == true)
     }
 }
 

@@ -120,7 +120,7 @@ private struct CaskRow: View {
             HStack(spacing: 10) {
                 if cask.canLeaveHomebrew {
                     Button(action: onLeaveHomebrew) {
-                        Image(systemName: "link.badge.minus")
+                        Image(systemName: "rectangle.portrait.and.arrow.right")
                             .foregroundStyle(AppTheme.accent)
                     }
                     .buttonStyle(.borderless)

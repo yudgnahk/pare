@@ -142,6 +142,8 @@ struct DiskInspectorPane: View {
             }
         case .holdsOnlyCopies:
             reasonText(OnlyCopyText.insideFolder)
+        case .holdsReportOnly(let note):
+            reasonText(note.text)
         case .notCandidate:
             reasonText(DiskReviewText.notChecked(path: entry.url.path))
         case .noScan:

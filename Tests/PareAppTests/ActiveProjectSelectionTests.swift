@@ -2,7 +2,7 @@ import XCTest
 import PareCore
 @testable import PareApp
 
-/// Builds of projects edited in the last 3 days start unticked and stay out of Quick, Deep and bulk actions.
+/// Builds of projects edited in the last 3 days start unticked and stay out of the selection and of bulk ticks until ticked.
 @MainActor
 final class ActiveProjectSelectionTests: XCTestCase {
 
@@ -64,6 +64,10 @@ final class ActiveProjectSelectionTests: XCTestCase {
         )
         vm.applySnapshotResults(report, owners: inputs)
         return vm
+    }
+
+    private func cleanSet(_ vm: ScanDashboardViewModel) throws -> Set<String> {
+        Set(try XCTUnwrap(vm.findingsToClean(for: .selected)).map(\.path))
     }
 
     private func labelled(_ labels: [String: ProjectActivityLabel]) -> ScanDashboardViewModel {
@@ -139,7 +143,7 @@ final class ActiveProjectSelectionTests: XCTestCase {
         XCTAssertEqual(vm.selectedCandidatesBytes, 600)
     }
 
-    func testLabelsFromAnOlderScanDoNotTouchTheNewSelection() {
+    func testLabelsFromAnOlderScanDoNotTouchTheNewSelection() throws {
         let vm = makeModel()
         let staleGeneration = vm.currentScanGeneration
         vm.cancelScan()
@@ -148,7 +152,7 @@ final class ActiveProjectSelectionTests: XCTestCase {
         vm.applyProjectActivity(shopActiveBlogIdle, generation: staleGeneration)
 
         XCTAssertTrue(vm.isSelected(path: shopNext))
-        XCTAssertEqual(vm.heldOutProjectCount(includeReview: true), 0)
+        XCTAssertNil(vm.holdReason(forFolderId: try folderId(shopNext, in: vm)))
         XCTAssertEqual(vm.selectedCandidatesBytes, 600)
 
         vm.applyProjectActivity(shopActiveBlogIdle, generation: vm.currentScanGeneration)
@@ -157,14 +161,13 @@ final class ActiveProjectSelectionTests: XCTestCase {
 
     // MARK: - Bulk actions
 
-    func testQuickDeepAndSelectedCleansLeaveHeldBuildsOut() throws {
+    func testAHeldBuildIsNotInTheSelectionUntilTicked() throws {
         let vm = labelled(shopActiveBlogIdle)
 
-        XCTAssertEqual(vm.quickCleanCandidatesCount, 2)
-        for kind in [PendingCleanup.quick, .deep, .selected] {
-            let paths = try XCTUnwrap(vm.findingsToClean(for: kind)).map(\.path)
-            XCTAssertEqual(Set(paths), [blogTarget, npm], "\(kind)")
-        }
+        XCTAssertEqual(try cleanSet(vm), [blogTarget, npm])
+
+        vm.toggleSelection(path: shopNext)
+        XCTAssertEqual(try cleanSet(vm), [blogTarget, npm, shopNext])
     }
 
     func testSelectAllSafeAndSectionTicksNeverTickHeldBuilds() throws {
@@ -173,11 +176,13 @@ final class ActiveProjectSelectionTests: XCTestCase {
 
         vm.selectAllSafe()
         XCTAssertFalse(vm.isSelected(path: shopNext))
+        XCTAssertEqual(try cleanSet(vm), [blogTarget, npm])
 
         vm.clearSelection()
         for section in vm.cleanSections { vm.toggleCleanSection(section) }
         XCTAssertFalse(vm.isSelected(path: shopNext))
         XCTAssertTrue(vm.isSelected(path: blogTarget), "control: an idle project's build is ticked")
+        XCTAssertEqual(try cleanSet(vm), [blogTarget, npm])
     }
 
     // MARK: - Clean hold
@@ -202,19 +207,14 @@ final class ActiveProjectSelectionTests: XCTestCase {
         await gate.waitUntilHeld()
 
         XCTAssertFalse(vm.canRequestCleanup)
-        for kind in [PendingCleanup.quick, .deep, .selected] {
-            XCTAssertNil(vm.findingsToClean(for: kind), "\(kind)")
-        }
+        XCTAssertNil(vm.findingsToClean(for: .selected))
 
         await gate.release()
         await post.value
 
         XCTAssertTrue(vm.canRequestCleanup)
         XCTAssertFalse(vm.isSelected(path: shopNext))
-        for kind in [PendingCleanup.quick, .deep, .selected] {
-            let paths = try XCTUnwrap(vm.findingsToClean(for: kind)).map(\.path)
-            XCTAssertEqual(Set(paths), [blogTarget, npm], "\(kind)")
-        }
+        XCTAssertEqual(try cleanSet(vm), [blogTarget, npm])
     }
 
     // MARK: - Copy
@@ -245,6 +245,26 @@ final class ActiveProjectSelectionTests: XCTestCase {
         XCTAssertEqual(vm.holdReason(forFolderId: npmId), "Written to recently")
     }
 
+    func testAProjectNobodyCouldCheckIsHeldAndSaysSo() throws {
+        let vm = makeModel()
+
+        vm.applyProjectActivity(
+            [shopRoot: ProjectActivityLabel(newestEditDate: nil)], generation: vm.currentScanGeneration
+        )
+
+        XCTAssertEqual(vm.holdReason(forFolderId: try folderId(shopNext, in: vm)), "Couldn't check for recent edits")
+        XCTAssertEqual(
+            vm.holdReason(forFolderId: try folderId(blogTarget, in: vm)), "Couldn't check for recent edits",
+            "a project without a label"
+        )
+        XCTAssertEqual(vm.uncheckedProjectPaths, vm.heldProjectPaths)
+        XCTAssertTrue(vm.cleanHolds.projectUnchecked.contains(shopNext))
+        XCTAssertEqual(
+            vm.groupHoldReason(safeFolderIds: try group(shopRoot, in: vm).safeFolderIds),
+            "Held back: Couldn't check for recent edits"
+        )
+    }
+
     func testGroupWhoseSafeRowsAreAllHeldSaysSo() throws {
         let vm = labelled(shopActiveBlogIdle)
 
@@ -256,17 +276,23 @@ final class ActiveProjectSelectionTests: XCTestCase {
         XCTAssertNil(vm.groupHoldReason(safeFolderIds: []))
     }
 
-    func testSheetLineCountsHeldBuildsAndLeavesCachesToTheirOwnLine() {
+    func testHeldBuildsAndRecentCachesLeaveTheSelectionAndBulkTicksDoNotTakeThem() throws {
         let vm = makeModel()
-        XCTAssertNil(vm.heldOutProjectNotice(includeReview: false))
+        XCTAssertEqual(try cleanSet(vm), [shopNext, blogTarget, npm])
 
         vm.applyProjectActivity(shopActiveBlogIdle, generation: vm.currentScanGeneration)
         vm.applyCacheActivity([npm: hotCache], generation: vm.currentScanGeneration)
 
-        XCTAssertEqual(vm.heldOutProjectCount(includeReview: false), 1)
-        XCTAssertEqual(vm.heldOutProjectNotice(includeReview: false), "1 build held back: project edited in the last 3 days.")
-        XCTAssertEqual(vm.heldOutProjectNotice(includeReview: true), "2 builds held back: projects edited in the last 3 days.")
-        XCTAssertEqual(vm.heldOutHotCount(includeReview: true), 1)
+        XCTAssertEqual(try cleanSet(vm), [blogTarget])
+        vm.selectAllSafe()
+        XCTAssertEqual(try cleanSet(vm), [blogTarget], "Select > Safe Items")
+        vm.clearSelection()
+        for section in vm.cleanSections { vm.toggleCleanSection(section) }
+        XCTAssertEqual(try cleanSet(vm), [blogTarget], "category checkboxes")
+
+        vm.toggleSelection(path: shopNext)
+        vm.toggleSelection(path: npm)
+        XCTAssertEqual(try cleanSet(vm), [blogTarget, shopNext, npm])
     }
 
     // MARK: - Helpers

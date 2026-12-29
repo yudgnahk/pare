@@ -10,28 +10,14 @@ extension ScanDashboardViewModel {
         return selection.selectedHotCount - heldOnlyCopyPaths.union(unknown).filter(selection.isSelected(path:)).count
     }
 
-    /// Hot cache rows (project builds and possible only copies are counted apart) Quick Clean (safe only) or Deep Clean (safe + review) leaves for their own checkbox.
-    func heldOutHotCount(includeReview: Bool) -> Int {
-        selection.hotPaths.subtracting(heldProjectPaths).subtracting(heldOnlyCopyPaths).filter { path in
-            guard let risk = selection.riskLevel(for: path) else { return false }
-            return risk == .safe || (includeReview && risk == .review)
-        }.count
-    }
-
     /// Shown when the user ticked rows that were written to recently.
-    var hotSelectionNotice: String? {
-        let count = selectedHotCount
+    var hotSelectionNotice: String? { Self.hotNotice(count: selectedHotCount) }
+
+    static func hotNotice(count: Int) -> String? {
         guard count > 0 else { return nil }
         let days = CacheActivityClassifier.defaultHotDays
         return "\(count) item\(count == 1 ? "" : "s") written to in the last \(days) days; "
             + "apps will rebuild \(count == 1 ? "it" : "them")."
-    }
-
-    /// Shown on Quick/Deep Clean when hot rows are left out.
-    func heldOutHotNotice(includeReview: Bool) -> String? {
-        let count = heldOutHotCount(includeReview: includeReview)
-        guard count > 0 else { return nil }
-        return "\(count) recent cache\(count == 1 ? "" : "s") held back; tick to include."
     }
 
     // MARK: Row labels and held members

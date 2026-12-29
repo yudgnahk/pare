@@ -61,7 +61,12 @@ public struct VMDiskImagesRule: ScanRule {
             sizeBytes: size.bytes,
             lastUsed: candidate.lastWritten,
             confidence: confidence,
-            annotations: [.explainOnly(action: candidate.action)],
+            annotations: [.explainOnly(action: candidate.action)] + (candidate.button.map { [.noteAction($0)] } ?? []) + [
+                .brief(DiagnosticBrief(
+                    kind: .vmDiskImages, title: candidate.title,
+                    fact: DiagnosticBrief.sizeFact(bytes: size.bytes, isComplete: size.isComplete), secondLine: candidate.secondLine
+                )),
+            ],
             isSizeComplete: size.isComplete
         )
     }
@@ -78,7 +83,10 @@ public struct VMDiskImagesRule: ScanRule {
             let disks = VMDiskFiles.regularFiles(in: folder, named: limaDiskFileNames)
             guard !disks.isEmpty else { return [] }
             let copy = isColima(name: name, root: root) ? colimaInstanceCopy(name: name) : limaInstanceCopy(name: name)
-            return [VMDiskCandidate(folder: folder, disks: disks, headline: copy.headline, action: copy.action)]
+            return [VMDiskCandidate(
+                folder: folder, disks: disks, headline: copy.headline, action: copy.action,
+                title: copy.title, button: copy.command.map(DiagnosticAction.copyCommand)
+            )]
         }
     }
 
@@ -89,23 +97,31 @@ public struct VMDiskImagesRule: ScanRule {
             }
             guard !disks.isEmpty else { return nil }
             let copy = minikubeCopy(machine: folder.lastPathComponent, root: root)
-            return VMDiskCandidate(folder: folder, disks: disks, headline: copy.headline, action: copy.action)
+            return VMDiskCandidate(
+                folder: folder, disks: disks, headline: copy.headline, action: copy.action,
+                title: copy.title, button: copy.command.map(DiagnosticAction.copyCommand)
+            )
         }
     }
 
     /// Extra nodes of a multi-node cluster live in `machines/<profile>-mNN`, which is not a profile.
-    static func minikubeCopy(machine: String, root: URL) -> (headline: String, action: String) {
+    static func minikubeCopy(machine: String, root: URL) -> VMDiskCopy {
         func isProfile(_ name: String) -> Bool {
             VMDiskFiles.isRealFolder(root.appending(path: "profiles").appending(path: name))
         }
         if !isProfile(machine), let node = minikubeNode(machine), isProfile(node.profile) {
-            return (
-                "minikube cluster \"\(node.profile)\" node \(node.node) disk",
-                "Run `minikube node delete \(node.node) -p \(node.profile)`"
+            return VMDiskCopy(
+                headline: "minikube cluster \"\(node.profile)\" node \(node.node) disk",
+                action: "Run `minikube node delete \(node.node) -p \(node.profile)`",
+                title: "minikube \"\(node.profile)\" node \(node.node)",
+                command: DiagnosticCommand.make("minikube node delete \(node.node) -p", name: node.profile)
             )
         }
         let command = machine == minikubeDefaultProfile ? "minikube delete" : "minikube delete -p \(machine)"
-        return ("minikube cluster \"\(machine)\" disk", "Run `\(command)`")
+        return VMDiskCopy(
+            headline: "minikube cluster \"\(machine)\" disk", action: "Run `\(command)`", title: "minikube cluster \"\(machine)\"",
+            command: DiagnosticCommand.make("minikube delete -p", name: machine).map { _ in command }
+        )
     }
 
     private static func minikubeNode(_ machine: String) -> (profile: String, node: String)? {
@@ -126,13 +142,16 @@ public struct VMDiskImagesRule: ScanRule {
             return VMDiskCandidate(
                 folder: folder, disks: disks,
                 headline: "Colima container data disk",
-                action: "Holds Colima's containers and volumes; remove them with Colima, never in Finder"
+                action: "Holds Colima's containers and volumes; remove them with Colima, never in Finder",
+                title: "Colima container data", secondLine: "Remove containers with Colima, never in Finder."
             )
         }
         return VMDiskCandidate(
             folder: folder, disks: disks,
             headline: "Lima data disk \"\(name)\"",
-            action: "Run `limactl disk delete \(name)` if no VM uses it"
+            action: "Run `limactl disk delete \(name)` if no VM uses it",
+            title: "Lima data disk \"\(name)\"",
+            button: DiagnosticCommand.make("limactl disk delete", name: name).map(DiagnosticAction.copyCommand)
         )
     }
 
@@ -141,20 +160,37 @@ public struct VMDiskImagesRule: ScanRule {
         root.isColima || name == colimaDefaultProfile || name.hasPrefix(colimaDefaultProfile + "-")
     }
 
-    private static func limaInstanceCopy(name: String) -> (headline: String, action: String) {
-        ("Lima VM \"\(name)\" disk", "Run `limactl delete \(name)` if you no longer need this VM")
+    private static func limaInstanceCopy(name: String) -> VMDiskCopy {
+        VMDiskCopy(
+            headline: "Lima VM \"\(name)\" disk", action: "Run `limactl delete \(name)` if you no longer need this VM",
+            title: "Lima VM \"\(name)\"", command: DiagnosticCommand.make("limactl delete", name: name)
+        )
     }
 
-    private static func colimaInstanceCopy(name: String) -> (headline: String, action: String) {
+    private static func colimaInstanceCopy(name: String) -> VMDiskCopy {
         let prefix = colimaDefaultProfile + "-"
         let profile: String? = name == colimaDefaultProfile
             ? nil
             : (name.hasPrefix(prefix) ? String(name.dropFirst(prefix.count)) : name)
         guard let profile, !profile.isEmpty else {
-            return ("Colima VM disk", "Run `colima delete` if you no longer need it")
+            return VMDiskCopy(
+                headline: "Colima VM disk", action: "Run `colima delete` if you no longer need it",
+                title: "Colima VM", command: "colima delete"
+            )
         }
-        return ("Colima VM \"\(profile)\" disk", "Run `colima delete -p \(profile)` if you no longer need it")
+        return VMDiskCopy(
+            headline: "Colima VM \"\(profile)\" disk", action: "Run `colima delete -p \(profile)` if you no longer need it",
+            title: "Colima VM \"\(profile)\"", command: DiagnosticCommand.make("colima delete -p", name: profile)
+        )
     }
+}
+
+/// The texts of one VM disk; `command` is nil when a name in it is not safe to paste into a shell.
+struct VMDiskCopy {
+    let headline: String
+    let action: String
+    let title: String
+    let command: String?
 }
 
 /// A VM folder holding at least one disk image; names in the copy are display-only, never executed.
@@ -164,6 +200,10 @@ struct VMDiskCandidate {
     let disks: [VMDiskFiles.DiskFile]
     let headline: String
     let action: String
+    let title: String
+    /// Nil when no complete, shell-safe command or known app exists for this disk.
+    var button: DiagnosticAction?
+    var secondLine: String?
     var isFile = false
 
     var lastWritten: Date? { disks.compactMap(\.modified).max() }

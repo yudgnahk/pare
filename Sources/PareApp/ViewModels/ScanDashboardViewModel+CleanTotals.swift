@@ -7,28 +7,21 @@ struct CategoryTotal: Equatable {
     let part: CleanupRouteTotals.Part
 }
 
-// MARK: - Deletion route totals (action bar and confirmation sheet)
+// MARK: - Deletion route totals (action bar and Review)
 
 extension ScanDashboardViewModel {
     var selectedTotals: CleanupRouteTotals { selection.selectedTotals }
 
     /// Totals of exactly the findings a confirm of `kind` cleans, routed by the scan-time index of the engine's rule.
-    func cleanTotals(for kind: PendingCleanup) -> CleanupRouteTotals {
-        CleanupRouteTotals(findings: takenFindings(for: kind)) { permanentPaths.contains($0.path) ? .permanent : .trash }
+    func cleanTotals(for kind: CleanOwner) -> CleanupRouteTotals {
+        CleanupRouteTotals(findings: findingsToClean(for: kind) ?? []) { permanentPaths.contains($0.path) ? .permanent : .trash }
     }
 
-    /// `quickClean` drops `.review`, and no clean takes `.advanced`.
-    private func takenFindings(for kind: PendingCleanup) -> [ScanFinding] {
-        (findingsToClean(for: kind) ?? []).filter { finding in
-            finding.riskLevel == .safe || (kind != .quick && finding.riskLevel == .review)
-        }
-    }
-
-    /// What a confirm of `kind` takes from each category, in list order; sums to `cleanTotals(for:)`.
-    func categoryTotals(for kind: PendingCleanup) -> [CategoryTotal] {
+    /// What a confirm of `kind` takes from each category, in category order; sums to `cleanTotals(for:)`.
+    func categoryTotals(for kind: CleanOwner) -> [CategoryTotal] {
         let groups = Dictionary(cleanRows.map { ($0.id, $0.group) }, uniquingKeysWith: { first, _ in first })
         var parts: [CleanCategory: CleanupRouteTotals.Part] = [:]
-        for finding in takenFindings(for: kind) {
+        for finding in findingsToClean(for: kind) ?? [] {
             guard let group = selection.folderIdByPath[finding.path].flatMap({ groups[$0] }) else { continue }
             parts[group] = (parts[group] ?? .zero).adding(bytes: finding.sizeBytes, isSizeComplete: finding.isSizeComplete)
         }
@@ -37,14 +30,7 @@ extension ScanDashboardViewModel {
 
     // MARK: Confirmation copy
 
-    /// Quick and Deep Clean ignore the ticks, so their sheets say how many unticked items they take.
-    func untickedNotice(for kind: PendingCleanup) -> String? {
-        let count = takenFindings(for: kind).filter { !selection.isSelected(path: $0.path) }.count
-        guard count > 0 else { return nil }
-        return "Includes \(count) unticked item\(count == 1 ? "" : "s")."
-    }
-
-    /// Ticked possible only copies; the Clean Selected sheet names each one.
+    /// Ticked possible only copies; the Review names each one.
     var selectedOnlyCopies: [ScanFinding] {
         heldOnlyCopyPaths.filter(selection.isSelected(path:)).sorted().compactMap { findingsByPath[$0] }
     }

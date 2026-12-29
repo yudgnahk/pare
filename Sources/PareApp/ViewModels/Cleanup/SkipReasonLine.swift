@@ -10,6 +10,8 @@ struct SkipReasonLine: Identifiable, Equatable, Sendable {
 
     var id: String { text }
     var hiddenCount: Int { max(0, count - items.count) }
+    /// Under the listed items; nil when all of them are listed.
+    var moreText: String? { hiddenCount > 0 ? "and \(hiddenCount) more" : nil }
 
     init(text: String, count: Int, items: [CleanupSkipGroup.Item]) {
         self.text = text

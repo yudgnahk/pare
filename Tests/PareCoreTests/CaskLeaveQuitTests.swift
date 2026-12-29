@@ -35,7 +35,7 @@ final class CaskLeaveQuitTests: XCTestCase {
         let token = "busy-\(UUID().uuidString)"
         let log = Log()
         let leaver = CaskLeaveHomebrew(
-            applicationSearchPaths: [], fileManager: fm, uninstall: { _ in log.markUninstalled() }, runningApps: desktop,
+            applicationSearchPaths: [], fileManager: fm, uninstall: { _ in log.markUninstalled() }, records: .unchanged, runningApps: desktop,
             quitter: BundleProcessQuitter(
                 processes: desktop,
                 quitter: ProcessQuitter(inspector: desktop, signaller: desktop, userID: 501, sleep: { desktop.pass($0) }),

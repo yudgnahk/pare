@@ -28,9 +28,9 @@ struct SettingsCommand: Commands {
         }
     }
 
-    /// Changing page closes the page's sheet, which may be reporting on work in progress.
+    /// A system panel, such as the folder picker, keeps the page it was opened from.
     @MainActor
     private static var isBlockedByDialog: Bool {
-        NSApp.modalWindow != nil || NSApp.windows.contains { $0.isSheet && $0.isVisible }
+        NSApp.modalWindow != nil
     }
 }

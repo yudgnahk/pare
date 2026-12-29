@@ -68,3 +68,15 @@ final class ScriptedBrew: ProcessRunning, @unchecked Sendable {
         }
     }
 }
+
+extension CaskRecordReader {
+    /// Homebrew still has what the list showed.
+    static let unchanged = CaskRecordReader(cask: { $0 }, receipt: { _ in Data("receipt".utf8) })
+}
+
+/// The process list as a test needs it; nil is one that can't be read.
+struct FixedProcessList: RunningExecutablesProviding {
+    var paths: [String]? = []
+
+    func runningExecutablePaths() async -> [String]? { paths }
+}

@@ -44,7 +44,8 @@ struct HermeticCleanupFixture {
         CleanupCoordinator(engine: makeEngine(), router: CleanupRouter(homeDirectory: homeDirectory))
     }
 
-    func makeEngine() -> CleanupEngine {
+    /// `openFiles` nil means nothing is open.
+    func makeEngine(openFiles: (any OpenFileSnapshotProviding)? = nil) -> CleanupEngine {
         let trash = trashDirectory
         return CleanupEngine(
             store: store,
@@ -52,7 +53,7 @@ struct HermeticCleanupFixture {
             exclusionsProvider: { .empty },
             now: { .distantFuture },
             trashItem: { try Self.moveToFakeTrash($0, trash) },
-            openFiles: NothingOpenProvider(),
+            openFiles: openFiles ?? NothingOpenProvider(),
             runningApps: NothingRunningProvider(),
             permanentDeletion: PermanentCacheDeletion(mountPoints: { [] }),
             homeDirectory: homeDirectory

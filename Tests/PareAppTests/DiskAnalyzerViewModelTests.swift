@@ -265,31 +265,28 @@ final class DiskAnalyzerViewModelTests: XCTestCase {
         XCTAssertEqual(vm.visibleEntries.map(\.name), ["current.txt"])
     }
 
-    func testConfirmDropsTrayItemsMissingFromLatestScan() {
-        let path = "/Users/k/Library/Caches/stale"
-        let finding = makeFinding(path: path)
-        var latestFindings = [finding]
-        let coordinator = makeCoordinator()
-        let vm = DiskAnalyzerViewModel(findingsProvider: { latestFindings }, coordinator: coordinator)
-        let entry = DiskEntry(
-            id: path,
-            url: URL(fileURLWithPath: path),
-            name: "stale",
-            isDirectory: true,
-            isPackage: false,
-            sizeBytes: finding.sizeBytes,
-            itemCount: 1,
-            modified: nil,
-            kind: .folder
-        )
-        vm.addToReview(entry)
-        vm.requestReviewCleanup()
-        latestFindings = []
+    func testSyncingDropsTrayItemsTheLatestScanNoLongerListsOrOnlyMeasures() {
+        let paths = ["stale", "sizeOnly", "kept"].map { "/Users/k/Library/Caches/\($0)" }
+        var latestFindings = paths.map { makeFinding(path: $0) }
+        let vm = DiskAnalyzerViewModel(findingsProvider: { latestFindings }, coordinator: makeCoordinator())
+        for path in paths {
+            vm.addToReview(DiskEntry(
+                id: path, url: URL(fileURLWithPath: path), name: "cache", isDirectory: true, isPackage: false,
+                sizeBytes: 1_024, itemCount: 1, modified: nil, kind: .folder
+            ))
+        }
+        latestFindings = [
+            makeFinding(path: paths[1], riskLevel: .advanced), makeFinding(path: paths[2], sizeBytes: 7, riskLevel: .review),
+        ]
 
-        vm.confirmReviewCleanup()
+        let left = vm.syncTrayWithLatestScan()
 
-        XCTAssertEqual(vm.cleanupState, .idle)
-        XCTAssertEqual(vm.reviewTrayCount, 0)
+        XCTAssertEqual(left.map(\.finding.path), [paths[0], paths[1]])
+        XCTAssertEqual(left.map(\.reason), [.missing, .sizeOnly])
+        XCTAssertEqual(vm.reviewTrayFindings.map(\.path), [paths[2]])
+        XCTAssertEqual(vm.reviewTrayTotalBytes, 7, "The tray shows the latest scan's finding")
+        XCTAssertEqual(vm.reviewTrayReviewRiskCount, 1)
+        XCTAssertTrue(vm.syncTrayWithLatestScan().isEmpty)
     }
 
     // MARK: - .notCandidate and .noScan never add
@@ -340,31 +337,6 @@ final class DiskAnalyzerViewModelTests: XCTestCase {
         XCTAssertEqual(vm.reviewTrayReviewRiskCount, 1)
     }
 
-    // MARK: - Confirm hands the coordinator the tray's findings
-
-    func testConfirmHandsCoordinatorTheTrayFindings() async throws {
-        let fixture = try HermeticCleanupFixture(name: "DiskAnalyzerViewModelTests")
-        defer { fixture.remove() }
-        let tempFile = try fixture.makeFile(named: "trashable.bin")
-        let coordinator = CleanupCoordinator(engine: fixture.makeEngine())
-        let finding = makeFinding(path: tempFile.path, sizeBytes: 4)
-        let vm = makeViewModel(findings: [finding], coordinator: coordinator)
-
-        vm.addToReview(DiskEntry(
-            id: tempFile.path, url: tempFile, name: "trashable.bin", isDirectory: false,
-            isPackage: false, sizeBytes: 4, itemCount: 1, modified: nil, kind: .other
-        ))
-        XCTAssertEqual(vm.reviewTrayCount, 1)
-
-        vm.requestReviewCleanup()
-        XCTAssertEqual(coordinator.pending, .diskReview)
-        vm.confirmReviewCleanup()
-        await waitForCleanupToFinish(coordinator)
-
-        XCTAssertEqual(coordinator.state, .done(bytesFreed: 4, skippedCount: 0))
-        XCTAssertTrue((try? fixture.store.loadAll())?.isEmpty == false)
-    }
-
     /// Items the engine skipped stay in the tray so the user can see and retry them; only trashed items leave.
     func testCleanupCompletionKeepsSkippedItemsInTray() async throws {
         let fixture = try HermeticCleanupFixture(name: "DiskAnalyzerViewModelTests-skip")
@@ -386,58 +358,13 @@ final class DiskAnalyzerViewModelTests: XCTestCase {
         }
         XCTAssertEqual(vm.reviewTrayCount, 2)
 
-        vm.requestReviewCleanup()
-        vm.confirmReviewCleanup()
+        // What the tray's flow hands the coordinator.
+        coordinator.confirm(.diskReview, reportOnly: .none, findings: vm.reviewTrayFindings)
         await waitForCleanupToFinish(coordinator)
 
         XCTAssertEqual(coordinator.state, .done(bytesFreed: 4, skippedCount: 1))
         XCTAssertEqual(vm.reviewTrayFindings.map(\.path), [held.path])
         XCTAssertTrue(FileManager.default.fileExists(atPath: held.path))
-    }
-
-    // MARK: - Pending requests are screen-scoped
-
-    /// A Smart Scan request must never be confirmed with the tray's findings.
-    func testConfirmReviewCleanupIgnoresSmartScanSelectedRequest() {
-        let path = "/Users/k/Library/Caches/tray"
-        let finding = makeFinding(path: path)
-        let coordinator = makeCoordinator()
-        let vm = makeViewModel(findings: [finding], coordinator: coordinator)
-        vm.addToReview(DiskEntry(
-            id: path, url: URL(fileURLWithPath: path), name: "tray", isDirectory: true,
-            isPackage: false, sizeBytes: finding.sizeBytes, itemCount: 1, modified: nil, kind: .folder
-        ))
-        coordinator.request(.selected)
-
-        XCTAssertNil(vm.pendingCleanup)
-        vm.confirmReviewCleanup()
-        vm.pendingCleanup = nil
-        vm.cancelPendingCleanup()
-
-        XCTAssertEqual(coordinator.pending, .selected)
-        XCTAssertEqual(coordinator.state, .confirming)
-        XCTAssertEqual(vm.reviewTrayCount, 1)
-    }
-
-    /// Escape nils the sheet binding before `onDismiss` runs; the state must still return to idle.
-    func testEscapeDismissResetsDiskReviewRequestToIdle() {
-        let path = "/Users/k/Library/Caches/tray"
-        let finding = makeFinding(path: path)
-        let coordinator = makeCoordinator()
-        let vm = makeViewModel(findings: [finding], coordinator: coordinator)
-        vm.addToReview(DiskEntry(
-            id: path, url: URL(fileURLWithPath: path), name: "tray", isDirectory: true,
-            isPackage: false, sizeBytes: finding.sizeBytes, itemCount: 1, modified: nil, kind: .folder
-        ))
-        vm.requestReviewCleanup()
-        XCTAssertEqual(vm.pendingCleanup, .diskReview)
-
-        vm.pendingCleanup = nil
-        vm.cancelPendingCleanup()
-
-        XCTAssertNil(coordinator.pending)
-        XCTAssertEqual(coordinator.state, .idle)
-        XCTAssertEqual(vm.reviewTrayCount, 1)
     }
 
     /// Smart Scan's findings are stale mid-scan, and a cleanup would cancel that scan.
@@ -456,41 +383,12 @@ final class DiskAnalyzerViewModelTests: XCTestCase {
             isPackage: false, sizeBytes: finding.sizeBytes, itemCount: 1, modified: nil, kind: .folder
         ))
 
-        XCTAssertNotNil(vm.reviewCleanupBlockedReason)
-        vm.requestReviewCleanup()
-        XCTAssertNil(coordinator.pending)
-        XCTAssertEqual(coordinator.state, .idle)
+        XCTAssertEqual(vm.reviewCleanupBlockedReason, "Wait for Smart Scan to finish before cleaning.")
+        XCTAssertTrue(vm.isSmartScanRunning)
 
         scanRunning.send(false)
         XCTAssertNil(vm.reviewCleanupBlockedReason)
-        vm.requestReviewCleanup()
-        XCTAssertEqual(coordinator.pending, .diskReview)
-    }
-
-    /// A scan started after the sheet opened must also stop the confirm.
-    func testConfirmReviewCleanupCancelsWhenSmartScanStartedAfterRequest() {
-        let path = "/nonexistent/pare-test/Caches/tray"
-        let finding = makeFinding(path: path)
-        let scanRunning = CurrentValueSubject<Bool, Never>(false)
-        let coordinator = makeCoordinator()
-        let vm = DiskAnalyzerViewModel(
-            findingsProvider: { [finding] },
-            smartScanRunning: scanRunning.eraseToAnyPublisher(),
-            coordinator: coordinator
-        )
-        vm.addToReview(DiskEntry(
-            id: path, url: URL(fileURLWithPath: path), name: "tray", isDirectory: true,
-            isPackage: false, sizeBytes: finding.sizeBytes, itemCount: 1, modified: nil, kind: .folder
-        ))
-        vm.requestReviewCleanup()
-        XCTAssertEqual(coordinator.pending, .diskReview)
-
-        scanRunning.send(true)
-        vm.confirmReviewCleanup()
-
-        XCTAssertNil(coordinator.pending)
         XCTAssertEqual(coordinator.state, .idle)
-        XCTAssertEqual(vm.reviewTrayCount, 1)
     }
 
     /// Any cleanup on the shared coordinator must drop cached levels so trashed items disappear.
@@ -511,8 +409,7 @@ final class DiskAnalyzerViewModelTests: XCTestCase {
             .first { level in !level.entries.contains { $0.name == "trashable.bin" } }
             .sink { _ in reloaded.fulfill() }
         vm.addToReview(entry)
-        vm.requestReviewCleanup()
-        vm.confirmReviewCleanup()
+        coordinator.confirm(.diskReview, reportOnly: .none, findings: vm.reviewTrayFindings)
         await fulfillment(of: [reloaded], timeout: 10)
         subscription.cancel()
 
@@ -553,7 +450,7 @@ final class DiskAnalyzerViewModelTests: XCTestCase {
             .compactMap { $0?.entries.first { $0.name == folderName }?.itemCount }
             .first { $0 == 2 }
             .sink { _ in reloaded.fulfill() }
-        coordinator.confirm(.selected, findings: [findings[0]])
+        coordinator.confirm(.selected, reportOnly: .none, findings: [findings[0]])
         await fulfillment(of: [reloaded], timeout: 10)
         subscription.cancel()
 

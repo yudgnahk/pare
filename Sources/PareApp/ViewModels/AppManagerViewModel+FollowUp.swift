@@ -1,4 +1,3 @@
-import AppKit
 import Foundation
 import PareCore
 
@@ -65,11 +64,14 @@ extension AppManagerViewModel {
 
     /// Asks the app to quit, then runs the same uninstall with all its checks again.
     func quitAndContinue(_ app: InstalledApp) {
-        guard uninstallState == .finished, quittableAppIDs.contains(app.id),
+        guard uninstallState == .finished, busyCheck() == nil, quittableAppIDs.contains(app.id),
               let request = uninstallRequests.first(where: { $0.app.id == app.id }),
               let refused = uninstallOutcomes.first(where: { $0.id == app.id }) else { return }
-        uninstallOutcomes = uninstallOutcomes.filter { $0.id != app.id }
+        uninstallRunCount = 1
+        dropOlderScan()
+        // The state first: the task status then goes straight from Result to Progress.
         uninstallState = .uninstalling
+        uninstallOutcomes = uninstallOutcomes.filter { $0.id != app.id }
         Task {
             let result = await processQuitter.quit(appAt: app.path)
             if let problem = Self.quitProblem(result, app: app.name) {
@@ -112,12 +114,14 @@ extension AppUninstallError {
 // MARK: - Homebrew's record
 
 extension AppManagerViewModel {
+    /// Without the apps an Undo put back: Homebrew is right to list those.
     var managedAppsRemoved: [InstalledApp] {
-        uninstallOutcomes.filter { $0.isAppRemoved && $0.app.isHomebrewManaged }.map(\.app)
+        let back = UninstallTaskText.appsPutBack(uninstallRecords)
+        return uninstallOutcomes.filter { $0.isAppRemoved && $0.app.isHomebrewManaged && !back.contains($0.id) }.map(\.app)
     }
 
-    /// Looks up what Homebrew still lists; `closesWhenClean` ends a sheet that has nothing else to say.
-    func checkHomebrewRecords(closesWhenClean: Bool) {
+    /// Looks up what Homebrew still lists about the apps that were removed.
+    func checkHomebrewRecords() {
         let removed = managedAppsRemoved.filter { homebrewRecords[$0.id] == nil }
         guard !removed.isEmpty, let batchID = uninstallBatch?.id else { return }
         homebrewRecords = removed.reduce(into: homebrewRecords) { $0[$1.id] = .checking }
@@ -125,9 +129,10 @@ extension AppManagerViewModel {
             for app in removed {
                 let step = await readRecord(of: app)
                 guard uninstallBatch?.id == batchID else { return }
+                // An Undo or Try Again dropped the question meanwhile.
+                guard homebrewRecords[app.id] == .checking else { continue }
                 homebrewRecords[app.id] = step
             }
-            if closesWhenClean, managedAppsRemoved.allSatisfy({ homebrewRecords[$0.id] == nil }) { closeUninstallSheet() }
         }
     }
 
@@ -144,12 +149,18 @@ extension AppManagerViewModel {
     }
 
     func removeHomebrewRecord(of app: InstalledApp) {
-        guard let token = homebrewRecords[app.id]?.token, let batchID = uninstallBatch?.id else { return }
+        guard uninstallState != .undoing, let token = homebrewRecords[app.id]?.token,
+              let batchID = uninstallBatch?.id else { return }
+        if let running = busyCheck() {
+            homebrewRecords[app.id] = .failed(TaskBusyText.waiting(for: running), token: token)
+            return
+        }
         guard !homebrewIsBusy() else {
             homebrewRecords[app.id] = .failed(HomebrewManagerViewModel.busyText, token: token)
             return
         }
         homebrewRecords[app.id] = .removing
+        isRemovingRecord = true
         Task {
             let step: HomebrewRecordStep
             do {
@@ -162,50 +173,22 @@ extension AppManagerViewModel {
             } catch {
                 step = .failed("Homebrew could not remove its record.", token: token)
             }
+            isRemovingRecord = false
             onInstalledAppsChanged?()
-            guard uninstallBatch?.id == batchID else { return }
-            homebrewRecords[app.id] = step
+            finishRecordRemoval(of: app, step: step, batchID: batchID)
         }
     }
 }
 
-// MARK: - Updating
-
 extension AppManagerViewModel {
-    /// Homebrew updates the apps it installed; for others this opens the store or download page.
-    func updateApp(_ app: InstalledApp) {
-        updateFeedback = nil
-        guard app.isHomebrewManaged, let homebrew else { return openUpdatePage(of: app) }
-        // One at a time: a second answer must not replace the sheet the user is reading.
-        guard updatingAppIDs.isEmpty else { return }
-        updatingAppIDs = [app.id]
-        Task {
-            let answer = await homebrew.answer(forUpdateOf: app)
-            updatingAppIDs = []
-            switch answer {
-            case .offer(let offer):
-                // The uninstall sheet may have opened meanwhile, perhaps for this very app.
-                guard uninstallBatch == nil else { return }
-                if !homebrew.requestUpgrade(offer) { updateFeedback = HomebrewManagerViewModel.busyText }
-            case .notACask: openUpdatePage(of: app)
-            case .unavailable(let reason): updateFeedback = reason
-            }
+    /// On the app's row while its Result is open; after that only a failure is said, by the shell.
+    private func finishRecordRemoval(of app: InstalledApp, step: HomebrewRecordStep, batchID: UUID) {
+        // Try Again keeps the batch but drops the row's line.
+        if uninstallBatch?.id == batchID, homebrewRecords[app.id] == .removing {
+            homebrewRecords[app.id] = step
+        } else if case .failed(let reason, _) = step {
+            onRecordNotRemoved(app.name, reason)
         }
-    }
-
-    private func openUpdatePage(of app: InstalledApp) {
-        if let url = app.updateInfo?.updateURL {
-            NSWorkspace.shared.open(url)
-            updateFeedback = app.updateInfo?.channel == .mas
-                ? "Opened Mac App Store for \(app.name)"
-                : "Opened download page for \(app.name)"
-            return
-        }
-
-        // Last resort: reveal the app so the user can open it (many Sparkle apps
-        // check for updates on launch).
-        NSWorkspace.shared.selectFile(app.path, inFileViewerRootedAtPath: "")
-        updateFeedback = "No direct update link — revealed \(app.name) in Finder"
     }
 }
 
@@ -217,6 +200,8 @@ extension AppManagerViewModel {
 
     func loadIfNeeded() {
         guard loadState == .idle || needsReload, uninstallBatch == nil else { return }
+        // Marked stale while a scan runs: that scan began before the change.
+        dropOlderScan()
         loadApps()
     }
 }

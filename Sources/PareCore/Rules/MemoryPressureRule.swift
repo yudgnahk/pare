@@ -125,6 +125,10 @@ public struct MemoryPressureRule: ScanRule {
             sentences.append("\(shortageCount) memory shortages in the last 7 days.")
         }
         if let warning { sentences.append(warning) }
+        let times = shortageCount == 1 && !isCountFloor ? "Once this week" : "\(shortageCount)\(isCountFloor ? "+" : "") times this week"
+        let brief = DiagnosticBrief(
+            kind: .memoryPressure, title: "Mac ran out of memory", fact: warning == nil ? times : "Low disk makes it worse"
+        )
         return ScanFinding(
             category: category,
             riskLevel: riskLevel,
@@ -133,7 +137,9 @@ public struct MemoryPressureRule: ScanRule {
             sizeBytes: 0,
             lastUsed: event.date,
             confidence: confidence,
-            annotations: [.explainOnly(action: "Quit memory-heavy apps such as \(largest)"), .noteAction(.showProcesses(pids: []))]
+            annotations: [
+                .explainOnly(action: "Quit memory-heavy apps such as \(largest)"), .noteAction(.showProcesses(pids: [])), .brief(brief),
+            ]
         )
     }
 

@@ -25,14 +25,6 @@ public enum FullDiskAccessChecker {
         "Library/Application Support/Knowledge",
     ]
 
-    /// Prefer modern Privacy & Security deep link; fall back to legacy System Preferences URL.
-    public static var systemSettingsURLs: [URL] {
-        [
-            URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles"),
-            URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"),
-        ].compactMap { $0 }
-    }
-
     /// Access status from injected callbacks; `fileExists` matters only when listing fails without a permission error.
     public static func status(
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,

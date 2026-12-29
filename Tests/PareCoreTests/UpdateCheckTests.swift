@@ -8,11 +8,13 @@ final class UpdateCheckTests: XCTestCase {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("UpdateCheck-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         StubURLProtocol.responses = [:]
+        FeedStubProtocol.answers = [:]
     }
 
     override func tearDownWithError() throws {
         try? FileManager.default.removeItem(at: root)
         StubURLProtocol.responses = [:]
+        FeedStubProtocol.answers = [:]
     }
 
     // MARK: - Fixtures
@@ -46,10 +48,23 @@ final class UpdateCheckTests: XCTestCase {
         )
     }
 
-    private func check(_ apps: [InstalledApp], system: String = "14.0") async -> UpdateCheckReport {
+    private func check(
+        _ apps: [InstalledApp], system: String = "14.0", feedByteLimit: Int = OutdatedChecker.feedByteLimit
+    ) async -> UpdateCheckReport {
         let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [StubURLProtocol.self]
-        return await OutdatedChecker(session: URLSession(configuration: configuration), systemVersion: system).checkAll(apps)
+        configuration.protocolClasses = [FeedStubProtocol.self, StubURLProtocol.self]
+        let checker = OutdatedChecker(
+            session: URLSession(configuration: configuration), systemVersion: system, feedByteLimit: feedByteLimit
+        )
+        return await checker.checkAll(apps)
+    }
+
+    private static let newerItem = "<item><sparkle:version>432</sparkle:version></item>"
+
+    /// One feed cut into three pieces, as a slow server sends it.
+    private func pieces(of data: Data) -> [Data] {
+        let third = data.count / 3
+        return [data.prefix(third), data.dropFirst(third).prefix(third), data.dropFirst(2 * third)].map { Data($0) }
     }
 
     // MARK: - Feeds
@@ -177,4 +192,146 @@ final class UpdateCheckTests: XCTestCase {
         XCTAssertEqual(report.updates[current.id]?.hasUpdate, false)
         XCTAssertEqual(report.checkedCount, 2)
     }
+
+    // MARK: - Feed size and address
+
+    func testReadingStopsOneByteAfterTheLimit() async throws {
+        let counter = PullCounter()
+
+        let data = try await CappedFeedReader.read(CountedBytes(total: 100, counter: counter), limit: 10)
+
+        XCTAssertNil(data)
+        XCTAssertEqual(counter.count, 11, "the other 89 bytes were never asked for")
+    }
+
+    func testAStreamExactlyAtTheLimitIsReadWhole() async throws {
+        let counter = PullCounter()
+
+        let data = try await CappedFeedReader.read(CountedBytes(total: 10, counter: counter), limit: 10)
+
+        XCTAssertEqual(data?.count, 10)
+        XCTAssertEqual(counter.count, 10)
+    }
+
+    func testAFeedThatPassesTheLimitWhileItArrivesCouldNotBeChecked() async throws {
+        let body = feed(Self.newerItem)
+        FeedStubProtocol.answers["https://stub.invalid/large.xml"] = .pieces(pieces(of: body))
+        let app = try makeApp("Large", feed: "https://stub.invalid/large.xml")
+
+        let report = await check([app], feedByteLimit: body.count - 1)
+
+        XCTAssertTrue(report.updates.isEmpty)
+        XCTAssertEqual(report.summary, "No updates found. 0 of 1 apps could be checked.")
+    }
+
+    func testAFeedExactlyAtTheLimitIsChecked() async throws {
+        let body = feed(Self.newerItem)
+        FeedStubProtocol.answers["https://stub.invalid/fits.xml"] = .pieces(pieces(of: body))
+        let app = try makeApp("Fits", feed: "https://stub.invalid/fits.xml")
+
+        let report = await check([app], feedByteLimit: body.count)
+
+        XCTAssertEqual(report.updates[app.id]?.hasUpdate, true)
+        XCTAssertEqual(report.summary, "1 update found. 1 of 1 apps could be checked.")
+    }
+
+    func testTheAddressAfterARedirectDecidesWhetherTheFeedIsSecure() async throws {
+        let secure = try XCTUnwrap(URL(string: "https://stub.invalid/moved.xml"))
+        let plain = try XCTUnwrap(URL(string: "http://stub.invalid/plain.xml"))
+        FeedStubProtocol.answers["http://stub.invalid/up.xml"] = .redirect(secure)
+        FeedStubProtocol.answers[secure.absoluteString] = .pieces([feed(Self.newerItem)])
+        FeedStubProtocol.answers["https://stub.invalid/down.xml"] = .redirect(plain)
+        FeedStubProtocol.answers[plain.absoluteString] = .pieces([feed(Self.newerItem)])
+        let up = try makeApp("Up", feed: "http://stub.invalid/up.xml")
+        let down = try makeApp("Down", feed: "https://stub.invalid/down.xml")
+
+        let report = await check([up, down])
+
+        XCTAssertEqual(report.updates[up.id]?.feedURL?.absoluteString, secure.absoluteString)
+        XCTAssertEqual(report.updates[up.id]?.isFeedSecure, true)
+        XCTAssertEqual(report.updates[down.id]?.feedURL?.absoluteString, plain.absoluteString)
+        XCTAssertEqual(report.updates[down.id]?.isFeedSecure, false)
+    }
+
+    func testAFeedWithoutARedirectKeepsItsAddressAndTheStoreHasNone() async throws {
+        StubURLProtocol.responses["https://stub.invalid/direct.xml"] = feed(Self.newerItem)
+        StubURLProtocol.responses["https://itunes.apple.com/lookup"] = Data(#"""
+        {"results": [{"bundleId": "com.example.store", "version": "2.0", "kind": "mac-software", "minimumOsVersion": "13.0"}]}
+        """#.utf8)
+        let direct = try makeApp("Direct", feed: "https://stub.invalid/direct.xml")
+        let store = try makeApp("Store", isMAS: true)
+
+        let report = await check([direct, store])
+
+        XCTAssertEqual(report.updates[direct.id]?.feedURL?.absoluteString, "https://stub.invalid/direct.xml")
+        XCTAssertEqual(report.updates[direct.id]?.isFeedSecure, true)
+        XCTAssertNotNil(report.updates[store.id])
+        XCTAssertNil(report.updates[store.id]?.feedURL)
+        XCTAssertEqual(report.updates[store.id]?.isFeedSecure, false)
+    }
+}
+
+// MARK: - Stubs
+
+/// Answers in pieces or with a redirect; other addresses fall through to `StubURLProtocol`.
+final class FeedStubProtocol: URLProtocol {
+    enum Answer {
+        case pieces([Data])
+        case redirect(URL)
+    }
+
+    nonisolated(unsafe) static var answers: [String: Answer] = [:]
+
+    override class func canInit(with request: URLRequest) -> Bool {
+        request.url.map { answers[$0.absoluteString] != nil } ?? false
+    }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url, let answer = Self.answers[url.absoluteString] else {
+            client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
+            return
+        }
+        switch answer {
+        case .redirect(let target):
+            let response = HTTPURLResponse(
+                url: url, statusCode: 302, httpVersion: nil, headerFields: ["Location": target.absoluteString]
+            )!
+            client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: target), redirectResponse: response)
+        case .pieces(let pieces):
+            let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            pieces.forEach { client?.urlProtocol(self, didLoad: $0) }
+            client?.urlProtocolDidFinishLoading(self)
+        }
+    }
+
+    override func stopLoading() {}
+}
+
+private final class PullCounter: @unchecked Sendable {
+    var count = 0
+}
+
+/// Hands out bytes one at a time and counts how many were asked for.
+private struct CountedBytes: AsyncSequence {
+    typealias Element = UInt8
+
+    let total: Int
+    let counter: PullCounter
+
+    struct AsyncIterator: AsyncIteratorProtocol {
+        var left: Int
+        let counter: PullCounter
+
+        mutating func next() async -> UInt8? {
+            guard left > 0 else { return nil }
+            left -= 1
+            counter.count += 1
+            return 0x20
+        }
+    }
+
+    func makeAsyncIterator() -> AsyncIterator { AsyncIterator(left: total, counter: counter) }
 }

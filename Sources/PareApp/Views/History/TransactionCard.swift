@@ -4,6 +4,7 @@ import SwiftUI
 /// One past clean or uninstall: a header row and, when expanded, its items and why others stayed.
 struct TransactionCard: View {
     @Environment(\.pareDisplayScale) private var scale
+    @Environment(\.runningTaskLabel) private var runningTask
     let transaction: CleanupTransaction
     let summary: HistoryRecordSummary
     let isExpanded: Bool
@@ -49,7 +50,7 @@ struct TransactionCard: View {
 
             Spacer()
 
-            if let bytes = summary.sizeBytes {
+            if let bytes = summary.sizeBytes, bytes > 0 {
                 Text(formatBytes(bytes))
                     .font(scale.font(15, weight: .bold, design: .rounded))
                     .foregroundStyle(AppTheme.textPrimary)
@@ -121,6 +122,7 @@ struct TransactionCard: View {
                         .font(scale.font(12, weight: .semibold))
                         .foregroundStyle(AppTheme.accent)
                         .disabled(!canRestore)
+                        .waits(for: runningTask)
                 }
             }
             .padding(.horizontal, 10)
@@ -132,6 +134,7 @@ struct TransactionCard: View {
 
 private struct CleanupItemRow: View {
     @Environment(\.pareDisplayScale) private var scale
+    @Environment(\.runningTaskLabel) private var runningTask
     let item: CleanupItem
     let status: HistoryItemStatus
     /// Why the last restore left this item in the Trash.
@@ -153,9 +156,12 @@ private struct CleanupItemRow: View {
 
             Spacer()
 
-            Text(formatBytes(item.sizeBytes))
-                .font(scale.font(11, weight: .bold, design: .rounded))
-                .foregroundStyle(AppTheme.textSecondary)
+            // A link has no size of its own.
+            if item.sizeBytes > 0 {
+                Text(formatBytes(item.sizeBytes))
+                    .font(scale.font(11, weight: .bold, design: .rounded))
+                    .foregroundStyle(AppTheme.textSecondary)
+            }
 
             if let label = status.label {
                 Text(label)
@@ -169,6 +175,7 @@ private struct CleanupItemRow: View {
                     .font(scale.font(12, weight: .semibold))
                     .foregroundStyle(AppTheme.accent)
                     .disabled(!canRestore)
+                    .waits(for: runningTask)
             }
         }
         .padding(.horizontal, 10)

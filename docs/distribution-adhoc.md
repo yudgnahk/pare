@@ -51,7 +51,7 @@ The x86_64 slice is checked with `lipo` and `codesign` but has never been run: t
 
 ## Full Disk Access — re-grant after every update
 
-Pare needs **System Settings → Privacy & Security → Full Disk Access** to read protected Library paths. macOS ties the grant to the app's *designated requirement*. For an ad-hoc signature that requirement is just the code hash:
+Pare needs **System Settings → Privacy & Security → Full Disk Access** to read protected Library paths: some browser data, device backups, the Trash and other apps' files. macOS ties the grant to the app's *designated requirement*. For an ad-hoc signature that requirement is just the code hash:
 
 ```
 $ codesign -d -r- Pare.app
@@ -61,12 +61,17 @@ $ codesign -d -r- Pare.app
 So **any build whose code changed has a new identity and loses the previous grant.** (Rebuilding identical source reproduced the same cdhash in testing, so only a real update triggers this.) After each update:
 
 1. Open Full Disk Access, remove the old **Pare** entry (select it, click **−**).
-2. Click **+**, add `/Applications/Pare.app`, and make sure the toggle is on.
-3. Quit and reopen Pare.
+2. macOS 13 to 27.2: click **+**, add `/Applications/Pare.app`, and make sure the toggle is on.
+   macOS 27.3 and later: follow steps 2 to 5 of Pare's card (**Show Steps**):
+   - Click +, then choose Pare in Applications.
+   - Click Bypass System Protections, not Choose Folders. Click OK for each of the three warnings.
+   - Click Turn On Full Disk Access, enter your password, click Modify Settings.
+   - Click Quit Now, then open Pare again.
+3. Quit and reopen Pare (on macOS 27.3 the last step already did).
 
 To clear a stale entry from the terminal instead: `tccutil reset SystemPolicyAllFiles com.yudgnahk.pare`, then grant again as above. This wipes every Full Disk Access grant for that bundle id, including one held by a `make run-app` build (same id, different signature).
 
-Without a fresh grant, scans of protected folders silently return less data and Pare shows its Full Disk Access coaching banner.
+Without a fresh grant, scans still work but return less, Pare shows its "Full Disk Access is off" card, and the results name the places it could not read.
 
 To stop this, sign releases with a stable self-signed certificate: see [distribution-selfsigned.md](distribution-selfsigned.md).
 

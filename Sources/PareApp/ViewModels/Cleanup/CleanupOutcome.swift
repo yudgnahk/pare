@@ -1,7 +1,7 @@
 import Foundation
 import PareCore
 
-/// What a finished clean really did, for the result card and banner.
+/// What a finished clean really did, for its Result.
 struct CleanupOutcome: Equatable, Sendable {
     let totals: CleanupRouteTotals
     /// Permanent deletes that started and did not finish.

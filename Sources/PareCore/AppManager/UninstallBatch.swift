@@ -137,11 +137,11 @@ public struct UninstallScope: Sendable, Equatable {
     public let otherCopyPaths: [String]
 }
 
-/// The apps in one uninstall sheet; every change returns a new batch with the same `id`.
+/// The apps of one uninstall task; every change returns a new batch with the same `id`.
 public struct UninstallBatch: Identifiable, Sendable {
     public let id: UUID
     public let items: [AppUninstallItem]
-    /// Apps removed earlier in this sheet; the data they left is still theirs.
+    /// Apps removed earlier in this task; the data they left is still theirs.
     private let removedBundleIDs: Set<String>
 
     /// System apps are left out; repeated rows are listed once.
@@ -170,7 +170,7 @@ public struct UninstallBatch: Identifiable, Sendable {
         return !open.contains { $0.bundleState == .movable } && open.contains { $0.bundleState == .gone }
     }
 
-    /// What the sheet asks before anything moves.
+    /// What the Review asks before anything moves.
     public var question: String {
         guard cleansOnlyLeftovers else { return "Uninstall \(Self.names(items))?" }
         let gone = items.filter { $0.blockedReason == nil && $0.bundleState == .gone }

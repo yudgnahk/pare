@@ -33,7 +33,14 @@ final class ICloudStuckUploadsRuleTests: XCTestCase {
             "Desktop and Documents aren't backed up to iCloud for 56+ days — \(size) (3 items) waiting because "
                 + "iCloud storage is full; free some up, or turn off Desktop & Documents in iCloud Drive settings"
         )
-        XCTAssertEqual(finding.annotations, [.explainOnly(action: ICloudStuckUploadsRule.action), .noteAction(.openICloudStorage)])
+        XCTAssertEqual(finding.annotationsWithoutBrief, [.explainOnly(action: ICloudStuckUploadsRule.action), .noteAction(.openICloudStorage)])
+        let brief = assertBrief(finding, kind: .iCloudStuckUploads)
+        XCTAssertEqual(brief?.title, "iCloud is full, uploads stopped")
+        XCTAssertEqual(brief?.fact, "56+ days")
+        XCTAssertEqual(
+            brief?.secondLine,
+            "Desktop and Documents: \(size) (3 items) waiting. Or turn off Desktop & Documents in iCloud Drive."
+        )
     }
 
     func testFindingNeverNamesFilesOrSubfolders() async throws {

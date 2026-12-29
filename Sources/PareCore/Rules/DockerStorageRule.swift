@@ -10,10 +10,28 @@ public struct DockerStorageRule: ScanRule {
     public let riskLevel: RiskLevel = .safe
     public let confidence: Double = 0.90
 
-    public init() {}
+    private let list: KnownFolderAccess.Lister
+
+    /// `list` is injected so tests can deny a folder without touching permissions.
+    public init(list: @escaping KnownFolderAccess.Lister = KnownFolderAccess.fileSystemLister) {
+        self.list = list
+    }
 
     public func targetDirectories(environment: ScanEnvironment) -> [URL] { [] }
     public func include(fileURL: URL, resourceValues: URLResourceValues) -> Bool { false }
+
+    /// Docker's own folders: macOS 27 refuses another app's containers without asking.
+    private static let containerFolders = [
+        "Library/Containers/com.docker.docker", "Library/Group Containers/group.com.docker",
+    ]
+
+    public func customScanResult(environment: ScanEnvironment) async throws -> ScanRuleResult? {
+        let folders = Self.containerFolders.map { environment.homeDirectory.appending(path: $0) }
+        return ScanRuleResult(
+            findings: await customScan(environment: environment) ?? [],
+            unreadablePaths: KnownFolderAccess.deniedPaths(among: folders, list: list)
+        )
+    }
 
     public func customScan(environment: ScanEnvironment) async -> [ScanFinding]? {
         let home = environment.homeDirectory

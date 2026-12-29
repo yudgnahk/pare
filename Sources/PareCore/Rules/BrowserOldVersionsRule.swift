@@ -11,11 +11,11 @@ public struct BrowserOldVersionsRule: ScanRule {
     public let confidence: Double = 0.9
 
     public static let defaultMinimumBytes: Int64 = 100 * 1024 * 1024
-    static let browsers: [(app: String, framework: String)] = [
-        ("Google Chrome", "Google Chrome Framework"),
-        ("Google Chrome Beta", "Google Chrome Framework"),
-        ("Microsoft Edge", "Microsoft Edge Framework"),
-        ("Brave Browser", "Brave Browser Framework"),
+    static let browsers: [(app: String, framework: String, bundleID: String, shortName: String)] = [
+        ("Google Chrome", "Google Chrome Framework", "com.google.Chrome", "Chrome"),
+        ("Google Chrome Beta", "Google Chrome Framework", "com.google.Chrome.beta", "Chrome Beta"),
+        ("Microsoft Edge", "Microsoft Edge Framework", "com.microsoft.edgemac", "Edge"),
+        ("Brave Browser", "Brave Browser Framework", "com.brave.Browser", "Brave"),
     ]
 
     public static func action(for app: String) -> String { "Quit and reopen \(app) to finish its update" }
@@ -49,7 +49,14 @@ public struct BrowserOldVersionsRule: ScanRule {
                     sizeBytes: bytes,
                     lastUsed: nil,
                     confidence: confidence,
-                    annotations: [.explainOnly(action: action)],
+                    annotations: [
+                        .explainOnly(action: action),
+                        .noteAction(.openApp(bundleID: browser.bundleID, name: browser.shortName)),
+                        .brief(DiagnosticBrief(
+                            kind: .browserOldVersions, title: "Reopen \(browser.shortName) to finish its update",
+                            fact: DiagnosticBrief.sizeFact(bytes: bytes, isComplete: sizes.allSatisfy(\.isComplete))
+                        )),
+                    ],
                     isSizeComplete: sizes.allSatisfy(\.isComplete)
                 )
             }

@@ -83,16 +83,12 @@ public struct SystemSample: Sendable, Equatable {
     public var swapTotalBytes: UInt64?
     public var gpuPercent: Double?
     public var network: NetworkCounters?
-    public var cpuTemperatureCelsius: Double?
-    /// Nil when fans can't be read; 0 fans means a fanless Mac.
-    public var fanCount: Int?
-    public var fanRPM: Double?
     public var thermal: ThermalLevel
 
     public init(
         monotonicNanos: UInt64, cpu: CPUTicks? = nil, memory: MemoryCounters? = nil, memoryTotalBytes: UInt64? = nil,
         pressureLevel: Int32? = nil, swapUsedBytes: UInt64? = nil, swapTotalBytes: UInt64? = nil, gpuPercent: Double? = nil,
-        network: NetworkCounters? = nil, cpuTemperatureCelsius: Double? = nil, fanCount: Int? = nil, fanRPM: Double? = nil,
+        network: NetworkCounters? = nil,
         thermal: ThermalLevel = .nominal
     ) {
         self.monotonicNanos = monotonicNanos
@@ -104,9 +100,6 @@ public struct SystemSample: Sendable, Equatable {
         self.swapTotalBytes = swapTotalBytes
         self.gpuPercent = gpuPercent
         self.network = network
-        self.cpuTemperatureCelsius = cpuTemperatureCelsius
-        self.fanCount = fanCount
-        self.fanRPM = fanRPM
         self.thermal = thermal
     }
 }
@@ -123,16 +116,13 @@ public struct SystemVitalsReading: Sendable, Equatable {
     public var networkInterface: String?
     public var networkInBytesPerSecond: Double?
     public var networkOutBytesPerSecond: Double?
-    public var cpuTemperatureCelsius: Double?
-    public var fanCount: Int?
-    public var fanRPM: Double?
     public var thermal: ThermalLevel
 
     public init(
         cpuPercent: Double? = nil, gpuPercent: Double? = nil, memoryUsedBytes: UInt64? = nil, memoryTotalBytes: UInt64? = nil,
         memoryPressure: MemoryPressure? = nil, swapUsedBytes: UInt64? = nil, swapTotalBytes: UInt64? = nil,
         networkInterface: String? = nil, networkInBytesPerSecond: Double? = nil, networkOutBytesPerSecond: Double? = nil,
-        cpuTemperatureCelsius: Double? = nil, fanCount: Int? = nil, fanRPM: Double? = nil, thermal: ThermalLevel = .nominal
+        thermal: ThermalLevel = .nominal
     ) {
         self.cpuPercent = cpuPercent
         self.gpuPercent = gpuPercent
@@ -144,9 +134,6 @@ public struct SystemVitalsReading: Sendable, Equatable {
         self.networkInterface = networkInterface
         self.networkInBytesPerSecond = networkInBytesPerSecond
         self.networkOutBytesPerSecond = networkOutBytesPerSecond
-        self.cpuTemperatureCelsius = cpuTemperatureCelsius
-        self.fanCount = fanCount
-        self.fanRPM = fanRPM
         self.thermal = thermal
     }
 }
@@ -188,9 +175,6 @@ public enum SystemVitals {
             swapUsedBytes: current.swapUsedBytes,
             swapTotalBytes: current.swapTotalBytes,
             networkInterface: current.network?.interface,
-            cpuTemperatureCelsius: current.cpuTemperatureCelsius,
-            fanCount: current.fanCount,
-            fanRPM: current.fanRPM,
             thermal: current.thermal
         )
         if let used = reading.memoryUsedBytes, let total = reading.memoryTotalBytes, used > total {
@@ -211,8 +195,6 @@ public enum SystemVitals {
 
 public protocol SystemSampling: Sendable {
     func sample() -> SystemSample
-    /// Releases anything held open between samples (the SMC connection).
-    func close()
 }
 
 /// Samples the machine only while the Processes tab is visible; keeps the last sample for rates.
@@ -232,9 +214,5 @@ public actor SystemVitalsMonitor {
         let baseline = previous.flatMap { current.monotonicNanos &- $0.monotonicNanos <= Self.maxBaselineAgeNanos ? $0 : nil }
         previous = current
         return SystemVitals.reading(previous: baseline, current: current)
-    }
-
-    public func close() {
-        sampler.close()
     }
 }

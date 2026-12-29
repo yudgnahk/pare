@@ -1,7 +1,7 @@
 import SwiftUI
 import PareCore
 
-/// One clean category: header with a checkbox that ticks safe rows only and `selected / total`, its rows, then the fold row.
+/// One clean category: header with a checkbox for all its rows and its total, its rows, then the fold row.
 struct CleanSectionView: View {
     @ObservedObject var viewModel: ScanDashboardViewModel
     let section: CleanSection
@@ -10,17 +10,21 @@ struct CleanSectionView: View {
     var body: some View {
         let group = section.group
         let isExpanded = viewModel.isCleanExpanded(group)
+        let tick = viewModel.sectionTick(section)
+        let title = ScanDashboardViewModel.cleanTitle(group)
         VStack(alignment: .leading, spacing: 6) {
             DisclosureSelectRow(
                 style: .category,
-                title: ScanDashboardViewModel.cleanTitle(group),
-                subtitle: ScanDashboardViewModel.cleanSubtitle(group),
-                subtitleHelp: ScanDashboardViewModel.cleanSubtitleHelp(group),
+                title: title,
+                subtitle: ScanDashboardViewModel.cleanVisibleSubtitle(group),
+                help: ScanDashboardViewModel.cleanHeaderHelp(group),
                 sizeText: viewModel.cleanSizeText(section),
+                spokenSize: viewModel.cleanSpokenSize(section),
                 isExpanded: isExpanded,
                 selection: TriSelectionState(viewModel.cleanSelectionState(section)),
-                isSelectable: viewModel.canToggleCleanSection(section),
-                selectHelp: viewModel.cleanSelectHelp(safeFolderIds: section.safeFolderIds),
+                isSelectable: tick.isOffered,
+                selectHelp: tick.help,
+                selectLabel: tick.label(title: title),
                 onToggleSelect: { viewModel.toggleCleanSection(section) },
                 onToggleExpand: { viewModel.toggleCleanExpanded(group) }
             ) {
@@ -31,16 +35,24 @@ struct CleanSectionView: View {
             }
         }
         .padding(8)
-        .background(
-            RoundedRectangle(cornerRadius: AppTheme.Radius.md, style: .continuous)
-                .fill(AppTheme.Hairline.faint.opacity(isExpanded ? 1 : 0.5))
-        )
+        .background(block(isExpanded: isExpanded))
+    }
+
+    /// An outline ties an open section's rows to its own header, not to the closed one above.
+    private func block(isExpanded: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: AppTheme.Radius.md, style: .continuous)
+        return shape
+            .fill(AppTheme.Hairline.faint.opacity(isExpanded ? 1 : 0.5))
+            .overlay(shape.strokeBorder(isExpanded ? AppTheme.Hairline.strong : .clear, lineWidth: 1))
     }
 
     private var rows: some View {
         VStack(spacing: 5) {
+            if let picks = viewModel.reviewPicksBar(for: section) {
+                ReviewPicksBar(viewModel: viewModel, content: picks)
+            }
             ForEach(section.rows) { rowView($0) }
-            if section.hiddenRowCount > 0 { moreText(section.hiddenRowCount) }
+            if section.hiddenRowCount > 0 { moreButton(section.hiddenRowCount, isSmall: false) }
             if section.smallRowCount > 0 { smallRows }
         }
         .padding(.leading, 8)
@@ -51,16 +63,19 @@ struct CleanSectionView: View {
     private var smallRows: some View {
         let group = section.group
         let isExpanded = viewModel.isSmallRowsExpanded(group)
+        let tick = viewModel.smallRowsTick(section)
+        let title = ScanDashboardViewModel.smallRowsTitle(section.smallRowCount)
         DisclosureSelectRow(
             style: .tool,
-            title: ScanDashboardViewModel.smallRowsTitle(section.smallRowCount),
+            title: title,
             sizeText: ScanReportPresenter.formatFindingSize(
                 bytes: section.smallBytes, isComplete: !section.smallHasPartialSize
             ),
             isExpanded: isExpanded,
             selection: TriSelectionState(viewModel.smallRowsSelectionState(section)),
-            isSelectable: viewModel.canToggleSmallRows(section),
-            selectHelp: viewModel.cleanSelectHelp(safeFolderIds: section.smallSafeFolderIds),
+            isSelectable: tick.isOffered,
+            selectHelp: tick.help,
+            selectLabel: tick.label(title: "\(title) of \(ScanDashboardViewModel.cleanTitle(group))"),
             onToggleSelect: { viewModel.toggleSmallRows(section) },
             onToggleExpand: { viewModel.toggleSmallRowsExpanded(group) }
         ) {
@@ -72,7 +87,7 @@ struct CleanSectionView: View {
         if isExpanded {
             VStack(spacing: 5) {
                 ForEach(section.smallRows) { rowView($0) }
-                if section.hiddenSmallRowCount > 0 { moreText(section.hiddenSmallRowCount) }
+                if section.hiddenSmallRowCount > 0 { moreButton(section.hiddenSmallRowCount, isSmall: true) }
             }
             .padding(.leading, 12)
         }
@@ -96,13 +111,16 @@ struct CleanSectionView: View {
         )
     }
 
-    private func moreText(_ count: Int) -> some View {
-        Text("+\(count) more")
-            .font(scale.micro)
-            .foregroundStyle(AppTheme.textTertiary)
+    private func moreButton(_ left: Int, isSmall: Bool) -> some View {
+        let list = CleanRowList(group: section.group, isSmall: isSmall)
+        return Button(ScanDashboardViewModel.showMoreTitle(left: left)) { viewModel.showMoreRows(of: list) }
+            .buttonStyle(.borderless)
+            .font(scale.caption)
+            .foregroundStyle(AppTheme.accentText)
+            .accessibilityLabel(ScanDashboardViewModel.showMoreLabel(left: left, of: list))
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.leading, 30)
-            .padding(.top, 2)
+            .padding(.vertical, 4)
     }
 
     static func iconStyle(_ group: CleanCategory) -> (symbol: String, tint: Color) {

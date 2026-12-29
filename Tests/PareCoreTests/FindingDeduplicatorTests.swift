@@ -8,7 +8,8 @@ final class FindingDeduplicatorTests: XCTestCase {
         risk: RiskLevel = .safe,
         category: ScanCategory = .userCaches,
         reason: String = "reason",
-        size: Int64 = 100
+        size: Int64 = 100,
+        note kind: DiagnosticKind? = nil
     ) -> ScanFinding {
         ScanFinding(
             category: category,
@@ -17,7 +18,8 @@ final class FindingDeduplicatorTests: XCTestCase {
             path: path,
             sizeBytes: size,
             lastUsed: nil,
-            confidence: 1.0
+            confidence: 1.0,
+            annotations: kind.map { [.brief(DiagnosticBrief(kind: $0, title: "note"))] } ?? []
         )
     }
 
@@ -173,12 +175,39 @@ final class FindingDeduplicatorTests: XCTestCase {
     func testDiagnosticsInsideCleanableFolderDoNotRaiseIt() {
         let result = dedupe([
             (0, finding("/a/cache", reason: "cache")),
-            (1, finding("/a/cache/held.db", risk: .advanced, category: .diagnostics, reason: "restart X")),
+            (1, finding("/a/cache/held.db", risk: .advanced, category: .diagnostics, reason: "restart X", note: .deletedOpenFiles)),
         ])
 
         XCTAssertEqual(result.map(\.path), ["/a/cache", "/a/cache/held.db"])
         XCTAssertEqual(result.first?.riskLevel, .safe)
         XCTAssertEqual(result.first?.reason, "cache")
+    }
+
+    func testAFolderAroundAFileToKeepIsReportOnly() {
+        for risk in [RiskLevel.safe, .review] {
+            let result = dedupe([
+                (0, finding("/a/shop/build", risk: risk, category: .projectArtifacts, reason: "build")),
+                (1, finding("/a/shop/dist", risk: risk, category: .projectArtifacts, reason: "dist")),
+                (2, finding("/a/shop/build/db/dump.sql", risk: .advanced, category: .diagnostics, note: .largeFiles)),
+            ])
+
+            XCTAssertEqual(result.map(\.riskLevel), [.advanced, risk, .advanced], "\(risk)")
+            XCTAssertEqual(result.first?.reportOnlyInside, ReportOnlyNote(name: "dump.sql", isFile: true))
+            XCTAssertEqual(result.first?.reason, "build Holds a file Pare only reports: dump.sql")
+            XCTAssertNil(result[1].reportOnlyInside)
+        }
+    }
+
+    func testANoteOnTheFolderItselfDoesNotHoldIt() {
+        let result = dedupe([
+            (0, finding("/a/shop/node_modules", risk: .review, category: .projectArtifacts)),
+            (1, finding("/a/shop/node_modules", risk: .advanced, category: .diagnostics, note: .npmDuplicateDependencies)),
+            (2, finding("/a/Downloads/old.dmg", risk: .review)),
+            (3, finding("/a/Downloads/old.dmg", risk: .advanced, category: .diagnostics, note: .largeFiles)),
+        ])
+
+        XCTAssertEqual(result.map(\.riskLevel), [.review, .advanced, .review, .advanced])
+        XCTAssertTrue(result.allSatisfy { $0.reportOnlyInside == nil })
     }
 
     func testDiagnosticsFolderNeitherSwallowsNorLiftsCleanableChild() {

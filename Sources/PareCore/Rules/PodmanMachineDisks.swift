@@ -50,6 +50,7 @@ extension VMDiskImagesRule {
                 folder: disk.url, disks: [disk],
                 headline: "Podman machine disk \"\(fileName)\"",
                 action: "No Podman machine config found for this disk; check `podman machine ls`",
+                title: "Podman disk \"\(fileName)\"", button: .copyCommand("podman machine ls"),
                 isFile: true
             )
         }
@@ -57,6 +58,8 @@ extension VMDiskImagesRule {
             folder: disk.url, disks: [disk],
             headline: "Podman machine \"\(name)\" disk",
             action: "Run `podman machine rm \(name)` if you no longer need it",
+            title: "Podman VM \"\(name)\"",
+            button: DiagnosticCommand.make("podman machine rm", name: name).map(DiagnosticAction.copyCommand),
             isFile: true
         )
     }

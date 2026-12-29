@@ -4,19 +4,15 @@ import IOKit
 import SystemConfiguration
 
 /// Reads the machine through public Mach, sysctl and IOKit calls; no root, no spawned process.
-public final class LiveSystemSampler: SystemSampling, @unchecked Sendable {
-    private let lock = NSLock()
+public final class LiveSystemSampler: SystemSampling {
     private let host = mach_host_self()
     private let memoryTotal: UInt64?
-    private var smc: SMCReader?
-    private var smcFailed = false
 
     public init() {
         memoryTotal = Self.sysctlValue("hw.memsize", as: UInt64.self)
     }
 
     public func sample() -> SystemSample {
-        lock.lock(); defer { lock.unlock() }
         var sample = SystemSample(monotonicNanos: clock_gettime_nsec_np(CLOCK_UPTIME_RAW))
         sample.cpu = cpuTicks()
         sample.memory = memoryCounters()
@@ -28,21 +24,7 @@ public final class LiveSystemSampler: SystemSampling, @unchecked Sendable {
         sample.gpuPercent = Self.gpuUtilization()
         sample.network = Self.primaryNetworkCounters()
         sample.thermal = ThermalLevel(ProcessInfo.processInfo.thermalState)
-        if smc == nil, !smcFailed {
-            smc = SMCReader()
-            smcFailed = smc == nil
-        }
-        if let smc {
-            sample.cpuTemperatureCelsius = smc.cpuTemperature()
-            (sample.fanCount, sample.fanRPM) = smc.fans()
-        }
         return sample
-    }
-
-    public func close() {
-        lock.lock(); defer { lock.unlock() }
-        smc = nil
-        smcFailed = false
     }
 
     private func cpuTicks() -> CPUTicks? {

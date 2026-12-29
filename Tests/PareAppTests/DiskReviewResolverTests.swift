@@ -171,6 +171,23 @@ final class DiskReviewResolverTests: XCTestCase {
         }
     }
 
+    func testAFolderHeldForWhatIsInsideSaysSoOnlyForItself() {
+        let note = ReportOnlyNote(name: "dump.sql", isFile: true)
+        let held = ScanFinding(
+            category: .projectArtifacts, riskLevel: .advanced, reason: "test fixture", path: "/Users/k/Code/shop/build",
+            sizeBytes: 1_024, lastUsed: nil, confidence: 1.0, annotations: [.holdsReportOnly(note)]
+        )
+
+        guard case .holdsReportOnly(note) = DiskReviewResolver.resolve(entryPath: held.path, findings: [held]) else {
+            return XCTFail("expected .holdsReportOnly")
+        }
+        for path in ["/Users/k/Code/shop", "/Users/k/Code/shop/build/db"] {
+            guard case .notCandidate = DiskReviewResolver.resolve(entryPath: path, findings: [held]) else {
+                return XCTFail("expected .notCandidate for \(path)")
+            }
+        }
+    }
+
     func testAdvancedFindingNeverAppearsInCoveredList() {
         let advanced = makeFinding(path: "/Users/k/Library/Caches/foo", riskLevel: .advanced)
         let safe = makeFinding(path: "/Users/k/Library/Caches/foo/sub", riskLevel: .safe)

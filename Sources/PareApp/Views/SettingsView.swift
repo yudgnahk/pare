@@ -3,14 +3,14 @@ import PareCore
 import SwiftUI
 
 struct SettingsView: View {
-    @ObservedObject var exclusions: ExclusionListViewModel
+    /// Open the two folder-list sub-pages over this page.
+    let onShowExclusions: () -> Void
+    let onShowProjectPaths: () -> Void
     @EnvironmentObject private var textZoom: TextZoomController
     @Environment(\.pareDisplayScale) private var scale
     /// Shared FDA state machine (same implementation the scan dashboard uses).
     @StateObject private var permissions = PermissionCoachingModel()
     @StateObject private var developerTools = DeveloperToolsViewModel()
-    @State private var showExclusions = false
-    @State private var showProjectPaths = false
 
     var body: some View {
         ModuleChrome(destination: .settings) {
@@ -23,10 +23,7 @@ struct SettingsView: View {
                         detail: "Scans and cleanup skip these.",
                         icon: "eye.slash",
                         actionTitle: "Manage…",
-                        action: {
-                            exclusions.load()
-                            showExclusions = true
-                        }
+                        action: onShowExclusions
                     )
 
                     settingsCard(
@@ -34,7 +31,7 @@ struct SettingsView: View {
                         detail: "Extra folders to scan for projects.",
                         icon: "folder.badge.plus",
                         actionTitle: "Manage…",
-                        action: { showProjectPaths = true }
+                        action: onShowProjectPaths
                     )
 
                     DeveloperToolsCard(model: developerTools)
@@ -46,13 +43,8 @@ struct SettingsView: View {
                 .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
                 .padding(.top, AppTheme.Spacing.sm)
                 .padding(.bottom, AppTheme.Spacing.pageVertical)
+                .roomForShellNotice()
             }
-        }
-        .sheet(isPresented: $showExclusions) {
-            ExclusionListView(viewModel: exclusions)
-        }
-        .sheet(isPresented: $showProjectPaths) {
-            ProjectScanPathsView()
         }
         .onAppear { permissions.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -61,51 +53,17 @@ struct SettingsView: View {
     }
 
     private var fullDiskAccessCard: some View {
-        GlassCard {
-            HStack(alignment: .center, spacing: 14) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: AppTheme.Radius.row, style: .continuous)
-                        .fill(fdaAccent.opacity(0.14))
-                        .frame(width: 36, height: 36)
-                    Image(systemName: "lock.shield")
-                        .foregroundStyle(fdaAccent)
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Full Disk Access")
-                        .font(scale.font(14, weight: .semibold))
-                        .foregroundStyle(AppTheme.textPrimary)
-                    Text(fdaDetail)
-                        .font(scale.caption)
-                        .foregroundStyle(AppTheme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 8)
-                SecondaryActionButton(
-                    title: FullDiskAccessCard.openSettingsTitle,
-                    role: .accent
-                ) {
-                    permissions.openSystemSettings()
-                }
-            }
-        }
+        FullDiskAccessCard(
+            style: fullDiskAccessStyle,
+            permissions: permissions
+        )
     }
 
-    private var fdaAccent: Color {
+    private var fullDiskAccessStyle: FullDiskAccessCard.Style {
         switch permissions.status {
-        case .granted: return AppTheme.success
-        case .denied: return AppTheme.warning
-        case .unknown: return AppTheme.accent
-        }
-    }
-
-    private var fdaDetail: String {
-        switch permissions.status {
-        case .granted:
-            return "Granted."
-        case .denied:
-            return "Not detected. \(FullDiskAccessCard.steps)"
-        case .unknown:
-            return "Unclear. If scans look empty, turn on Pare and reopen it."
+        case .granted: return .granted
+        case .denied: return .fullDiskAccess
+        case .unknown: return .unclear
         }
     }
 

@@ -57,8 +57,8 @@ struct SkipReasonList: View {
                 .truncationMode(.middle)
                 .help([item.path, item.detail].compactMap { $0 }.joined(separator: "\n"))
             }
-            if line.hiddenCount > 0 {
-                Text("and \(line.hiddenCount) more").foregroundStyle(AppTheme.textSecondary)
+            if let more = line.moreText {
+                Text(more).foregroundStyle(AppTheme.textSecondary)
             }
         }
         .font(scale.font(11, weight: .medium))

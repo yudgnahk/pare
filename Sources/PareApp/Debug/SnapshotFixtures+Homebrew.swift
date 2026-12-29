@@ -2,7 +2,7 @@
 import Foundation
 import PareCore
 
-/// Canned Homebrew lists and sheets; no brew process ever starts.
+/// Canned Homebrew lists and tasks; no brew process ever starts.
 extension SnapshotFixtures {
     /// Answers every command with a failure, so no scene can change or read the real Homebrew.
     private struct InertBrew: ProcessRunning {
@@ -57,6 +57,16 @@ extension SnapshotFixtures {
         cask("dbeaver-community", "26.2.0", app: "DBeaver.app", lastUsed: nil, isOrphaned: true, closes: ["org.jkiss.dbeaver.core.product"]),
     ]
 
+    /// One of each kind: known, steps Pare can't read, record only, gone with signals.
+    static var brewUninstallBatch: [BrewCask] {
+        let unknown = BrewCask(
+            token: "harbor-vpn", version: "5.2.1", autoUpdates: false, installedAppNames: ["Harbor VPN.app"],
+            installDate: listDate, installedAppPaths: [root + "/Applications/Harbor VPN.app"],
+            removesLaunchItems: true, closedAppIDs: ["com.northwind.harbor"]
+        )
+        return [brewCasks[1], unknown, brewCasks[5], brewCasks[6]]
+    }
+
     private static func cask(
         _ token: String, _ version: String, app: String, autoUpdates: Bool = false, lastUsed: Date?, isOrphaned: Bool = false,
         leftovers: Set<String> = [], closes: [String] = [], hasLoginItem: Bool = false
@@ -78,12 +88,19 @@ extension SnapshotFixtures {
         outdated("vlc", "3.0.23", "3.0.24", isAutoUpdate: true),
     ]
 
+    /// Two casks that install a `pkg`; the second updates itself.
+    static let brewPasswordCasks: [BrewOutdatedPackage] = [
+        outdated("harbor-vpn", "5.2.1", "5.3.0", needsPassword: true),
+        outdated("northwind-office", "16.80", "16.84.2", isAutoUpdate: true, needsPassword: true),
+    ]
+
     private static func outdated(
-        _ name: String, _ installed: String, _ current: String, isFormula: Bool = false, pinned: Bool = false, isAutoUpdate: Bool = false
+        _ name: String, _ installed: String, _ current: String, isFormula: Bool = false, pinned: Bool = false, isAutoUpdate: Bool = false,
+        needsPassword: Bool = false
     ) -> BrewOutdatedPackage {
         BrewOutdatedPackage(
             name: name, installedVersions: [installed], currentVersion: current,
-            pinned: pinned, isAutoUpdate: isAutoUpdate, isFormula: isFormula
+            pinned: pinned, isAutoUpdate: isAutoUpdate, isFormula: isFormula, needsPassword: needsPassword
         )
     }
 

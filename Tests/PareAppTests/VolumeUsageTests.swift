@@ -12,7 +12,14 @@ final class VolumeUsageTests: XCTestCase {
         XCTAssertNil(unknown.usedFraction)
         XCTAssertNil(unknown.availableFraction)
         XCTAssertEqual(unknown.fraction(of: 500), 0)
-        XCTAssertEqual(SystemStatusLine.make(nil, volume: unknown).text, "All normal.")
+        XCTAssertEqual(health(swapBytes: UInt64(HeavySwap.limitBytes), volume: unknown).detail, "No single app stands out.")
+    }
+
+    private func health(swapBytes: UInt64, volume: VolumeUsage) -> SystemHealth {
+        SystemHealth.make(
+            vitals: SystemVitalsReading(memoryPressure: .normal, swapUsedBytes: swapBytes),
+            volume: volume, tree: .empty, history: VitalsHistory()
+        )
     }
 
     func testKnownFreeSpace() {
@@ -30,7 +37,10 @@ final class VolumeUsageTests: XCTestCase {
         let full = VolumeUsage(name: "HD", totalBytes: 1_000, availableBytes: 0)
 
         XCTAssertEqual(full.availableText, ScanReportPresenter.formatBytes(0))
-        XCTAssertEqual(SystemStatusLine.make(nil, volume: full).text, "Disk space is low.")
+        XCTAssertEqual(
+            health(swapBytes: UInt64(HeavySwap.limitBytes), volume: full).detail,
+            "No single app stands out, and the disk is nearly full."
+        )
     }
 
     @MainActor

@@ -8,6 +8,8 @@ public struct BrewOutdatedPackage: Identifiable, Sendable {
     public let pinned: Bool
     public let isAutoUpdate: Bool
     public let isFormula: Bool
+    /// Installing `currentVersion` needs the user's password, so only Terminal can upgrade it.
+    public let needsPassword: Bool
 
     public var target: BrewTarget { BrewTarget(token: name, isFormula: isFormula) }
 
@@ -17,7 +19,8 @@ public struct BrewOutdatedPackage: Identifiable, Sendable {
         currentVersion: String,
         pinned: Bool,
         isAutoUpdate: Bool,
-        isFormula: Bool
+        isFormula: Bool,
+        needsPassword: Bool = false
     ) {
         self.id = name
         self.name = name
@@ -26,5 +29,13 @@ public struct BrewOutdatedPackage: Identifiable, Sendable {
         self.pinned = pinned
         self.isAutoUpdate = isAutoUpdate
         self.isFormula = isFormula
+        self.needsPassword = needsPassword
+    }
+
+    func needingPassword() -> BrewOutdatedPackage {
+        BrewOutdatedPackage(
+            name: name, installedVersions: installedVersions, currentVersion: currentVersion,
+            pinned: pinned, isAutoUpdate: isAutoUpdate, isFormula: isFormula, needsPassword: true
+        )
     }
 }

@@ -187,7 +187,7 @@ private struct AppRow: View {
                         .controlSize(.small)
                         .scaleEffect(0.7)
                 } else {
-                    Image(systemName: app.isHomebrewManaged ? "arrow.up.circle.fill" : "arrow.down.circle.fill")
+                    Image(systemName: "arrow.up.circle.fill")
                 }
                 Text(isUpdating ? "Checking" : "Update")
                     .font(scale.micro)
@@ -207,17 +207,10 @@ private struct AppRow: View {
         .help(updateHelpText)
     }
 
+    /// The button opens a Review; who updates the app is decided and said there.
     private var updateHelpText: String {
         guard let info = app.updateInfo else { return "Update" }
-        if app.isHomebrewManaged {
-            return "Update \(app.name) with Homebrew"
-        }
-        switch info.channel {
-        case .mas:
-            return "Open Mac App Store to update \(app.name) (\(info.displayVersion))"
-        case .sparkle:
-            return "Download update for \(app.name) (\(info.displayVersion))"
-        }
+        return "See how to update \(app.name) to \(info.displayVersion)"
     }
 
     private var appIcon: some View {

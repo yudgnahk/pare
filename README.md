@@ -48,7 +48,8 @@ Current builds are **ad-hoc signed and not notarized**, so macOS blocks the firs
 
 1. Open the app once and dismiss the warning.
 2. Go to **System Settings → Privacy & Security**, find "Pare was blocked", click **Open Anyway**.
-3. Grant **Full Disk Access** when Pare asks, so it can read protected Library folders.
+3. Grant **Full Disk Access** when Pare asks. Scans work without it, but miss some browser data, backups and other
+   apps' files.
 
 Only install builds from the official Releases page. See [`docs/distribution-adhoc.md`](docs/distribution-adhoc.md).
 

@@ -18,7 +18,7 @@ struct ScanSelectionModel {
     private(set) var selectedReviewBytes: Int64 = 0
     /// The part of the selection the engine would delete for good.
     private(set) var selectedPermanent = CleanupRouteTotals.Part.zero
-    /// Selected paths that were written to recently, for the confirmation sheet.
+    /// Selected paths that were written to recently, for the Review.
     private(set) var selectedHotCount: Int = 0
     /// Paths labelled hot this scan: folder coverage and bulk actions skip them, only their own row ticks them.
     private(set) var hotPaths: Set<String> = []
@@ -29,6 +29,8 @@ struct ScanSelectionModel {
     var expandedToolGroups: Set<String> = []
     /// Clean categories the user flipped from their default (collapsed, for the session).
     var flippedCleanCategories: Set<String> = []
+    /// Rows drawn in a list opened past the first step; gone with the next scan.
+    var shownRowCounts: [CleanRowList: Int] = [:]
 
     /// Per-path size/risk for individual selections (rebuilt per scan).
     struct PathMeta: Sendable {
@@ -168,9 +170,17 @@ struct ScanSelectionModel {
         return (count, bytes)
     }
 
-    /// Whether the next click on a group checkbox clears it: its bulk-tickable safe rows are all ticked, or there are none.
-    func clearsOnToggle(safeFolderIds: Set<String>) -> Bool {
-        bulkFolderIds(safeFolderIds).isSubset(of: selectedFolderIds)
+    /// Whether the next click on a group checkbox clears it: the rows it may tick are all ticked, or there are none.
+    func clearsOnToggle(bulkFolderIds ids: Set<String>) -> Bool {
+        bulkFolderIds(ids).isSubset(of: selectedFolderIds)
+    }
+
+    /// Whether something in the group stays unticked once `ids` are ticked, held members of a ticked folder included.
+    func leavesRowsOut(ticking ids: Set<String>, of allFolderIds: Set<String>) -> Bool {
+        allFolderIds.contains { id in
+            let isTakenWhole = ids.contains(id) && hotPaths(inFolder: id).isEmpty
+            return !isTakenWhole && folderState(id) != .all
+        }
     }
 
     // MARK: - Mutations
@@ -239,15 +249,16 @@ struct ScanSelectionModel {
         recomputeMetrics()
     }
 
-    /// Ticks the safe rows; once they are ticked, or when there are none, clears everything in the group, Review included.
-    mutating func toggleGroup(safeFolderIds: Set<String>, allFolderIds: Set<String>) {
-        if clearsOnToggle(safeFolderIds: safeFolderIds) {
+    /// Ticks the rows the caller offers; once they are ticked, or when there are none, clears the whole group, held rows too.
+    /// No row it ticks counts as clicked by the user, so a label that lands later still unticks it.
+    mutating func toggleGroup(bulkFolderIds ids: Set<String>, allFolderIds: Set<String>) {
+        if clearsOnToggle(bulkFolderIds: ids) {
             selectedFolderIds.subtract(allFolderIds)
             selectedPaths = selectedPaths.filter { path in !(folderIdByPath[path].map(allFolderIds.contains) ?? false) }
+            recomputeMetrics()
         } else {
-            selectedFolderIds.formUnion(bulkFolderIds(safeFolderIds))
+            addFolders(ids)
         }
-        recomputeMetrics()
     }
 
     mutating func selectAllSafe() {
@@ -283,6 +294,61 @@ struct ScanSelectionModel {
 
     mutating func removePath(_ path: String) {
         selectedPaths.remove(path)
+    }
+
+    // MARK: - Review picks
+
+    /// Ticks a pick's or section's folders without their held members; a row it ticks no longer counts as clicked by the user.
+    mutating func addFolders(_ folderIds: Set<String>) {
+        let added = addableFolderIds(folderIds)
+        guard !added.isEmpty else { return }
+        selectedFolderIds.formUnion(added)
+        touchedFolderIds.subtract(added)
+        touchedPaths = touchedPaths.filter { path in
+            hotPaths.contains(path) || !(folderIdByPath[path].map(added.contains) ?? false)
+        }
+        recomputeMetrics()
+    }
+
+    /// Unticks what `addFolders` can tick in these folders; held members the user ticked stay.
+    mutating func removeFolders(_ folderIds: Set<String>) {
+        let bulk = bulkFolderIds(folderIds)
+        selectedFolderIds.subtract(bulk)
+        selectedPaths = selectedPaths.filter { path in
+            hotPaths.contains(path) || !(folderIdByPath[path].map(bulk.contains) ?? false)
+        }
+        recomputeMetrics()
+    }
+
+    /// What `removeFolders` takes away once a pick is ticked: its folders without their held members.
+    func pickTotal(_ folderIds: Set<String>) -> (count: Int, bytes: Int64) {
+        var count = 0
+        var bytes: Int64 = 0
+        for id in bulkFolderIds(folderIds) {
+            guard let meta = metaByFolderId[id] else { continue }
+            let hot = (hotPathsByFolderId[id] ?? []).compactMap { pathMetaByPath[$0] }
+            count += meta.itemCount - hot.count
+            bytes += meta.bytes - hot.reduce(0) { $0 + $1.bytes }
+        }
+        return (count, bytes)
+    }
+
+    /// What `addFolders` would add to `selectedCount` and `selectedBytes`; same rules as `recomputeMetrics`.
+    func addable(_ folderIds: Set<String>) -> (count: Int, bytes: Int64) {
+        let added = addableFolderIds(folderIds)
+        var (count, bytes) = pickTotal(added)
+        // A member ticked on its own is counted already.
+        for path in selectedPaths where !hotPaths.contains(path) {
+            guard let id = folderIdByPath[path], added.contains(id) else { continue }
+            guard let meta = pathMetaByPath[path], meta.riskLevel != .advanced else { continue }
+            count -= 1
+            bytes -= meta.bytes
+        }
+        return (count, bytes)
+    }
+
+    private func addableFolderIds(_ folderIds: Set<String>) -> Set<String> {
+        bulkFolderIds(folderIds).filter { metaByFolderId[$0] != nil && !selectedFolderIds.contains($0) }
     }
 
     // MARK: - Private

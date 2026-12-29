@@ -17,6 +17,10 @@ final class CleanupSkipReasonTests: XCTestCase {
             (.tooNew("/a"), "1 item skipped: too recent."),
             (.holdsUserWork("/a", .linkedWorktree), "1 item skipped: may hold your own files."),
             (.holdsProtectedContent("/a"), "1 item skipped: holds items Pare never cleans."),
+            (
+                .holdsReportOnly("/a", ReportOnlyNote(name: "dump.sql", isFile: true)),
+                "1 item skipped: holds items Pare only reports."
+            ),
             (.tooLargeToCheck("/a"), "1 item skipped: too large to check."),
             (.contentsUnreadable("/a"), "1 item skipped: couldn't be read."),
             (.excludedByUser("/a"), "1 item skipped: excluded by you."),
@@ -46,6 +50,13 @@ final class CleanupSkipReasonTests: XCTestCase {
         XCTAssertEqual(groups.map(\.line), ["1 item skipped: in use.", "25 items skipped: too recent."])
         XCTAssertEqual(groups.first?.items, [.init(path: "/o", detail: "Chrome")], "old advice to quit it would be wrong in History")
         XCTAssertEqual(groups.last?.items.count, CleanupSkipGroup.itemLimit)
+    }
+
+    func testAHeldFolderNamesWhatIsInside() {
+        let held = item(.holdsReportOnly("/a", ReportOnlyNote(name: "dump.sql", isFile: true)))
+
+        XCTAssertEqual(CleanupSkipGroup.groups(for: [held]).first?.items, [.init(path: "/a", detail: "dump.sql")])
+        XCTAssertEqual(held.error.errorDescription, "Skipped: Holds a file Pare only reports: dump.sql in /a")
     }
 
     func testTheRecordKeepsWhyItemsStayed() async throws {

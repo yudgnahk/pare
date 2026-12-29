@@ -36,9 +36,12 @@ final class TinyFileQueueRuleTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(finding.sizeBytes, 60 * 200 * 4, "size is the allocated, not logical, size")
         XCTAssertTrue(finding.reason.hasPrefix("60 tiny files (avg 200 bytes) use "), finding.reason)
         XCTAssertTrue(finding.reason.hasSuffix("com.example.agent queue"), finding.reason)
-        XCTAssertEqual(finding.annotations, [
+        XCTAssertEqual(finding.annotationsWithoutBrief, [
             .explainOnly(action: "Clear it from com.example.agent or contact its support"), .noteAction(.revealInFinder(path: queue.path)),
         ])
+        let brief = assertBrief(finding, kind: .tinyFileQueue, namedTitle: true)
+        XCTAssertEqual(brief?.title, "com.example.agent has a stuck file queue")
+        XCTAssertEqual(brief?.fact, "\(ScanReportPresenter.formatBytes(finding.sizeBytes)) · 60 files")
     }
 
     func testSignalTable() async throws {

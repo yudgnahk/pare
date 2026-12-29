@@ -5,20 +5,11 @@ import PareCore
 struct ProcessKindStrip: View {
     let kinds: [ProcessKindTotal]
     var onSelect: (String) -> Void = { _ in }
-    @Environment(\.pareDisplayScale) private var scale
 
     var body: some View {
-        HStack(spacing: AppTheme.Spacing.sm) {
-            Text("Many copies")
-                .font(scale.font(12, weight: .semibold))
-                .foregroundStyle(AppTheme.textSecondary)
-                .help("The same program running several times, wherever each copy sits in the tree.")
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(kinds) { kind in
-                        ProcessKindChip(kind: kind) { onSelect(kind.name) }
-                    }
-                }
+        FlowLayout(spacing: 6, lineSpacing: 6, alignment: .leading) {
+            ForEach(kinds) { kind in
+                ProcessKindChip(kind: kind) { onSelect(kind.name) }
             }
         }
     }
@@ -36,12 +27,14 @@ private struct ProcessKindChip: View {
                 .monospacedDigit()
                 .foregroundStyle(AppTheme.textPrimary)
                 .lineLimit(1)
+                // A long name gives way, never the numbers after it.
+                .truncationMode(.middle)
                 .padding(.horizontal, AppTheme.Spacing.sm)
                 .padding(.vertical, 4)
                 .background(AppTheme.Fill.subtle, in: Capsule())
         }
         .buttonStyle(.plain)
-        .help("\(ProcessFormat.memory(kind.residentBytes)) in RAM now. Click to show where they run.")
+        .help("\(ProcessFormat.memory(kind.residentBytes)) in RAM now. Click to show only these.")
         .accessibilityLabel("\(kind.name), \(kind.processCount) copies, \(ProcessFormat.memory(kind.footprintBytes))")
     }
 }

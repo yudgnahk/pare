@@ -48,7 +48,12 @@ final class NpmDuplicateDependenciesRuleTests: XCTestCase {
         XCTAssertEqual(finding.path, projects.appending(path: "web/node_modules").path)
         XCTAssertEqual(finding.category, .diagnostics)
         XCTAssertEqual(finding.riskLevel, .advanced)
-        XCTAssertEqual(finding.annotations, [.explainOnly(action: NpmDuplicateDependenciesRule.action)])
+        XCTAssertEqual(finding.annotationsWithoutBrief, [
+            .explainOnly(action: NpmDuplicateDependenciesRule.action), .noteAction(.revealInFinder(path: finding.path)),
+        ])
+        let brief = assertBrief(finding, kind: .npmDuplicateDependencies, namedTitle: true)
+        XCTAssertEqual(brief?.title, "web uses npm")
+        XCTAssertEqual(brief?.secondLine, "pnpm would share one package store.")
         XCTAssertEqual(finding.reason, "\"web\" uses npm — \(NpmDuplicateDependenciesRule.action)")
     }
 

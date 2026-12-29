@@ -26,6 +26,8 @@ public struct BrewCask: Identifiable, Sendable {
     public let sendsSignals: Bool
     /// What an upgrade that never finished left in Caskroom.
     public let upgradeLeftovers: Set<String>
+    /// The version Homebrew would install now, when installing it always needs the user's password; else nil.
+    public let passwordVersion: String?
 
     /// Apps that are not on disk now; Homebrew can also leave an empty folder in an app's place.
     public var missingAppNames: [String] {
@@ -48,6 +50,9 @@ public struct BrewCask: Identifiable, Sendable {
     public var removesOnlyRecord: Bool {
         isOrphaned && !hasReturned && !removesLaunchItems && !sendsSignals && upgradeLeftovers.isEmpty
     }
+
+    /// True when the receipt shows that `brew uninstall` deletes no file besides the cask's apps.
+    public var deletesOnlyApps: Bool { canLeaveHomebrew || isOrphaned }
 
     /// The first of `apps` that `brew uninstall` would close.
     public func appToQuit(among apps: [RunningApp]) -> RunningApp? {
@@ -77,7 +82,8 @@ public struct BrewCask: Identifiable, Sendable {
         removesLoginItems: Bool = false,
         closedAppIDs: [String] = [],
         sendsSignals: Bool = false,
-        upgradeLeftovers: Set<String> = []
+        upgradeLeftovers: Set<String> = [],
+        passwordVersion: String? = nil
     ) {
         self.id = token
         self.token = token
@@ -94,5 +100,6 @@ public struct BrewCask: Identifiable, Sendable {
         self.closedAppIDs = closedAppIDs
         self.sendsSignals = sendsSignals
         self.upgradeLeftovers = upgradeLeftovers
+        self.passwordVersion = passwordVersion
     }
 }

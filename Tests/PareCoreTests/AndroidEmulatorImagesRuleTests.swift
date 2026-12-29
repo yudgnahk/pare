@@ -77,6 +77,25 @@ final class AndroidEmulatorImagesRuleTests: XCTestCase {
         XCTAssertNotNil(finding.lastUsed)
         XCTAssertTrue(action(finding)?.contains("`avdmanager delete avd -n Pixel_8`") == true)
         XCTAssertTrue(finding.reason.hasPrefix("Android emulator \"Pixel_8\" — "))
+        let brief = assertBrief(finding, kind: .androidEmulatorImages)
+        XCTAssertEqual(brief?.title, "Android emulator \"Pixel_8\"")
+        XCTAssertEqual(brief?.fact, ScanReportPresenter.formatBytes(finding.sizeBytes))
+        XCTAssertNil(brief?.tag)
+        XCTAssertEqual(finding.noteButton, .copyCommand("avdmanager delete avd -n Pixel_8"))
+    }
+
+    func testRegisteredNamesUnsafeInAShellGetNoCommand() async throws {
+        let names = ["my avd", "it's", "a;b", "$(id)", "-n"]
+        for name in names { try makeAVD(name) }
+
+        let findings = try await scan()
+
+        XCTAssertEqual(findings.count, names.count, "\(findings.map(\.path))")
+        for finding in findings {
+            assertBrief(finding, kind: .androidEmulatorImages, namedTitle: true)
+            XCTAssertNil(finding.noteButton, finding.path)
+            XCTAssertTrue(action(finding)?.contains("avdmanager delete avd -n") == true, "the CLI text is unchanged")
+        }
     }
 
     func testUnregisteredAVDGetsFinderAction() async throws {
@@ -91,6 +110,8 @@ final class AndroidEmulatorImagesRuleTests: XCTestCase {
             action(finding),
             "Not registered with Android Studio; quit the emulator, then delete the folder in Finder if you no longer need it"
         )
+        XCTAssertEqual(assertBrief(finding, kind: .androidEmulatorImages)?.tag, "Not registered")
+        XCTAssertEqual(finding.noteButton, .revealInFinder(path: finding.path))
     }
 
     func testIniNamingADifferentFolderRegistersItUnderItsName() async throws {
