@@ -157,7 +157,8 @@ sign_bundle() {
 # A stable identity must yield a certificate-based DR; a cdhash DR would drop Full Disk Access on every update.
 verify_signature() {
     local sig req
-    sig=$(codesign -dv "$APP_BUNDLE" 2>&1)
+    # One `v` leaves the Authority lines out.
+    sig=$(codesign -dvv "$APP_BUNDLE" 2>&1)
     if [[ -z "$SIGN_IDENTITY" ]]; then
         grep -q "Signature=adhoc" <<<"$sig" || die "Expected an ad-hoc signature, got: $sig"
         SIGNATURE_DESC="adhoc"

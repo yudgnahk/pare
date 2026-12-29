@@ -41,7 +41,8 @@ cat > "$TMP/fakebin/codesign" <<FAKE
 #!/usr/bin/env bash
 echo "\$*" >> "$TMP/codesign.log"
 case "\$1" in
-    -dv) printf 'Identifier=com.yudgnahk.pare\nCodeDirectory v=20500 flags=0x10000(runtime)\nAuthority=Pare Self-Signed\n' >&2; exit 0 ;;
+    -dv) printf 'Identifier=com.yudgnahk.pare\nCodeDirectory v=20500 flags=0x10000(runtime)\n' >&2; exit 0 ;;
+    -dvv) printf 'Identifier=com.yudgnahk.pare\nCodeDirectory v=20500 flags=0x10000(runtime)\nAuthority=Pare Self-Signed\n' >&2; exit 0 ;;
     -d) [[ "\$2" == "-r-" ]] && { echo "designated => \$FAKE_DR"; exit 0; } ;;
 esac
 args=(); prev=""
